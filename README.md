@@ -64,7 +64,7 @@ account data is shown.
   <tr>
     <td align="center">
       <strong>Workout history</strong><br>
-      <img src="screenshots/history.png" width="300" alt="OpenGym workout history with personal records">
+      <img src="screenshots/history.png" width="300" alt="OpenGym workout history listing each workout with its block, week, duration and a personal record count">
     </td>
     <td align="center">
       <strong>Statistics overview</strong><br>
@@ -82,7 +82,7 @@ account data is shown.
     </td>
     <td align="center">
       <strong>Appearance and preferences</strong><br>
-      <img src="screenshots/settings.png" width="300" alt="OpenGym settings screen">
+      <img src="screenshots/settings.png" width="300" alt="OpenGym settings grouped into cards for appearance, workout units and data">
     </td>
     <td align="center">
       <strong>Training blocks</strong><br>
@@ -143,7 +143,7 @@ account data is shown.
     </td>
     <td align="center">
       <strong>Settings</strong><br>
-      <img src="screenshots/settings_dark.png" width="200" alt="OpenGym settings screen in dark mode">
+      <img src="screenshots/settings_dark.png" width="200" alt="OpenGym settings grouped into cards, in dark mode">
     </td>
   </tr>
 </table>
