@@ -103,7 +103,7 @@ Provider is the only app-wide state pattern.
 | `WorkoutPlanProvider` | Workout plan list and plan CRUD for the active split |
 | `WorkoutSessionProvider` | Completed-session list and session mutations for the active split |
 | `TrainingBlockProvider` | Split structure, per-plan progress and session indexes |
-| `SettingsProvider` | Theme mode, accent color, units, week start, start from last week's sets |
+| `SettingsProvider` | Theme mode, accent color, units, week start, Coach |
 | `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install |
 
 Providers mutate data through `HiveService` (`SplitProvider` goes through
@@ -177,13 +177,9 @@ takes the plan's targets, or, if the plan does not have it, the last workout's
 sets. Values, RPE and set count are deep-copied; past set notes are not
 inherited. Untouched previews never create logs. Previous-set references
 instead follow earlier structural slots; plan-editor Last and analytics remain
-date-based. The copying of set values is Settings → Workout → *Start from last
-week's sets*, on by default (stored as `auto_fill_last`, backed up as
-`autoFillLast`). Off, the lineup still carries over, a plan exercise opens with
-the plan's current targets and any other with as many blank sets as it had
-last time; saved drafts and logs are never changed, and the Previous column
-still shows the earlier logged sets. Discarding a draft rebuilds the week
-exactly as a fresh open would, under the same setting. The logger builds new
+date-based. Saved drafts and logs are never changed. Discarding a draft
+rebuilds the week exactly as a fresh open would. Older backups may still carry
+an `autoFillLast` setting; import ignores it. The logger builds new
 weeks from the plan as currently saved, not the copy it was opened with.
 
 ### Exercise identity
@@ -261,8 +257,8 @@ up/down, and Delete exercise last.
 
 Records are derived, never stored, and have one definition:
 `StatisticsAnalyticsService.recordEvents`. Stats (Records and each block's
-Records figure), the History PR pill, Workout details, live workout marks and
-the summary after logging all read it, so they cannot disagree.
+Records figure), History's record count, live workout marks and the summary
+after logging all read it, so they cannot disagree.
 
 - Only completed, live workouts in the split count, in date order, and only
   sets with reps above zero. Lifts match by canonical catalog ID; a movement
@@ -291,8 +287,7 @@ the summary after logging all read it, so they cannot disagree.
   only earns *longest hold*. Volume load stays weight × reps, so bodyweight
   sets add 0.
 - Each record carries the value it beat and the exercise and set index of the
-  set that broke it. Workout details marks exactly that set; a set note that
-  says "PR" is only a note.
+  set that broke it; a set note that says "PR" is only a note.
 - The logger's live PR mark is the heaviest-weight subset, judged with
   `StatisticsAnalyticsService.recordJudge` against the split's other logs (a
   logged workout being edited compares only with earlier ones). One set per
@@ -435,9 +430,12 @@ cannot log twice or advance an unrelated later visit. An already-started
 nonactive draft can finish by exact session ID without advancing progress.
 Completed logs stay editable in place in the logger, the same way a draft is:
 sets, RPE, notes, exercises and their order autosave, and the workout menu
-corrects the start date/time and duration. Edits keep the log completed, its
-plan, week and completion evidence, and never move progress; History's Edit
-workout remains for logs whose plan or week is gone. Live record marks on a
+corrects the start date/time and duration or deletes the log (back to where
+it was opened from; progress stays where it is). Edits keep the log completed,
+its plan, week and completion evidence, and never move progress. This is also
+where History opens a log: there is no separate details page. A log whose plan
+or week is gone has no logger to open in, so it opens in the Edit workout
+screen, which saves on Save and can delete it. Live record marks on a
 log compare only against workouts logged before it, and edits never buzz.
 Session writes resolve the current label from the durable week ID, so a
 structural rebase cannot make an in-progress edit restore an obsolete label.
@@ -619,9 +617,10 @@ goes.
 Back dismisses the nearest active layer before leaving its parent. Manage is a
 Home mode: Back restores normal Home, and leaving or reselecting Home clears
 Manage. Back from the History, Stats, or Settings root selects normal Home;
-Back from normal Home retains the platform's exit behavior. Pushed details
-return to their entry point, including details opened from Home's trained-day
-shortcut. The weekly-training shortcut selects Stats, whose Back returns Home.
+Back from normal Home retains the platform's exit behavior. Pushed pages
+return to their entry point, including a logged workout opened from History or
+Home's trained-day shortcut. The weekly-training shortcut selects Stats, whose
+Back returns Home.
 
 The exercise picker and preset browser have internal pages. System Back steps
 from a category or selected-exercises list to muscle groups, or from preset
@@ -633,8 +632,10 @@ Saving, deleting, or installing blocks dismissal until success or failure.
 `WorkoutDestination.active(planId)`, `.week(planId, weekId)` and
 `.session(sessionId)` carry route intent. Delivery re-fetches the exact current
 records and rejects account changes, deleted sessions and missing explicit
-slots. Exact IDs win over same-number weeks and duplicate logs. Orphan sessions
-keep the detail route and retained display labels. History, resume and native
+slots. Exact IDs win over same-number weeks and duplicate logs. A completed
+session opens its plan's logger at its own block and week
+(`openLoggedWorkout`); an orphan session opens the Edit workout screen and keeps
+its retained display labels. History, resume and native
 timer text includes block context when resolvable; optional notification text
 never becomes identity.
 
@@ -701,8 +702,8 @@ signature:
   controls and cards rounder, and sheets and dialogs — whatever floats over a
   scrim — the roundest. Pills are fully round.
 - Elevation reads as light. Pages sit on the background; the few things that
-  stand forward (the workout launcher, preset cards,
-  the Workout details readout and exercises, dashboard panels) are *raised*:
+  stand forward (the workout launcher, preset cards, the Edit workout
+  exercise cards, dashboard panels) are *raised*:
   white with a soft two-layer shadow in light mode, and in dark mode a lifted
   fill with a hairline edge, since a shadow has nothing to fall on
   (`RaisedCard`, `raisedDecoration`). Sheets, dialogs and menus are raised too,
@@ -750,41 +751,41 @@ signature:
 - Back is always the same neutral arrow (`AppBackButton`) with a *Back*
   tooltip, including the steps back inside the exercise picker and preset
   browser. Header actions keep the accent. Plan colours stay on Home, so the
-  plan editor's Save and Add exercise use the accent too.
-- A ground means tappable. Read-only values, such as the saved sets in Workout
-  details, use `ReadOnlyValue`: a bold `figures` value in the primary text
-  colour with no ground and no border. The table rows are separated by square
-  single-edge hairlines, so the values read as a record and not as editable
-  cells. Only the live set table draws boxed cells.
+  plan editor's Save and Add exercise use the accent too. The one exception
+  is History's PR count, which takes its workout's plan colour.
+- A ground means tappable. A read-only value is a bold `figures` value in the
+  primary text colour with no ground and no border, in rows separated by square
+  single-edge hairlines, so it reads as a record and not as an editable cell.
+  Only the live set table draws boxed cells.
 - Unknown data is left out rather than given a placeholder. A session
   duration that is null or under a minute counts as unknown
-  (`knownDurationSeconds`), so History and Workout details never show "0m".
+  (`knownDurationSeconds`), so History never shows "0m".
 - Don't nest a ground inside a card. History is a ruled ledger, not a stack
-  of cards: each month heads its workouts with a count and volume tally over a
-  strong rule, and each workout is a row on the page ground separated by
-  hairlines. The date sits on a rail at the left (above the row at narrow
-  widths or large text); a second workout on the same day leaves the date out
-  and the rule between the two starts after the rail. A row leads with the
-  workout name and PR flag, then its block, week and known duration; volume
-  and set count sit right-aligned in `figures` so a month compares down the
-  page (they join the context line at large text), and the exercise names run
-  full width beneath. A session with no performed sets says *No sets logged*
-  instead of zeros. The ledger appears with the tab, without an arrival.
-  Searching folds a match count open under the field, and the results and
-  *No matching workouts* cross in place; typing more only changes what is
-  shown, and replays nothing.
-- Workout details opens with the long date, the workout name, its block and
-  week, and how many exercises set a record (accent ink). A bounded readout
-  puts Volume load and Duration large, over Exercises / Sets / Reps. Each
-  exercise is its own numbered card: the accent number sits in the set-number
-  gutter, volume trails the name (or joins the summary line when narrow), the
-  note hangs off an accent rule, and sets below in the ruled table. Sets saved
-  at zero reps stay on the record in the secondary ink. The set that broke a
-  personal record (see Personal records) carries a *PR* badge beside its
-  weight, and its weight is read aloud with ", Personal record". A timed
-  exercise heads its count column *Time* and shows holds as `45 s`, or `1:30`
-  from 90 seconds up; its summary gives the longest hold. Set notes,
-  including ones that say "PR", always show as notes.
+  of cards: each month heads its workouts with a count over a strong rule,
+  and each workout is a row on the page ground separated by hairlines. A row
+  is two lines of text on one grid: the workout name (`titleLarge`) across
+  the full width, then its block, week and known duration. The date is the
+  grid's first column and never outranks the name: the day (15px `figures`)
+  sits on the name's baseline and the weekday on the details' baseline, in
+  their style. At narrow widths or large text the date moves above the row. A
+  second workout on the same day leaves the date out, and the rule between
+  the two starts after the date column. The record mark sits at the right,
+  centred on the two lines: a trophy and how many exercises set a record
+  (*2 PRs*), as ink in the workout's plan colour (`planColorOf`, already
+  solved for text contrast; the accent for a plan with no colour or one that
+  was deleted) on no ground, because most workouts in a good month carry one
+  and a filled badge on each shouted down the list. A row with no record
+  gives the name the full width. There is
+  no volume or set count, and no exercise list: the workout itself is a tap
+  away. A search that found a workout by an
+  exercise, not by its name, names the matching exercises beneath so the
+  result explains itself. A session with no performed sets says *No sets
+  logged*. The ledger appears
+  with the tab, without an arrival. Searching folds a match count open under
+  the field, and the results and *No matching workouts* cross in place; typing
+  more only changes what is shown, and replays nothing. A row opens the
+  workout in its plan's logger at the block and week it was logged in, and
+  Back returns to the same place in History.
 - A plan's menu (long press, *…* on a row, or *Plan actions* in Manage) is a
   modal bottom sheet with a drag handle, not a dialog. *Edit plan* leads,
   then *Duplicate plan* and *Change color*, and *Delete plan* is always the
@@ -955,12 +956,18 @@ signature:
   (*3 × 12 · 70 kg*, or up to four mixed sets and then *+N*) and, only when
   the exercise has been trained in this split, *Last:* with the best set from
   that session. Optional RPE is included in the target preview.
-- Settings runs Appearance, Workout, Artificial intelligence, Data, Account,
-  Updates, About, and Danger zone, in that order. Account holds the sync
-  status, then *Sign out* as an ordinary row. It shows when a user is signed
-  in. Danger zone is always last. *Load sample data* replaces the active
-  split's workouts, so it is a development tool. It only appears in debug
-  builds (`SettingsScreen.showSampleData`, which defaults to `kDebugMode`).
+- Settings is four or five groups, each a quiet label over one raised card of
+  rows split by hairlines: Appearance (theme, accent), Workout (weight unit,
+  week start, the Coach switch when Supabase is configured, *Manage
+  exercises*), Data (export, import, *Clear current split
+  data* last and in the error colour), Account (only when signed in: the
+  email with the sync status and *Retry*, then *Sign out*), and About (update
+  check, Wi-Fi download on Android, *Replay tutorial*). The version and credit
+  close the page as a centred footer. Rows carry no leading icons, a subtitle
+  only when it says something the title doesn't, and a chevron only when they
+  open another page. *Load sample data* replaces the active split's workouts,
+  so it is a development tool. It only appears in debug builds
+  (`SettingsScreen.showSampleData`, which defaults to `kDebugMode`).
 - Settings stays still while it saves: the progress banner waits
   `AppMotion.patience` and only then fades in over the top of the page, and
   out again (`PatientProgress`), so work that finishes at once never flashes
@@ -976,7 +983,7 @@ signature:
   through `lib/utils/weight_units.dart`. The set table and keypad, the edit-set
   and add-set dialogs, the History edit screen, the plan editor previews, the
   desktop dashboard tiles and the Coach diff card show and accept the chosen
-  unit; Stats, History, Workout details and the workout summary convert through
+  unit; Stats, History and the workout summary convert through
   `statistics_format.dart`. The keypad steps by ±2.5/±1 in kilograms and
   ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
   are rounded only for display; retyping the figure a cell showed keeps the

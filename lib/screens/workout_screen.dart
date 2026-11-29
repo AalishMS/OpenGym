@@ -19,7 +19,6 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../navigation/app_navigation_observer.dart';
 import '../navigation/workout_destination.dart';
-import '../providers/settings_provider.dart';
 import '../providers/training_block_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
@@ -623,12 +622,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// Builds the selected week's workout, or returns [existingSession] when it
   /// is saved. A week with no saved data carries over the exercises of this
   /// plan's last logged workout, with the plan's edits since applied, and
-  /// starts from the previous week's logged sets while *Start from last week's
-  /// sets* is on, or from the plan's targets while it is off. Saved drafts and
-  /// logs are never changed.
+  /// starts from the previous week's logged sets. Saved drafts and logs are
+  /// never changed.
   WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
-    final startFromLastWeek =
-        context.read<SettingsProvider?>()?.autoFillLast ?? true;
     final planId = widget.plan.id;
     return WorkoutSessionInitializer.initialize(
       plan: _livePlan,
@@ -640,7 +636,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           planId == null
               ? null
               : _training.previous(planId, _currentWeek).firstOrNull,
-      copySets: startFromLastWeek,
     );
   }
 
@@ -1959,6 +1954,38 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     await _autoSave();
   }
 
+  /// Deletes this log from History, Stats and records, then leaves: the log
+  /// is what the screen was showing, so it returns to where it came from.
+  /// Progress is left alone, the same as deleting the log anywhere else.
+  Future<void> _deleteLoggedWorkout() async {
+    if (_timerAction != null || _isNavigating || _isSaving) return;
+    SetEntryTable.closeKeypad();
+    final session = _getOrCreateSession();
+    final id = session.id;
+    if (!session.isCompleted || id == null) return;
+    final provider = context.read<WorkoutSessionProvider>();
+    final deleted = await WorkoutDialogs.showDeleteLoggedWorkoutDialog(
+      context,
+      planName: session.planName,
+      date: session.date,
+      delete: () async {
+        // An autosave still in flight would write the log back afterwards.
+        final pending = _saveFuture;
+        if (pending != null) await pending;
+        await provider.deleteSession(id);
+      },
+    );
+    if (!deleted || !mounted) return;
+    // Edits that never saved belong to the deleted log.
+    setState(() {
+      _isNavigating = true;
+      _hasUnsavedChanges = false;
+      _draftRevision++;
+      _saveError = null;
+    });
+    Navigator.pop(context);
+  }
+
   void _deleteExercise(int exerciseIndex) async {
     final session = _getOrCreateSession();
     final exercise = session.exercises[exerciseIndex];
@@ -2167,14 +2194,24 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   ),
                   onSelected: (value) {
                     if (value == 'time') _editWorkoutTime();
+                    if (value == 'delete') _deleteLoggedWorkout();
                   },
                   itemBuilder:
-                      (context) => const [
-                        PopupMenuItem(
+                      (context) => [
+                        const PopupMenuItem(
                           value: 'time',
                           height: 48,
                           child: Text('Edit date and duration'),
                         ),
+                        if (session.id != null)
+                          PopupMenuItem(
+                            value: 'delete',
+                            height: 48,
+                            child: Text(
+                              'Delete workout',
+                              style: TextStyle(color: errorColor(context)),
+                            ),
+                          ),
                       ],
                 ),
             ],

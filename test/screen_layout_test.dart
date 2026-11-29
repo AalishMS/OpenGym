@@ -31,6 +31,7 @@ import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'package:gymapp/services/update_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/raised_card.dart';
 import 'package:gymapp/widgets/segment_track.dart';
 
 void main() {
@@ -303,7 +304,7 @@ void main() {
     }
   });
 
-  testWidgets('populated history opens dedicated workout details', (
+  testWidgets('populated history lists workouts without their exercises', (
     tester,
   ) async {
     final session = WorkoutSession(
@@ -317,15 +318,11 @@ void main() {
     await tester.pumpWidget(host(const HistoryScreen(), sessions: [session]));
     await tester.pump();
     expect(find.text('Push Day'), findsOneWidget);
-    expect(find.text('1 set'), findsOneWidget);
-    expect(find.text('Bench Press'), findsOneWidget);
+    expect(find.text('1 set'), findsNothing);
+    expect(find.textContaining('kg'), findsNothing);
+    expect(find.text('Bench Press'), findsNothing);
     expect(find.byTooltip('Workout actions'), findsNothing);
-    await tester.tap(find.text('Push Day'));
-    await tester.pumpAndSettle();
-    expect(find.text('Workout details'), findsOneWidget);
-    expect(find.byTooltip('Workout actions'), findsOneWidget);
-    expect(find.text('Bench Press'), findsOneWidget);
-    expectNoOverflow(tester, 'workout details');
+    expectNoOverflow(tester, 'history');
   });
 
   testWidgets('selected exercise stays readable with long names', (
@@ -433,15 +430,16 @@ void main() {
       );
       await tester.pump();
 
+      for (final name in ['Appearance', 'Workout', 'Data', 'About']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      // Folded into the groups above rather than sections of one row each.
       for (final name in [
-        'Appearance',
-        'Workout',
-        'Data',
+        'Artificial intelligence',
         'Updates',
-        'About',
         'Danger zone',
       ]) {
-        expect(find.text(name), findsOneWidget);
+        expect(find.text(name), findsNothing);
       }
       expect(find.byType(SegmentTrack<ThemeMode>), findsOneWidget);
       for (var index = 0; index < SettingsProvider.accents.length; index++) {
@@ -466,13 +464,14 @@ void main() {
     final names = [
       'Appearance',
       'Workout',
+      'Coach',
       'Data',
+      'Clear current split data',
       'Account',
       'Sign out',
-      'Updates',
       'About',
-      'Danger zone',
-      'Clear current split data',
+      'Check for updates',
+      'Made by Aalish',
     ];
     final tops = [
       for (final name in names) tester.getTopLeft(find.text(name)).dy,
@@ -480,10 +479,10 @@ void main() {
     for (var i = 1; i < tops.length; i++) {
       expect(tops[i], greaterThan(tops[i - 1]), reason: names[i]);
     }
-    // Danger zone closes the page: nothing that isn't destructive follows it.
+    // The destructive row closes Data, so nothing ordinary follows it there.
     expect(
-      tester.getTopLeft(find.text('Made by Aalish')).dy,
-      lessThan(tops[names.indexOf('Danger zone')]),
+      tester.getTopLeft(find.text('Import data')).dy,
+      lessThan(tops[names.indexOf('Clear current split data')]),
     );
   });
 
@@ -565,7 +564,7 @@ void main() {
     },
   );
 
-  testWidgets('workout switches use the page background', (tester) async {
+  testWidgets('workout switches sit on their card', (tester) async {
     await tester.pumpWidget(
       host(const SettingsScreen(), size: const Size(390, 4000)),
     );
@@ -573,14 +572,19 @@ void main() {
 
     expect(find.text('High refresh rate'), findsNothing);
     expect(find.text('Enable 90/120 Hz display support'), findsNothing);
-    for (final title in ["Start from last week's sets"]) {
+    for (final title in ['Coach']) {
       final tile = tester.widget<SwitchListTile>(
         find.ancestor(
           of: find.text(title),
           matching: find.byType(SwitchListTile),
         ),
       );
-      expect(tile.tileColor, backgroundColor(tester.element(find.text(title))));
+      // No ground of their own: the raised card shows through.
+      expect(tile.tileColor, isNull);
+      expect(
+        find.ancestor(of: find.text(title), matching: find.byType(RaisedCard)),
+        findsOneWidget,
+      );
     }
   });
 
@@ -608,9 +612,7 @@ void main() {
     expect(unitTop, greaterThan(tester.getTopLeft(find.text('Workout')).dy));
     expect(
       unitTop,
-      lessThan(
-        tester.getTopLeft(find.text("Start from last week's sets")).dy,
-      ),
+      lessThan(tester.getTopLeft(find.text('Week starts on')).dy),
     );
 
     final unitTrack = find.byKey(const ValueKey('weight-unit-selector'));
@@ -619,9 +621,14 @@ void main() {
     final context = tester.element(find.text('Weight unit'));
     expect(segmentThumbColor(tester, unitTrack), accentFillColor(context));
     expect(
-      tester.getSize(
-        find.ancestor(of: find.text('Pounds'), matching: find.byType(TextButton)),
-      ).height,
+      tester
+          .getSize(
+            find.ancestor(
+              of: find.text('Pounds'),
+              matching: find.byType(TextButton),
+            ),
+          )
+          .height,
       greaterThanOrEqualTo(48),
     );
 
@@ -893,7 +900,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Danger zone'), findsOneWidget);
+      expect(find.text('Clear current split data'), findsOneWidget);
       expectNoOverflow(tester, 'settings $brightness');
     }
   });

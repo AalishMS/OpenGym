@@ -271,7 +271,7 @@ void main() {
     );
   }
 
-  group("Start from last week's sets", () {
+  group('a new week', () {
     final plan = WorkoutPlan(
       id: 'plan-start-from',
       name: 'Start from',
@@ -289,7 +289,6 @@ void main() {
 
     Future<void> openWeekTwo(
       WidgetTester tester, {
-      required bool startFromLastWeek,
       WorkoutSession? savedDraft,
     }) async {
       tester.view.devicePixelRatio = 1;
@@ -298,7 +297,6 @@ void main() {
       final settings = SettingsProvider();
       await tester.runAsync(() async {
         await settings.reload();
-        await settings.setAutoFillLast(startFromLastWeek);
         await Hive.box<WorkoutPlan>(HiveService.plansBox).put(plan.id, plan);
         await Hive.box<WorkoutSession>(HiveService.sessionsBox).put(
           'week-1-log',
@@ -323,8 +321,6 @@ void main() {
         }
         await hiveHarness.prepareTraining([plan]);
       });
-      // Default back on so the preference cannot leak into other tests.
-      addTearDown(() => SharedPreferences.setMockInitialValues({}));
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -343,10 +339,8 @@ void main() {
       matching: find.text(text),
     );
 
-    workoutTest('on: a new week opens with last week\'s logged sets', (
-      tester,
-    ) async {
-      await openWeekTwo(tester, startFromLastWeek: true);
+    workoutTest('opens with last week\'s logged sets', (tester) async {
+      await openWeekTwo(tester);
       expect(value('Set 1 Kg', '80'), findsOneWidget);
       expect(value('Set 1 Reps', '8'), findsOneWidget);
       expect(value('Set 2 Kg', '75'), findsOneWidget);
@@ -359,27 +353,9 @@ void main() {
       );
     });
 
-    workoutTest("off: a new week opens with the plan's targets", (
-      tester,
-    ) async {
-      await openWeekTwo(tester, startFromLastWeek: false);
-      expect(value('Set 1 Kg', '60'), findsOneWidget);
-      expect(value('Set 1 Reps', '5'), findsOneWidget);
-      expect(value('Set 2 Kg', '62.5'), findsOneWidget);
-      expect(value('Set 2 Reps', '4'), findsOneWidget);
-      // The Previous column still shows what was logged last week.
-      expect(find.text('80 × 8'), findsOneWidget);
-      expect(find.text('75 × 10'), findsOneWidget);
-      expect(
-        HiveService.getSessionForPlanAndWeek(plan.name, 2, plan.splitId),
-        isNull,
-      );
-    });
-
-    workoutTest('off: a saved draft keeps its own values', (tester) async {
+    workoutTest('a saved draft keeps its own values', (tester) async {
       await openWeekTwo(
         tester,
-        startFromLastWeek: false,
         savedDraft: WorkoutSession(
           id: 'week-2-draft',
           planId: plan.id,

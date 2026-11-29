@@ -67,13 +67,13 @@ nothing else changed in that file:
 git diff pubspec.yaml
 ```
 
-## 4. Confirm
+## 4. Commit, tag, push
 
-Show the user the old and new version, the branch, and the commit that will be
-tagged. Ask for confirmation before pushing, because a pushed tag publishes a
-release to every installed copy.
-
-## 5. Commit, tag, push
+Invoking this skill is the user's go-ahead to publish. Don't ask for
+confirmation again before pushing; go straight from a clean preflight, passing
+checks and a clean bump to the push. Only stop for the problems the earlier
+steps name (wrong branch, behind upstream, build number mismatch, failing
+analyze or tests, unexpected pubspec diff).
 
 Stage `pubspec.yaml` explicitly. Never use `git commit -am` or `git add -A`.
 Don't add co-author or generated-by trailers.
@@ -90,7 +90,7 @@ The tag must equal the pubspec version character for character, with a
 leading `v` and the `+N` included. Push the new tag by name rather than with
 `--tags`, so stray local tags stay local.
 
-## 6. Report
+## 5. Report
 
 Tell the user the new version and tag, and give the Actions link if `gh` is
 available:

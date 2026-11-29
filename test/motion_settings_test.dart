@@ -15,10 +15,8 @@ import 'package:gymapp/widgets/action_progress.dart';
 
 import 'support/test_fonts.dart';
 
-const String _coachOff =
-    'An AI assistant that builds and edits your plans in a chat. Turn it on '
-    'to add a Coach button to the top of Home.';
-const String _coachOn = 'Ask the AI Coach to build or change your plans';
+const String _coachOff = kCoachOffDescription;
+const String _coachOn = kCoachOnDescription;
 
 void main() {
   setUpAll(loadTestFonts);
