@@ -36,7 +36,14 @@ import '../widgets/app_header.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/persistence_dialog.dart';
+import '../widgets/raised_card.dart';
 import '../widgets/segment_track.dart';
+
+/// The Coach switch's line while on, and while off, where it also has to say
+/// what turning it on adds and where to find it.
+const String kCoachOnDescription = 'Build and change your plans in a chat';
+const String kCoachOffDescription =
+    'An AI assistant for your plans. Turn it on to add a Coach button to Home.';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -252,9 +259,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final updates = context.watch<UpdateProvider>();
-    final accent = accentColor(context);
     final bg = backgroundColor(context);
     final surface = surfaceColor(context);
+    final signedIn = widget.onSignOut != null || _signedInEmail() != null;
 
     return Scaffold(
       backgroundColor: bg,
@@ -271,287 +278,179 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 builder: (context, settings, child) {
                   return SingleChildScrollView(
                     controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _SectionHeader(title: 'Appearance'),
-                        _buildThemeSection(context, settings),
-                        _buildAccentColorSection(context, settings),
-                        const _SectionHeader(title: 'Workout'),
-                        _buildWeightUnitSection(context, settings),
-                        _buildWeekStartSection(context, settings),
-                        _buildSettingsTile(
-                          icon: LucideIcons.dumbbell,
-                          title: 'Manage exercises',
-                          subtitle:
-                              'Rename custom exercises and merge duplicates',
-                          onTap:
-                              () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder:
-                                      (_) => ExerciseManagementScreen(
-                                        userId:
-                                            context
-                                                .read<SplitProvider>()
-                                                .activeSplit
-                                                ?.userId,
-                                      ),
-                                ),
-                              ),
+                        _SettingsGroup(
+                          title: 'Appearance',
+                          children: [
+                            _buildThemeChoice(context, settings),
+                            _buildAccentChoice(context, settings),
+                          ],
                         ),
-                        _buildSwitchTile(
-                          context: context,
-                          icon: LucideIcons.zap,
-                          title: "Start from last week's sets",
-                          // Both states have to read clearly, since off
-                          // changes what a new week opens with.
-                          subtitle:
-                              settings.autoFillLast
-                                  ? 'New weeks open with the weights and reps '
-                                      'you logged the week before'
-                                  : "New weeks open with the plan's targets",
-                          value: settings.autoFillLast,
-                          onChanged:
-                              (value) => _runSettingsAction(
-                                context,
-                                () => settings.setAutoFillLast(value),
-                              ),
-                        ),
-                        if (SupabaseService.isConfigured) ...[
-                          const _SectionHeader(
-                            title: 'Artificial intelligence',
-                          ),
-                          _buildSwitchTile(
-                            context: context,
-                            icon: LucideIcons.messageSquareText,
-                            title: 'Coach',
-                            // Off, the switch alone doesn't say what turning
-                            // it on adds or where to find it.
-                            subtitle:
-                                settings.coachEnabled
-                                    ? 'Ask the AI Coach to build or change your plans'
-                                    : 'An AI assistant that builds and edits your '
-                                        'plans in a chat. Turn it on to add a '
-                                        'Coach button to the top of Home.',
-                            value: settings.coachEnabled,
-                            onChanged:
-                                (value) => _runSettingsAction(
-                                  context,
-                                  () => settings.setCoachEnabled(value),
-                                ),
-                          ),
-                        ],
-                        const _SectionHeader(title: 'Data'),
-                        if (widget.showSampleData)
-                          _buildSettingsTile(
-                            icon: LucideIcons.flaskConical,
-                            title: 'Load sample data',
-                            subtitle:
-                                'Add sample plans and workouts for testing',
-                            onTap: () => _loadSampleData(context),
-                          ),
-                        _buildSettingsTile(
-                          icon: LucideIcons.upload,
-                          title: 'Export data',
-                          subtitle: 'Backup all plans, sessions, and settings',
-                          onTap: () => _exportData(context),
-                        ),
-                        _buildSettingsTile(
-                          icon: LucideIcons.download,
-                          title: 'Import data',
-                          subtitle:
-                              'Restore from a backup file (replaces all data)',
-                          onTap: () => _importData(context),
-                        ),
-                        if (widget.onSignOut != null ||
-                            _signedInEmail() != null) ...[
-                          const _SectionHeader(title: 'Account'),
-                          StreamBuilder<void>(
-                            stream: SyncService.instance.statusChanges,
-                            builder: (context, _) {
-                              final status = SyncService.instance.status;
-                              final label = switch (status) {
-                                SyncStatus.savedOnDevice => 'Saved on device',
-                                SyncStatus.pending => 'Sync pending',
-                                SyncStatus.synced => 'Synced',
-                                SyncStatus.upgradeRequired => 'Update required',
-                                SyncStatus.retryableError => 'Sync needs retry',
-                              };
-                              final detail = switch (status) {
-                                SyncStatus.savedOnDevice =>
-                                  'Your data is saved on this device',
-                                SyncStatus.pending =>
-                                  'Waiting to finish syncing',
-                                SyncStatus.synced => 'Your data is up to date',
-                                SyncStatus.upgradeRequired =>
-                                  'Update OpenGym to sync this account',
-                                SyncStatus.retryableError =>
-                                  'Your data is saved on this device',
-                              };
-                              return Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      LucideIcons.cloud,
-                                      color: accent,
-                                      size: 20,
-                                    ),
-                                    const SizedBox(width: 14),
-                                    // One status crosses to the next in
-                                    // place, and Retry fades in or out.
-                                    Expanded(
-                                      child: StateSwitcher(
-                                        animateSize: true,
-                                        child: Column(
-                                          key: ValueKey(status),
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              label,
-                                              style:
-                                                  Theme.of(
-                                                    context,
-                                                  ).textTheme.titleSmall,
-                                            ),
-                                            Text(
-                                              detail,
-                                              style:
-                                                  Theme.of(
-                                                    context,
-                                                  ).textTheme.bodySmall,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    StateSwitcher(
-                                      animateSize: true,
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      child:
-                                          status == SyncStatus.retryableError ||
-                                                  status == SyncStatus.pending
-                                              ? TextButton(
-                                                key: const ValueKey('retry'),
-                                                onPressed:
-                                                    () => _runSettingsAction(
-                                                      context,
-                                                      () => SyncService.instance
-                                                          .syncNow(
-                                                            fullReconciliation:
-                                                                true,
-                                                          ),
-                                                      progressLabel: 'Syncing',
-                                                    ),
-                                                child: const Text('Retry'),
-                                              )
-                                              : const SizedBox.shrink(
-                                                key: ValueKey('no-retry'),
-                                              ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                          _buildSettingsTile(
-                            icon: LucideIcons.logOut,
-                            title: 'Sign out',
-                            subtitle:
-                                widget.onSignOut != null
-                                    ? 'Sign out of OpenGym'
-                                    : _signedInEmail() ?? 'Signed in',
-                            onTap: () async {
-                              await _runSettingsAction(
-                                context,
-                                widget.onSignOut ?? SupabaseService.signOut,
-                                progressLabel: 'Signing out',
-                              );
-                              // AuthGate reacts and shows LoginScreen automatically.
-                            },
-                          ),
-                        ],
-                        const _SectionHeader(title: 'Updates'),
-                        _buildSettingsTile(
-                          icon: LucideIcons.download,
-                          title: 'Check for updates',
-                          subtitle: _updateSubtitle(updates),
-                          // A new state crosses in; a download's percentage
-                          // just counts in place. A fixed line never crosses.
-                          subtitleState:
-                              updates.isPreview ||
-                                      !UpdateService.isSupportedPlatform
-                                  ? null
-                                  : (
-                                    updates.status,
-                                    updates.isWaitingForNetwork,
+                        _SettingsGroup(
+                          title: 'Workout',
+                          children: [
+                            _buildWeightUnitChoice(context, settings),
+                            _buildWeekStartChoice(context, settings),
+                            _SwitchRow(
+                              title: "Start from last week's sets",
+                              // Both states have to read clearly, since off
+                              // changes what a new week opens with.
+                              subtitle:
+                                  settings.autoFillLast
+                                      ? "New weeks open with last week's "
+                                          'weights and reps'
+                                      : "New weeks open with the plan's targets",
+                              value: settings.autoFillLast,
+                              onChanged:
+                                  (value) => _runSettingsAction(
+                                    context,
+                                    () => settings.setAutoFillLast(value),
                                   ),
-                          onTap: () => _handleUpdateCheck(context, updates),
-                        ),
-                        if (UpdateService.isSupportedPlatform)
-                          _buildSwitchTile(
-                            context: context,
-                            icon: LucideIcons.wifi,
-                            title: 'Download updates on Wi-Fi',
-                            subtitle:
-                                'Get new versions ready in the background so '
-                                'updating takes seconds',
-                            value: updates.autoDownload,
-                            onChanged:
-                                (value) => _runSettingsAction(
-                                  context,
-                                  () => updates.setAutoDownload(value),
-                                ),
-                          ),
-                        const _SectionHeader(title: 'About'),
-                        if (widget.onReplayTutorial != null)
-                          _buildSettingsTile(
-                            icon: LucideIcons.circleHelp,
-                            title: 'Replay tutorial',
-                            subtitle: 'A quick guide to using OpenGym',
-                            onTap:
-                                () => _runSettingsAction(
-                                  context,
-                                  widget.onReplayTutorial!,
-                                  progressLabel: 'Opening tutorial',
-                                ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Version',
-                                style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                            if (SupabaseService.isConfigured)
+                              _SwitchRow(
+                                title: 'Coach',
+                                // Off, the switch alone doesn't say what
+                                // turning it on adds or where to find it.
+                                subtitle:
+                                    settings.coachEnabled
+                                        ? kCoachOnDescription
+                                        : kCoachOffDescription,
+                                value: settings.coachEnabled,
+                                onChanged:
+                                    (value) => _runSettingsAction(
+                                      context,
+                                      () => settings.setCoachEnabled(value),
+                                    ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                updates.installedVersionLabel,
-                                style: AppTypography.figures(
-                                  fontSize: 14,
-                                  color: textPrimaryColor(context),
-                                ),
+                            _ActionRow(
+                              title: 'Manage exercises',
+                              subtitle: 'Rename and merge your exercises',
+                              opensPage: true,
+                              onTap:
+                                  () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder:
+                                          (_) => ExerciseManagementScreen(
+                                            userId:
+                                                context
+                                                    .read<SplitProvider>()
+                                                    .activeSplit
+                                                    ?.userId,
+                                          ),
+                                    ),
+                                  ),
+                            ),
+                          ],
+                        ),
+                        _SettingsGroup(
+                          title: 'Data',
+                          children: [
+                            _ActionRow(
+                              title: 'Export data',
+                              subtitle: 'Save a backup of everything',
+                              onTap: () => _exportData(context),
+                            ),
+                            _ActionRow(
+                              title: 'Import data',
+                              subtitle: 'Replace everything with a backup',
+                              onTap: () => _importData(context),
+                            ),
+                            if (widget.showSampleData)
+                              _ActionRow(
+                                title: 'Load sample data',
+                                subtitle: 'Development only',
+                                onTap: () => _loadSampleData(context),
+                              ),
+                            _ActionRow(
+                              title: 'Clear current split data',
+                              subtitle: 'Delete its plans and history',
+                              destructive: true,
+                              onTap: () => _confirmClearData(context),
+                            ),
+                          ],
+                        ),
+                        if (signedIn)
+                          _SettingsGroup(
+                            title: 'Account',
+                            children: [
+                              _buildSyncRow(context),
+                              _ActionRow(
+                                title: 'Sign out',
+                                onTap: () async {
+                                  await _runSettingsAction(
+                                    context,
+                                    widget.onSignOut ?? SupabaseService.signOut,
+                                    progressLabel: 'Signing out',
+                                  );
+                                  // AuthGate reacts and shows LoginScreen.
+                                },
                               ),
                             ],
                           ),
+                        _SettingsGroup(
+                          title: 'About',
+                          children: [
+                            _ActionRow(
+                              title: 'Check for updates',
+                              subtitle: _updateSubtitle(updates),
+                              // A new state crosses in; a download's
+                              // percentage just counts in place. A fixed line
+                              // never crosses.
+                              subtitleState:
+                                  updates.isPreview ||
+                                          !UpdateService.isSupportedPlatform
+                                      ? null
+                                      : (
+                                        updates.status,
+                                        updates.isWaitingForNetwork,
+                                      ),
+                              onTap: () => _handleUpdateCheck(context, updates),
+                            ),
+                            if (UpdateService.isSupportedPlatform)
+                              _SwitchRow(
+                                title: 'Download updates on Wi-Fi',
+                                subtitle: 'So installing takes seconds',
+                                value: updates.autoDownload,
+                                onChanged:
+                                    (value) => _runSettingsAction(
+                                      context,
+                                      () => updates.setAutoDownload(value),
+                                    ),
+                              ),
+                            if (widget.onReplayTutorial != null)
+                              _ActionRow(
+                                title: 'Replay tutorial',
+                                onTap:
+                                    () => _runSettingsAction(
+                                      context,
+                                      widget.onReplayTutorial!,
+                                      progressLabel: 'Opening tutorial',
+                                    ),
+                              ),
+                          ],
                         ),
+                        const SizedBox(height: 24),
+                        // Left out until the installed version is known,
+                        // rather than reading *Version —*.
+                        if (updates.installedVersionLabel != '—') ...[
+                          Text(
+                            'Version ${updates.installedVersionLabel}',
+                            textAlign: TextAlign.center,
+                            style: AppTypography.figures(
+                              fontSize: 12,
+                              color: textSecondaryColor(context),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                        ],
                         Text(
                           'Made by Aalish',
+                          textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        const _SectionHeader(title: 'Danger zone'),
-                        _buildSettingsTile(
-                          icon: LucideIcons.trash2,
-                          title: 'Clear current split data',
-                          subtitle:
-                              'Delete plans and history in the current split',
-                          onTap: () => _confirmClearData(context),
-                          isDestructive: true,
                         ),
                       ],
                     ),
@@ -589,144 +488,153 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildThemeSection(BuildContext context, SettingsProvider settings) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Theme', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            'Choose how OpenGym looks.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Semantics(
-            label: 'Theme',
-            child: SegmentTrack<ThemeMode>(
-              segments: const [
-                TrackSegment(value: ThemeMode.dark, label: 'Dark'),
-                TrackSegment(value: ThemeMode.light, label: 'Light'),
-                TrackSegment(value: ThemeMode.system, label: 'System'),
-              ],
-              selected: settings.themeMode,
-              onChanged:
-                  (mode) => _runSettingsAction(
-                    context,
-                    () => settings.setThemeMode(mode),
+  /// The account's sync state, with *Retry* while there is work left to send.
+  Widget _buildSyncRow(BuildContext context) {
+    final email = _signedInEmail();
+    return StreamBuilder<void>(
+      stream: SyncService.instance.statusChanges,
+      builder: (context, _) {
+        final status = SyncService.instance.status;
+        final detail = switch (status) {
+          SyncStatus.savedOnDevice => 'Saved on this device',
+          SyncStatus.pending => 'Waiting to sync',
+          SyncStatus.synced => 'Synced',
+          SyncStatus.upgradeRequired => 'Update OpenGym to sync',
+          SyncStatus.retryableError => "Couldn't sync, saved on this device",
+        };
+        final canRetry =
+            status == SyncStatus.retryableError || status == SyncStatus.pending;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _rowMinHeight),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 8, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        email ?? 'Signed in',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _rowTitleStyle(context),
+                      ),
+                      // One status crosses to the next in place.
+                      StateSwitcher(
+                        animateSize: true,
+                        child: Text(
+                          detail,
+                          key: ValueKey(status),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+                // Retry fades in or out.
+                StateSwitcher(
+                  animateSize: true,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child:
+                      canRetry
+                          ? TextButton(
+                            key: const ValueKey('retry'),
+                            onPressed:
+                                () => _runSettingsAction(
+                                  context,
+                                  () => SyncService.instance.syncNow(
+                                    fullReconciliation: true,
+                                  ),
+                                  progressLabel: 'Syncing',
+                                ),
+                            child: const Text('Retry'),
+                          )
+                          : const SizedBox.shrink(key: ValueKey('no-retry')),
+                ),
+              ],
             ),
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildThemeChoice(BuildContext context, SettingsProvider settings) {
+    return _ChoiceRow(
+      title: 'Theme',
+      child: SegmentTrack<ThemeMode>(
+        segments: const [
+          TrackSegment(value: ThemeMode.dark, label: 'Dark'),
+          TrackSegment(value: ThemeMode.light, label: 'Light'),
+          TrackSegment(value: ThemeMode.system, label: 'System'),
         ],
+        selected: settings.themeMode,
+        onChanged:
+            (mode) =>
+                _runSettingsAction(context, () => settings.setThemeMode(mode)),
       ),
     );
   }
 
-  /// Styled like the theme selector. Switching converts what is shown and how
-  /// typed weights are read; stored weights stay in kilograms.
-  Widget _buildWeightUnitSection(
+  /// Switching converts what is shown and how typed weights are read; stored
+  /// weights stay in kilograms.
+  Widget _buildWeightUnitChoice(
     BuildContext context,
     SettingsProvider settings,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Weight unit', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            'Weights are shown and entered in this unit. Switching '
-            'converts them; nothing you logged changes.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Semantics(
-            label: 'Weight unit',
-            child: SegmentTrack<String>(
-              key: const ValueKey('weight-unit-selector'),
-              segments: const [
-                TrackSegment(value: kWeightUnitKg, label: 'Kilograms'),
-                TrackSegment(value: kWeightUnitLbs, label: 'Pounds'),
-              ],
-              selected: normalizeWeightUnit(settings.weightUnit),
-              onChanged:
-                  (unit) => _runSettingsAction(
-                    context,
-                    () => settings.setWeightUnit(unit),
-                  ),
-            ),
-          ),
+    return _ChoiceRow(
+      title: 'Weight unit',
+      child: SegmentTrack<String>(
+        key: const ValueKey('weight-unit-selector'),
+        segments: const [
+          TrackSegment(value: kWeightUnitKg, label: 'Kilograms'),
+          TrackSegment(value: kWeightUnitLbs, label: 'Pounds'),
         ],
+        selected: normalizeWeightUnit(settings.weightUnit),
+        onChanged:
+            (unit) =>
+                _runSettingsAction(context, () => settings.setWeightUnit(unit)),
       ),
     );
   }
 
-  Widget _buildWeekStartSection(
+  Widget _buildWeekStartChoice(
     BuildContext context,
     SettingsProvider settings,
   ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Week starts on',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'The day each week begins on Home and in Stats.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Semantics(
-            label: 'Week starts on',
-            child: SegmentTrack<int>(
-              key: const ValueKey('week-start-selector'),
-              segments: [
-                for (final day in SettingsProvider.weekStartChoices)
-                  TrackSegment(value: day, label: kWeekdayNames[day - 1]),
-              ],
-              selected: settings.weekStartsOn,
-              onChanged:
-                  (day) => _runSettingsAction(
-                    context,
-                    () => settings.setWeekStartsOn(day),
-                  ),
-            ),
-          ),
+    return _ChoiceRow(
+      title: 'Week starts on',
+      child: SegmentTrack<int>(
+        key: const ValueKey('week-start-selector'),
+        segments: [
+          for (final day in SettingsProvider.weekStartChoices)
+            TrackSegment(value: day, label: kWeekdayNames[day - 1]),
         ],
+        selected: settings.weekStartsOn,
+        onChanged:
+            (day) => _runSettingsAction(
+              context,
+              () => settings.setWeekStartsOn(day),
+            ),
       ),
     );
   }
 
-  Widget _buildAccentColorSection(
-    BuildContext context,
-    SettingsProvider settings,
-  ) {
+  Widget _buildAccentChoice(BuildContext context, SettingsProvider settings) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const columns = 4;
     const gap = 8.0;
     final count = SettingsProvider.accents.length;
     final rows = (count / columns).ceil();
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    return _ChoiceRow(
+      title: 'Accent color',
+      labelsControl: false,
+      // Equal-width cells in a fixed grid, so the eight options always fill
+      // complete rows instead of wrapping to a ragged last line.
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Accent color', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            'Used for buttons, highlights and charts.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          // Equal-width cells in a fixed grid, so the eight options always
-          // fill complete rows instead of wrapping to a ragged last line.
           for (var row = 0; row < rows; row++) ...[
             if (row > 0) const SizedBox(height: gap),
             Row(
@@ -836,101 +744,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchTile({
-    required BuildContext context,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      tileColor: backgroundColor(context),
-      secondary: Icon(icon, color: accentColor(context), size: 20),
-      title: Text(title, style: Theme.of(context).textTheme.titleSmall),
-      // A subtitle that changes with the switch crosses to the new line, and
-      // the row eases to its new height rather than shoving what's below.
-      subtitle: StateSwitcher(
-        animateSize: true,
-        child: Text(subtitle, key: ValueKey(subtitle)),
-      ),
-      value: value,
-      onChanged: onChanged,
-    );
-  }
-
-  Widget _buildSettingsTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    bool isDestructive = false,
-
-    /// What the subtitle reports. When it changes, the subtitle crosses to
-    /// the new one; while it holds, the text just updates in place.
-    Object? subtitleState,
-  }) {
-    final textColor =
-        isDestructive ? errorColor(context) : textPrimaryColor(context);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.button,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  color: isDestructive ? textColor : accentColor(context),
-                  size: 20,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.titleSmall?.copyWith(color: textColor),
-                      ),
-                      StateSwitcher(
-                        animateSize: true,
-                        child: Text(
-                          subtitle,
-                          key: ValueKey(subtitleState ?? subtitle),
-                          // Tabular figures keep version numbers and dates in
-                          // the update status from shifting width.
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  LucideIcons.chevronRight,
-                  color: textSecondaryColor(context),
-                  size: 20,
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -1151,16 +964,197 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _SectionHeader extends StatelessWidget {
-  final String title;
+/// Every row in a group is at least this tall, so each is a full tap target.
+const double _rowMinHeight = 56;
 
-  const _SectionHeader({required this.title});
+TextStyle? _rowTitleStyle(BuildContext context, {Color? color}) => Theme.of(
+  context,
+).textTheme.titleMedium?.copyWith(color: color ?? textPrimaryColor(context));
+
+/// A quiet label over one raised card that holds a few related rows, split
+/// by hairlines. The card, not a large heading, is what groups them.
+class _SettingsGroup extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  const _SettingsGroup({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final rule = hairlineColor(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(4, 20, 4, 8),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: textSecondaryColor(context),
+              ),
+            ),
+          ),
+        ),
+        RaisedCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Divider(height: 1, thickness: 1, indent: 16, color: rule),
+                children[i],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A setting picked from a few options: its name, then the control under it.
+class _ChoiceRow extends StatelessWidget {
+  final String title;
+  final Widget child;
+
+  /// Names the control after the row for a screen reader. Off for a control
+  /// whose options already carry their own labels.
+  final bool labelsControl;
+
+  const _ChoiceRow({
+    required this.title,
+    required this.child,
+    this.labelsControl = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 8),
-      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: _rowTitleStyle(context)),
+          const SizedBox(height: 12),
+          labelsControl ? Semantics(label: title, child: child) : child,
+        ],
+      ),
+    );
+  }
+}
+
+/// A row that does something when tapped. Only a row that opens another page
+/// carries a chevron; one that opens a dialog or runs at once does not.
+class _ActionRow extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+  final bool opensPage;
+  final bool destructive;
+
+  /// What the subtitle reports. When it changes, the subtitle crosses to the
+  /// new one; while it holds, the text just updates in place.
+  final Object? subtitleState;
+
+  const _ActionRow({
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.opensPage = false,
+    this.destructive = false,
+    this.subtitleState,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _rowMinHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: _rowTitleStyle(
+                        context,
+                        color: destructive ? errorColor(context) : null,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      StateSwitcher(
+                        animateSize: true,
+                        child: Text(
+                          subtitle,
+                          key: ValueKey(subtitleState ?? subtitle),
+                          // Tabular figures keep version numbers and the
+                          // download percentage from shifting width.
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (opensPage) ...[
+                const SizedBox(width: 12),
+                Icon(
+                  LucideIcons.chevronRight,
+                  color: textSecondaryColor(context),
+                  size: 20,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An on/off setting. The card is its ground, so the tile paints none.
+class _SwitchRow extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SwitchRow({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 2, 12, 2),
+      title: Text(title, style: _rowTitleStyle(context)),
+      // A subtitle that changes with the switch crosses to the new line, and
+      // the row eases to its new height rather than shoving what's below.
+      subtitle: StateSwitcher(
+        animateSize: true,
+        child: Text(
+          subtitle,
+          key: ValueKey(subtitle),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+      value: value,
+      onChanged: onChanged,
     );
   }
 }

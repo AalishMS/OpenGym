@@ -405,10 +405,8 @@ void main() {
     testWidgets('the Settings toggle explains the Coach while it is off', (
       tester,
     ) async {
-      const offCopy =
-          'An AI assistant that builds and edits your plans in a chat. '
-          'Turn it on to add a Coach button to the top of Home.';
-      const onCopy = 'Ask the AI Coach to build or change your plans';
+      const offCopy = kCoachOffDescription;
+      const onCopy = kCoachOnDescription;
       final settings = SettingsProvider();
       final updates = _InstalledVersion();
       addTearDown(settings.dispose);

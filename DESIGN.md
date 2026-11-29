@@ -960,12 +960,18 @@ signature:
   (*3 × 12 · 70 kg*, or up to four mixed sets and then *+N*) and, only when
   the exercise has been trained in this split, *Last:* with the best set from
   that session. Optional RPE is included in the target preview.
-- Settings runs Appearance, Workout, Artificial intelligence, Data, Account,
-  Updates, About, and Danger zone, in that order. Account holds the sync
-  status, then *Sign out* as an ordinary row. It shows when a user is signed
-  in. Danger zone is always last. *Load sample data* replaces the active
-  split's workouts, so it is a development tool. It only appears in debug
-  builds (`SettingsScreen.showSampleData`, which defaults to `kDebugMode`).
+- Settings is four or five groups, each a quiet label over one raised card of
+  rows split by hairlines: Appearance (theme, accent), Workout (weight unit,
+  week start, *Start from last week's sets*, the Coach switch when Supabase is
+  configured, *Manage exercises*), Data (export, import, *Clear current split
+  data* last and in the error colour), Account (only when signed in: the
+  email with the sync status and *Retry*, then *Sign out*), and About (update
+  check, Wi-Fi download on Android, *Replay tutorial*). The version and credit
+  close the page as a centred footer. Rows carry no leading icons, a subtitle
+  only when it says something the title doesn't, and a chevron only when they
+  open another page. *Load sample data* replaces the active split's workouts,
+  so it is a development tool. It only appears in debug builds
+  (`SettingsScreen.showSampleData`, which defaults to `kDebugMode`).
 - Settings stays still while it saves: the progress banner waits
   `AppMotion.patience` and only then fades in over the top of the page, and
   out again (`PatientProgress`), so work that finishes at once never flashes
