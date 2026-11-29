@@ -358,26 +358,6 @@ void main() {
       expect(session.exercises.map((e) => e.sets.single.weight), [80, 10]);
     });
 
-    test('without last week\'s sets, plan exercises use targets and the '
-        'rest open blank', () {
-      final session = WorkoutSessionInitializer.initialize(
-        plan: planOf(['Squat']),
-        week: week,
-        previousSession: last(
-          [logged('Squat', w: 100), logged('Dips', w: 20, sets: 3)],
-          lineup: ['Squat'],
-        ),
-        copySets: false,
-      );
-      expect(names(session), ['Squat', 'Dips']);
-      expect(session.exercises.first.sets.single.weight, 10);
-      expect(session.exercises.last.sets, hasLength(3));
-      expect(
-        session.exercises.last.sets.map((s) => (s.reps, s.weight)),
-        everyElement((0, 0.0)),
-      );
-    });
-
     test('an unfinished or deleted workout is not carried over', () {
       for (final source in [
         last([logged('Dips')]).copyWith(isCompleted: false),

@@ -19,7 +19,6 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../navigation/app_navigation_observer.dart';
 import '../navigation/workout_destination.dart';
-import '../providers/settings_provider.dart';
 import '../providers/training_block_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
@@ -623,12 +622,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// Builds the selected week's workout, or returns [existingSession] when it
   /// is saved. A week with no saved data carries over the exercises of this
   /// plan's last logged workout, with the plan's edits since applied, and
-  /// starts from the previous week's logged sets while *Start from last week's
-  /// sets* is on, or from the plan's targets while it is off. Saved drafts and
-  /// logs are never changed.
+  /// starts from the previous week's logged sets. Saved drafts and logs are
+  /// never changed.
   WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
-    final startFromLastWeek =
-        context.read<SettingsProvider?>()?.autoFillLast ?? true;
     final planId = widget.plan.id;
     return WorkoutSessionInitializer.initialize(
       plan: _livePlan,
@@ -640,7 +636,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           planId == null
               ? null
               : _training.previous(planId, _currentWeek).firstOrNull,
-      copySets: startFromLastWeek,
     );
   }
 

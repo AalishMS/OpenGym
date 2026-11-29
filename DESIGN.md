@@ -103,7 +103,7 @@ Provider is the only app-wide state pattern.
 | `WorkoutPlanProvider` | Workout plan list and plan CRUD for the active split |
 | `WorkoutSessionProvider` | Completed-session list and session mutations for the active split |
 | `TrainingBlockProvider` | Split structure, per-plan progress and session indexes |
-| `SettingsProvider` | Theme mode, accent color, units, week start, start from last week's sets |
+| `SettingsProvider` | Theme mode, accent color, units, week start, Coach |
 | `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install |
 
 Providers mutate data through `HiveService` (`SplitProvider` goes through
@@ -177,13 +177,9 @@ takes the plan's targets, or, if the plan does not have it, the last workout's
 sets. Values, RPE and set count are deep-copied; past set notes are not
 inherited. Untouched previews never create logs. Previous-set references
 instead follow earlier structural slots; plan-editor Last and analytics remain
-date-based. The copying of set values is Settings → Workout → *Start from last
-week's sets*, on by default (stored as `auto_fill_last`, backed up as
-`autoFillLast`). Off, the lineup still carries over, a plan exercise opens with
-the plan's current targets and any other with as many blank sets as it had
-last time; saved drafts and logs are never changed, and the Previous column
-still shows the earlier logged sets. Discarding a draft rebuilds the week
-exactly as a fresh open would, under the same setting. The logger builds new
+date-based. Saved drafts and logs are never changed. Discarding a draft
+rebuilds the week exactly as a fresh open would. Older backups may still carry
+an `autoFillLast` setting; import ignores it. The logger builds new
 weeks from the plan as currently saved, not the copy it was opened with.
 
 ### Exercise identity
@@ -962,8 +958,8 @@ signature:
   that session. Optional RPE is included in the target preview.
 - Settings is four or five groups, each a quiet label over one raised card of
   rows split by hairlines: Appearance (theme, accent), Workout (weight unit,
-  week start, *Start from last week's sets*, the Coach switch when Supabase is
-  configured, *Manage exercises*), Data (export, import, *Clear current split
+  week start, the Coach switch when Supabase is configured, *Manage
+  exercises*), Data (export, import, *Clear current split
   data* last and in the error colour), Account (only when signed in: the
   email with the sync status and *Retry*, then *Sign out*), and About (update
   check, Wi-Fi download on Android, *Replay tutorial*). The version and credit

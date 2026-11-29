@@ -38,7 +38,6 @@ class SettingsProvider with ChangeNotifier {
   static const String _themeKey = 'theme_mode';
   static const String _accentColorKey = 'accent_color';
   static const String _weightUnitKey = 'weight_unit';
-  static const String _autoFillKey = 'auto_fill_last';
   static const String _coachEnabledKey = 'coach_enabled';
   static const String _weekStartKey = 'week_starts_on';
 
@@ -79,7 +78,6 @@ class SettingsProvider with ChangeNotifier {
   ThemeMode _themeMode = defaultThemeMode;
   int _accentIndex = defaultAccentIndex;
   String _weightUnit = kWeightUnitKg;
-  bool _autoFillLast = true;
   bool _coachEnabled = false;
   int _weekStartsOn = DateTime.monday;
 
@@ -89,7 +87,6 @@ class SettingsProvider with ChangeNotifier {
   /// `kg` or `lbs`: how weights are shown and typed. Storage is always
   /// kilograms; see `utils/weight_units.dart`.
   String get weightUnit => _weightUnit;
-  bool get autoFillLast => _autoFillLast;
 
   /// The AI Coach is opt-in: off until the user turns it on in Settings.
   bool get coachEnabled => _coachEnabled;
@@ -179,7 +176,6 @@ class SettingsProvider with ChangeNotifier {
     }
 
     _weightUnit = normalizeWeightUnit(prefs.getString(_weightUnitKey));
-    _autoFillLast = prefs.getBool(_autoFillKey) ?? true;
     _coachEnabled = prefs.getBool(_coachEnabledKey) ?? false;
     final weekStart = prefs.getInt(_weekStartKey);
     _weekStartsOn = isWeekday(weekStart) ? weekStart! : DateTime.monday;
@@ -207,13 +203,6 @@ class SettingsProvider with ChangeNotifier {
     _weightUnit = normalizeWeightUnit(unit);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_weightUnitKey, _weightUnit);
-    notifyListeners();
-  }
-
-  Future<void> setAutoFillLast(bool value) async {
-    _autoFillLast = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_autoFillKey, value);
     notifyListeners();
   }
 

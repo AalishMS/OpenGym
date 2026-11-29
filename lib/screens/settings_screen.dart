@@ -294,22 +294,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             _buildWeightUnitChoice(context, settings),
                             _buildWeekStartChoice(context, settings),
-                            _SwitchRow(
-                              title: "Start from last week's sets",
-                              // Both states have to read clearly, since off
-                              // changes what a new week opens with.
-                              subtitle:
-                                  settings.autoFillLast
-                                      ? "New weeks open with last week's "
-                                          'weights and reps'
-                                      : "New weeks open with the plan's targets",
-                              value: settings.autoFillLast,
-                              onChanged:
-                                  (value) => _runSettingsAction(
-                                    context,
-                                    () => settings.setAutoFillLast(value),
-                                  ),
-                            ),
                             if (SupabaseService.isConfigured)
                               _SwitchRow(
                                 title: 'Coach',
@@ -808,7 +792,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'themeMode': settings.themeMode.index,
             'accentIndex': settings.accentIndex,
             'weightUnit': settings.weightUnit,
-            'autoFillLast': settings.autoFillLast,
             'weekStartsOn': settings.weekStartsOn,
           },
         );
@@ -945,7 +928,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final themeMode = settings['themeMode'];
     final accentIndex = settings['accentIndex'];
     final weightUnit = settings['weightUnit'];
-    final autoFillLast = settings['autoFillLast'];
     // Optional: backups from before the setting existed leave it out.
     final weekStartsOn = settings['weekStartsOn'];
     if (themeMode is! int ||
@@ -956,7 +938,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         accentIndex >= SettingsProvider.accents.length ||
         weightUnit is! String ||
         (weightUnit != 'kg' && weightUnit != 'lbs') ||
-        autoFillLast is! bool ||
         (weekStartsOn != null && !SettingsProvider.isWeekday(weekStartsOn))) {
       return 'Invalid settings in backup';
     }

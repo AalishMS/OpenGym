@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:provider/provider.dart';
 
 import '../../models/set.dart' as gym;
-import '../../providers/settings_provider.dart';
 import '../../services/exercise_catalog.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/app_theme.dart';
@@ -23,14 +21,13 @@ class WorkoutDialogs {
     required void Function(gym.Set newSet) onAdd,
   }) {
     final isTimed = ExerciseCatalog.isTimed(exerciseName ?? '', exerciseId);
-    final settings = context.read<SettingsProvider>();
 
     // Kilograms, as stored; the entry table shows them in the chosen unit.
     final draft = _SetDraft(
       weight: lastSet?.weight,
       reps: lastSet?.reps ?? (isTimed ? 30 : 8),
     );
-    int? selectedRpe = settings.autoFillLast ? lastSet?.rpe : null;
+    int? selectedRpe = lastSet?.rpe;
 
     showAppDialog(
       context: context,

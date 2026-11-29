@@ -572,7 +572,7 @@ void main() {
 
     expect(find.text('High refresh rate'), findsNothing);
     expect(find.text('Enable 90/120 Hz display support'), findsNothing);
-    for (final title in ["Start from last week's sets"]) {
+    for (final title in ['Coach']) {
       final tile = tester.widget<SwitchListTile>(
         find.ancestor(
           of: find.text(title),
@@ -612,7 +612,7 @@ void main() {
     expect(unitTop, greaterThan(tester.getTopLeft(find.text('Workout')).dy));
     expect(
       unitTop,
-      lessThan(tester.getTopLeft(find.text("Start from last week's sets")).dy),
+      lessThan(tester.getTopLeft(find.text('Week starts on')).dy),
     );
 
     final unitTrack = find.byKey(const ValueKey('weight-unit-selector'));

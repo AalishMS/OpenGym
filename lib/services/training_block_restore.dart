@@ -389,12 +389,7 @@ class TrainingBlockRestore {
         HiveService.trainingOperationsBox,
       ).toMap().map((key, value) => MapEntry(key.toString(), value)),
       'originalSettings': {
-        for (final key in [
-          'theme_mode',
-          'accent_color',
-          'weight_unit',
-          'auto_fill_last',
-        ])
+        for (final key in ['theme_mode', 'accent_color', 'weight_unit'])
           key: prefs.get(key),
       },
     };
@@ -500,11 +495,6 @@ class TrainingBlockRestore {
         prefs.setString('weight_unit', settings['weightUnit'] as String),
       );
     }
-    if (settings.containsKey('autoFillLast')) {
-      await written(
-        prefs.setBool('auto_fill_last', settings['autoFillLast'] as bool),
-      );
-    }
     if (settings.containsKey('weekStartsOn')) {
       await written(
         prefs.setInt('week_starts_on', settings['weekStartsOn'] as int),
@@ -547,9 +537,6 @@ class TrainingBlockRestore {
         // The app stores and exports `lbs`; `lb` is kept for older files.
         !['kg', 'lbs', 'lb'].contains(values['weightUnit'])) {
       throw const FormatException('Invalid backup weight unit.');
-    }
-    if (values.containsKey('autoFillLast') && values['autoFillLast'] is! bool) {
-      throw const FormatException('Invalid backup auto-fill setting.');
     }
     if (values.containsKey('weekStartsOn') &&
         (values['weekStartsOn'] is! int ||

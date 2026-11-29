@@ -30,10 +30,8 @@ import '../models/training_week.dart';
 /// edit is never left out of every later week.
 ///
 /// With no earlier log the plan is the lineup. Set values come from
-/// `previousSession` (the resolver's inheritance source) while `copySets` is
-/// on, then from plan targets, then from the last workout; with `copySets` off
-/// a plan exercise opens with its targets and any other with as many blank
-/// sets as it had last time.
+/// `previousSession` (the resolver's inheritance source), then from plan
+/// targets, then from the last workout.
 class WorkoutSessionInitializer {
   static WorkoutSession initialize({
     required WorkoutPlan plan,
@@ -41,7 +39,6 @@ class WorkoutSessionInitializer {
     WorkoutSession? existingSession,
     WorkoutSession? previousSession,
     WorkoutSession? lastSession,
-    bool copySets = true,
     DateTime? now,
   }) {
     if (existingSession != null) return existingSession;
@@ -54,8 +51,7 @@ class WorkoutSessionInitializer {
         s.splitId == plan.splitId &&
         s.isCompleted &&
         s.deletedAt == null;
-    final setSource =
-        copySets && usable(previousSession) ? previousSession : null;
+    final setSource = usable(previousSession) ? previousSession : null;
     final last =
         usable(lastSession)
             ? lastSession
@@ -89,7 +85,7 @@ class WorkoutSessionInitializer {
 
     final exercises = <Exercise>[
       for (final entry in lineup)
-        _build(entry, templates[entry.key], sets.take(entry.key), copySets),
+        _build(entry, templates[entry.key], sets.take(entry.key)),
     ];
     return WorkoutSession(
       id: const Uuid().v4(),
@@ -197,7 +193,6 @@ class WorkoutSessionInitializer {
     _Entry entry,
     ExerciseTemplate? template,
     Exercise? setSource,
-    bool copySets,
   ) {
     final carried = entry.carried;
     final List<gym.Set> sets;
@@ -212,13 +207,8 @@ class WorkoutSessionInitializer {
           rpe: target?.rpe,
         );
       });
-    } else if (carried != null && copySets) {
-      sets = _copy(carried.sets);
     } else {
-      sets = [
-        for (var i = 0; i < (carried?.sets.length ?? 0); i++)
-          gym.Set(reps: 0, weight: 0),
-      ];
+      sets = _copy(carried?.sets ?? const []);
     }
     final guidance = template?.note;
     return Exercise(
