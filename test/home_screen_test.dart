@@ -428,6 +428,31 @@ void main() {
     expect(find.byType(BottomSheet), findsOneWidget);
   });
 
+  testWidgets('light mode markers are solid tiles of the plan colour', (
+    tester,
+  ) async {
+    final plan = populatedPlan();
+    await pumpHome(tester, plans: [plan], brightness: Brightness.light);
+
+    final context = tester.element(find.byType(HomeScreen));
+    final color = planColorOf(plan.planColor, context);
+    final marker =
+        find
+            .descendant(
+              of: find.byType(HomePlanRow),
+              matching: find.byType(PlanMarker),
+            )
+            .first;
+    final container = tester.widget<Container>(
+      find.descendant(of: marker, matching: find.byType(Container)),
+    );
+    expect((container.decoration! as BoxDecoration).color, color);
+    final number = tester.widget<Text>(
+      find.descendant(of: marker, matching: find.byType(Text)),
+    );
+    expect(number.style?.color, onColor(color));
+  });
+
   testWidgets('plan color is limited to identity markers', (tester) async {
     final plan = populatedPlan();
     await pumpHome(tester, plans: [plan]);
@@ -438,31 +463,34 @@ void main() {
     final expectedHomeColor = planColorOf(plan.planColor, homeContext);
     final homeMarker = find.byType(PlanMarker);
     expect(homeMarker, findsOneWidget);
-    final homeMarkerContainer = tester.widget<Container>(
-      find.descendant(of: homeMarker, matching: find.byType(Container)),
-    );
-    expect(
-      (homeMarkerContainer.decoration! as BoxDecoration).color,
-      expectedHomeColor,
-    );
+    // Dark mode puts the plan colour in the number, on the control fill.
+    void expectDarkMarker(Finder marker, {String? reason}) {
+      final container = tester.widget<Container>(
+        find.descendant(of: marker, matching: find.byType(Container)),
+      );
+      expect(
+        (container.decoration! as BoxDecoration).color,
+        controlFillColor(homeContext),
+        reason: reason,
+      );
+      final number = tester.widget<Text>(
+        find.descendant(of: marker, matching: find.byType(Text)),
+      );
+      expect(number.style?.color, expectedHomeColor, reason: reason);
+    }
+
+    expectDarkMarker(homeMarker);
 
     // Manage arranges plans; the workout opens from the ordinary row.
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     // The launcher and the row below it draw the same mark.
     for (final host in [UpNextCard, HomePlanRow]) {
-      final marker = tester.widget<Container>(
+      expectDarkMarker(
         find.descendant(
-          of: find.descendant(
-            of: find.byType(host),
-            matching: find.byType(PlanMarker),
-          ),
-          matching: find.byType(Container),
+          of: find.byType(host),
+          matching: find.byType(PlanMarker),
         ),
-      );
-      expect(
-        (marker.decoration! as BoxDecoration).color,
-        expectedHomeColor,
         reason: '$host',
       );
     }
