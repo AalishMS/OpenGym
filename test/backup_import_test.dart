@@ -9,7 +9,6 @@ import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/backup_service.dart';
-import 'package:gymapp/services/hive_service.dart';
 
 import 'support/hive_test_harness.dart';
 
