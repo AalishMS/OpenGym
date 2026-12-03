@@ -1,9 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/services/sync_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import 'package:gymapp/services/sync_service.dart';
 
 const String _header = 'x-opengym-training-schema';
 

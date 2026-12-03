@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/statistics.dart';
@@ -21,6 +19,7 @@ import 'package:gymapp/widgets/statistics/statistics_controls.dart';
 import 'package:gymapp/widgets/statistics/statistics_widgets.dart';
 import 'package:gymapp/widgets/statistics/strength_trend.dart';
 import 'package:gymapp/widgets/statistics/training_overview.dart';
+import 'package:provider/provider.dart';
 
 import 'support/test_fonts.dart';
 

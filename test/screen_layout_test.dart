@@ -1,39 +1,37 @@
-import 'package:gymapp/models/statistics.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/exercise_template.dart';
+import 'package:gymapp/models/set.dart';
+import 'package:gymapp/models/split.dart' as gym;
+import 'package:gymapp/models/statistics.dart';
+import 'package:gymapp/models/workout_plan.dart';
+import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/providers/settings_provider.dart';
+import 'package:gymapp/providers/split_provider.dart';
+import 'package:gymapp/providers/training_block_provider.dart';
+import 'package:gymapp/providers/update_provider.dart';
+import 'package:gymapp/providers/workout_plan_provider.dart';
+import 'package:gymapp/providers/workout_session_provider.dart';
+import 'package:gymapp/screens/dashboard_screen.dart';
+import 'package:gymapp/screens/history_screen.dart';
+import 'package:gymapp/screens/settings_screen.dart';
+import 'package:gymapp/screens/stats_screen.dart';
+import 'package:gymapp/services/account_set_aside.dart';
+import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/training_block_migration.dart';
+import 'package:gymapp/services/update_service.dart';
+import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/raised_card.dart';
+import 'package:gymapp/widgets/segment_track.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'package:gymapp/models/exercise.dart';
-import 'package:gymapp/models/exercise_template.dart';
-import 'package:gymapp/models/set.dart';
-import 'package:gymapp/models/workout_plan.dart';
-import 'package:gymapp/models/workout_session.dart';
-import 'package:gymapp/models/split.dart' as gym;
-import 'package:gymapp/providers/split_provider.dart';
-import 'package:gymapp/providers/training_block_provider.dart';
-import 'package:gymapp/providers/workout_plan_provider.dart';
-import 'package:gymapp/providers/workout_session_provider.dart';
-import 'package:gymapp/providers/settings_provider.dart';
-import 'package:gymapp/providers/update_provider.dart';
-import 'package:gymapp/screens/dashboard_screen.dart';
-import 'package:gymapp/screens/history_screen.dart';
-import 'package:gymapp/screens/stats_screen.dart';
-import 'package:gymapp/screens/settings_screen.dart';
-import 'package:gymapp/services/account_set_aside.dart';
-import 'package:gymapp/services/hive_service.dart';
-import 'package:gymapp/services/training_block_migration.dart';
-
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
-import 'package:gymapp/services/update_service.dart';
-import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/raised_card.dart';
-import 'package:gymapp/widgets/segment_track.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();

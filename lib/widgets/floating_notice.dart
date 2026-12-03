@@ -211,7 +211,7 @@ class FloatingNoticeHost extends StatelessWidget {
               layoutBuilder:
                   (current, previous) => Stack(
                     alignment: Alignment.topCenter,
-                    children: [...previous, if (current != null) current],
+                    children: [...previous, ?current],
                   ),
               transitionBuilder:
                   (child, animation) => _NoticeTransition(

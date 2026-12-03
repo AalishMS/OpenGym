@@ -4,11 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/data/workout_presets.dart';
 import 'package:gymapp/models/split.dart' as gym;
 import 'package:gymapp/models/split_preference.dart';
@@ -24,6 +19,10 @@ import 'package:gymapp/services/workout_preset_installer.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/splits/preset_browser_dialog.dart';
 import 'package:gymapp/widgets/splits/split_dialogs.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';

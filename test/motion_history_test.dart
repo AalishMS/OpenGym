@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -12,6 +9,8 @@ import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/history/history_journal_widgets.dart';
 import 'package:gymapp/widgets/motion/collapsible.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/test_fonts.dart';

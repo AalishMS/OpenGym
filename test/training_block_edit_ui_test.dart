@@ -2,10 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/split.dart' as gym;
 import 'package:gymapp/models/training_block.dart';
@@ -27,6 +23,9 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/workout/training_block_actions.dart';
 import 'package:gymapp/widgets/workout/training_block_dialogs.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';

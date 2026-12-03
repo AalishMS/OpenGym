@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/statistics.dart';
@@ -14,6 +12,7 @@ import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/format.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_fonts.dart';
 

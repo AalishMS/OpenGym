@@ -8,7 +8,7 @@ part of 'workout_plan.dart';
 
 class WorkoutPlanAdapter extends TypeAdapter<WorkoutPlan> {
   @override
-  final int typeId = 3;
+  final typeId = 3;
 
   @override
   WorkoutPlan read(BinaryReader reader) {

@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/completion_transition.dart';
+import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';

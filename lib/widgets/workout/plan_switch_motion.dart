@@ -51,9 +51,9 @@ class PlanSwitchRoute extends MaterialPageRoute<void> {
     required this.direction,
     required this.fromIndex,
     required this.tabOffset,
-    required Route<dynamic>? replacing,
+    required this._replacing,
     required this.reduceMotion,
-  }) : _replacing = replacing;
+  });
 
   @override
   Duration get transitionDuration =>

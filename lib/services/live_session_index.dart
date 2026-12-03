@@ -71,9 +71,8 @@ typedef LiveRef = ({String id, String? planId});
 /// notifies only when the live workout itself changes, for a reader that
 /// cares which workout it is rather than its timer.
 class LiveSessionIndex extends ChangeNotifier {
-  /// [now] is the clock, replaceable so a test can move past the pause window.
-  LiveSessionIndex(this._box, {DateTime Function() now = DateTime.now})
-    : _now = now {
+  /// `now` is the clock, replaceable so a test can move past the pause window.
+  LiveSessionIndex(this._box, {this._now = DateTime.now}) {
     _scan();
     _subscription = _box.watch().listen(_onEvent);
     ref = ValueNotifier<LiveRef?>(_refOf(live));

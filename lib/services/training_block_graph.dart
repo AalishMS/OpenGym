@@ -1,7 +1,7 @@
 import 'package:uuid/uuid.dart';
 
-import '../models/exercise_definition.dart';
 import '../models/completion_transition.dart';
+import '../models/exercise_definition.dart';
 import '../models/split.dart';
 import '../models/training_block.dart';
 import '../models/training_week.dart';

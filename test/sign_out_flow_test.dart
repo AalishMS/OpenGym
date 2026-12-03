@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/update_provider.dart';
@@ -13,6 +9,9 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/services/account_set_aside.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/test_fonts.dart';

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -163,9 +165,11 @@ void main() {
   testWidgets('confirmation prose uses sans typography', (tester) async {
     await tester.pumpWidget(host(const SizedBox()));
     final context = tester.element(find.byType(Scaffold));
-    WorkoutDialogs.showDeleteExerciseDialog(
-      context,
-      exerciseName: 'Bench Press',
+    unawaited(
+      WorkoutDialogs.showDeleteExerciseDialog(
+        context,
+        exerciseName: 'Bench Press',
+      ),
     );
     await tester.pumpAndSettle();
     expect(

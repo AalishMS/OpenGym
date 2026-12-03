@@ -56,10 +56,9 @@ enum UpdateStatus {
 ///    and picks a running or finished download back up after a restart.
 class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
   UpdateProvider({
-    UpdateDownloader downloader = const UpdateDownloader(),
+    this._downloader = const UpdateDownloader(),
     DateTime Function()? clock,
-  }) : _downloader = downloader,
-       _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now;
 
   final UpdateDownloader _downloader;
   final DateTime Function() _clock;

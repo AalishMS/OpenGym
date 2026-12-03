@@ -45,7 +45,7 @@ class StateSwitcher extends StatelessWidget {
       layoutBuilder:
           (current, previous) => Stack(
             alignment: alignment,
-            children: [...previous, if (current != null) current],
+            children: [...previous, ?current],
           ),
       transitionBuilder: _crossing,
       child: child,

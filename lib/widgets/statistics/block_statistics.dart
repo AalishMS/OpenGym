@@ -12,10 +12,10 @@ import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
+import '../rolling_figure.dart';
 import 'block_trend.dart';
 import 'statistics_controls.dart';
 import 'statistics_widgets.dart';
-import '../rolling_figure.dart';
 
 /// Block-to-block progression leads; roomy totals and detail follow below.
 class BlockOverview extends StatefulWidget {

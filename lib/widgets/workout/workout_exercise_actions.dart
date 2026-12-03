@@ -180,7 +180,7 @@ mixin WorkoutExerciseActions<T extends StatefulWidget> on State<T> {
     );
   }
 
-  void deleteExercise(int exerciseIndex) async {
+  Future<void> deleteExercise(int exerciseIndex) async {
     final session = workout.currentSession();
     final exercise = session.exercises[exerciseIndex];
     final confirmed = await WorkoutDialogs.showDeleteExerciseDialog(

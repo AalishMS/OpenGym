@@ -3,8 +3,8 @@ import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/set_template.dart';
-import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/training_week.dart';
+import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/workout_session_initializer.dart';
 

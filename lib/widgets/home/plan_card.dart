@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/workout_plan.dart';
-import '../../services/exercise_catalog.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
@@ -85,7 +85,7 @@ class PlanCard extends StatelessWidget {
               children: [
                 // The grip leads and the … menu trails, so the two targets sit
                 // at opposite ends of the card instead of side by side.
-                if (reorderHandle != null) reorderHandle!,
+                ?reorderHandle,
                 PlanMarker(plan: plan, number: index + 1, count: count),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(

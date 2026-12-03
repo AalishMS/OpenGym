@@ -8,7 +8,7 @@ part of 'training_week.dart';
 
 class TrainingWeekAdapter extends TypeAdapter<TrainingWeek> {
   @override
-  final int typeId = 9;
+  final typeId = 9;
 
   @override
   TrainingWeek read(BinaryReader reader) {

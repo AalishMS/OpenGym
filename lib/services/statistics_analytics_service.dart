@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 
-import 'exercise_catalog.dart';
 import '../models/set.dart' as gym;
 import '../models/statistics.dart';
 import '../models/training_block.dart';
 import '../models/training_week.dart';
 import '../models/workout_session.dart';
 import '../utils/format.dart' as format;
+import 'exercise_catalog.dart';
 
 class StatisticsAnalyticsService {
   const StatisticsAnalyticsService();

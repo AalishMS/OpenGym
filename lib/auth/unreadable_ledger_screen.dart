@@ -86,18 +86,20 @@ Future<List<({String name, String json})>> deviceBackupFiles() async {
 
 Future<void> shareDeviceBackup() async {
   final files = await deviceBackupFiles();
-  await Share.shareXFiles(
-    [
-      for (final file in files)
-        XFile.fromData(
-          utf8.encode(file.json),
-          name: file.name,
-          mimeType: 'application/json',
-        ),
-    ],
-    // A file made from bytes has no name of its own on every platform.
-    fileNameOverrides: [for (final file in files) file.name],
-    text: 'OpenGym Backup',
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [
+        for (final file in files)
+          XFile.fromData(
+            utf8.encode(file.json),
+            name: file.name,
+            mimeType: 'application/json',
+          ),
+      ],
+      // A file made from bytes has no name of its own on every platform.
+      fileNameOverrides: [for (final file in files) file.name],
+      text: 'OpenGym Backup',
+    ),
   );
 }
 

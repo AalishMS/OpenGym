@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io' show File;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -8,29 +7,22 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../widgets/account/sign_out_dialogs.dart';
-import '../widgets/splits/split_dialogs.dart' show splitLimitMessage;
-import '../widgets/motion/app_modals.dart';
-import '../widgets/motion/patient_progress.dart';
-import '../widgets/motion/state_switcher.dart';
-import 'exercise_management_screen.dart';
-import 'login_screen.dart';
-import '../services/exercise_catalog.dart';
 import '../providers/coach_provider.dart';
 import '../providers/settings_provider.dart';
+import '../providers/split_provider.dart';
 import '../providers/training_block_provider.dart';
 import '../providers/update_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
-import '../providers/split_provider.dart';
 import '../services/account_set_aside.dart';
 import '../services/adopt_local_data.dart';
 import '../services/backup_service.dart';
+import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/sample_data_seeder.dart';
 import '../services/supabase_service.dart';
-import '../services/update_service.dart';
 import '../services/sync_service.dart';
+import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/motion.dart';
@@ -38,13 +30,20 @@ import '../theme/radii.dart';
 import '../utils/format.dart';
 import '../utils/scroll_to_top.dart';
 import '../utils/weight_units.dart';
-import '../widgets/app_header.dart';
-import '../widgets/update_dialog.dart';
+import '../widgets/account/sign_out_dialogs.dart';
 import '../widgets/action_progress.dart';
+import '../widgets/app_header.dart';
 import '../widgets/coach/coach_key_entry.dart';
+import '../widgets/motion/app_modals.dart';
+import '../widgets/motion/patient_progress.dart';
+import '../widgets/motion/state_switcher.dart';
 import '../widgets/persistence_dialog.dart';
 import '../widgets/raised_card.dart';
 import '../widgets/segment_track.dart';
+import '../widgets/splits/split_dialogs.dart' show splitLimitMessage;
+import '../widgets/update_dialog.dart';
+import 'exercise_management_screen.dart';
+import 'login_screen.dart';
 
 /// The Coach switch's line while on, and while off, where it also has to say
 /// what turning it on adds and where to find it.
@@ -874,13 +873,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'weekStartsOn': settings.weekStartsOn,
           },
         );
-        await Share.shareXFiles([
-          XFile.fromData(
-            utf8.encode(result.jsonString),
-            name: result.fileName,
-            mimeType: 'application/json',
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [
+              XFile.fromData(
+                utf8.encode(result.jsonString),
+                name: result.fileName,
+                mimeType: 'application/json',
+              ),
+            ],
+            text: 'OpenGym Backup',
           ),
-        ], text: 'OpenGym Backup');
+        );
       },
     );
   }
@@ -889,18 +893,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_busyAction != null || _confirmingMutation) return;
     setState(() => _busyAction = 'Reading backup');
     try {
-      final pickResult = await FilePicker.platform.pickFiles(
+      final pickedFile = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (!context.mounted || pickResult == null || pickResult.files.isEmpty) {
-        return;
-      }
-      final pickedFile = pickResult.files.single;
-      final jsonString =
-          pickedFile.bytes != null
-              ? utf8.decode(pickedFile.bytes!)
-              : await File(pickedFile.path!).readAsString();
+      if (!context.mounted || pickedFile == null) return;
+      final jsonString = utf8.decode(await pickedFile.readAsBytes());
       if (!context.mounted) return;
       final userId = SupabaseService.currentUserId;
       final imported = BackupService.importData(jsonString, userId: userId);

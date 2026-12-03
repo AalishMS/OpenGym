@@ -637,8 +637,8 @@ class OpenUpdateEvent extends UpdatePlatformEvent {
 /// point: it survives the screen turning off, a switch to another app, and the
 /// app being killed. Tests replace this class to drive the provider.
 class UpdateDownloader {
-  /// [httpClient] is for tests; it checks where a download would come from.
-  const UpdateDownloader({http.Client? httpClient}) : _httpClient = httpClient;
+  /// `httpClient` is for tests; it checks where a download would come from.
+  const UpdateDownloader({this._httpClient});
 
   final http.Client? _httpClient;
 

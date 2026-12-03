@@ -1,10 +1,10 @@
-import '../exercise_catalog.dart';
 import '../../data/exercise_library.dart';
 import '../../models/coach_proposal.dart';
 import '../../models/set.dart' as gym;
 import '../../models/split.dart';
 import '../../models/workout_plan.dart';
 import '../../models/workout_session.dart';
+import '../exercise_catalog.dart';
 import '../statistics_analytics_service.dart';
 
 enum ExerciseTrend {

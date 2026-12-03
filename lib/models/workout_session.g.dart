@@ -8,7 +8,7 @@ part of 'workout_session.dart';
 
 class WorkoutSessionAdapter extends TypeAdapter<WorkoutSession> {
   @override
-  final int typeId = 4;
+  final typeId = 4;
 
   @override
   WorkoutSession read(BinaryReader reader) {
@@ -20,7 +20,7 @@ class WorkoutSessionAdapter extends TypeAdapter<WorkoutSession> {
       date: fields[0] as DateTime,
       planName: fields[1] as String,
       exercises: (fields[2] as List).cast<Exercise>(),
-      weekNumber: (fields[3] as num).toInt(),
+      weekNumber: fields[3] == null ? 1 : (fields[3] as num).toInt(),
       id: fields[4] as String?,
       userId: fields[5] as String?,
       planId: fields[6] as String?,

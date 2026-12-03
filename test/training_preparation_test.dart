@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/auth/data_preparation_failure.dart';
 import 'package:gymapp/auth/training_data_gate.dart';
-import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/training_block_migration.dart';
+import 'package:gymapp/services/training_block_restore.dart';
 
 void main() {
   testWidgets('pending replacement failure hides pushed workout content', (

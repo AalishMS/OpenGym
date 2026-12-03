@@ -8,7 +8,7 @@ part of 'split_preference.dart';
 
 class SplitPreferenceAdapter extends TypeAdapter<SplitPreference> {
   @override
-  final int typeId = 7;
+  final typeId = 7;
 
   @override
   SplitPreference read(BinaryReader reader) {

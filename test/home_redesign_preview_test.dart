@@ -6,22 +6,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
-
+import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/split.dart' as gym;
-import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/providers/settings_provider.dart';
+import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
-import 'package:gymapp/providers/split_provider.dart';
-import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/screens/home_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
+import 'package:provider/provider.dart';
 
 import 'support/hive_test_harness.dart';
 

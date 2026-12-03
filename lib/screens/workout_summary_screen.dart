@@ -85,16 +85,18 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       final png = await _encodePng(image);
       if (!mounted) return;
       if (png == null) throw StateError('No image data');
-      await Share.shareXFiles(
-        [
-          XFile.fromData(
-            png.buffer.asUint8List(),
-            mimeType: 'image/png',
-            name: 'opengym-workout.png',
-          ),
-        ],
-        fileNameOverrides: const ['opengym-workout.png'],
-        sharePositionOrigin: origin,
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              png.buffer.asUint8List(),
+              mimeType: 'image/png',
+              name: 'opengym-workout.png',
+            ),
+          ],
+          fileNameOverrides: const ['opengym-workout.png'],
+          sharePositionOrigin: origin,
+        ),
       );
     } catch (error) {
       debugPrint('Could not share workout summary: $error');

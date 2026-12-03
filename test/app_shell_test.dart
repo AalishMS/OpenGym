@@ -4,11 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/app_shell.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -17,19 +12,15 @@ import 'package:gymapp/models/split.dart' as gym;
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/navigation/workout_destination.dart';
+import 'package:gymapp/providers/settings_provider.dart';
+import 'package:gymapp/providers/update_provider.dart';
+import 'package:gymapp/providers/workout_plan_provider.dart';
+import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
-
-import 'package:gymapp/providers/settings_provider.dart';
-import 'package:gymapp/providers/update_provider.dart';
-import 'package:gymapp/providers/workout_plan_provider.dart';
-import 'package:gymapp/providers/workout_session_provider.dart';
-
-import 'support/hive_test_harness.dart';
-import 'support/pump_with_storage.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/breakpoints.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
@@ -37,6 +28,13 @@ import 'package:gymapp/widgets/app_nav_rail.dart';
 import 'package:gymapp/widgets/home/home_plan_row.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/home/up_next_card.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'support/hive_test_harness.dart';
+import 'support/pump_with_storage.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();

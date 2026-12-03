@@ -1,9 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/live_session_index.dart';
+import 'package:hive_ce/hive_ce.dart';
 
 import 'support/hive_test_harness.dart';
 

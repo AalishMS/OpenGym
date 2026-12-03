@@ -1,12 +1,12 @@
 import 'package:uuid/uuid.dart';
 
-import 'exercise_catalog.dart';
 import '../models/exercise.dart';
 import '../models/exercise_template.dart';
 import '../models/set.dart' as gym;
+import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
-import '../models/training_week.dart';
+import 'exercise_catalog.dart';
 
 /// Builds a session only when the caller has no saved data for the requested
 /// plan and week.

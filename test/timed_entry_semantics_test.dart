@@ -1,17 +1,18 @@
 import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/screens/plan_editor_screen.dart';
-import 'package:gymapp/models/exercise.dart';
-import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 
-import 'support/test_fonts.dart';
 import 'support/hive_test_harness.dart';
+import 'support/test_fonts.dart';
 
 void main() {
   final storage = HiveTestHarness();

@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_definition.dart';
 import 'package:gymapp/models/set.dart' as gym;
@@ -14,6 +12,8 @@ import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/exercise_picker_sheet.dart';
 import 'package:gymapp/widgets/exercise_rename_dialog.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/test_fonts.dart';

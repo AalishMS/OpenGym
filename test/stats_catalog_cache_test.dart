@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/statistics.dart';
@@ -10,6 +9,7 @@ import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:provider/provider.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';

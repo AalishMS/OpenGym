@@ -1,8 +1,6 @@
 import 'dart:convert';
-import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/split.dart';
@@ -11,9 +9,11 @@ import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/utils/split_identity.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
-import 'package:gymapp/utils/split_identity.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();

@@ -58,7 +58,7 @@ class TrainingBlockProvider with ChangeNotifier {
     sessions:
         sessionId == null
             ? sessionsForSlot(planId, weekId)
-            : [if (sessionById[sessionId] case final s?) s],
+            : [?sessionById[sessionId]],
     sessionId: sessionId,
   );
 

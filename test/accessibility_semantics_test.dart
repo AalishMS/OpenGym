@@ -9,11 +9,11 @@ import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/screens/workout_screen.dart';
+import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/underline_tab_strip.dart';
+import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
-import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/workout_save_status.dart';
 
 import 'support/accessibility_harness.dart';
@@ -107,9 +107,9 @@ void main() {
               exerciseIndex: 0,
               accent: const Color(0xFF00A8FF),
               recordSetIndexes: const {0},
-              onSetRpeChanged: (_, __, ___) {},
+              onSetRpeChanged: (_, _, _) {},
               onAddSet: (_) {},
-              onDeleteSet: (_, __) {},
+              onDeleteSet: (_, _) {},
               onAddNote: (_) {},
               onRename: (_) {},
               onDeleteExercise: (_) {},

@@ -7,13 +7,18 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # hive_ce_generator writes its imports in its own order, and the file is
+    # rewritten on every build_runner run.
+    - lib/hive_registrar.g.dart
 include: package:flutter_lints/flutter.yaml
 
 linter:
   rules:
-    # Dart 3.12 added private named parameters (`this._field`), and with the
-    # language level at 3.13 this lint asks for them on 19 existing
-    # `: _field = param` initialisers. Those are deliberate (a public name for
-    # callers, a private field), so adopting the new syntax is a separate,
-    # mechanical change, not part of the Hive CE move.
-    prefer_initializing_formals: false
+    # Rules that catch real bugs in this kind of code (async saves and sync
+    # scheduling, listeners and timers), not style.
+    - unawaited_futures
+    - cancel_subscriptions
+    - close_sinks
+    - avoid_void_async
+    - always_declare_return_types
+    - directives_ordering

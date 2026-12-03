@@ -4,7 +4,6 @@ import 'package:uuid/uuid.dart';
 
 import '../data/exercise_library.dart';
 import '../models/exercise_definition.dart';
-import 'exercise_identity_migration.dart';
 import '../models/split.dart';
 import '../models/training_block.dart';
 import '../models/training_week.dart';
@@ -12,6 +11,7 @@ import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../utils/split_identity.dart';
+import 'exercise_identity_migration.dart';
 import 'training_block_graph.dart';
 import 'training_block_migration.dart';
 

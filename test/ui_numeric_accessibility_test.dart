@@ -193,9 +193,9 @@ void main() {
                         annotation: 'PR',
                       ),
                     ],
-                    onChanged: (_, __, ___) {},
+                    onChanged: (_, _, _) {},
                     onDelete: (_) {},
-                    onRpeChanged: (_, __) {},
+                    onRpeChanged: (_, _) {},
                   ),
                   TrainingSnapshot(
                     plans: [plan],

@@ -1,28 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/data/exercise_library.dart';
 import 'package:gymapp/data/workout_presets.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/split_preference.dart';
+import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
-import 'package:gymapp/models/training_block.dart';
+import 'package:gymapp/repositories/split_repository.dart';
+import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/split_install_target.dart';
 import 'package:gymapp/services/training_block_migration.dart';
+import 'package:gymapp/services/workout_preset_installer.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
-import 'package:gymapp/repositories/split_repository.dart';
-import 'package:gymapp/repositories/training_block_repository.dart';
+import 'package:gymapp/utils/split_identity.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
-import 'package:gymapp/services/workout_preset_installer.dart';
-import 'package:gymapp/utils/split_identity.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();

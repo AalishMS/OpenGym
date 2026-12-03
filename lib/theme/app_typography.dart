@@ -85,7 +85,28 @@ class AppTypography {
       ),
       labelSmall: TextStyle(fontSize: 11, height: 1.25, color: secondary),
     );
-    return GoogleFonts.manropeTextTheme(base);
+    // What GoogleFonts.manropeTextTheme does, style by style. Since
+    // google_fonts 9 that method takes material_ui's TextTheme, which is not
+    // the one flutter/material.dart exports, so the type does not fit here.
+    TextStyle? manrope(TextStyle? style) =>
+        GoogleFonts.manrope(textStyle: style);
+    return TextTheme(
+      displayLarge: manrope(base.displayLarge),
+      displayMedium: manrope(base.displayMedium),
+      displaySmall: manrope(base.displaySmall),
+      headlineLarge: manrope(base.headlineLarge),
+      headlineMedium: manrope(base.headlineMedium),
+      headlineSmall: manrope(base.headlineSmall),
+      titleLarge: manrope(base.titleLarge),
+      titleMedium: manrope(base.titleMedium),
+      titleSmall: manrope(base.titleSmall),
+      bodyLarge: manrope(base.bodyLarge),
+      bodyMedium: manrope(base.bodyMedium),
+      bodySmall: manrope(base.bodySmall),
+      labelLarge: manrope(base.labelLarge),
+      labelMedium: manrope(base.labelMedium),
+      labelSmall: manrope(base.labelSmall),
+    );
   }
 
   static TextStyle trainingData({

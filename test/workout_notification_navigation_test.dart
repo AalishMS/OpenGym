@@ -201,22 +201,24 @@ void main() {
       'new notification workout waits behind a busy modal (deleted: $deletedWhileWaiting)',
       (tester) async {
         await openShell(tester);
-        showDialog<void>(
-          context: tester.element(find.byType(AppShell)),
-          barrierDismissible: false,
-          builder:
-              (dialogContext) => PopScope(
-                canPop: false,
-                child: AlertDialog(
-                  title: const Text('Saving split'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Complete'),
-                    ),
-                  ],
+        unawaited(
+          showDialog<void>(
+            context: tester.element(find.byType(AppShell)),
+            barrierDismissible: false,
+            builder:
+                (dialogContext) => PopScope(
+                  canPop: false,
+                  child: AlertDialog(
+                    title: const Text('Saving split'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: const Text('Complete'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+          ),
         );
         await tester.pumpAndSettle();
         await notify(tester, 1);
@@ -240,18 +242,20 @@ void main() {
     (tester) async {
       await openShell(tester);
       final context = tester.element(find.byType(AppShell));
-      showDialog<void>(
-        context: context,
-        builder:
-            (dialogContext) => AlertDialog(
-              title: const Text('Saving'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Done'),
-                ),
-              ],
-            ),
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder:
+              (dialogContext) => AlertDialog(
+                title: const Text('Saving'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
+        ),
       );
       await tester.pumpAndSettle();
       await notify(tester, 1);
@@ -411,22 +415,24 @@ void main() {
     await tester.tap(find.text('Start workout'));
     await tester.pumpAndSettle();
     final context = tester.element(find.byType(WorkoutScreen));
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (dialogContext) => PopScope(
-            canPop: false,
-            child: AlertDialog(
-              title: const Text('Saving'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Complete'),
-                ),
-              ],
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder:
+            (dialogContext) => PopScope(
+              canPop: false,
+              child: AlertDialog(
+                title: const Text('Saving'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Complete'),
+                  ),
+                ],
+              ),
             ),
-          ),
+      ),
     );
     await tester.pumpAndSettle();
     await notify(tester, 1, stop: true);

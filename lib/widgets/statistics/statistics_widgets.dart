@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../services/exercise_catalog.dart';
 import '../../models/statistics.dart';
+import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';

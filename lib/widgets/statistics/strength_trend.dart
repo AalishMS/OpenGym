@@ -9,9 +9,9 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
 import '../motion/state_switcher.dart';
-import 'trend_line.dart';
-import 'training_overview.dart';
 import '../rolling_figure.dart';
+import 'training_overview.dart';
+import 'trend_line.dart';
 
 /// A lift's selected value, plot and period summary on a single open canvas.
 class StrengthTrend extends StatefulWidget {

@@ -1222,7 +1222,7 @@ void main() {
         'date': firstSync.toIso8601String(),
         'data': {
           ...value.toJson(),
-          if (exercises != null) 'exercises': exercises,
+          'exercises': ?exercises,
         },
         'updated_at': serverClock.toIso8601String(),
         'deleted_at': null,
