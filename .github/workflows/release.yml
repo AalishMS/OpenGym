@@ -77,8 +77,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Pinned, not 'stable'. The updater's dependencies need Dart >=3.7, and an
-      # unpinned channel would silently change the toolchain under the release.
+      # Pinned, not 'stable'. The dependencies need Dart >=3.13 and Flutter
+      # >=3.47 (hive_ce_flutter pulls in material_ui 1.12), and an unpinned
+      # channel would silently change the toolchain under the release.
       - name: Set up Flutter 3.47.8
         uses: subosito/flutter-action@v2
         with:

@@ -593,7 +593,7 @@ opens copies with the current Hive, directly and through `HiveService.init`,
 and asserts every value; it then appends to them, compacts them, and writes
 and rereads the same data with the current Hive. Replaying the fixture's
 writes with hive_ce produces files byte for byte identical to the Hive 2.2.3
-ones. Do not regenerate the fixtures with any other Hive: they stand in for
+ones, for every box in the set, including the pre-id int-keyed ones. Do not regenerate the fixtures with any other Hive: they stand in for
 what is already on users' phones (`generate_hive_2_2_3_fixture.dart` records
 how they were made).
 
@@ -603,6 +603,17 @@ What does change:
   Hive 2.2.3 kept whole milliseconds. Old rows have no microseconds to keep, and
   new stamps now read back exactly as they were written (`DateTime.now()` normally
   has microseconds on Android). Whole-millisecond values encode identically.
+  Sync depends on this. The server stamps `updated_at` to the microsecond, and
+  the daily comparison asks whether the local `updatedAt` equals it. A local
+  stamp is now the server's stamp exactly, so the comparison is stable: a
+  workout is not downloaded again on later days. Rows that Hive 2.2.3 saved hold
+  the stamp cut to the millisecond, so the first full pull after the upgrade
+  (the first daily comparison, or the weekly download) finds each of them
+  different, downloads it once and stores the exact stamp, which re-stamps every
+  such row; after that nothing differs. Anything else that compares a stored
+  `DateTime` with an outside value at a coarser grain (the running timer
+  against the native notification's milliseconds in `app_shell.dart`) has to
+  compare at that grain.
 - **Adapters** read numbers through `num` (`(f as num).toInt()`), so a field
   stored as an `int` or a `double` reads back as the declared type.
 - **`initFlutter`** registers `ColorAdapter` and `TimeOfDayAdapter` at type ids

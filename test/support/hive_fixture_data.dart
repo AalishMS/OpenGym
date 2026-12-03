@@ -627,7 +627,7 @@ abstract final class HiveFixtureData {
 
 /// Reduces a stored value to plain data that [equals] can compare exactly,
 /// keeping the distinctions a round trip could lose: int vs double, -0.0,
-/// the exact double bits, a DateTime's instant (milliseconds), a map's key
+/// the exact double bits, a DateTime's instant (milliseconds) and UTC flag, a map's key
 /// types, and every Hive field of every model.
 Object? describeValue(Object? v) {
   switch (v) {
@@ -638,13 +638,14 @@ Object? describeValue(Object? v) {
     case int():
       return 'int:$v';
     case double():
-      final bits = (ByteData(8)
-        ..setFloat64(0, v)).getUint64(0).toRadixString(16);
+      final bits = (ByteData(
+        8,
+      )..setFloat64(0, v)).getUint64(0).toRadixString(16);
       return 'double:$v/$bits';
     case String():
       return v;
     case DateTime():
-      return 'dt:${v.millisecondsSinceEpoch}';
+      return 'dt:${v.millisecondsSinceEpoch}${v.isUtc ? 'Z' : ''}';
     case Uint8List():
       return 'bytes:${v.join(',')}';
     case List():

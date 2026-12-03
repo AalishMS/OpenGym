@@ -1,12 +1,19 @@
-// Writes the binary Hive boxes in this directory. It is NOT a *_test.dart file,
-// so `flutter test` never runs it; run it by hand, on code that depends on
-// `hive` 2.2.3:
+// Records how the binary Hive boxes in this directory were written. It is NOT a
+// *_test.dart file, so `flutter test` never runs it.
+//
+// The boxes were written once, by the app's real adapters on Hive 2.2.3, before
+// the move to hive_ce. They stand in for what is on users' phones, so do not
+// regenerate them with any other Hive: they would then prove nothing. This copy
+// imports hive_ce so that it still compiles; run on hive_ce it would write
+// hive_ce boxes, not Hive 2.2.3 ones.
+//
+// To reproduce the originals, check out the fixture commit (fcd1f73, "capture
+// Hive 2.2.3 fixture boxes", the parent of the move to hive_ce), where this file
+// imports `package:hive/hive.dart` and the project depends on `hive` 2.2.3, and
+// run it there:
 //
 //   flutter test test/fixtures/hive_2_2_3/generate_hive_2_2_3_fixture.dart
 //
-// The boxes here were written once, by the app's real adapters on Hive 2.2.3,
-// before the move to hive_ce. They stand in for what is on users' phones, so do
-// not regenerate them with any other Hive: they would then prove nothing.
 // What the boxes must hold is defined in test/support/hive_fixture_data.dart.
 import 'dart:io';
 

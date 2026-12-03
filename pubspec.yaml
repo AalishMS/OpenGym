@@ -4,7 +4,9 @@ publish_to: 'none'
 version: 1.0.27+28
 
 environment:
-  sdk: ^3.7.0
+  sdk: ^3.13.0
+  # material_ui 1.12 (a dependency of hive_ce_flutter) needs Flutter 3.47.
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:

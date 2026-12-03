@@ -106,6 +106,44 @@ Box<dynamic> _box(String name) => switch (name) {
   _ => Hive.box<dynamic>(name),
 };
 
+/// Writes the whole fixture data set, in the order the generator wrote it, to
+/// the boxes [_openAll] opened: puts, overwrites, deletes, then compaction of
+/// the sessions box.
+Future<void> _writeFixtureData() async {
+  await _write(Hive.box<Split>('splits'), HiveFixtureData.splitOps());
+  await _write(
+    Hive.box<SplitPreference>('split_preferences'),
+    HiveFixtureData.splitPreferenceOps(),
+  );
+  await _write(
+    Hive.box<WorkoutPlan>('workout_plans'),
+    HiveFixtureData.planOps(),
+  );
+  final sessions = Hive.box<WorkoutSession>('workout_sessions');
+  await _write(sessions, HiveFixtureData.sessionOps());
+  await sessions.compact();
+  await _write(
+    Hive.box<TrainingBlock>('training_blocks'),
+    HiveFixtureData.blockOps(),
+  );
+  await _write(
+    Hive.box<TrainingWeek>('training_weeks'),
+    HiveFixtureData.weekOps(),
+  );
+  await _write(
+    Hive.box<WorkoutProgress>('workout_progress'),
+    HiveFixtureData.progressOps(),
+  );
+  await _write(
+    Hive.box<dynamic>('exercise_definitions'),
+    HiveFixtureData.exerciseDefinitionOps(),
+  );
+  await _write(
+    Hive.box<dynamic>('training_operations'),
+    HiveFixtureData.operationOps(),
+  );
+}
+
 void _expectBoxesMatch(Map<String, Map<Object, Object?>> expected) {
   for (final entry in expected.entries) {
     final box = _box(entry.key);
@@ -149,8 +187,8 @@ void main() {
       Hive.init(temp.path);
       await _openAll();
 
-      final session =
-          Hive.box<WorkoutSession>('workout_sessions').get('session-full')!;
+      final session = Hive.box<WorkoutSession>('workout_sessions')
+          .get('session-full')!;
       expect(session.isInBox, isTrue);
       expect(session.exercises.first.sets.first.weight, 102.5);
       expect(session.exercises.first.sets[2].weight, -22.5);
@@ -284,48 +322,8 @@ void main() {
       'round-trip every value, including overwrites, deletes and compaction',
       () async {
         Hive.init(temp.path);
-        await Hive.openBox<Split>('splits');
-        await Hive.openBox<SplitPreference>('split_preferences');
-        await Hive.openBox<WorkoutPlan>('workout_plans');
-        await Hive.openBox<WorkoutSession>('workout_sessions');
-        await Hive.openBox<TrainingBlock>('training_blocks');
-        await Hive.openBox<TrainingWeek>('training_weeks');
-        await Hive.openBox<WorkoutProgress>('workout_progress');
-        await Hive.openBox<dynamic>('exercise_definitions');
-        await Hive.openBox<dynamic>('training_operations');
-
-        await _write(Hive.box<Split>('splits'), HiveFixtureData.splitOps());
-        await _write(
-          Hive.box<SplitPreference>('split_preferences'),
-          HiveFixtureData.splitPreferenceOps(),
-        );
-        await _write(
-          Hive.box<WorkoutPlan>('workout_plans'),
-          HiveFixtureData.planOps(),
-        );
-        final sessions = Hive.box<WorkoutSession>('workout_sessions');
-        await _write(sessions, HiveFixtureData.sessionOps());
-        await sessions.compact();
-        await _write(
-          Hive.box<TrainingBlock>('training_blocks'),
-          HiveFixtureData.blockOps(),
-        );
-        await _write(
-          Hive.box<TrainingWeek>('training_weeks'),
-          HiveFixtureData.weekOps(),
-        );
-        await _write(
-          Hive.box<WorkoutProgress>('workout_progress'),
-          HiveFixtureData.progressOps(),
-        );
-        await _write(
-          Hive.box<dynamic>('exercise_definitions'),
-          HiveFixtureData.exerciseDefinitionOps(),
-        );
-        await _write(
-          Hive.box<dynamic>('training_operations'),
-          HiveFixtureData.operationOps(),
-        );
+        await _openAll();
+        await _writeFixtureData();
         // Read-your-writes before closing, then again from disk.
         _expectBoxesMatch(_expected());
         await Hive.close();
@@ -368,42 +366,43 @@ void main() {
       },
     );
 
-    test(
-      'write the same bytes on disk for the same writes as Hive 2.2.3',
-      () async {
-        // The strongest compatibility statement: replay the fixture's writes with
-        // the current Hive and compare the files byte for byte. Frames embed a
-        // CRC, so equality means the encoding, key frames and ordering match.
-        Hive.init(temp.path);
-        await _openAll();
-        await _write(Hive.box<Split>('splits'), HiveFixtureData.splitOps());
-        await _write(
-          Hive.box<WorkoutPlan>('workout_plans'),
-          HiveFixtureData.planOps(),
-        );
-        final sessions = Hive.box<WorkoutSession>('workout_sessions');
-        await _write(sessions, HiveFixtureData.sessionOps());
-        await sessions.compact();
-        await _write(
-          Hive.box<dynamic>('training_operations'),
-          HiveFixtureData.operationOps(),
-        );
-        await Hive.close();
+    test('write the same bytes on disk for the same writes as Hive 2.2.3', () async {
+      // The strongest compatibility statement: replay the fixture's writes with
+      // the current Hive and compare the files byte for byte. Frames embed a
+      // CRC, so equality means the encoding, key frames and ordering match.
+      Hive.init(temp.path);
+      await _openAll();
+      await _writeFixtureData();
+      await Hive.close();
 
-        for (final name in [
-          'splits',
-          'workout_plans',
-          'workout_sessions',
-          'training_operations',
-        ]) {
-          expect(
-            File('${temp.path}/$name.hive').readAsBytesSync(),
-            File('$_fixtures/$name.hive').readAsBytesSync(),
-            reason: '$name.hive differs from the Hive 2.2.3 file',
-          );
-        }
-      },
-    );
+      for (final name in _expected().keys) {
+        expect(
+          File('${temp.path}/$name.hive').readAsBytesSync(),
+          File('$_fixtures/$name.hive').readAsBytesSync(),
+          reason: '$name.hive differs from the Hive 2.2.3 file',
+        );
+      }
+
+      // The boxes from before ids became keys: `add` with int keys.
+      final legacy = await Directory('${temp.path}/legacy').create();
+      Hive.init(legacy.path);
+      final plans = await Hive.openBox<WorkoutPlan>('workout_plans');
+      for (final plan in HiveFixtureData.legacyPlans()) {
+        await plans.add(plan);
+      }
+      final sessions = await Hive.openBox<WorkoutSession>('workout_sessions');
+      for (final session in HiveFixtureData.legacySessions()) {
+        await sessions.add(session);
+      }
+      await Hive.close();
+      for (final name in ['workout_plans', 'workout_sessions']) {
+        expect(
+          File('${legacy.path}/$name.hive').readAsBytesSync(),
+          File('$_fixtures/legacy_int_keys/$name.hive').readAsBytesSync(),
+          reason: 'legacy $name.hive differs from the Hive 2.2.3 file',
+        );
+      }
+    });
   });
 }
 

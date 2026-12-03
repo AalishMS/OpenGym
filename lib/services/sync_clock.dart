@@ -48,7 +48,8 @@ class SyncClock {
     if (last != null &&
         value.isBefore(last) &&
         last.difference(value) <= holdLimit) {
-      // Hive keeps milliseconds, so the step has to survive being stored.
+      // Keep the step at a whole millisecond: stamps are compared and sent to
+      // the server at that grain, and Hive 2.2.3 stored only milliseconds.
       value = last.add(const Duration(milliseconds: 1));
     }
     _last = value;

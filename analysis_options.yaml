@@ -8,3 +8,12 @@ analyzer:
     - macos/**
     - linux/**
 include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # Dart 3.12 added private named parameters (`this._field`), and with the
+    # language level at 3.13 this lint asks for them on 19 existing
+    # `: _field = param` initialisers. Those are deliberate (a public name for
+    # callers, a private field), so adopting the new syntax is a separate,
+    # mechanical change, not part of the Hive CE move.
+    prefer_initializing_formals: false

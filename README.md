@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Dart-3.7%2B-02569B?logo=flutter&logoColor=white" alt="Dart SDK 3.7 or later">
+  <img src="https://img.shields.io/badge/Dart-3.13%2B-02569B?logo=flutter&logoColor=white" alt="Dart SDK 3.13 or later">
   <img src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white" alt="Platform: Android">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/state%20management-Provider-blueviolet" alt="Provider">
@@ -196,7 +196,7 @@ See [DESIGN.md](DESIGN.md) for architecture and data lifecycle details, and
 | Technology | Purpose |
 |---|---|
 | [Flutter](https://flutter.dev) | Cross-platform UI framework |
-| [Dart](https://dart.dev) 3.7+ | Programming language |
+| [Dart](https://dart.dev) 3.13+ | Programming language |
 | [Provider](https://pub.dev/packages/provider) | State management (ChangeNotifier) |
 | [Hive CE](https://pub.dev/packages/hive_ce) | Local NoSQL database (the maintained fork of Hive) |
 | Flutter canvas | Lightweight dashboard sparkline rendering |
@@ -225,7 +225,7 @@ lib/
 
 ### Prerequisites
 
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) with Dart 3.7 or later
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) with Dart 3.13 or later (Flutter 3.47 or later)
 - Dart SDK (included with Flutter)
 - Android Studio, Xcode, or VS Code (for your target platform)
 

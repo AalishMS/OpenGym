@@ -442,8 +442,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       timerStartedAt: snapshot.isRunning ? snapshot.runningSince : null,
       durationSeconds: snapshot.accumulatedSeconds,
     );
+    // The native snapshot carries whole milliseconds and Hive keeps the
+    // microseconds it was given, so compare at the snapshot's grain: an equal
+    // timer must not rewrite the workout (and mark it unsynced) on relaunch.
     final timerChanged =
-        current.timerStartedAt != reconciled.timerStartedAt ||
+        current.timerStartedAt?.millisecondsSinceEpoch !=
+            reconciled.timerStartedAt?.millisecondsSinceEpoch ||
         current.durationSeconds != reconciled.durationSeconds;
     if (timerChanged && mounted) {
       await context.read<WorkoutSessionProvider>().upsertSession(reconciled);
