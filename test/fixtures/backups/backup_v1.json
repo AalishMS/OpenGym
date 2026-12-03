@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "exportedAt": "2025-03-14T09:30:00.000",
+  "settings": {
+    "weightUnit": "kg",
+    "darkMode": true
+  },
+  "workoutPlans": [
+    {
+      "name": "Push",
+      "exercises": [
+        { "name": "Bench Press", "sets": 3 },
+        { "name": "Overhead Press", "sets": 3 }
+      ]
+    },
+    {
+      "name": "Pull",
+      "exercises": [
+        { "name": "Barbell Row", "sets": 4 }
+      ]
+    }
+  ],
+  "workoutSessions": [
+    {
+      "date": "2025-03-10T18:00:00.000",
+      "planName": "Push",
+      "weekNumber": 1,
+      "exercises": [
+        {
+          "name": "Bench Press",
+          "sets": [
+            { "reps": 8, "weight": 60.0, "rpe": 8, "note": null },
+            { "reps": 8, "weight": 60.0, "rpe": 9, "note": "grindy" }
+          ],
+          "note": "paused reps"
+        }
+      ]
+    },
+    {
+      "date": "2025-03-12T18:00:00.000",
+      "planName": "Pull",
+      "weekNumber": 1,
+      "exercises": [
+        {
+          "name": "Barbell Row",
+          "sets": [
+            { "reps": 10, "weight": 50.0, "rpe": null, "note": null }
+          ],
+          "note": null
+        }
+      ]
+    }
+  ]
+}

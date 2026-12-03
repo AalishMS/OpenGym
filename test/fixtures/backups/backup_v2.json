@@ -1,0 +1,70 @@
+{
+  "version": 2,
+  "exportedAt": "2025-06-02T07:00:00.000",
+  "settings": {
+    "weightUnit": "lb",
+    "darkMode": false
+  },
+  "workoutPlans": [
+    {
+      "id": "3f1c1d52-0a5e-4d6a-9c1b-000000000001",
+      "name": "Push",
+      "exercises": [
+        { "name": "Bench Press", "sets": 3 },
+        { "name": "Overhead Press", "sets": 3 }
+      ],
+      "planColor": 4283215696,
+      "updatedAt": "2025-05-20T10:00:00.000Z",
+      "deletedAt": null
+    },
+    {
+      "id": "3f1c1d52-0a5e-4d6a-9c1b-000000000002",
+      "name": "Legs",
+      "exercises": [
+        { "name": "Back Squat", "sets": 5 }
+      ],
+      "planColor": null,
+      "updatedAt": "2025-05-21T10:00:00.000Z",
+      "deletedAt": null
+    }
+  ],
+  "workoutSessions": [
+    {
+      "id": "3f1c1d52-0a5e-4d6a-9c1b-0000000000a1",
+      "date": "2025-05-26T18:00:00.000",
+      "planName": "Push",
+      "planId": "3f1c1d52-0a5e-4d6a-9c1b-000000000001",
+      "weekNumber": 2,
+      "exercises": [
+        {
+          "name": "Bench Press",
+          "sets": [
+            { "reps": 5, "weight": 135.0, "rpe": 8, "note": null },
+            { "reps": 5, "weight": 135.0, "rpe": 9, "note": null }
+          ],
+          "note": null
+        }
+      ],
+      "updatedAt": "2025-05-26T19:00:00.000Z",
+      "deletedAt": null
+    },
+    {
+      "id": "3f1c1d52-0a5e-4d6a-9c1b-0000000000a2",
+      "date": "2025-05-28T18:00:00.000",
+      "planName": "Legs",
+      "planId": "3f1c1d52-0a5e-4d6a-9c1b-000000000002",
+      "weekNumber": 2,
+      "exercises": [
+        {
+          "name": "Back Squat",
+          "sets": [
+            { "reps": 5, "weight": 185.0, "rpe": 8, "note": "belt" }
+          ],
+          "note": "felt heavy"
+        }
+      ],
+      "updatedAt": "2025-05-28T19:00:00.000Z",
+      "deletedAt": null
+    }
+  ]
+}
