@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -9,26 +7,16 @@ import 'package:provider/provider.dart';
 import '../services/exercise_catalog.dart';
 import '../data/plan_colors.dart';
 import '../models/exercise.dart';
-import '../models/set.dart' as gym;
-import '../models/training_block.dart';
 import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
-import '../models/workout_session.dart';
 import '../navigation/app_navigation_observer.dart';
 import '../navigation/workout_destination.dart';
 import '../providers/training_block_provider.dart';
 import '../providers/workout_plan_provider.dart';
+import '../providers/workout_controller.dart';
 import '../providers/workout_session_provider.dart';
-import '../repositories/training_block_repository.dart';
-import '../services/hive_service.dart';
-import '../services/plan_exercise_swap.dart';
-import '../services/running_timer_conflicts.dart';
-import '../services/live_record_tracker.dart';
-import '../services/sync_service.dart';
 import '../services/tutorial_preferences.dart';
-import '../services/workout_progression_service.dart';
-import '../services/workout_session_initializer.dart';
 import '../services/workout_timer_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -36,7 +24,6 @@ import '../theme/motion.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
 import '../utils/haptics.dart';
-import '../utils/set_history.dart';
 import '../widgets/app_header.dart';
 import '../widgets/exercise_picker_sheet.dart';
 import '../widgets/exercise_rename_dialog.dart';
@@ -91,11 +78,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   bool displaysSession(String sessionId) =>
-      _weeks.isNotEmpty && _savedSessionForWeek(_currentWeek)?.id == sessionId;
+      _c.weeks.isNotEmpty &&
+      _c.savedSessionForWeek(_c.currentWeek)?.id == sessionId;
 
   @override
   bool get canHandleNotification =>
-      mounted && !_isSaving && !_isNavigating && _timerAction == null;
+      mounted && !_c.isSaving && !_c.isNavigating && _c.timerAction == null;
 
   @override
   Future<bool> handleNotification({
@@ -106,42 +94,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     return true;
   }
 
-  List<String> _weeks = [];
-  Map<String, TrainingWeek> _weekById = {};
-  List<TrainingBlock> _blocks = [];
-  Map<String, List<TrainingWeek>> _weeksByBlock = {};
-  final Map<String, String> _viewedWeekByBlock = {};
-  late final TrainingBlockProvider _training;
-  late final bool _ownsTraining;
-  late final TrainingBlockRepository _structure;
-  late final WorkoutProgressionService _progression;
-  late final RunningTimerConflicts _timerConflicts = RunningTimerConflicts(
-    writeSession:
-        (session) =>
-            context.read<WorkoutSessionProvider>().upsertSession(session),
-  );
+  /// The workout's state and the writes that change it.
+  late final WorkoutController _c;
   bool _boundaryShowing = false;
-  bool _progressError = false;
-  final ValueNotifier<DateTime> _now = ValueNotifier(DateTime.now());
-  List<WorkoutSession> _previousRows = [];
-  final Map<String, List<gym.Set>> _previousSets = {};
-  late final LiveRecordTracker _records = LiveRecordTracker(
-    splitId: () => widget.plan.splitId,
-  );
-  int _currentWeekIndex = 0;
-  final Map<String, WorkoutSession> _weekSessions = {};
-  bool _hasUnsavedChanges = false;
-  int _draftRevision = 0;
-  Future<bool>? _saveFuture;
-  bool _isNavigating = false;
-  bool _isSaving = false;
-  String? _saveError;
 
   /// The last save error shown, kept while its line folds away.
   String? _shownSaveError;
-  String? _timerAction;
-  bool _confirmingFinish = false;
-  Timer? _ticker;
   WorkoutSessionProvider? _sessionProvider;
   bool _didShowInitialLogConfirmation = false;
 
@@ -165,29 +123,21 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   @override
   void initState() {
     super.initState();
-    final provided = context.read<TrainingBlockProvider?>();
-    _ownsTraining = provided == null || provided.splitId != widget.plan.splitId;
-    _training =
-        !_ownsTraining
-            ? provided!
-            : TrainingBlockProvider(
-              splitIdProvider: () => widget.plan.splitId,
-              ownerId: () => widget.plan.userId,
-            );
-    _structure = TrainingBlockRepository(ownerId: () => widget.plan.userId);
-    _progression = WorkoutProgressionService(
-      ownerId: () => widget.plan.userId,
-      writeSession:
-          (session) =>
-              context.read<WorkoutSessionProvider>().upsertSession(session),
-    );
-    _loadStructure(initial: true);
-    _training.addListener(_onTrainingChanged);
+    _c = WorkoutController(
+      plan: widget.plan,
+      destination: widget.destination,
+      provided: context.read<TrainingBlockProvider?>(),
+      sessions: () => context.read<WorkoutSessionProvider>(),
+      showMessage: _showMessage,
+      confirmPauseOther:
+          (conflict) =>
+              WorkoutConfirmDialogs.pauseOtherAndStart(context, conflict),
+    )..addListener(_onChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _sessionProvider =
           context.read<WorkoutSessionProvider>()
-            ..addListener(_reloadCurrentSession);
+            ..addListener(_c.reloadFromSessions);
       await _prepareEntry();
       if (!mounted) return;
       if (widget.showLogConfirmationOnOpen && !_didShowInitialLogConfirmation) {
@@ -195,6 +145,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         _stopWorkout();
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(WorkoutScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _c
+      ..plan = widget.plan
+      ..destination = widget.destination;
   }
 
   @override
@@ -207,237 +165,33 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   void dispose() {
-    _ticker?.cancel();
-    _now.dispose();
-    _training.removeListener(_onTrainingChanged);
-    if (_ownsTraining) _training.dispose();
-    _sessionProvider?.removeListener(_reloadCurrentSession);
+    _sessionProvider?.removeListener(_c.reloadFromSessions);
+    _c
+      ..removeListener(_onChanged)
+      ..dispose();
     _log.dispose();
     _planTabs?.dispose();
     super.dispose();
   }
 
-  void _reloadCurrentSession() {
-    if (!mounted || _hasUnsavedChanges || _isSaving || _timerAction != null) {
-      return;
-    }
-    _training.reload();
-  }
+  void _onChanged() => setState(() {});
 
-  void _onTrainingChanged() {
-    if (!mounted || _hasUnsavedChanges || _isSaving || _timerAction != null) {
-      return;
-    }
-    _loadStructure();
-    setState(() {});
-  }
-
-  void _loadStructure({bool initial = false}) {
-    final selected = _weeks.isEmpty ? null : _currentWeek;
-    _blocks = _training.blocks;
-    _weekById = _training.weekById;
-    _weeksByBlock = _training.weeksByBlockForPlan(widget.plan.id ?? '');
-    _weeks = [
-      for (final block in _blocks)
-        for (final week in _weeksByBlock[block.id] ?? <TrainingWeek>[]) week.id,
-    ];
-    if (_weeks.isEmpty) return;
-    if (!_hasUnsavedChanges) {
-      _weekSessions.removeWhere(
-        (_, session) =>
-            session.id != null &&
-            HiveService.getSessionById(session.id!) == null,
-      );
-    }
-    final intent = widget.destination;
-    final exact =
-        intent?.sessionId == null
-            ? null
-            : HiveService.getSessionById(intent!.sessionId!);
-    final requested =
-        initial ? exact?.trainingWeekId ?? intent?.weekId : selected;
-    final destination =
-        requested != null && _weeks.contains(requested)
-            ? requested
-            : _training.progressByPlan[widget.plan.id]?.activeWeekId;
-    _currentWeekIndex =
-        destination != null && _weeks.contains(destination)
-            ? _weeks.indexOf(destination)
-            : 0;
-    if (initial &&
-        exact != null &&
-        exact.deletedAt == null &&
-        exact.trainingWeekId == _currentWeek) {
-      _weekSessions[_currentWeek] = exact;
-    }
-    _loadSessionForCurrentWeek();
-  }
-
-  void _loadSessionForCurrentWeek() {
-    if (_weeks.isEmpty) return;
-    _viewedWeekByBlock[_selectedWeek.blockId] = _currentWeek;
-    final saved = _savedSessionForWeek(_currentWeek);
-    if (saved != null) {
-      _weekSessions[_currentWeek] = saved;
-      _syncTicker(saved);
-    } else {
-      _ticker?.cancel();
-      _ticker = null;
-    }
-    _previousRows =
-        widget.plan.id == null
-            ? []
-            : _training.previous(
-              widget.plan.id!,
-              _currentWeek,
-              excludingSessionId: saved?.id,
-            );
-    _previousSets.clear();
-    _records.reset();
-  }
-
-  /// Runs when a value entry closes: a set that has just become a record
-  /// gets the record haptic along with its PR mark.
-  void _celebrateNewRecords() {
-    if (_records.celebrate(_getOrCreateSession())) Haptics.celebrate();
-  }
-
-  WorkoutSession? _savedSessionForWeek(String week) {
-    final selected = _weekSessions[week];
-    if (selected != null) {
-      final latest =
-          selected.id == null ? null : HiveService.getSessionById(selected.id!);
-      return latest ?? selected;
-    }
-    if (widget.plan.id == null) return null;
-    return _training.destination(widget.plan.id!, week);
-  }
-
-  List<gym.Set> _previousFor(String name) => _previousSets.putIfAbsent(
-    name.trim().toLowerCase(),
-    () => exerciseSetsFromOrderedHistory(_previousRows, name),
-  );
-
-  void _syncTicker(WorkoutSession session) {
-    if (session.isTimerRunning) {
-      _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) _now.value = DateTime.now();
-      });
-    } else {
-      _ticker?.cancel();
-      _ticker = null;
-    }
-  }
-
-  gym.Set? _getLastSetForExerciseInPlan(String name) =>
-      _previousFor(name).lastOrNull;
-
-  Future<void> _onWeekChanged(String weekId) async {
-    await _saveBeforeNavigation(() {
-      _training.reload();
-      if (!_weeks.contains(weekId)) return;
-      setState(() => _currentWeekIndex = _weeks.indexOf(weekId));
-      _loadSessionForCurrentWeek();
-    });
-  }
-
-  Future<bool> _autoSave() =>
-      _saveFuture ??= _persistDraft().whenComplete(() => _saveFuture = null);
-
-  Future<bool> _persistDraft() async {
-    final provider = context.read<WorkoutSessionProvider>();
-    setState(() {
-      _isSaving = true;
-      _saveError = null;
-    });
-    try {
-      while (mounted) {
-        var session = _getOrCreateSession();
-        if (!_hasUnsavedChanges) return true;
-        final saved =
-            session.id == null ? null : HiveService.getSessionById(session.id!);
-        if (saved != null &&
-            (saved.deletedAt != null ||
-                (saved.isCompleted && !session.isCompleted))) {
-          // A synced deletion/completion must also survive Back's autosave.
-          // Edits to a log that is already completed here save normally.
-          _weekSessions[_currentWeek] = saved;
-          _hasUnsavedChanges = false;
-          return true;
-        }
-        if (!_hasUnsavedChanges && saved == null) return true;
-        final hasSets = session.exercises.any((e) => e.sets.isNotEmpty);
-        if (!hasSets && !_hasUnsavedChanges) return true;
-        final revision = _draftRevision;
-        final week = _currentWeek;
-        // Keep the identity assigned by the first write for subsequent edits.
-        session = session.copyWith(
-          planId: widget.plan.id,
-          // A log keeps the name it was recorded under if the plan is renamed.
-          planName: session.isCompleted ? session.planName : widget.plan.name,
-          weekNumber: _weekById[week]!.number,
-          trainingWeekId: week,
-          splitId: widget.plan.splitId,
-        );
-        _weekSessions[week] = session;
-        await provider.upsertSession(session);
-        if (revision == _draftRevision) {
-          _hasUnsavedChanges = false;
-          // A structural reload may have been deferred while this edit was
-          // unsaved. Rebuild from the canonical row after persisting its values.
-          if (!identical(_weekById, _training.weekById)) {
-            _loadStructure();
-          }
-          return true;
-        }
-        // Edits made during that write must be flushed before navigation.
-      }
-    } catch (exception) {
-      debugPrint('Failed to save workout draft: $exception');
-      _hasUnsavedChanges = true;
-      if (mounted) {
-        setState(
-          () =>
-              _saveError =
-                  'Could not save the workout. Your edits are still here.',
-        );
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not save the workout. Your edits are still here. Try again.',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-    return false;
-  }
-
-  Future<void> _saveBeforeNavigation(
-    VoidCallback navigate, {
-    bool leavesScreen = false,
-  }) async {
-    if (_isNavigating || _timerAction != null || !mounted) return;
-    setState(() => _isNavigating = true);
-    final saved = await _autoSave();
+  void _showMessage(String message) {
     if (!mounted) return;
-    if (saved) navigate();
-    if (!saved || !leavesScreen) {
-      setState(() => _isNavigating = false);
-    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _handleBack() async {
-    if (_isNavigating || _timerAction != null || !mounted) return;
+    if (_c.isNavigating || _c.timerAction != null || !mounted) return;
     // The keypad owns a LocalHistoryEntry. A pop consumes that entry without
     // leaving this route, so it must not set the screen's navigation lock.
     if (ModalRoute.of(context)?.willHandlePopInternally ?? false) {
       Navigator.pop(context);
       return;
     }
-    await _saveBeforeNavigation(
+    await _c.saveBeforeNavigation(
       () => Navigator.pop(context),
       leavesScreen: true,
     );
@@ -485,7 +239,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       context.read<WorkoutPlanProvider>().plans,
     );
     if (index == currentIndex) return;
-    if (_isNavigating || _timerAction != null) {
+    if (_c.isNavigating || _c.timerAction != null) {
       // Busy, so nothing switches; a log that followed the finger goes back.
       _settlePlanSwipe(velocity);
       return;
@@ -504,7 +258,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
     final replaced = ModalRoute.of(context);
     final tabs = _planTabs;
-    await _saveBeforeNavigation(() {
+    await _c.saveBeforeNavigation(() {
       setState(() => _handedOver = true);
       Navigator.pushReplacement(
         context,
@@ -519,244 +273,15 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       );
     }, leavesScreen: true);
     // A failed save pushes nothing: the log comes back.
-    if (mounted && !_isNavigating) _settlePlanSwipe();
-  }
-
-  String get _currentWeek => _weeks[_currentWeekIndex];
-  TrainingWeek get _selectedWeek => _weekById[_currentWeek]!;
-  WorkoutProgress? get _progress => _training.progressByPlan[widget.plan.id];
-  bool get _activeSlot =>
-      _progress?.activeWeekId == _currentWeek &&
-      _progress?.state == WorkoutProgressState.ready;
-  String get _contextLabel =>
-      '${_blocks.firstWhere((b) => b.id == _selectedWeek.blockId).name} · Week ${_selectedWeek.number}';
-  bool _canUseTimer(WorkoutSession session) =>
-      _activeSlot ||
-      (widget.destination?.sessionId == session.id &&
-          session.id != null &&
-          session.hasStarted);
-
-  /// The plan as saved now. A sync from another device can rewrite the saved
-  /// plan while this screen is open, so a week opened afterwards must not be
-  /// built from the copy this screen was pushed with.
-  WorkoutPlan get _livePlan => _savedPlan ?? widget.plan;
-
-  /// The plan in storage, or null once it has been deleted or has left this
-  /// split. Anything that writes the plan must start from this and never
-  /// from [_livePlan]'s fallback, which would save the copy this screen was
-  /// pushed with over a deletion.
-  WorkoutPlan? get _savedPlan {
-    final id = widget.plan.id;
-    final saved = id == null ? null : HiveService.getPlanById(id);
-    return saved != null &&
-            saved.deletedAt == null &&
-            saved.splitId == widget.plan.splitId
-        ? saved
-        : null;
-  }
-
-  WorkoutSession _getOrCreateSession() {
-    if (_weekSessions[_currentWeek] case final session?) return session;
-    final session = _initializeSession(
-      existingSession: _savedSessionForWeek(_currentWeek),
-    );
-    _weekSessions[_currentWeek] = session;
-    return session;
-  }
-
-  /// Builds the selected week's workout, or returns [existingSession] when it
-  /// is saved. A week with no saved data carries over the exercises of this
-  /// plan's last logged workout, with the plan's edits since applied, and
-  /// starts from the previous week's logged sets. Saved drafts and logs are
-  /// never changed.
-  WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
-    final planId = widget.plan.id;
-    return WorkoutSessionInitializer.initialize(
-      plan: _livePlan,
-      week: _selectedWeek,
-      existingSession: existingSession,
-      previousSession:
-          planId == null ? null : _training.source(planId, _currentWeek),
-      lastSession:
-          planId == null
-              ? null
-              : _training.previous(planId, _currentWeek).firstOrNull,
-    );
-  }
-
-  void _updateSession(WorkoutSession session) {
-    if (_getOrCreateSession().deletedAt != null) return;
-    _weekSessions[_currentWeek] = session;
-    _hasUnsavedChanges = true;
-    _draftRevision++;
-    setState(() {});
-  }
-
-  Future<void> _toggleTimer() async {
-    if (_timerAction != null || _isNavigating || _isSaving) return;
-    final current = _getOrCreateSession();
-    if (current.isCompleted) return;
-    setState(
-      () =>
-          _timerAction =
-              current.isTimerRunning ? 'Pausing workout' : 'Starting workout',
-    );
-    try {
-      await _persistTimerChange(current);
-    } catch (error) {
-      debugPrint('Failed to change workout timer: $error');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not change the timer. Your workout is still here. Try again.',
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _timerAction = null);
-    }
-  }
-
-  Future<void> _persistTimerChange(WorkoutSession current) async {
-    // Save entered sets first. Timer state is published only after its write.
-    if (!await _autoSave() || !mounted) return;
-    current = _getOrCreateSession();
-    if (!_canUseTimer(current)) return;
-    if (current.isCompleted || current.deletedAt != null) return;
-    final week = _currentWeek;
-    if (current.id != null && HiveService.getSessionById(current.id!) == null) {
-      // Start is an explicit draft-creation action. Persist its stable identity
-      // before asking about another timer, then re-read it after confirmation.
-      _hasUnsavedChanges = true;
-      _draftRevision++;
-      if (!await _autoSave() || !mounted) return;
-      current = _getOrCreateSession();
-    }
-
-    if (current.isTimerRunning) {
-      final paused = current.copyWith(
-        timerStartedAt: null,
-        durationSeconds: current.elapsedSeconds(),
-      );
-      await context.read<WorkoutSessionProvider>().upsertSession(paused);
-      _weekSessions[week] = paused;
-      _syncTicker(paused);
-      _hasUnsavedChanges = false;
-      await _updateTimerNotification(
-        () => WorkoutTimerNotificationService.instance.pause(paused),
-      );
-      if (mounted) setState(() {});
-      return;
-    }
-
-    var other = await _timerConflicts.otherRunning(
-      current.id,
-      isActive: () => mounted,
-    );
-    if (!mounted) return;
-    while (other != null) {
-      final conflict = other;
-      final switchWorkout = await WorkoutConfirmDialogs.pauseOtherAndStart(
-        context,
-        conflict,
-      );
-      if (!switchWorkout || !mounted) return;
-      final paused = await _timerConflicts.pause(conflict);
-      if (paused != null) {
-        await _updateTimerNotification(
-          () => WorkoutTimerNotificationService.instance.pause(paused),
-        );
-      }
-      if (!mounted) return;
-      other = await _timerConflicts.otherRunning(
-        current.id,
-        isActive: () => mounted,
-      );
-      if (!mounted) return;
-    }
-
-    // The current draft can also change through sync while confirmation is
-    // open. Never overwrite newer sets or restart a finished/deleted session.
-    if (current.id != null) {
-      final latest = HiveService.getSessionById(current.id!);
-      if ((latest == null && current.hasStarted) || latest?.deletedAt != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('This workout was deleted. Reopen it from Home.'),
-          ),
-        );
-        return;
-      }
-      if (latest != null) {
-        current = latest;
-        _weekSessions[week] = latest;
-        _syncTicker(latest);
-      }
-      if (latest?.isCompleted == true || latest?.isTimerRunning == true) {
-        setState(() {});
-        return;
-      }
-    }
-
-    final now = DateTime.now();
-    final started = current.copyWith(
-      date: current.startedAt == null ? now : current.date,
-      startedAt: current.startedAt ?? now,
-      timerStartedAt: now,
-      durationSeconds: current.durationSeconds ?? 0,
-      planId: widget.plan.id,
-      splitId: widget.plan.splitId,
-    );
-    await context.read<WorkoutSessionProvider>().upsertSession(started);
-    _weekSessions[week] = started;
-    _syncTicker(started);
-    _hasUnsavedChanges = false;
-    Haptics.confirm();
-    await _updateTimerNotification(() async {
-      final notificationsAllowed =
-          current.hasStarted ||
-          await WorkoutTimerNotificationService.instance.requestPermission();
-      await WorkoutTimerNotificationService.instance.show(started);
-      if (!notificationsAllowed && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Allow notifications to use workout timer controls outside the app.',
-            ),
-          ),
-        );
-      }
-    });
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _updateTimerNotification(Future<void> Function() update) async {
-    try {
-      await update();
-    } catch (error) {
-      debugPrint('Failed to update timer notification: $error');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Workout saved. Notification controls could not be updated. Use the timer here.',
-            ),
-          ),
-        );
-      }
-    }
+    if (mounted && !_c.isNavigating) _settlePlanSwipe();
   }
 
   Future<void> _stopWorkout() async {
-    if (_timerAction != null || _isNavigating || _isSaving) return;
-    final draft = _getOrCreateSession();
+    if (_c.timerAction != null || _c.isNavigating || _c.isSaving) return;
+    final draft = _c.currentSession();
     if (draft.isCompleted || !draft.hasStarted) return;
     final duration = formatDuration(draft.elapsedSeconds());
-    setState(() {
-      _timerAction = 'Logging workout';
-      _confirmingFinish = true;
-    });
+    _c.beginLogging();
     try {
       final confirmed = await WorkoutConfirmDialogs.logWorkout(
         context,
@@ -766,26 +291,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         await WorkoutTimerNotificationService.instance.acknowledgeStop();
         return;
       }
-      setState(() => _confirmingFinish = false);
+      _c.loggingConfirmed();
 
       try {
-        final provider = context.read<WorkoutSessionProvider>();
-        if (!await _autoSave() || !mounted) return;
-        if (!_canUseTimer(draft)) return;
-        final result = await _progression.complete(draft.id!);
-        provider.loadSessions();
-        _training.reload();
-        SyncService.instance.scheduleSync();
-        _weekSessions[_currentWeek] = result.session;
-        _progressError = result.progressPending;
-        // The listener defers structural updates while logging is in progress.
-        // Reveal newly available weeks while keeping the completed log selected.
-        _loadStructure();
-        await _updateTimerNotification(
-          WorkoutTimerNotificationService.instance.dismiss,
-        );
-        if (!mounted) return;
-        setState(() {});
+        final result = await _c.complete(draft);
+        if (result == null || !mounted) return;
         Haptics.celebrate();
         unawaited(
           Navigator.of(context).push(
@@ -806,43 +316,22 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _timerAction = null;
-          _confirmingFinish = false;
-        });
-      }
+      if (mounted) _c.endLogging();
     }
   }
 
   Future<void> _discardCurrentWorkout() async {
-    if (_timerAction != null || _isNavigating || _isSaving) return;
-    final draft = _getOrCreateSession();
+    if (_c.timerAction != null || _c.isNavigating || _c.isSaving) return;
+    final draft = _c.currentSession();
     if (draft.isCompleted) return;
     if (!await WorkoutConfirmDialogs.discard(context, draft) || !mounted) {
       return;
     }
-    _ticker?.cancel();
-    _ticker = null;
-    if (draft.id != null) {
-      await context.read<WorkoutSessionProvider>().deleteSession(draft.id!);
-      final notification =
-          await WorkoutTimerNotificationService.instance.snapshot();
-      if (notification?.sessionId == draft.id) {
-        await WorkoutTimerNotificationService.instance.dismiss();
-      }
-    }
-    // The discarded draft is gone, so the week opens exactly as it would on a
-    // fresh visit: the same starting values reopening it later would show.
-    final clean = _initializeSession();
-    setState(() {
-      _weekSessions[_currentWeek] = clean;
-      _hasUnsavedChanges = false;
-    });
+    await _c.discard(draft);
   }
 
   void _addEmptyExercise() {
-    final session = _getOrCreateSession();
+    final session = _c.currentSession();
     showExercisePickerSheet(
       context,
       selectedExerciseNames: const <String>[],
@@ -855,40 +344,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       ),
       onAdd: (_) {},
       onRemove: (_) {},
-      onAddIdentified: (name, exerciseId) {
-        final currentSession = _getOrCreateSession();
-        final normalizedName = exerciseId;
-        if (currentSession.exercises.any(
-          (exercise) =>
-              ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
-              normalizedName,
-        )) {
-          return;
-        }
-        final updatedExercises = List<Exercise>.from(currentSession.exercises);
-        updatedExercises.add(
-          Exercise(name: name, exerciseId: exerciseId, sets: [], note: null),
-        );
-        _updateSession(currentSession.copyWith(exercises: updatedExercises));
-        _autoSave();
-      },
-      onRemoveIdentified: (name, exerciseId) {
-        final currentSession = _getOrCreateSession();
-        final normalizedName = exerciseId;
-        final updatedExercises =
-            currentSession.exercises
-                .where(
-                  (exercise) =>
-                      ExerciseCatalog.identity(
-                        exercise.name,
-                        exercise.exerciseId,
-                      ) !=
-                      normalizedName,
-                )
-                .toList();
-        _updateSession(currentSession.copyWith(exercises: updatedExercises));
-        _autoSave();
-      },
+      onAddIdentified: _c.addExercise,
+      onRemoveIdentified: (name, exerciseId) => _c.removeExercise(exerciseId),
     );
   }
 
@@ -897,7 +354,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// occurrence shows its movement's catalog name, so the new name appears
   /// here, in other weeks and in past logs at once.
   Future<void> _showExerciseRenameDialog(int exerciseIndex) async {
-    final session = _getOrCreateSession();
+    final session = _c.currentSession();
     final exercise = session.exercises[exerciseIndex];
     final outcome = await showExerciseRenameDialog(
       context,
@@ -907,9 +364,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     );
     if (outcome == null || !mounted) return;
     // A merge changes which history Previous values and records come from.
-    _previousSets.clear();
-    _records.reset();
-    setState(() {});
+    _c.forgetHistory();
     if (outcome case ExerciseMerged(:final into)) {
       ScaffoldMessenger.of(
         context,
@@ -917,21 +372,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
   }
 
-  /// Swaps another movement into this workout, keeping the set count. Like
-  /// any lineup change, the next week carries the swap over. The plan keeps
-  /// its own lineup unless the user also changes it in the prompt that
-  /// follows (see [_offerPlanSwap]).
-  ///
-  /// Sets take the new movement's latest logged weights and reps in this
-  /// split, or weight 0 with the replaced exercise's reps when it has none.
-  /// RPE, set notes and the exercise note are cleared. The replacement gets
-  /// the chosen catalog identity, so its own history and measurement apply.
+  /// Swaps another movement into this workout (see
+  /// [WorkoutController.replaceExercise]), then offers the swap to the plan.
   Future<void> _replaceExercise(int exerciseIndex) async {
-    final session = _getOrCreateSession();
+    final session = _c.currentSession();
     if (session.isCompleted) return;
     final replaced = session.exercises[exerciseIndex];
     String key(Exercise e) => ExerciseCatalog.identity(e.name, e.exerciseId);
-    final replacedId = key(replaced);
     final picked = await pickSingleExercise(
       context,
       title:
@@ -940,82 +387,30 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       userId: session.userId,
     );
     if (picked == null || !mounted) return;
-    final current = _getOrCreateSession();
-    final pickedId = ExerciseCatalog.canonicalId(picked.exerciseId);
-    if (current.isCompleted ||
-        exerciseIndex >= current.exercises.length ||
-        key(current.exercises[exerciseIndex]) != replacedId) {
-      return;
-    }
-    if (current.exercises.any((e) => key(e) == pickedId)) {
+    if (!_c.stillHas(exerciseIndex, key(replaced))) return;
+    if (_c.hasExercise(picked.exerciseId)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${picked.name} is already in this workout.')),
       );
       return;
     }
-    final history = previousExerciseSets(
-      HiveService.getCompletedSessions(splitId: widget.plan.splitId),
-      // A catalog ID resolves exactly like a stored occurrence identity.
-      picked.exerciseId,
-      splitId: widget.plan.splitId,
-      excludingSessionId: current.id,
-    );
-    final updated = List<Exercise>.from(current.exercises);
-    updated[exerciseIndex] = Exercise(
+    final offer = _c.replaceExercise(
+      exerciseIndex,
+      replaced: replaced,
       name: picked.name,
       exerciseId: picked.exerciseId,
-      sets: [
-        for (var i = 0; i < replaced.sets.length; i++)
-          history.isEmpty
-              ? gym.Set(weight: 0, reps: replaced.sets[i].reps)
-              : gym.Set(
-                weight: history[math.min(i, history.length - 1)].weight,
-                reps: history[math.min(i, history.length - 1)].reps,
-              ),
-      ],
     );
-    // Which listing of the movement this was, for a plan that has it twice.
-    final occurrence =
-        current.exercises
-            .take(exerciseIndex)
-            .where((e) => key(e) == replacedId)
-            .length;
-    _updateSession(current.copyWith(exercises: updated));
-    if (!await _autoSave() || !mounted) return;
-    await _offerPlanSwap(
-      from: replacedId,
-      fromName: ExerciseCatalog.label(replaced.name, replaced.exerciseId),
-      to: picked.exerciseId,
-      toName: picked.name,
-      occurrence: occurrence,
-      history: history,
-    );
+    if (!await _c.autoSave() || !mounted) return;
+    await _offerPlanSwap(offer);
   }
 
   /// After a swap in the workout, asks whether the plan should have it too.
   ///
   /// The workout, and the weeks that carry it over, already have the swap;
   /// the plan keeps its own lineup unless the user says otherwise here.
-  /// Nothing is asked when the plan has no such exercise to swap (it was
-  /// added in a workout) or already lists the replacement.
-  Future<void> _offerPlanSwap({
-    required String from,
-    required String fromName,
-    required String to,
-    required String toName,
-    required int occurrence,
-    required List<gym.Set> history,
-  }) async {
-    bool applies(WorkoutPlan? plan) =>
-        plan != null &&
-        PlanExerciseSwap.canApply(
-          plan,
-          from: from,
-          to: to,
-          occurrence: occurrence,
-        );
-    final offered = _savedPlan;
-    if (offered == null || !applies(offered)) return;
+  Future<void> _offerPlanSwap(PlanSwapOffer offer) async {
+    final offered = _c.planForSwap(offer);
+    if (offered == null) return;
     final plans = context.read<WorkoutPlanProvider>();
     final planName = offered.name;
     final changed = await showAppDialog<bool>(
@@ -1025,192 +420,41 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           (_) => PersistenceDialog(
             title: 'Also change the plan?',
             content: Text(
-              '$toName replaced $fromName in this workout. Change it in the '
-              '$planName plan too?',
+              '${offer.toName} replaced ${offer.fromName} in this workout. '
+              'Change it in the $planName plan too?',
             ),
             cancelLabel: 'Keep plan',
             actionLabel: 'Change plan',
             progressLabel: 'Changing plan',
             failureMessage:
                 'Could not change the plan. Try again or keep the plan.',
-            onPersist:
-                // Read and written under the sync gate. A sync may have
-                // changed or deleted the plan while this was open, and one
-                // landing between the check and the write would be undone.
-                () => SyncService.instance.runExclusiveLocalMutation(() async {
-                  final plan = _savedPlan;
-                  if (plan == null || !applies(plan)) {
-                    throw StateError('The plan changed.');
-                  }
-                  await plans.updatePlan(
-                    PlanExerciseSwap.apply(
-                      plan,
-                      from: from,
-                      to: to,
-                      name: toName,
-                      occurrence: occurrence,
-                      history: history,
-                    ),
-                  );
-                }),
+            onPersist: () => _c.swapInPlan(offer, plans),
           ),
     );
     if (changed != true || !mounted) return;
-    // This workout has now seen the plan's swap. Recording it keeps the next
-    // week from reading the replacement as an exercise the plan gained since.
-    final session = _getOrCreateSession();
-    final lineup = PlanExerciseSwap.inLineup(
-      session.planExerciseIds,
-      from: from,
-      to: to,
-      occurrence: occurrence,
+    await _c.adoptPlanSwap(offer);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$planName plan now has ${offer.toName}')),
     );
-    if (!session.isCompleted &&
-        lineup != null &&
-        !listEquals(lineup, session.planExerciseIds)) {
-      _updateSession(session.copyWith(planExerciseIds: lineup));
-      await _autoSave();
-      if (!mounted) return;
-    }
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$planName plan now has $toName')));
-  }
-
-  void _addSet(int exerciseIndex) {
-    final session = _getOrCreateSession();
-    final exercise = session.exercises[exerciseIndex];
-
-    // Duplicate the last set's values, or fall back to defaults.
-    final gym.Set newSet;
-    if (exercise.sets.isNotEmpty) {
-      final last = exercise.sets.last;
-      newSet = gym.Set(reps: last.reps, weight: last.weight, rpe: last.rpe);
-    } else {
-      final planSet = _getLastSetForExerciseInPlan(
-        ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
-      );
-      newSet = gym.Set(reps: planSet?.reps ?? 8, weight: planSet?.weight ?? 0);
-    }
-
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: [...exercise.sets, newSet],
-      note: exercise.note,
-    );
-    _updateSession(session.copyWith(exercises: updatedExercises));
-    _autoSave();
-  }
-
-  void _deleteSet(int exerciseIndex, int setIndex) {
-    final session = _getOrCreateSession();
-    final exercise = session.exercises[exerciseIndex];
-    final updatedSets = List<gym.Set>.from(exercise.sets)..removeAt(setIndex);
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: updatedSets,
-      note: exercise.note,
-    );
-    _updateSession(session.copyWith(exercises: updatedExercises));
-    _autoSave();
   }
 
   void _addExerciseNote(int exerciseIndex) {
-    final session = _getOrCreateSession();
+    final session = _c.currentSession();
     final exercise = session.exercises[exerciseIndex];
 
     WorkoutDialogs.showExerciseNoteDialog(
       context,
       currentNote: exercise.note,
-      onSave: (note) {
-        final updatedExercises = List<Exercise>.from(session.exercises);
-        updatedExercises[exerciseIndex] = Exercise(
-          name: exercise.name,
-          exerciseId: exercise.exerciseId,
-          sets: exercise.sets,
-          note: note,
-        );
-        _updateSession(session.copyWith(exercises: updatedExercises));
-        _autoSave();
-      },
+      onSave: (note) => _c.setExerciseNote(session, exerciseIndex, note),
     );
-  }
-
-  void _changeSetValues(
-    int exerciseIndex,
-    int setIndex,
-    double weight,
-    int reps,
-  ) {
-    final session = _getOrCreateSession();
-    final exercise = session.exercises[exerciseIndex];
-    final set = exercise.sets[setIndex];
-
-    final updatedSets = List<gym.Set>.from(exercise.sets);
-    final updatedSet = gym.Set(
-      reps: reps,
-      weight: weight,
-      rpe: set.rpe,
-      note: set.note,
-    );
-    updatedSets[setIndex] = updatedSet;
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: updatedSets,
-      note: exercise.note,
-    );
-
-    _updateSession(session.copyWith(exercises: updatedExercises));
-    // Persist once entry closes so PR dialogs never interrupt typing.
-  }
-
-  void _changeSetRpe(int exerciseIndex, int setIndex, int? rpe) {
-    final session = _getOrCreateSession();
-    final exercise = session.exercises[exerciseIndex];
-    final set = exercise.sets[setIndex];
-    final updatedSets = List<gym.Set>.from(exercise.sets);
-    updatedSets[setIndex] = gym.Set(
-      reps: set.reps,
-      weight: set.weight,
-      rpe: rpe,
-      note: set.note,
-    );
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: updatedSets,
-      note: exercise.note,
-    );
-    _updateSession(session.copyWith(exercises: updatedExercises));
-    // Persist once entry closes, matching weight and rep edits.
-  }
-
-  void _reorderExercises(int oldIndex, int newIndex) {
-    final session = _getOrCreateSession();
-    final exerciseCount = session.exercises.length;
-    if (oldIndex < 0 || oldIndex >= exerciseCount) return;
-    // The final drop slot can land after the non-draggable Add exercise tile.
-    if (newIndex < 0 || newIndex > exerciseCount) return;
-    final exercises = List<Exercise>.from(session.exercises);
-    final exercise = exercises.removeAt(oldIndex);
-    exercises.insert(newIndex.clamp(0, exercises.length), exercise);
-    if (oldIndex == exercises.indexOf(exercise)) return;
-    _updateSession(session.copyWith(exercises: exercises));
-    _autoSave();
   }
 
   /// Move up or Move down from an exercise's menu. Someone reaching for these
   /// is looking for a way to reorder, so the first time, say that the name
   /// can be held and dragged instead.
   void _moveExercise(int oldIndex, int newIndex) {
-    _reorderExercises(oldIndex, newIndex);
+    _c.reorderExercises(oldIndex, newIndex);
     unawaited(_offerReorderTip());
   }
 
@@ -1235,88 +479,57 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   /// An exercise dragged into a new place, by holding its name.
   void _dragExercise(int oldIndex, int newIndex) {
-    _reorderExercises(oldIndex, newIndex);
+    _c.reorderExercises(oldIndex, newIndex);
     TutorialPreferences.markExerciseReorderLearned().catchError(
       (Object error) =>
           debugPrint('Could not save the reorder tip preference: $error'),
     );
   }
 
+  void _deleteExercise(int exerciseIndex) async {
+    final session = _c.currentSession();
+    final exercise = session.exercises[exerciseIndex];
+    final confirmed = await WorkoutDialogs.showDeleteExerciseDialog(
+      context,
+      exerciseName: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
+      carriesOver: !session.isCompleted && _c.activeSlot,
+    );
+
+    if (confirmed && mounted) {
+      await _c.removeExerciseAt(session, exerciseIndex);
+    }
+  }
+
   Future<void> _prepareEntry() async {
-    if (_weeks.isEmpty) return;
+    if (_c.weeks.isEmpty) return;
     try {
-      await _progression.replay();
-      if (!mounted) return;
-      _training.reload();
-      _loadStructure(initial: true);
-      setState(() => _progressError = false);
+      if (!await _c.replayProgress()) return;
       if (!widget.showLogConfirmationOnOpen &&
           (widget.destination?.isActive ?? true)) {
         await _maybeBoundaryPrompt();
       }
     } catch (_) {
-      if (mounted) setState(() => _progressError = true);
-    }
-  }
-
-  Future<T> _structureMutation<T>(
-    Future<T> Function() write, {
-    String label = 'Saving blocks',
-  }) async {
-    if (_timerAction != null || !await _autoSave() || !mounted) {
-      throw StateError('Save the workout before changing blocks.');
-    }
-    setState(() => _timerAction = label);
-    try {
-      final result = await write();
-      if (!mounted) return result;
-      _training.reload();
-      _loadStructure();
-      SyncService.instance.scheduleSync();
-      return result;
-    } finally {
-      if (mounted) setState(() => _timerAction = null);
+      if (mounted) _c.progressFailed();
     }
   }
 
   Future<void> _createBlock() async {
     final result = await TrainingBlockDialogs.create(
       context,
-      onSave:
-          (name, count) => _structureMutation(
-            () => _structure.createBlock(
-              splitId: widget.plan.splitId!,
-              name: name,
-              weekCount: count,
-            ),
-          ),
+      onSave: _c.createBlock,
     );
     if (result == null || !mounted) return;
-    final first = _weeksByBlock[result.id]?.firstOrNull;
-    if (first != null) await _onWeekChanged(first.id);
+    final first = _c.weeksByBlock[result.id]?.firstOrNull;
+    if (first != null) await _c.selectWeek(first.id);
   }
-
-  Future<void> _selectBlock(String blockId) async {
-    final weeks = _weeksByBlock[blockId] ?? <TrainingWeek>[];
-    if (weeks.isEmpty) return;
-    final remembered = _viewedWeekByBlock[blockId];
-    final destination =
-        weeks.where((week) => week.id == remembered).firstOrNull ?? weeks.first;
-    await _onWeekChanged(destination.id);
-  }
-
-  /// Add week is the next step from any week once the block is finished: the
-  /// plus goes to the finished week before offering the choices.
-  bool get _canAddWeek =>
-      _progress?.state == WorkoutProgressState.awaitingBoundary;
 
   /// The plus always answers. At a finished block it opens the boundary
   /// choices, going to the finished week first if another one is on screen;
   /// before that it says which log unlocks the next week.
   Future<void> _addWeek(String blockId) async {
-    final progress = _progress;
-    final active = progress == null ? null : _weekById[progress.activeWeekId];
-    if (progress == null || active == null || !_weeks.contains(active.id)) {
+    final progress = _c.progress;
+    final active = progress == null ? null : _c.weekById[progress.activeWeekId];
+    if (progress == null || active == null || !_c.weeks.contains(active.id)) {
       _showWeekMessage('Weeks unlock as you log workouts.');
       return;
     }
@@ -1324,91 +537,64 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       _explainLockedWeeks(active);
       return;
     }
-    if (active.id != _currentWeek) {
-      await _onWeekChanged(active.id);
-      if (!mounted || active.id != _currentWeek) return;
-    } else if (!await _autoSave() || !mounted) {
+    if (active.id != _c.currentWeek) {
+      await _c.selectWeek(active.id);
+      if (!mounted || active.id != _c.currentWeek) return;
+    } else if (!await _c.autoSave() || !mounted) {
       return;
     }
     await _maybeBoundaryPrompt();
   }
 
   void _explainLockedWeeks(TrainingWeek active) {
-    final block = _training.blockById[active.blockId];
-    final planned =
-        block?.plannedWeekCount ??
-        _training.weeksByBlock[active.blockId]?.lastOrNull?.number ??
-        active.number;
     final number = active.number;
-    final inBlock = block == null ? '' : ' in ${block.name}';
-    final logged = _savedSessionForWeek(active.id)?.isCompleted ?? false;
-    final message =
-        logged
-            ? 'Week $number is logged. Tap Continue to unlock the next week.'
-            : number < planned
-            ? 'Week $number of $planned$inBlock. '
-                'Log Week $number to unlock Week ${number + 1}.'
-            : 'Week $number is the last planned week$inBlock. '
-                'Log it to add a week or move on.';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(_c.lockedWeeksMessage(active)),
           action:
-              active.id == _currentWeek
+              active.id == _c.currentWeek
                   ? null
                   : SnackBarAction(
                     label: 'Go to Week $number',
                     textColor: accentColor(context),
-                    onPressed: () => _onWeekChanged(active.id),
+                    onPressed: () => _c.selectWeek(active.id),
                   ),
         ),
       );
   }
 
   Future<void> _editBlock(String blockId) async {
-    final block = _blocks.where((b) => b.id == blockId).firstOrNull;
+    final block = _c.blocks.where((b) => b.id == blockId).firstOrNull;
     if (block == null) return;
     final splitId = widget.plan.splitId!;
     final lifecycle = TrainingBlockLifecycle.of(
-      _structure,
+      _c.structure,
       splitId: splitId,
-      delete:
-          (block) => _structureMutation(
-            () => _structure.deleteBlock(splitId: splitId, blockId: block.id),
-            label: 'Deleting block',
-          ),
+      delete: (block) => _c.deleteBlock(block.id),
     );
     final lifecycleOn = lifecycle.available();
     final blocker = lifecycleOn ? lifecycle.deleteBlocker(block) : null;
-    final viewed = _weeks.isEmpty ? null : _currentWeek;
+    final viewed = _c.weeks.isEmpty ? null : _c.currentWeek;
     final result = await TrainingBlockDialogs.edit(
       context,
       block,
       currentWeekCount: trainingBlockLength(
         block,
-        _training.weeksByBlock[blockId] ?? const <TrainingWeek>[],
+        _c.training.weeksByBlock[blockId] ?? const <TrainingWeek>[],
       ),
       minimumWeekCount: lifecycleOn ? lifecycle.minimumWeekCount(block) : null,
-      onSave:
-          (name, count) => _structureMutation(
-            () => _structure.updateBlock(
-              splitId: splitId,
-              blockId: blockId,
-              name: name,
-              weekCount: count,
-            ),
-          ),
+      onSave: (name, count) => _c.updateBlock(blockId, name, count),
       onDelete: lifecycleOn ? () => lifecycle.delete(block) : null,
       deleteUnavailableReason:
           blocker == null ? null : TrainingBlockDialogs.blockerMessage(blocker),
     );
     if (!mounted || result is! TrainingBlockDeleted) return;
-    _viewedWeekByBlock.remove(blockId);
+    _c.forgetViewedWeek(blockId);
     // A workout can view a block other than the one its progress is in. When
     // that block is deleted, return to the workout's active week.
-    if (viewed != null && !_weeks.contains(viewed)) _selectProgress();
+    if (viewed != null && !_c.weeks.contains(viewed)) _c.selectProgress();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('${result.name} deleted')));
@@ -1416,20 +602,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   Future<void> _reorderBlocks() => TrainingBlockDialogs.reorder(
     context,
-    _blocks,
-    onSave:
-        (ids) => _structureMutation(
-          () => _structure.reorderBlocks(widget.plan.splitId!, ids),
-        ),
+    _c.blocks,
+    onSave: _c.reorderBlocks,
   );
 
   void _showWeekActions(String weekId) {
-    final week = _weekById[weekId];
+    final week = _c.weekById[weekId];
     if (week == null) return;
     WorkoutDialogs.showWeekActions(
       context,
       week: week.number,
-      blockName: _blocks.firstWhere((b) => b.id == week.blockId).name,
+      blockName: _c.blocks.firstWhere((b) => b.id == week.blockId).name,
       onDelete: () => _deleteWeek(weekId),
     );
   }
@@ -1442,48 +625,29 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// is shared across the split, so other workouts keep theirs.
   Future<void> _deleteWeek(String weekId) async {
     final planId = widget.plan.id;
-    if (planId == null || _timerAction != null || _isNavigating) return;
+    if (planId == null || _c.timerAction != null || _c.isNavigating) return;
     // An autosave still in flight would write the week back after the delete.
-    final pendingSave = _saveFuture;
+    final pendingSave = _c.pendingSave;
     if (pendingSave != null) await pendingSave;
     if (!mounted) return;
-    _training.reload();
-    final week = _training.weekById[weekId];
-    if (week == null) return;
-    final reached = _training.reachedWeekIds(planId);
-    if (!reached.contains(weekId)) {
-      _showWeekMessage('Week ${week.number} has no workout to delete.');
+    final deletion = _c.checkWeekDeletion(planId, weekId);
+    if (deletion == null) return;
+    if (deletion.blocked case final reason?) {
+      _showWeekMessage(reason);
       return;
     }
-    if (reached.length == 1) {
-      _showWeekMessage("You can't delete the only week.");
-      return;
-    }
-    final sessions = _training.sessionsForSlot(planId, weekId);
-    final deletingSelected = weekId == _currentWeek;
-    final unsavedEdits = deletingSelected && _hasUnsavedChanges;
-    // An empty week has nothing to lose, so it goes without a dialog.
-    if (sessions.isNotEmpty || unsavedEdits) {
+    if (deletion.needsConfirmation) {
       final confirmed = await WorkoutDialogs.showDeleteWeekDialog(
         context,
-        week: week.number,
-        logged: sessions.any((s) => s.isCompleted),
+        week: deletion.week.number,
+        logged: deletion.sessions.any((s) => s.isCompleted),
       );
       if (!confirmed || !mounted) return;
     }
-    if (deletingSelected) {
-      // Drop the deleted draft's edits so they can't be saved back.
-      setState(() {
-        _hasUnsavedChanges = false;
-        _draftRevision++;
-        _saveError = null;
-      });
-    }
+    // Drop the deleted draft's edits so they can't be saved back.
+    if (deletion.selected) _c.dropDraftEdits();
     try {
-      await _structureMutation(() async {
-        await _progression.removeWeek(planId: planId, weekId: weekId);
-        _weekSessions.remove(weekId);
-      }, label: 'Deleting week');
+      await _c.removeWeek(planId, weekId);
     } catch (_) {
       if (mounted) _showWeekMessage("Couldn't delete the week. Try again.");
       return;
@@ -1492,43 +656,18 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     // A block left with no reached weeks still offers its first week as a
     // browsing entry, so the deleted tab can survive the reload. Follow
     // progress instead of leaving the deleted week on screen.
-    if (deletingSelected) _selectProgress();
-    context.read<WorkoutSessionProvider>().loadSessions();
-    // Only an unfinished draft can own the running timer notification.
-    final drafts = sessions.where((s) => !s.isCompleted).map((s) => s.id);
-    if (drafts.isEmpty) return;
-    final notification =
-        await WorkoutTimerNotificationService.instance.snapshot();
-    if (drafts.contains(notification?.sessionId)) {
-      await WorkoutTimerNotificationService.instance.dismiss();
-    }
-  }
-
-  void _selectProgress() {
-    if (!mounted) return;
-    _training.reload();
-    _loadStructure();
-    final active = _progress?.activeWeekId;
-    if (active != null && _weeks.contains(active)) {
-      _currentWeekIndex = _weeks.indexOf(active);
-      _loadSessionForCurrentWeek();
-    }
-    if (mounted) setState(() {});
+    if (deletion.selected) _c.selectProgress();
+    await _c.settleRemovedWeek(deletion);
   }
 
   Future<void> _continueCompleted() async {
-    final session = _getOrCreateSession();
-    final revision = _progress?.revision;
+    final session = _c.currentSession();
+    final revision = _c.progress?.revision;
     if (revision == null) return;
     final confirmed = await WorkoutConfirmDialogs.continueCompleted(context);
     if (!confirmed || !mounted) return;
     try {
-      await _progression.continueCompleted(
-        sessionId: session.id!,
-        expectedRevision: revision,
-      );
-      if (mounted) _selectProgress();
-      SyncService.instance.scheduleSync();
+      await _c.continueCompleted(session, revision);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1542,14 +681,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   Future<void> _maybeBoundaryPrompt() async {
     if (!mounted ||
-        _weeks.isEmpty ||
+        _c.weeks.isEmpty ||
         _boundaryShowing ||
-        _progress?.state != WorkoutProgressState.awaitingBoundary ||
-        _progress?.activeWeekId != _currentWeek) {
+        _c.progress?.state != WorkoutProgressState.awaitingBoundary ||
+        _c.progress?.activeWeekId != _c.currentWeek) {
       return;
     }
     _boundaryShowing = true;
-    final revision = _progress!.revision;
+    final revision = _c.progress!.revision;
     var saving = false;
     String? error;
     try {
@@ -1561,23 +700,24 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             (sheet) => StatefulBuilder(
               builder:
                   (sheet, setSheetState) => ListenableBuilder(
-                    listenable: _training,
+                    listenable: _c.training,
                     builder: (sheet, _) {
-                      final current = _progress;
+                      final current = _c.progress;
                       final source =
                           current == null
                               ? null
-                              : _weekById[current.activeWeekId];
+                              : _c.weekById[current.activeWeekId];
                       final supplied =
                           source == null
                               ? <TrainingWeek>[]
-                              : (_training.weeksByBlock[source.blockId] ??
+                              : (_c.training.weeksByBlock[source.blockId] ??
                                       <TrainingWeek>[])
                                   .where(
                                     (w) =>
                                         w.number == source.number + 1 &&
                                         w.number <=
-                                            (_training
+                                            (_c
+                                                    .training
                                                     .blockById[source.blockId]
                                                     ?.plannedWeekCount ??
                                                 w.number),
@@ -1586,7 +726,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       final planned =
                           source != null &&
                           supplied.isEmpty &&
-                          (_training
+                          (_c
+                                      .training
                                       .blockById[source.blockId]
                                       ?.plannedWeekCount ??
                                   0) >
@@ -1594,17 +735,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       final blockIndex =
                           source == null
                               ? -1
-                              : _blocks.indexWhere(
+                              : _c.blocks.indexWhere(
                                 (b) => b.id == source.blockId,
                               );
                       final nextBlock =
-                          blockIndex >= 0 && blockIndex + 1 < _blocks.length
-                              ? _blocks[blockIndex + 1]
+                          blockIndex >= 0 && blockIndex + 1 < _c.blocks.length
+                              ? _c.blocks[blockIndex + 1]
                               : null;
                       final nextWeek =
                           nextBlock == null
                               ? null
-                              : _weeksByBlock[nextBlock.id]?.firstOrNull;
+                              : _c.weeksByBlock[nextBlock.id]?.firstOrNull;
                       final stale =
                           current?.revision != revision ||
                           current?.state !=
@@ -1620,10 +761,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         try {
                           await action();
                           if (sheet.mounted) Navigator.pop(sheet);
-                          if (mounted) _selectProgress();
-                          SyncService.instance.scheduleSync();
+                          _c.boundaryChosen();
                         } catch (_) {
-                          if (mounted) _training.reload();
+                          _c.boundaryFailed();
                           if (sheet.mounted) {
                             setSheetState(
                               () =>
@@ -1641,12 +781,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       final blockName =
                           source == null
                               ? null
-                              : _training.blockById[source.blockId]?.name;
+                              : _c.training.blockById[source.blockId]?.name;
                       Future<void> createBlock() async {
                         final block = await TrainingBlockDialogs.create(
                           sheet,
                           onSave:
-                              (name, count) => _progression.createBoundary(
+                              (name, count) => _c.progression.createBoundary(
                                 planId: widget.plan.id!,
                                 expectedRevision: revision,
                                 name: name,
@@ -1655,8 +795,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         );
                         if (block != null && sheet.mounted) {
                           Navigator.pop(sheet);
-                          if (mounted) _selectProgress();
-                          SyncService.instance.scheduleSync();
+                          _c.boundaryChosen();
                         }
                       }
 
@@ -1690,7 +829,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                       '${blockName == null ? '' : ' in $blockName'}.',
                                   onTap:
                                       () => choose(
-                                        () => _progression.chooseBoundary(
+                                        () => _c.progression.chooseBoundary(
                                           planId: widget.plan.id!,
                                           expectedRevision: revision,
                                           destinationWeekId: supplied.first.id,
@@ -1718,7 +857,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                               'Week ${source.number + 1}.',
                                   onTap:
                                       () => choose(
-                                        () => _progression.extendBoundary(
+                                        () => _c.progression.extendBoundary(
                                           planId: widget.plan.id!,
                                           expectedRevision: revision,
                                         ),
@@ -1733,7 +872,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                       '${nextBlock.name}.',
                                   onTap:
                                       () => choose(
-                                        () => _progression.chooseBoundary(
+                                        () => _c.progression.chooseBoundary(
                                           planId: widget.plan.id!,
                                           expectedRevision: revision,
                                           destinationWeekId: nextWeek.id,
@@ -1767,8 +906,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// Corrects when a logged workout started and how long it took. Sets and
   /// exercises are edited in place like a draft's.
   Future<void> _editWorkoutTime() async {
-    if (_timerAction != null || _isNavigating || _isSaving) return;
-    final session = _getOrCreateSession();
+    if (_c.timerAction != null || _c.isNavigating || _c.isSaving) return;
+    final session = _c.currentSession();
     if (!session.isCompleted) return;
     final edited = await showWorkoutTimeDialog(
       context,
@@ -1776,73 +915,38 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       durationSeconds: session.durationSeconds ?? 0,
     );
     if (edited == null || !mounted) return;
-    final current = _getOrCreateSession();
-    if (!current.isCompleted || current.id != session.id) return;
-    _updateSession(
-      current.copyWith(
-        date: edited.start,
-        startedAt: current.startedAt == null ? null : edited.start,
-        durationSeconds: edited.durationSeconds,
-      ),
+    await _c.setWorkoutTime(
+      session.id,
+      start: edited.start,
+      durationSeconds: edited.durationSeconds,
     );
-    // Records compare against workouts logged before this one.
-    _records.rejudge();
-    await _autoSave();
   }
 
   /// Deletes this log from History, Stats and records, then leaves: the log
   /// is what the screen was showing, so it returns to where it came from.
   /// Progress is left alone, the same as deleting the log anywhere else.
   Future<void> _deleteLoggedWorkout() async {
-    if (_timerAction != null || _isNavigating || _isSaving) return;
+    if (_c.timerAction != null || _c.isNavigating || _c.isSaving) return;
     SetEntryTable.closeKeypad();
-    final session = _getOrCreateSession();
+    final session = _c.currentSession();
     final id = session.id;
     if (!session.isCompleted || id == null) return;
-    final provider = context.read<WorkoutSessionProvider>();
     final deleted = await WorkoutDialogs.showDeleteLoggedWorkoutDialog(
       context,
       planName: session.planName,
       date: session.date,
-      delete: () async {
-        // An autosave still in flight would write the log back afterwards.
-        final pending = _saveFuture;
-        if (pending != null) await pending;
-        await provider.deleteSession(id);
-      },
+      delete: () => _c.deleteLog(id),
     );
     if (!deleted || !mounted) return;
     // Edits that never saved belong to the deleted log.
-    setState(() {
-      _isNavigating = true;
-      _hasUnsavedChanges = false;
-      _draftRevision++;
-      _saveError = null;
-    });
+    _c.leaveDeletedLog();
     Navigator.pop(context);
-  }
-
-  void _deleteExercise(int exerciseIndex) async {
-    final session = _getOrCreateSession();
-    final exercise = session.exercises[exerciseIndex];
-    final confirmed = await WorkoutDialogs.showDeleteExerciseDialog(
-      context,
-      exerciseName: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
-      carriesOver: !session.isCompleted && _activeSlot,
-    );
-
-    if (confirmed && mounted) {
-      final updatedExercises = List<Exercise>.from(session.exercises);
-      updatedExercises.removeAt(exerciseIndex);
-      _updateSession(session.copyWith(exercises: updatedExercises));
-      await _autoSave();
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     navigationStateChanged();
-    if (_weeks.isEmpty) {
+    if (_c.weeks.isEmpty) {
       return Scaffold(
         appBar: AppHeader(
           title: Text(widget.plan.name),
@@ -1851,10 +955,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         body: const Center(child: Text('This workout is no longer available.')),
       );
     }
-    final session = _getOrCreateSession();
-    if (_saveError != null) _shownSaveError = _saveError;
-    _records.noteShown(session);
-    final liveRecords = _records.marksFor(session);
+    final session = _c.currentSession();
+    if (_c.saveError != null) _shownSaveError = _c.saveError;
+    final liveRecords = _c.recordMarks(session);
     final accent = accentColor(context);
 
     final planProvider = context.watch<WorkoutPlanProvider>();
@@ -1919,15 +1022,15 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       // autosave, an entry still open) leave through the save flow.
       canPop:
           session.isCompleted &&
-          !_hasUnsavedChanges &&
-          !_isNavigating &&
-          !_isSaving &&
-          _timerAction == null,
+          !_c.hasUnsavedChanges &&
+          !_c.isNavigating &&
+          !_c.isSaving &&
+          _c.timerAction == null,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _handleBack();
       },
       child: AbsorbPointer(
-        absorbing: _isNavigating || _timerAction != null,
+        absorbing: _c.isNavigating || _c.timerAction != null,
         child: Scaffold(
           backgroundColor:
               arriving ? Colors.transparent : backgroundColor(context),
@@ -1936,7 +1039,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             titleSpacing: AppSpacing.sm,
             leading: AppBackButton(
               onPressed: _handleBack,
-              enabled: !_isSaving && _timerAction == null && !_isNavigating,
+              enabled:
+                  !_c.isSaving && _c.timerAction == null && !_c.isNavigating,
             ),
             title: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1958,9 +1062,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 WorkoutSessionMeta(
-                  label: _contextLabel,
+                  label: _c.contextLabel,
                   session: session,
-                  now: _now,
+                  now: _c.now,
                   timerStyle: timerStyle,
                 ),
               ],
@@ -1977,11 +1081,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       (MediaQuery.sizeOf(context).width < 400 &&
                           textScaler.scale(1) > 1.5),
                   onPressed:
-                      _isSaving ||
-                              _timerAction != null ||
-                              !_canUseTimer(session)
+                      _c.isSaving ||
+                              _c.timerAction != null ||
+                              !_c.canUseTimer(session)
                           ? null
-                          : _toggleTimer,
+                          : _c.toggleTimer,
                 ),
                 // Nothing to finish before Start, so Finish waits for it.
                 if (session.hasStarted)
@@ -1992,9 +1096,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         MediaQuery.sizeOf(context).width < 400 &&
                         textScaler.scale(1) > 1.3,
                     onPressed:
-                        !_isSaving &&
-                                _timerAction == null &&
-                                _canUseTimer(session)
+                        !_c.isSaving &&
+                                _c.timerAction == null &&
+                                _c.canUseTimer(session)
                             ? _stopWorkout
                             : null,
                   )
@@ -2024,7 +1128,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           bottomNavigationBar: _buildWeekNavBar(accent),
           body: Column(
             children: [
-              if (_progressError)
+              if (_c.progressError)
                 page(
                   TrainingProgressNotice(
                     icon: LucideIcons.circleAlert,
@@ -2034,11 +1138,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     onAction: _prepareEntry,
                   ),
                 ),
-              if (!_progressError &&
+              if (!_c.progressError &&
                   session.isCompleted &&
-                  _progress?.activeWeekId == _currentWeek)
+                  _c.progress?.activeWeekId == _c.currentWeek)
                 page(
-                  _progress?.state == WorkoutProgressState.awaitingBoundary
+                  _c.progress?.state == WorkoutProgressState.awaitingBoundary
                       ? TrainingProgressNotice(
                         icon: LucideIcons.flagTriangleRight,
                         message: 'Block complete.',
@@ -2055,15 +1159,16 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
               WorkoutProgressLine(
                 label:
-                    _isSaving || (_timerAction != null && !_confirmingFinish)
-                        ? _timerAction ?? 'Saving workout'
+                    _c.isSaving ||
+                            (_c.timerAction != null && !_c.confirmingFinish)
+                        ? _c.timerAction ?? 'Saving workout'
                         : null,
                 hidden: _handedOver,
               ),
               WorkoutSaveErrorLine(
-                open: _saveError != null,
+                open: _c.saveError != null,
                 message: _shownSaveError ?? '',
-                onRetry: _isSaving ? null : _autoSave,
+                onRetry: _c.isSaving ? null : _c.autoSave,
                 hidden: _handedOver,
               ),
               Expanded(
@@ -2078,21 +1183,21 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     child: page(
                       WorkoutExerciseList(
                         session: session,
-                        weekId: _currentWeek,
+                        weekId: _c.currentWeek,
                         accent: accent,
                         recordSetIndexes: liveRecords,
-                        previousSetsFor: _previousFor,
+                        previousSetsFor: _c.previousFor,
                         onAddExercise: _addEmptyExercise,
                         onMove: _moveExercise,
-                        onSetChanged: _changeSetValues,
-                        onSetRpeChanged: _changeSetRpe,
+                        onSetChanged: _c.changeSetValues,
+                        onSetRpeChanged: _c.changeSetRpe,
                         onEntryFinished: () {
                           if (!mounted) return;
-                          _celebrateNewRecords();
-                          _autoSave();
+                          _c.celebrateNewRecords();
+                          _c.autoSave();
                         },
-                        onAddSet: _addSet,
-                        onDeleteSet: _deleteSet,
+                        onAddSet: _c.addSet,
+                        onDeleteSet: _c.deleteSet,
                         onAddNote: _addExerciseNote,
                         onRename: _showExerciseRenameDialog,
                         onReplace:
@@ -2114,14 +1219,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   Widget _buildWeekNavBar(Color accent) => SafeArea(
     top: false,
     child: TrainingBlockStrip(
-      blocks: _blocks,
-      weeksByBlock: _weeksByBlock,
-      selectedWeekId: _currentWeek,
-      enabled: !_isSaving && !_isNavigating && _timerAction == null,
-      canAddWeek: _canAddWeek,
-      activeWeekId: _progress?.activeWeekId,
-      onSelectWeek: _onWeekChanged,
-      onSelectBlock: _selectBlock,
+      blocks: _c.blocks,
+      weeksByBlock: _c.weeksByBlock,
+      selectedWeekId: _c.currentWeek,
+      enabled: !_c.isSaving && !_c.isNavigating && _c.timerAction == null,
+      canAddWeek: _c.canAddWeek,
+      activeWeekId: _c.progress?.activeWeekId,
+      onSelectWeek: _c.selectWeek,
+      onSelectBlock: _c.selectBlock,
       onEditBlock: _editBlock,
       onReorderBlocks: _reorderBlocks,
       onAddWeek: _addWeek,
