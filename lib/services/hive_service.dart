@@ -23,6 +23,7 @@ import '../models/set_template.dart';
 import '../utils/format.dart';
 import '../utils/session_order.dart';
 import '../utils/split_identity.dart';
+import 'recovery_ledger.dart';
 import 'training_block_graph.dart';
 import 'training_week_choices.dart';
 import 'training_block_restore.dart';
@@ -407,20 +408,28 @@ class HiveService {
   static const String splitsBox = 'splits';
   static const String splitPreferencesBox = 'split_preferences';
   static const _uuid = Uuid();
-  static const String _migrationFlag = 'idkey_migration_v1_done';
+
+  static bool get _boxesOpen =>
+      Hive.isBoxOpen(plansBox) &&
+      Hive.isBoxOpen(sessionsBox) &&
+      Hive.isBoxOpen(splitsBox) &&
+      Hive.isBoxOpen(splitPreferencesBox) &&
+      Hive.isBoxOpen(trainingBlocksBox) &&
+      Hive.isBoxOpen(trainingWeeksBox) &&
+      Hive.isBoxOpen(workoutProgressBox) &&
+      Hive.isBoxOpen(trainingOperationsBox) &&
+      Hive.isBoxOpen(ExerciseCatalog.boxName);
 
   static Future<void> init() async {
-    if (Hive.isBoxOpen(plansBox) &&
-        Hive.isBoxOpen(sessionsBox) &&
-        Hive.isBoxOpen(splitsBox) &&
-        Hive.isBoxOpen(splitPreferencesBox) &&
-        Hive.isBoxOpen(trainingBlocksBox) &&
-        Hive.isBoxOpen(trainingWeeksBox) &&
-        Hive.isBoxOpen(workoutProgressBox) &&
-        Hive.isBoxOpen(trainingOperationsBox) &&
-        Hive.isBoxOpen(ExerciseCatalog.boxName)) {
-      return;
-    }
+    if (_boxesOpen) return;
+    await openBoxes();
+    await _migrateToIdKeys();
+  }
+
+  /// Opens every box without the id-key migration, which reads the
+  /// [RecoveryLedger]: for exporting a backup when that record can't be read.
+  static Future<void> openBoxes() async {
+    if (_boxesOpen) return;
     await Hive.initFlutter();
 
     if (!Hive.isAdapterRegistered(SetAdapter().typeId)) {
@@ -467,7 +476,6 @@ class HiveService {
     await Hive.openBox<WorkoutProgress>(workoutProgressBox);
     await Hive.openBox<dynamic>(trainingOperationsBox);
     await ExerciseCatalog.open();
-    await _migrateToIdKeys();
   }
 
   static Box<WorkoutPlan> get _plansBox => Hive.box<WorkoutPlan>(plansBox);
@@ -539,8 +547,8 @@ class HiveService {
   }) async {
     final now = SyncClock.now();
     final prefs = await SharedPreferences.getInstance();
-    final migrationKey = 'split_scope_migration_$userId';
-    final needsMigration = prefs.getBool(migrationKey) != true;
+    final needsMigration =
+        !await RecoveryLedger.isDone(OwnerStep.splitScopeBackedUp, userId);
     if (needsMigration) {
       await prefs.setString(
         'split_scope_backup_plans_$userId',
@@ -604,7 +612,9 @@ class HiveService {
       session.dirty = true;
       await _sessionsBox.put(session.id, session);
     }
-    if (needsMigration) await prefs.setBool(migrationKey, true);
+    if (needsMigration) {
+      await RecoveryLedger.markDone(OwnerStep.splitScopeBackedUp, userId);
+    }
   }
 
   static Future<void> upsertSplit(Split split) async {
@@ -740,11 +750,16 @@ class HiveService {
   // ---------------------------------------------------------------------------
   // ONE-SHOT MIGRATION: int-keyed (box.add) -> id-keyed (box.put(id)) records,
   // backfill sync metadata, backfill session.planId from planName. Runs once,
-  // guarded by a shared_preferences flag. Writes a JSON safety backup first.
+  // recorded in the RecoveryLedger. Writes a JSON safety backup first.
   // ---------------------------------------------------------------------------
+  /// [_migrateToIdKeys], which [init] runs, for tests that open boxes
+  /// themselves.
+  @visibleForTesting
+  static Future<void> debugMigrateToIdKeys() => _migrateToIdKeys();
+
   static Future<void> _migrateToIdKeys() async {
+    if (await RecoveryLedger.idKeysMigrated()) return;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_migrationFlag) == true) return;
 
     try {
       final now = DateTime.now();
@@ -788,7 +803,7 @@ class HiveService {
       await _sessionsBox.clear();
       await _sessionsBox.putAll(sessionsById);
 
-      await prefs.setBool(_migrationFlag, true);
+      await RecoveryLedger.markIdKeysMigrated();
       // ignore: avoid_print
       print(
         'id-key migration OK: '

@@ -9,6 +9,9 @@ Future<Box<String>> _box() => Hive.openBox<String>(_boxName);
 String snapshotPath(String kind, String ownerKey) =>
     'hive://training-recovery/$kind/$ownerKey';
 Future<bool> exists(String path) async => (await _box()).containsKey(path);
+Future<bool> anyOfKind(String kind) async => (await _box()).keys.any(
+  (key) => key is String && key.startsWith('hive://training-recovery/$kind/'),
+);
 Future<String> read(String path) async {
   final value = (await _box()).get(path);
   if (value == null) {

@@ -542,7 +542,10 @@ structural rebase cannot make an in-progress edit restore an obsolete label.
 `training_recovery_snapshots` holds safety/replacement JSON artifacts in
 IndexedDB; native targets retain flushed files with atomic pending-file rename.
 These artifacts are separate from the live graph and operation intents. UI reads
-hide tombstones; raw reads retain them for synchronization.
+hide tombstones; raw reads retain them for synchronization. How far each
+migration, adoption and recovery got is kept in one record,
+`RecoveryLedger`; see
+[Migrations And Recovery On This Device](#migrations-and-recovery-on-this-device).
 
 Normalization durably writes an owner-scoped safety artifact before changing links. Legacy
 weeks use deterministic split/number IDs inside one Block 1, preserving gaps,
@@ -661,6 +664,19 @@ clock rather than each phone's (`20261203130000_server_clock_conflicts.sql`):
   way. Tombstone and merge precedence still apply.
 - Whole-row resolution is kept on purpose: two devices editing the same
   workout keep one version, the later edit. Per-set merging is out of scope.
+- **Where the rules are written.** On the server they are
+  `training_internal.keep_newest_row`, `training_internal.keep_exercise_definition`
+  and `public.touch_server_seq`. Earlier migrations hold older versions, and
+  an applied migration is never edited, so a change is a new migration.
+  `supabase/tests/training_blocks/README.md` (*Where the conflict rules live*)
+  names the migration that holds each current definition, and
+  `test_conflict_function_sources.py` fails until it does, then checks that
+  the database runs exactly that body. The client mirrors the rules twice:
+  `SyncService._editTime` with the pull's decision, and the test server in
+  `test/support/replica_api.dart`. Both `test_sync_conflicts.py` and
+  `test/sync_conflict_test.dart` run the cases in
+  `supabase/tests/conflict_cases.json`, so a rule changed on one side alone
+  fails a test.
 
 Newer fields survive older apps. The server keeps the keys of a plan's,
 workout's or exercise's `data` that an upload leaves out (1.0.22–1.0.25 do not
@@ -815,7 +831,8 @@ offline-only: it skips auth and opens the app shell directly.
 
 ## Accounts On This Device
 
-The cache holds one owner at a time: the account in `lastUserId`, or nobody.
+The cache holds one owner at a time: the account in
+`RecoveryLedger.cacheOwner`, or nobody.
 Nobody owns it in local-only use, in an offline-only build, or with data from
 before accounts. `AdoptLocalData` hands the cache from one owner to the next,
 under the exclusive mutation gate and without network calls. An account
@@ -848,18 +865,18 @@ account's), and the Coach from chat to review and apply.
   signs in to that account, so the app is not built under the recovery screen
   until the new password is saved; cancelling the reset returns to local-only
   use with nothing moved.
-- **Signing in adopts unowned data.** When an account signs in over an
-  unowned cache, every unowned row is stamped with the account and marked
-  dirty, next to whatever the account already has (`adopted_<userId>` only
+- **Signing in adopts unowned data.** When an account signs in over an unowned
+  cache, every unowned row is stamped with the account and marked dirty, next
+  to whatever the account already has (the ledger's `adopted` step only
   records that this device has adopted for it before). The rows were made on
   the device, so their IDs are new to the account and add to it; a split whose
   name the account already uses is renamed on upload (*My Split (2)*). The
   workspace check runs provisionally, so a default split or active-split
   choice made on the device never overwrites the account's own. An untouched
   local workspace (no plans, workouts, custom exercises or splits of its own)
-  is dropped rather than adopted, so signing in adds no empty split. The
-  local active split becomes the account's when it has none on this device.
-  A successful preparation ends local-only use. Splits deleted in local-only
+  is dropped rather than adopted, so signing in adds no empty split. The local
+  active split becomes the account's when it has none on this device. A
+  successful preparation ends local-only use. Splits deleted in local-only
   use, and every row under them, leave the device instead: they never reached
   a server, and their tombstones would upload children of a parent the server
   has never had. A Coach key saved without an account moves to the account's
@@ -917,7 +934,7 @@ account's), and the Coach from chat to review and apply.
   themselves are the live Hive objects a save may edit in place), never by
   clearing whole boxes: a save that lands meanwhile (a new row, a new version
   of one already read, or a delete made in place) stays, still the account's,
-  and the next preparation sets it aside. `lastUserId` goes last.
+  and the next preparation sets it aside. The cache owner is cleared last.
   An account signing in over a cache with none of its splits runs the
   workspace check provisionally, so a synthesized `My Split` never renames
   the server's split or resets its active choice.
@@ -940,6 +957,139 @@ account's), and the Coach from chat to review and apply.
   shown. A row in an unowned cache that belongs to some account (a save that
   landed after a handover) is set aside for that account and removed before
   anything is adopted.
+
+## Migrations And Recovery On This Device
+
+The app updates itself from GitHub, so an install can jump from any release
+to this one, and one stopped part-way through a recovery must finish it after
+the update. These are the paths that bring a cache up to date or finish
+interrupted work. The last column says whether an update from a released
+version (1.0.1+2 to 1.0.27+28) can still need the path; *unreleased* paths
+handle state only builds since then make.
+
+| Path | Runs when | Protects against | Progress kept in | From a release |
+| --- | --- | --- | --- | --- |
+| Id-key migration (`HiveService._migrateToIdKeys`) | `HiveService.init`, until done | Rows from before 1.0.1 keyed by position, without IDs or sync metadata. A JSON copy (`idkey_backup_*`) is taken first | Ledger `idKeysMigrated`. Also the marker the intro and the theme default use to tell an old install | Every release runs it at first launch, so an update finds it done unless that run failed and is retrying |
+| Split migration (`HiveService.ensureSplitWorkspace`) | Every account preparation and every sync | Plans and workouts from before splits (1.0.4 and older) without a split; an account without a workspace or active split | Runs every time (idempotent). Ledger `splitScopeBackedUp` per account records its one safety copy (`split_scope_backup_*_<id>`, removed at handover) | Yes: data from 1.0.1 to 1.0.4 |
+| Unowned workspace (`HiveService.ensureOfflineSplitWorkspace`) | Preparing an unowned cache (offline-only build, local-only use) | Unowned plans and workouts with no split, or no split at all | None: idempotent | Yes |
+| Training normalization (`TrainingBlockMigration`) | Every preparation, twice per sync, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
+| Exercise identity (`ExerciseIdentityMigration`) | Inside normalization and replacement | Occurrences without an exercise ID (before 1.0.17) | None: pure, read from the rows | Yes |
+| Replacement roll-forward (`TrainingBlockRestore`) | `replace`: backup import, clearing data, sample data, ready-made programs and the Coach's plans. `recover`: every preparation, the start of every sync, a block delete, a handover, the data gate's retry | A replacement of the whole graph stopped between writes. Rolled forward, never back, after a process death | Ledger journal `restore` per owner (owner, operation, safety copy, last phase), present until complete. Safety copy `training-restore-<owner>` holds the original and the fixed desired graph | Yes, since 1.0.14 |
+| Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
+| First adoption (`AdoptLocalData`, `_adoptRows`) | An account preparing over an unowned cache, or for the first time on this device | Unowned rows that never upload; a workspace made on the device overwriting the account's | Ledger `adopted` per account, set once rows are stamped; ledger `cacheOwner`, set before | Yes |
+| Local pieces of an adoption (`_adoptLocalPreference`, `_dropDeletedLocalSplits`, `CoachKeySlots.moveDeviceKeyTo`) | Every adoption | The local active split; splits deleted in local-only use; the Coach key saved without an account | None: each is idempotent and read from rows or key slots | Unreleased |
+| Handover (`AdoptLocalData._handOver`) | Another account, local-only use or a sign-out taking the device | One account's cache seen by another; unsynced rows lost | Ledger `cacheOwner`, cleared last, so an interrupted handover runs again. Pull cursors and `training_full_pull_<id>` go first. The owner's journals and safety copies go once its recoveries have run | Yes: any release's owner |
+| Other owners' rows (`_setAsideOtherOwners`) | Preparing an unowned cache | An account's row left by an interrupted handover or a save that landed after it | None: read from the rows' owners | Unreleased |
+| Set-aside restore (`AccountSetAside`) | The account signing in on this device | Unsynced rows lost at a handover | The set-aside copies `training-set-aside-<id>` themselves; each is removed once restored | Unreleased |
+| Kept exercise names (`ExerciseNameAdoption`) | Every preparation, until done; waits until the owner has a plan or a workout | Renames of bundled movements made before catalog names (1.0.25 and older) seeming to undo themselves | Ledger `exerciseNamesKept` per owner | Yes, since 1.0.26 |
+| Sync's own recovery (`SyncService`) | Every sync | A pulled row that cannot apply (`sync_pull_rejected_<id>`, retried each sync); splits the server never had (`_settleLocalOnlySplits`); duration clocks on a server below schema 4 | `SyncService`'s own SharedPreferences keys: sync state, owned and cleared there, not in the ledger | Partly unreleased |
+| Theme default and first run (`SettingsProvider.resolveStoredThemeMode`, `TutorialPreferences.loadIntroPending`) | Startup, before Hive opens | An old install switching to the new theme default, or being shown the intro | Their own settings keys. Both read `RecoveryLedger.idKeysMigrated` to tell an old install | Yes |
+
+No path has been removed: each can still be reached from a released version,
+or handles state that current builds make. The id-key migration comes
+closest, because every release runs it at first launch. A run that failed is
+retried at the next launch, and its marker also identifies old installs, so
+it stays.
+
+**One record for progress.** Before `RecoveryLedger`, progress was kept in
+three places: SharedPreferences keys (`idkey_migration_v1_done`, `lastUserId`,
+`adopted_<id>`, `split_scope_migration_<id>`, `exercise_names_adopted_<id or
+local>`, `training_migration_<owner>`, `training_restore_pending_<owner>`),
+intents in the `training_operations` Hive box, and the recovery files whose
+presence is the pending work (the normalization safety copy, set-aside
+copies). The SharedPreferences keys are now one versioned record,
+`recovery_ledger`:
+
+```json
+{"version": 1, "idKeysMigrated": true, "cacheOwner": "<account>",
+ "local": {"exerciseNamesKept": true, "normalization": {"path": "…", "phase": "complete"}},
+ "accounts": {"<account>": {"adopted": true, "splitScopeBackedUp": true,
+                            "exerciseNamesKept": true, "restore": {"…": "…"}}}}
+```
+
+`local` is the unowned cache's section and `accounts` holds one per account
+that has been on the device. A handover keeps every owner's steps and clears
+only the handed-over owner's journals, as the old keys did. The intents and
+the recovery files stay where they are. They hold the data a recovery
+replays, and their presence already is the pending work, so a second record
+of it could only disagree with them.
+
+Every read folds in any old key still present first, and the key is then
+deleted. Folds are serialized, and every change is a read-modify-write of the
+whole record with nothing awaited between, so concurrent callers never lose
+each other's changes. A journal that does not read is kept as found, so the
+recovery that reads it still stops as it did. `test/recovery_ledger_test.dart`
+builds old states the way an older app leaves them (each key alone, all of
+them, mid-replacement and mid-normalization, before adoption and handover),
+and each must end where the app before the ledger did.
+
+**An older app run in between.** Downgrading is not supported (Android only
+installs a lower version from a debuggable build or a rooted device, and
+both lose the data), but a desktop build or a developer can run an older
+OpenGym on the same data. That app reads only the old keys. Writing them as
+well would keep it informed, but keys left behind go stale as this version
+moves on: an older app finding `lastUserId` still naming an account that has
+since handed over would take another account's sign-in for a change of user
+and clear the whole cache, unsynced work included. So the old keys are
+deleted, and an older app is detected instead. Every release runs the id-key
+migration at start and sets `idkey_migration_v1_done` again when it finds it
+missing, and a signed-in one also sets `lastUserId`, so any old key found
+next to an existing record means an older app ran since. Its keys then win
+where present, and for what it left no key:
+
+- the cache owner is cleared. That app treated the cache as unowned, so
+  anything it made has no owner, and a handover from the stale owner would
+  set that work aside as the account's. Rows keep their own owner, so
+  clearing loses nothing;
+- a replacement journal is dropped, not rolled forward. That app could not
+  see it, and rolling forward would replace what was logged there since. The
+  safety copy stays on disk until the owner's next handover;
+- steps (`adopted`, `splitScopeBackedUp`, `exerciseNamesKept`,
+  `idKeysMigrated`) only add up: no app undoes one. The older app does
+  repeat them (it re-runs the id-key migration and re-adopts, marking rows
+  for upload, and retakes the migration copies), which is harmless;
+- a normalization journal stays, as an older app leaving it alone always
+  did: it only decides when a new safety copy is taken.
+
+A fold the app stops in must not be taken for an older app, or it would drop
+a replacement still owed a roll-forward. Before deleting anything, the fold
+saves the record with a `folding` marker, the old keys and values in the
+order it deletes them, and removes the marker once the last key is gone. The
+next read finishes the fold when the keys left are exactly the tail of that
+list, values included. Anything else is an older app. The id-key flag is
+deleted first, so an older app setting it again after a crash never looks
+like the tail. Replacement journals are deleted last, so a crash leaves an
+older app every replacement it could still finish itself. A replacement that
+app could see is rolled forward; one it could not is dropped. The tests stop
+a fold after every step, with and without an older app starting next. The
+one case this can't see: a crash inside a fold, followed by a build before
+1.0.14 without accounts whose id-key migration fails, which then writes no
+old key while it edits plans and workouts.
+
+**A record that can't be read.** It is never started over, since that would
+forget an interrupted recovery. Startup stops on `UnreadableLedgerException`
+(from wherever the record is first read: the intro check, the id-key
+migration or preparation) and shows `UnreadableLedgerScreen` instead of the
+retry screen, because retrying would fail the same way:
+
+- **Export a backup** opens the boxes without the id-key migration
+  (`HiveService.openBoxes`) and shares one `BackupService` backup per owner
+  in the cache. An owner whose data does not validate as a backup (a
+  replacement stopped part-way, say) is exported whole, as the safety copies
+  hold it.
+- **Set aside and continue** keeps the damaged value under
+  `recovery_ledger_unreadable_<ms>` and starts a new record. The new record
+  says the id-key migration has run: a record exists only where this version
+  has started, and every start runs that migration first. Everything else
+  starts over, which at worst marks rows for upload again. It is offered only
+  when no replacement safety copy (`training-restore-*`) exists, since only
+  the record could finish a replacement. Such a copy stays after a
+  replacement completes, so this answers no whenever it can't tell. A
+  normalization safety copy does not count: normalization replays from the
+  rows at every start, and every device that has opened training data keeps
+  one, so counting it would mean never offering a way out.
+- A record from a newer OpenGym (`version` above this one's) is not damaged:
+  the screen asks for the latest version and offers only the export.
 
 ## Navigation
 

@@ -12,4 +12,8 @@ abstract final class TrainingRecoverySnapshots {
   static Future<void> write(String path, String value) =>
       storage.write(path, value);
   static Future<void> remove(String path) => storage.remove(path);
+
+  /// Whether any owner has an artifact of [kind], a pending write included.
+  /// Only this store's own names are looked at.
+  static Future<bool> anyOfKind(String kind) => storage.anyOfKind(kind);
 }

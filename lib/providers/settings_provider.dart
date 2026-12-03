@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/recovery_ledger.dart';
 import '../services/tutorial_preferences.dart';
 import '../utils/weight_units.dart';
 
@@ -48,10 +49,6 @@ class SettingsProvider with ChangeNotifier {
     DateTime.sunday,
     DateTime.saturday,
   ];
-
-  /// Written by `HiveService.init` on every installation since the id-key
-  /// migration, so its presence marks an installation that has run before.
-  static const String _legacyInstallMarkerKey = 'idkey_migration_v1_done';
 
   /// **Order is persisted.** `_accentIndex` is stored as an integer, so indices
   /// Each index keeps its original color family so saved preferences survive
@@ -145,7 +142,7 @@ class SettingsProvider with ChangeNotifier {
     if (stored != null && stored >= 0 && stored < ThemeMode.values.length) {
       return ThemeMode.values[stored];
     }
-    final mode = _usedBefore(prefs) ? legacyThemeMode : defaultThemeMode;
+    final mode = await _usedBefore(prefs) ? legacyThemeMode : defaultThemeMode;
     await prefs.setInt(_themeKey, mode.index);
     return mode;
   }
@@ -155,11 +152,12 @@ class SettingsProvider with ChangeNotifier {
   /// The first-run intro flag is the signal: `main` records it before any
   /// other startup work, `false` once the intro is finished or for an install
   /// that predates the intro. If it has not been recorded yet, fall back to
-  /// the same Hive migration marker the intro uses to recognise an old install.
-  static bool _usedBefore(SharedPreferences prefs) {
+  /// the marker the intro uses to recognise an old install: `HiveService.init`
+  /// has run its id-key migration on every installation since 1.0.1.
+  static Future<bool> _usedBefore(SharedPreferences prefs) async {
     final introPending = prefs.getBool(TutorialPreferences.introPendingKey);
     if (introPending != null) return !introPending;
-    return prefs.containsKey(_legacyInstallMarkerKey);
+    return RecoveryLedger.idKeysMigrated();
   }
 
   Future<void> _loadSettings() async {

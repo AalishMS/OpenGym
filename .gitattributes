@@ -7,3 +7,7 @@
 /windows/flutter/generated_plugin_registrant.cc text eol=lf
 /windows/flutter/generated_plugin_registrant.h text eol=lf
 /windows/flutter/generated_plugins.cmake text eol=lf
+
+# The SQL tests compare each conflict function's body in its migration with
+# the body the database stores, which keeps whatever line endings psql sent.
+*.sql text eol=lf

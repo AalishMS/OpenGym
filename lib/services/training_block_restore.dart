@@ -10,6 +10,7 @@ import 'exercise_identity_migration.dart';
 import '../models/split_preference.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
+import 'recovery_ledger.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
 import 'training_recovery_snapshots.dart';
@@ -89,20 +90,17 @@ class TrainingBlockRestore {
       HiveService.trainingOperationsBox,
     ).putAll(Map<String, dynamic>.from(payload['originalOperations'] as Map));
     await HiveService.flushAllWorkoutData();
-    await (await SharedPreferences.getInstance()).remove(_pendingKey(ownerId));
+    await RecoveryLedger.clearJournals(ownerId, [OwnerJournal.restore]);
     _ready(ownerId);
   }
 
   String _ownerKey(String? owner) =>
       owner == null ? 'offline' : Uri.encodeComponent(owner);
-  String _pendingKey(String? owner) =>
-      'training_restore_pending_${_ownerKey(owner)}';
   String snapshotPath(String? owner) =>
       TrainingRecoverySnapshots.path('restore', _ownerKey(owner));
 
   /// Only known, owner-scoped recovery artifacts; never scan arbitrary files.
   Future<void> removeOwnerRecovery(String? ownerId) async {
-    final prefs = await SharedPreferences.getInstance();
     for (final path in [
       snapshotPath(ownerId),
       TrainingBlockMigration().snapshotPath(ownerId),
@@ -111,8 +109,8 @@ class TrainingBlockRestore {
         await TrainingRecoverySnapshots.remove(candidate);
       }
     }
-    await prefs.remove(_pendingKey(ownerId));
-    await prefs.remove('training_migration_${_ownerKey(ownerId)}');
+    // The replacement's and the normalization's journals.
+    await RecoveryLedger.clearJournals(ownerId);
     _ready(ownerId);
   }
 
@@ -145,9 +143,7 @@ class TrainingBlockRestore {
       );
       _ready(graph.ownerId);
     } catch (error) {
-      if ((await SharedPreferences.getInstance()).containsKey(
-        _pendingKey(graph.ownerId),
-      )) {
+      if (await _pendingAfterFailure(graph.ownerId)) {
         recoveryOwnerId = graph.ownerId;
         recoveryFailure.value = TrainingPreparationException(
           error,
@@ -155,6 +151,16 @@ class TrainingBlockRestore {
         );
       }
       rethrow;
+    }
+  }
+
+  /// Whether a failed replacement left its journal, so its owner's data
+  /// waits for recovery. A ledger that can't be read counts as pending.
+  static Future<bool> _pendingAfterFailure(String? owner) async {
+    try {
+      return await RecoveryLedger.hasJournal(OwnerJournal.restore, owner);
+    } on Object {
+      return true;
     }
   }
 
@@ -169,7 +175,7 @@ class TrainingBlockRestore {
     validateSettings(settings);
     final owner = graph.ownerId;
     final prefs = await SharedPreferences.getInstance();
-    final cachedOwner = prefs.getString('lastUserId');
+    final cachedOwner = await RecoveryLedger.cacheOwner();
     if (cachedOwner != null && cachedOwner != owner) {
       throw StateError('The account changed before replacement.');
     }
@@ -437,10 +443,8 @@ class TrainingBlockRestore {
   }
 
   Future<void> recover({required String? ownerId}) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_pendingKey(ownerId));
-    if (raw == null) return;
-    final journal = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    final journal = await RecoveryLedger.journal(OwnerJournal.restore, ownerId);
+    if (journal == null) return;
     if (journal['ownerId'] != ownerId ||
         journal['path'] != snapshotPath(ownerId)) {
       throw StateError('Conflicting replacement recovery scope.');
@@ -542,18 +546,19 @@ class TrainingBlockRestore {
     await HiveService.flushAllWorkoutData();
     HiveService.readTrainingGraph(ownerId: owner).validate();
     await checkpoint(payload, 'complete');
-    await prefs.remove(_pendingKey(owner));
+    await RecoveryLedger.clearJournals(owner, [OwnerJournal.restore]);
   }
 
   Future<void> checkpoint(Map<String, dynamic> journal, String phase) async {
-    await (await SharedPreferences.getInstance()).setString(
-      _pendingKey(journal['ownerId'] as String?),
-      jsonEncode({
+    await RecoveryLedger.writeJournal(
+      OwnerJournal.restore,
+      journal['ownerId'] as String?,
+      {
         'ownerId': journal['ownerId'],
         'operationId': journal['operationId'],
         'path': journal['path'],
         'phase': phase,
-      }),
+      },
     );
     await onPhase?.call(phase);
   }

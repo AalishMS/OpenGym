@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/split.dart';
@@ -19,97 +20,74 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/hive_test_harness.dart';
 import 'support/replica_api.dart';
 
-/// One conflict over the plan row between this device and another one, an
-/// older app that stamps edits with its own clock. Times are true time from
-/// the first sync; skews are how far each device's clock is off. Plain data,
-/// so the server suite (`test_sync_conflicts.py`) can share the cases.
-class ConflictCase {
-  final String name;
-  final Duration deviceSkew;
-  final Duration localEditAt;
-  final bool localDeletes;
-  final Duration remoteEditAt;
-  final Duration remoteSkew;
-  final Duration? remoteArrivesAt;
-  final bool remoteDeletes;
+/// One write in a [ConflictCase]. Times are minutes on the server's clock
+/// from the first sync.
+class ConflictWrite {
+  ConflictWrite.fromJson(Map<String, dynamic> json)
+    : madeAt = Duration(minutes: json['madeAt'] as int),
+      arrivesAt = Duration(
+        minutes: (json['arrivesAt'] ?? json['madeAt']) as int,
+      ),
+      clockSkew = Duration(minutes: json['clockSkew'] as int? ?? 0),
+      olderApp = switch (json['app'] ?? 'current') {
+        'current' => false,
+        'older' => true,
+        final app => throw FormatException('Unknown app $app.'),
+      },
+      deletes = json['deletes'] as bool? ?? false;
 
-  /// 'local' or 'remote': whose version both the server and this device end
+  final Duration madeAt;
+  final Duration arrivesAt;
+
+  /// How far the writer's clock is off. A current app corrects it on the
+  /// server's clock before stamping; an older app stamps with it.
+  final Duration clockSkew;
+  final bool olderApp;
+  final bool deletes;
+
+  /// The edit time the write sends.
+  Duration get stamp => olderApp ? madeAt + clockSkew : madeAt;
+}
+
+/// One conflict over the plan row, from `supabase/tests/conflict_cases.json`,
+/// which the server suite (`test_sync_conflicts.py`) runs as well. [first]
+/// is stored on the server when [second] arrives. A [second] from a current
+/// app is this device's edit; one from an older app is another device's
+/// upload, which this device then pulls.
+class ConflictCase {
+  ConflictCase.fromJson(Map<String, dynamic> json)
+    : name = json['name'] as String,
+      first = ConflictWrite.fromJson(
+        Map<String, dynamic>.from(json['first'] as Map),
+      ),
+      second = ConflictWrite.fromJson(
+        Map<String, dynamic>.from(json['second'] as Map),
+      ),
+      winner = json['winner'] as String;
+
+  final String name;
+  final ConflictWrite first;
+  final ConflictWrite second;
+
+  /// 'first' or 'second': whose version both the server and this device end
   /// up with.
   final String winner;
 
-  const ConflictCase(
-    this.name, {
-    this.deviceSkew = Duration.zero,
-    required this.localEditAt,
-    this.localDeletes = false,
-    required this.remoteEditAt,
-    this.remoteSkew = Duration.zero,
-    this.remoteArrivesAt,
-    this.remoteDeletes = false,
-    required this.winner,
-  });
+  ConflictWrite get winning => winner == 'first' ? first : second;
 }
+
+final conflicts = [
+  for (final dynamic c
+      in (jsonDecode(
+                File('supabase/tests/conflict_cases.json').readAsStringSync(),
+              )
+              as Map)['cases']
+          as List)
+    ConflictCase.fromJson(Map<String, dynamic>.from(c as Map)),
+];
 
 const _minute = Duration(minutes: 1);
 const _hour = Duration(hours: 1);
-
-final conflicts = [
-  ConflictCase(
-    'this phone an hour fast does not beat a later edit',
-    deviceSkew: _hour,
-    localEditAt: _minute * 10,
-    remoteEditAt: _minute * 20,
-    winner: 'remote',
-  ),
-  ConflictCase(
-    'this phone an hour slow still beats an earlier edit',
-    deviceSkew: -_hour,
-    localEditAt: _minute * 20,
-    remoteEditAt: _minute * 10,
-    winner: 'local',
-  ),
-  ConflictCase(
-    'a late offline edit loses to a later edit that synced first',
-    localEditAt: _minute * 5,
-    remoteEditAt: _minute * 10,
-    winner: 'remote',
-  ),
-  ConflictCase(
-    'an older app an hour fast does not beat a later edit here',
-    localEditAt: _minute * 20,
-    remoteEditAt: _minute * 10,
-    remoteSkew: _hour,
-    winner: 'local',
-  ),
-  ConflictCase(
-    'an older app far in the future does not either',
-    localEditAt: _minute * 20,
-    remoteEditAt: _minute * 10,
-    remoteSkew: const Duration(days: 1000),
-    winner: 'local',
-  ),
-  ConflictCase(
-    'an edit made after an older app synced its late offline one wins',
-    localEditAt: _minute * 20,
-    remoteEditAt: _minute * 5,
-    remoteArrivesAt: _minute * 15,
-    winner: 'local',
-  ),
-  ConflictCase(
-    'an older tombstone beats a newer edit here',
-    localEditAt: _minute * 20,
-    remoteEditAt: _minute * 5,
-    remoteDeletes: true,
-    winner: 'remote',
-  ),
-  ConflictCase(
-    'a tombstone here beats a newer edit elsewhere',
-    localEditAt: _minute * 5,
-    localDeletes: true,
-    remoteEditAt: _minute * 20,
-    winner: 'local',
-  ),
-];
 
 void main() {
   final storage = HiveTestHarness();
@@ -252,45 +230,85 @@ void main() {
   );
 
   group('conflicts follow when each edit was made', () {
+    test('the shared cases are a timeline both suites can run', () {
+      expect(conflicts, isNotEmpty);
+      expect(conflicts.map((c) => c.name).toSet(), hasLength(conflicts.length));
+      for (final c in conflicts) {
+        expect(c.winner, anyOf('first', 'second'), reason: c.name);
+        expect(c.first.arrivesAt, lessThan(c.second.arrivesAt), reason: c.name);
+        for (final write in [c.first, c.second]) {
+          expect(write.madeAt, greaterThan(Duration.zero), reason: c.name);
+          expect(write.arrivesAt, greaterThanOrEqualTo(write.madeAt));
+        }
+        // A tombstone always wins, so a case with one names it.
+        if (c.first.deletes || c.second.deletes) {
+          expect(c.winning.deletes, isTrue, reason: c.name);
+        }
+      }
+    });
+
     for (final c in conflicts) {
       test(c.name, () async {
-        SyncClock.deviceNow = () => serverClock.add(c.deviceSkew);
+        final second = c.second;
+        final here = !second.olderApp;
+        SyncClock.deviceNow =
+            () => serverClock.add(here ? second.clockSkew : Duration.zero);
         await SyncService.instance.syncNow();
         expect(SyncService.instance.status, SyncStatus.synced);
 
-        serverClock = firstSync.add(c.localEditAt);
-        final plan = HiveService.getPlanById(planId)!;
-        if (c.localDeletes) {
-          await HiveService.softDeletePlan(planId);
-        } else {
-          await HiveService.upsertPlan(plan.copyWith(name: 'Local'));
+        if (here) {
+          serverClock = firstSync.add(second.madeAt);
+          final plan = HiveService.getPlanById(planId)!;
+          if (second.deletes) {
+            await HiveService.softDeletePlan(planId);
+          } else {
+            await HiveService.upsertPlan(plan.copyWith(name: 'Second'));
+          }
         }
 
-        final remote = Map<String, dynamic>.from(
+        final synced = Map<String, dynamic>.from(
           serverRow('workout_plans', planId),
         );
-        final claim = firstSync.add(c.remoteEditAt).add(c.remoteSkew);
-        remoteWrite('workout_plans', {
-          ...remote,
-          'name': 'Remote',
-          'data': {...remote['data'] as Map, 'name': 'Remote'},
-          'updated_at': claim.toIso8601String(),
-          'deleted_at': c.remoteDeletes ? claim.toIso8601String() : null,
-        }, firstSync.add(c.remoteArrivesAt ?? c.remoteEditAt));
+        Map<String, dynamic> version(String name, ConflictWrite write) {
+          final claim = firstSync.add(write.stamp).toIso8601String();
+          return {
+            ...synced,
+            'name': name,
+            'data': {...synced['data'] as Map, 'name': name},
+            'updated_at': claim,
+            'deleted_at': write.deletes ? claim : null,
+          };
+        }
 
-        serverClock = firstSync.add(_hour);
+        remoteWrite(
+          'workout_plans',
+          version('First', c.first),
+          firstSync.add(c.first.arrivesAt),
+        );
+        if (here) {
+          serverClock = firstSync.add(second.arrivesAt);
+        } else {
+          await otherDeviceUploads(
+            'workout_plans',
+            version('Second', second),
+            firstSync.add(second.arrivesAt),
+          );
+          serverClock = firstSync.add(second.arrivesAt + _minute);
+        }
         await SyncService.instance.syncNow();
         await SyncService.instance.syncNow();
 
         final stored = serverRow('workout_plans', planId);
         final local = HiveService.getPlanById(planId)!;
-        if (c.localDeletes || c.remoteDeletes) {
+        if (c.winning.deletes) {
           expect(stored['deleted_at'], isNotNull);
           expect(local.deletedAt, isNotNull);
         } else {
-          final expected = c.winner == 'local' ? 'Local' : 'Remote';
+          final expected = c.winner == 'first' ? 'First' : 'Second';
           expect(stored['name'], expected);
+          expect(stored['deleted_at'], isNull);
           expect(local.name, expected);
+          expect(local.deletedAt, isNull);
           expect(local.dirty, isFalse);
         }
         expect(SyncService.instance.status, SyncStatus.synced);

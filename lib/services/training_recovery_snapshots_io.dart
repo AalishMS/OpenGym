@@ -5,10 +5,18 @@ import 'package:hive/hive.dart';
 import '../models/workout_session.dart';
 import 'hive_service.dart';
 
-String snapshotPath(String kind, String ownerKey) {
-  final root =
-      File(Hive.box<WorkoutSession>(HiveService.sessionsBox).path!).parent.path;
-  return '$root/training-$kind-$ownerKey.json';
+String _root() =>
+    File(Hive.box<WorkoutSession>(HiveService.sessionsBox).path!).parent.path;
+
+String snapshotPath(String kind, String ownerKey) =>
+    '${_root()}/training-$kind-$ownerKey.json';
+
+Future<bool> anyOfKind(String kind) async {
+  await for (final entry in Directory(_root()).list(followLinks: false)) {
+    final name = entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+    if (entry is File && name.startsWith('training-$kind-')) return true;
+  }
+  return false;
 }
 
 Future<bool> exists(String path) => File(path).exists();

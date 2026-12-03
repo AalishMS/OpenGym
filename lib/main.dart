@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'auth/auth_gate.dart';
 import 'auth/data_preparation_failure.dart';
 import 'auth/training_data_gate.dart';
+import 'auth/unreadable_ledger_screen.dart';
 import 'services/training_block_migration.dart';
 import 'navigation/app_navigation_observer.dart';
 import 'providers/coach_provider.dart';
@@ -19,6 +20,7 @@ import 'providers/training_block_provider.dart';
 import 'services/hive_service.dart';
 import 'services/adopt_local_data.dart';
 import 'services/local_only_mode.dart';
+import 'services/recovery_ledger.dart';
 import 'services/supabase_service.dart';
 import 'services/sync_service.dart';
 import 'services/tutorial_preferences.dart';
@@ -46,6 +48,18 @@ void main() async {
     await AdoptLocalData.prepareLocal();
   } catch (e) {
     debugPrint('Local startup error: $e');
+    // Retrying can't read the record either: it has its own way out.
+    if (unreadableLedgerIn(e) case final ledger?) {
+      runApp(
+        MaterialApp(
+          home: UnreadableLedgerScreen(
+            error: ledger,
+            onContinue: () async => main(),
+          ),
+        ),
+      );
+      return;
+    }
     runApp(
       MaterialApp(
         home: DataPreparationFailure(
@@ -79,6 +93,14 @@ void main() async {
 
   runApp(MyApp(showIntro: showIntro));
 }
+
+/// The [UnreadableLedgerException] that stopped startup, when one did,
+/// whether thrown as it is or inside a preparation failure.
+UnreadableLedgerException? unreadableLedgerIn(Object error) => switch (error) {
+  UnreadableLedgerException() => error,
+  TrainingPreparationException(cause: UnreadableLedgerException cause) => cause,
+  _ => null,
+};
 
 /// Type comes only from `assets/google_fonts/`, never from the network, so it
 /// is identical on the first offline launch and every launch after.

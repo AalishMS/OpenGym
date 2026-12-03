@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'exercise_catalog.dart';
 import 'exercise_identity_migration.dart';
@@ -15,6 +14,7 @@ import '../models/workout_session.dart';
 import 'training_recovery_snapshots.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
+import 'recovery_ledger.dart';
 import 'training_block_graph.dart';
 import 'sync_service.dart';
 import 'workout_progression_service.dart';
@@ -63,13 +63,9 @@ class TrainingBlockMigration {
       await HiveService.openTrainingBoxes();
       _validateOwner(ownerId);
       path = snapshotPath(ownerId);
-      final prefs = await SharedPreferences.getInstance();
-      final key = 'training_migration_${_ownerKey(ownerId)}';
-      final saved = prefs.getString(key);
       final journal =
-          saved == null
-              ? <String, dynamic>{'path': path}
-              : Map<String, dynamic>.from(jsonDecode(saved) as Map);
+          await RecoveryLedger.journal(OwnerJournal.normalization, ownerId) ??
+          <String, dynamic>{'path': path};
       // A completed normalization may be followed by late legacy inputs.
       // Snapshot those before touching them; pending recovery keeps its original.
       final needsExercises = [
@@ -147,7 +143,7 @@ class TrainingBlockMigration {
           }),
         );
       }
-      await checkpoint(_ownerKey(ownerId), journal, 'snapshot');
+      await checkpoint(ownerId, journal, 'snapshot');
       await HiveService.recoverTrainingOperations(ownerId: ownerId);
       final count = HiveService.getAllSessionsRaw().length;
       final prepared = prepareGraph(
@@ -178,7 +174,7 @@ class TrainingBlockMigration {
         }
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'parents');
+      await checkpoint(ownerId, journal, 'parents');
       for (final plan in prepared.plans) {
         final old = HiveService.getPlanById(plan.id!);
         if (old == null ||
@@ -194,7 +190,7 @@ class TrainingBlockMigration {
         }
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'links');
+      await checkpoint(ownerId, journal, 'links');
       for (final value in prepared.progress) {
         final old = HiveService.getWorkoutProgressById(value.id);
         if (old == null ||
@@ -203,31 +199,34 @@ class TrainingBlockMigration {
         }
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'progress');
+      await checkpoint(ownerId, journal, 'progress');
       _readGraph(ownerId).validate();
       if (HiveService.getAllSessionsRaw().length != count) {
         throw StateError('Training verification failed.');
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'verification');
+      await checkpoint(ownerId, journal, 'verification');
       await HiveService.recoverTrainingOperation(ownerId: ownerId);
-      await checkpoint(_ownerKey(ownerId), journal, 'complete');
+      await checkpoint(ownerId, journal, 'complete');
     } catch (error) {
       throw TrainingPreparationException(error, safetySnapshotPath: path);
     }
   }
 
-  /// Flush phase metadata separately from the safety copy. Overridable by
-  /// storage integrations which need a different journal backend.
+  /// Flush phase metadata separately from the safety copy, to [ownerId]'s
+  /// journal in the [RecoveryLedger] (null for the unowned cache).
+  /// Overridable by storage integrations which need a different journal
+  /// backend.
   Future<void> checkpoint(
-    String owner,
+    String? ownerId,
     Map<String, dynamic> journal,
     String phase,
   ) async {
     journal['phase'] = phase;
-    await (await SharedPreferences.getInstance()).setString(
-      'training_migration_$owner',
-      jsonEncode(journal),
+    await RecoveryLedger.writeJournal(
+      OwnerJournal.normalization,
+      ownerId,
+      journal,
     );
   }
 

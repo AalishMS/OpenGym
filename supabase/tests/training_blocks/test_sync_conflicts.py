@@ -2,12 +2,17 @@
 database only. Needs the same PostgreSQL/PostgREST setup as test_api.py; see
 README.md. Every case asserts on stored state.
 
-CONFLICTS is a table of plain data so another suite can run the same cases.
-Each write is stamped `skew - age` seconds from the moment it is sent: skew is
-how far the writer's clock is off, age is how long before sending the edit was
-made (an offline edit is old by the time it arrives)."""
+CONFLICTS comes from ../conflict_cases.json, which test/sync_conflict_test.dart
+runs too, so the SQL rules and the client's cannot drift apart. Times there are
+minutes on one timeline: the first write is stored as it would be had it
+arrived at its time (every trigger off), and the second is sent now, through
+the rules. The other tests here stamp each write `skew - age` seconds from the
+moment it is sent: skew is how far the writer's clock is off, age is how long
+before sending the edit was made (an offline edit is old by the time it
+arrives)."""
 import datetime
 import json
+import os
 import time
 import unittest
 import urllib.parse
@@ -21,22 +26,9 @@ from test_api import OWNER, PLAN, SPLIT, api, session_row, sql
 HOUR = 3600
 PG_PORT = int(test_api.os.environ.get('OPENGYM_TEST_PG_PORT', '55439'))
 
-CONFLICTS = [
-    {'case': 'a fast clock does not win against a later edit',
-     'first': {'skew': HOUR}, 'second': {}, 'winner': 'second'},
-    {'case': 'an edit from a fast clock beats an older stored one',
-     'first': {}, 'second': {'skew': HOUR}, 'winner': 'second'},
-    {'case': 'a far future stamp does not win either',
-     'first': {'skew': 3 * 365 * 24 * HOUR}, 'second': {}, 'winner': 'second'},
-    {'case': 'a late offline edit loses to a later edit that arrived first',
-     'first': {}, 'second': {'age': HOUR}, 'winner': 'first'},
-    {'case': 'a late offline edit from a fast clock is judged on its arrival',
-     'first': {}, 'second': {'skew': 2 * HOUR, 'age': HOUR}, 'winner': 'second'},
-    {'case': 'an older tombstone beats a newer edit',
-     'first': {}, 'second': {'age': HOUR, 'deleted': True}, 'winner': 'second'},
-    {'case': 'a newer edit cannot revive a tombstone',
-     'first': {'deleted': True}, 'second': {'skew': HOUR}, 'winner': 'first'},
-]
+CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'conflict_cases.json')
+with open(CASES, encoding='utf-8') as cases_file:
+    CONFLICTS = json.load(cases_file)['cases']
 
 
 def utc_now():
@@ -53,6 +45,17 @@ def when(value):
 
 def stamp(skew=0, age=0, **_):
     return iso(utc_now() + datetime.timedelta(seconds=skew - age))
+
+
+def case_stamp(write, origin):
+    """The edit time a shared case's write sends: a current app stamps on the
+    server's clock, an older one with its own, clockSkew off."""
+    skew = write.get('clockSkew', 0) if write.get('app', 'current') == 'older' else 0
+    return origin + datetime.timedelta(minutes=write['madeAt'] + skew)
+
+
+def case_arrival(write, origin):
+    return origin + datetime.timedelta(minutes=write.get('arrivesAt', write['madeAt']))
 
 
 def raw_update(table, row_id, **columns):
@@ -97,16 +100,26 @@ class SyncConflictTest(unittest.TestCase):
         return self.get(f'workout_plans?id=eq.{PLAN}')[0]
 
     def test_conflict_table(self):
+        self.assertTrue(CONFLICTS)
         for case in CONFLICTS:
-            with self.subTest(case['case']):
+            with self.subTest(case['name']):
                 self.setUp()
                 self.activate()
                 first, second = case['first'], case['second']
-                self.post('workout_plans', plan_row('First', stamp(**first), first.get('deleted', False)))
-                time.sleep(0.05)
-                self.post('workout_plans', plan_row('Second', stamp(**second), second.get('deleted', False)))
+                # The second write arrives now; the case's times count from an
+                # origin placed so.
+                origin = utc_now() - datetime.timedelta(minutes=second.get('arrivesAt', second['madeAt']))
+                stored = plan_row('First', iso(case_stamp(first, origin)), first.get('deletes', False))
+                accepted = iso(case_arrival(first, origin))
+                raw_update('workout_plans', PLAN, name=stored['name'], data=json.dumps(stored['data']),
+                           updated_at=stored['updated_at'], deleted_at=stored['deleted_at'],
+                           accepted_at=accepted, server_seq=accepted)
+                self.post('workout_plans', plan_row('Second', iso(case_stamp(second, origin)),
+                                                    second.get('deletes', False)))
                 stored = self.stored_plan()
-                self.assertEqual(stored['name'], case['winner'].capitalize(), case['case'])
+                winner = case[case['winner']]
+                self.assertEqual(stored['name'], case['winner'].capitalize(), case['name'])
+                self.assertEqual(stored['deleted_at'] is not None, winner.get('deletes', False), case['name'])
 
     def test_an_old_client_with_a_fast_clock_reads_back_its_own_stamp(self):
         # 1.0.27 marks a row synced only when the stored row matches what it

@@ -16,6 +16,7 @@ import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/adopt_local_data.dart';
 import 'package:gymapp/services/sample_data_seeder.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/recovery_ledger.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
@@ -207,6 +208,10 @@ void main() {
         isTrue,
       );
       expect(prefs.getString('training_restore_pending_$owner'), isNull);
+      expect(
+        await RecoveryLedger.hasJournal(OwnerJournal.restore, owner),
+        isFalse,
+      );
     },
   );
 

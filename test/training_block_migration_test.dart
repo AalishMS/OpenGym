@@ -33,7 +33,7 @@ class InterruptedMigration extends TrainingBlockMigration {
 
   @override
   Future<void> checkpoint(
-    String owner,
+    String? owner,
     Map<String, dynamic> journal,
     String phase,
   ) async {

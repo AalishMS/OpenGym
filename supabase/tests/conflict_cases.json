@@ -1,0 +1,76 @@
+{
+  "about": [
+    "Conflicts over one plan row between two writes, shared by the server suite (supabase/tests/training_blocks/test_sync_conflicts.py) and the client suite (test/sync_conflict_test.dart), so the SQL rules and the Dart ones cannot drift apart without a test failing.",
+    "Times are minutes on the server's clock. 'first' reached the server first and is stored as it is; 'second' arrives later and goes through the conflict rules. madeAt is when the edit was made, arrivesAt when the server accepted it (madeAt when left out: the edit synced at once).",
+    "app is 'current' (the default) or 'older'. A current app stamps its edits on the server's clock, so its clockSkew never reaches the stamp: the client suite runs that write on the device under test, with its clock off by clockSkew. An older app stamps madeAt + clockSkew; the client suite sends it from another device.",
+    "deletes makes the write a tombstone. winner names the write whose version both the server and the device end with."
+  ],
+  "cases": [
+    {
+      "name": "a phone an hour fast does not beat a later edit",
+      "first": {"madeAt": 20},
+      "second": {"madeAt": 10, "arrivesAt": 60, "clockSkew": 60},
+      "winner": "first"
+    },
+    {
+      "name": "a phone an hour slow still beats an earlier edit",
+      "first": {"madeAt": 10},
+      "second": {"madeAt": 20, "arrivesAt": 60, "clockSkew": -60},
+      "winner": "second"
+    },
+    {
+      "name": "a late offline edit loses to a later edit that synced first",
+      "first": {"madeAt": 10},
+      "second": {"madeAt": 5, "arrivesAt": 60},
+      "winner": "first"
+    },
+    {
+      "name": "an older app an hour fast does not beat a later edit",
+      "first": {"madeAt": 10, "app": "older", "clockSkew": 60},
+      "second": {"madeAt": 20, "arrivesAt": 60},
+      "winner": "second"
+    },
+    {
+      "name": "an older app far in the future does not either",
+      "first": {"madeAt": 10, "app": "older", "clockSkew": 1440000},
+      "second": {"madeAt": 20, "arrivesAt": 60},
+      "winner": "second"
+    },
+    {
+      "name": "an edit made after an older app synced its late offline one wins",
+      "first": {"madeAt": 5, "arrivesAt": 15},
+      "second": {"madeAt": 20, "arrivesAt": 60},
+      "winner": "second"
+    },
+    {
+      "name": "an older tombstone beats a newer edit",
+      "first": {"madeAt": 5, "deletes": true},
+      "second": {"madeAt": 20, "arrivesAt": 60},
+      "winner": "first"
+    },
+    {
+      "name": "a tombstone beats a newer edit that synced first",
+      "first": {"madeAt": 20},
+      "second": {"madeAt": 5, "arrivesAt": 60, "deletes": true},
+      "winner": "second"
+    },
+    {
+      "name": "an edit from an older app an hour fast beats an older stored one",
+      "first": {"madeAt": 70},
+      "second": {"madeAt": 71, "app": "older", "clockSkew": 60},
+      "winner": "second"
+    },
+    {
+      "name": "a late offline edit from a fast clock is judged on its arrival",
+      "first": {"madeAt": 70},
+      "second": {"madeAt": 11, "arrivesAt": 71, "app": "older", "clockSkew": 120},
+      "winner": "second"
+    },
+    {
+      "name": "a newer edit cannot revive a tombstone",
+      "first": {"madeAt": 70, "deletes": true},
+      "second": {"madeAt": 71, "app": "older", "clockSkew": 60},
+      "winner": "first"
+    }
+  ]
+}
