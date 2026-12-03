@@ -965,8 +965,8 @@ signature:
   that session. Optional RPE is included in the target preview.
 - Settings is four or five groups, each a quiet label over one raised card of
   rows split by hairlines: Appearance (theme, accent), Workout (weight unit,
-  week start, the Coach switch when Supabase is configured, *Manage
-  exercises*), Data (export, import, *Clear current split
+  week start, the Coach switch and, with it on, the *Coach key* row,
+  *Manage exercises*), Data (export, import, *Clear current split
   data* last and in the error colour), Account (only when signed in: the
   email with the sync status and *Retry*, then *Sign out*), and About (update
   check, Wi-Fi download on Android, *Replay tutorial*). The version and credit

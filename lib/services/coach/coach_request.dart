@@ -1,15 +1,8 @@
-// The request the app sends the Coach proxy. Kept free of Flutter so
+// The request the Coach sends to Gemini. Kept free of Flutter so
 // tool/coach_eval can build requests with the same types.
 
-/// The request and response shape this build speaks. The proxy must support
-/// it before an app that sends it ships (see docs/coach.md, "Contract
-/// versioning").
-const int kCoachContractVersion = 1;
-
-/// The proxy rejects more than this many messages.
-const int kCoachMaxMessages = 12;
-
-/// The proxy rejects bodies over 32 KB. The client keeps a margin under it.
+/// The size the context and conversation are kept under. A proposal's history
+/// is what grows, and it is billed as input on every turn.
 const int kCoachMaxBodyBytes = 30 * 1024;
 
 class CoachMessage {
@@ -51,7 +44,6 @@ class CoachRequest {
   });
 
   Map<String, dynamic> toJson() => {
-    'contractVersion': kCoachContractVersion,
     'context': context,
     'messages': [for (final message in messages) message.toJson()],
     if (retry != null) 'retry': retry!.toJson(),

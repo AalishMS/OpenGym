@@ -1,16 +1,14 @@
 # AI Coach
 
-Status: **design settled. The pure-Dart parts, the proxy (deployed 2026-10-09,
-`coach` v1 with `coach_usage` migrated), the UI, and the eval (2026-10-10) are
-built. Model decision: keep Flash-Lite. The revised v1 prompt and retry
-instruction were deployed on 2026-10-10 (now `coach` version 5, revision 3), with
-`COACH_FALLBACK_MODEL=gemini-3.1-flash-lite`. Next: the closed-test checklist
-under Eval.**
-
-The Coach lets a signed-in user create and restructure workout plans by chatting.
-It proposes changes; the user reviews a diff, picks the changes to keep, and
+The Coach lets a user create and restructure workout plans by chatting. It
+proposes changes; the user reviews a diff, picks the changes to keep, and
 applies them or discards the lot. Nothing is written to Hive until the user
 applies.
+
+The Coach runs on a Google AI Studio (Gemini) API key that **each user brings
+themselves**. OpenGym holds no key and runs no server for it: the app calls
+Gemini directly from the phone, the key sits in the platform's secure storage,
+and the user's own Google terms and quota apply.
 
 The Coach edits shared plan templates across training blocks. Its context remains
 date-based completed history from the active split; it has no block-editing
@@ -20,30 +18,29 @@ intended future weeks; selecting one allocates no structure or sessions until
 the added plan is applied. The shown ID is retained through reorder and
 revalidated on apply. A new split has the sole
 Block 1 / Week 1 choice; its Block 1 has an intended length of four weeks. Existing plan edits retain progress; removal tombstones
-progress and keeps historical sessions. These local changes do not deploy or
-expand the Edge Function contract.
+progress and keeps historical sessions.
 
 ## Settled direction
 
-- An in-app Coach, with no MCP server.
-- Gemini through a Google AI Studio API key: Flash-Lite first, and Flash only
-  if Flash-Lite's plans aren't good enough on the eval set.
-- The key lives in a Supabase Edge Function proxy, never in the APK. The proxy
-  authenticates the user, enforces a quota, holds the system prompt and the
-  response schema, and forwards the request to the model. It does not run
-  tools or touch workout data.
+- An in-app Coach, with no MCP server and no backend.
+- Gemini through the user's own Google AI Studio key: Flash-Lite first, with a
+  second Flash-Lite generation as the fallback.
+- The key lives in secure storage on the device, never in the APK, in
+  SharedPreferences, Hive, a backup, sync, or a log. See The user's key.
 - Analysis happens in Dart on the phone. The model sees only a compact summary
   of the active split.
 - Each turn produces one proposal. Gemini's response schema enforces its shape,
   Dart validates it again, and a failed proposal gets at most one retry.
+- The Coach needs no OpenGym account. It works signed out, and with a local-only
+  profile, as long as a key is saved and the phone is online.
 
 ## Flow of one turn
 
 ```text
 user message
   -> CoachContextBuilder (Dart)       active split's plans + training summary + library names
-  -> CoachClient -> Edge Function     auth, contract version, quota, prompt + schema, model call
-  -> model returns {reply, proposal}  structured JSON, one call
+  -> GeminiCoachClient                system prompt + context + messages, response schema
+  -> Gemini returns {reply, proposal} structured JSON, one call (the fallback model on a 429/5xx)
   -> ProposalValidator (Dart)
        ok      -> ProposalDiff -> proposal card -> review screen (ProposalSelection)
                -> Apply kept changes / Discard
@@ -52,6 +49,7 @@ user message
 ```
 
 A turn costs one model call, or two when the first proposal fails validation.
+Each call is spent from the user's own Google quota.
 
 ### Context is attached, not fetched
 
@@ -60,8 +58,8 @@ exercise library to every request, and the model always answers in one fixed
 `{reply, proposal}` JSON shape:
 
 - Together the summary and library come to a few thousand tokens. Fetching them
-  through tool calls would add a round trip, and so another request against the
-  quota every user shares.
+  through tool calls would add a round trip, and so another request spent from
+  the user's own quota.
 - A small model that has to decide *whether* to call a tool sometimes skips it
   and makes up data instead. Data that is always present can't be skipped.
 - A response schema is more reliable on small models than a function call the
@@ -201,9 +199,9 @@ or
 - `custom: true` marks a name that isn't in the library. It's only valid when
   the user asked for it. The review screen labels custom exercises.
 
-This shape is **contract version 1**. The proxy hands Gemini the matching
-response schema, and the Dart validator checks the result again whatever the
-model returned.
+`coachResponseSchema` (`lib/services/coach/coach_prompt.dart`) is this shape,
+and `GeminiCoachClient` hands it to Gemini as the response schema. The Dart
+validator checks the result again whatever the model returned.
 
 ## Validation
 
@@ -318,233 +316,115 @@ owner-scoped safety graph for interrupted-write recovery.
 `setTargets` holds those sets. `note` is the plan guidance that the workout
 screen copies into exercise notes.
 
-## Edge Function proxy
+## The model call
 
-The proxy is `supabase/functions/coach/index.ts`, deployed with JWT
-verification on.
-
-### Request
+`GeminiCoachClient` (`lib/services/coach/gemini_coach_client.dart`) calls
+Gemini's native `generateContent` straight from the phone. It is plain Dart
+over `package:http` with an injectable `http.Client` and key store, so tests
+drive it with a fake. It never throws: every outcome is a `CoachAnswer` or a
+`CoachFailure`.
 
 ```http
-POST {SUPABASE_URL}/functions/v1/coach
-Authorization: Bearer <user access token>
+POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
+x-goog-api-key: <the user's key>
 ```
 
 ```json
 {
-  "contractVersion": 1,
-  "context": { "...": "the context JSON above" },
-  "messages": [
-    { "role": "user", "content": "Build me a 4-day upper/lower" },
-    { "role": "assistant", "content": "{\"reply\": \"...\", \"proposal\": null}" }
+  "systemInstruction": { "parts": [{ "text": "<system prompt>" }, { "text": "<context header + context JSON>" }] },
+  "contents": [
+    { "role": "user", "parts": [{ "text": "Build me a 4-day upper/lower" }] },
+    { "role": "model", "parts": [{ "text": "{\"reply\": \"...\", \"proposal\": null}" }] }
   ],
-  "retry": { "previousOutput": "...", "errors": ["..."] }
+  "generationConfig": { "responseMimeType": "application/json", "responseJsonSchema": { "...": "..." } }
 }
 ```
 
-`supabase_flutter`'s `functions.invoke` attaches the token. `retry` is present
-only on the second attempt.
-
-### Contract versioning
-
-The app sends the contract version it was built for. The proxy keeps a prompt
-and a response schema for each version it supports:
-
-- **Supported:** the proxy answers in that version's shape and echoes
-  `contractVersion` back. The client rejects a response stamped with any other
-  version.
-- **Older than the oldest supported version:** 426 `update_required`, and the
-  app shows "Update OpenGym to keep using the Coach," linking to Settings →
-  Check for updates.
-- **Newer than the proxy knows:** 503 `unavailable`. This only happens if an
-  app ships before its function is deployed.
-
-Release rule: deploy the function that supports version N **before** shipping
-an app that sends N. Keep N−1 in the function until most installs have updated.
-
-### What the proxy does
-
-1. Checks `COACH_ENABLED`, verifies the JWT, and reads the user ID.
-2. Checks the contract version.
-3. Rejects bodies over 32 KB, or more than 12 messages.
-4. Charges the quota (see Quota). When the quota is used up, it returns 429
-   without calling the model.
-5. Builds the model request: the server-side system prompt for the version,
-   then the context, then the messages. The same version's JSON schema is set
-   as Gemini's response schema.
-6. Calls `COACH_BASE_URL` with `COACH_MODEL`. On a 429 or 5xx it tries
-   `COACH_FALLBACK_MODEL` once.
-7. Returns the model's JSON string unparsed. Validation is the client's job.
-8. Logs status, model, token counts, and latency. It **never logs prompt or
-   response content**.
-
-The system prompt and schema live on the server for two reasons: they can be
-tuned without an app release, and the endpoint can't serve as a
-general-purpose chat relay. The client sends data and conversation, not
-instructions.
-
-### Configuration
-
-These are function secrets and environment values. Changing them needs no app
-release:
-
-| Name | Value |
-| --- | --- |
-| `COACH_API_KEY` | The AI Studio key (secret) |
-| `COACH_BASE_URL` | The Gemini endpoint (see the smoke test under Risks) |
-| `COACH_MODEL` | A Flash-Lite model ID |
-| `COACH_FALLBACK_MODEL` | Another model with its own quota, or empty: `gemini-3.1-flash-lite` (see Eval) |
-| `COACH_USER_DAILY_LIMIT` | `20` |
-| `COACH_GLOBAL_DAILY_LIMIT` | A little below the project's real daily request quota in AI Studio, about 90% |
-| `COACH_ENABLED` | `true`. Set it to `false` to turn the Coach off for everyone |
-
-Switching models or providers only means changing these values.
-
-### Response
-
-```json
-{
-  "contractVersion": 1,
-  "output": "{\"reply\": \"...\", \"proposal\": {...}}",
-  "model": "gemini-…-flash-lite",
-  "quota": { "used": 4, "limit": 20, "resetsAt": "2026-10-10T07:00:00Z" }
-}
-```
-
-| Status | `error` | Client copy |
-| --- | --- | --- |
-| 401 | `unauthenticated` | Sign in again to use the Coach. |
-| 413 / 422 | `bad_request` | Something went wrong. Try a shorter message. |
-| 426 | `update_required` | Update OpenGym to keep using the Coach. |
-| 429 | `user_quota` | You've used today's Coach requests. They reset tomorrow. |
-| 503 | `busy` | The Coach is busy right now. Try again later. (The global cap or an upstream 429) |
-| 503 | `unavailable` | The Coach is unavailable right now. |
-| 502 | `upstream` | The Coach couldn't answer. Try again. |
-
-### Quota
-
-One migration adds:
-
-```sql
-create table public.coach_usage (
-  user_id uuid not null references auth.users on delete cascade,
-  day date not null,
-  calls int not null default 0,
-  input_tokens int not null default 0,
-  output_tokens int not null default 0,
-  primary key (user_id, day)
-);
-alter table public.coach_usage enable row level security;
--- No policies: only the function's service role reads or writes it.
-```
-
-A `security definer` function, `coach_charge(user_id, user_limit,
-global_limit)`, upserts today's row and increments it atomically. "Today" is the
-day in `America/Los_Angeles`, which matches Google's quota reset. The function
-returns whether the call is allowed and the new count, and the global check sums
-today's `calls`. Every model call counts, retries included, because every call
-spends the shared project quota. Token counts are recorded after each call so
-cost can be watched once billing is on.
-
-### Implementation notes
-
-Decisions the build added to the design above:
-
-- **Layout.** `index.ts` only wires Supabase and the environment. The pipeline
-  is `handler.ts`, with every dependency injected, so the order of checks is
-  tested without Supabase or a model. Each contract version is one module,
-  `contracts/v1.ts` (prompt and schema), registered in `contracts/mod.ts`, so
-  version 2 is additive. Tests live in `supabase/functions/tests/`.
-- **Order.** The version lives in the body, so the 32 KB cap is checked first
-  and nothing larger is parsed. Then `contractVersion` is read alone and
-  checked, and only then the rest of the shape. An old app whose body changed
-  shape still gets 426, not 422. The last message must be from the user.
+- **Prompt and schema are in the app.** `lib/services/coach/coach_prompt.dart`
+  holds `kCoachSystemPrompt` and `coachResponseSchema`. Changing either needs
+  an app release. The user's data and conversation are the only things that
+  vary per request.
 - **Where the context goes.** The prompt and the context are two parts of the
   system instruction, the context labelled as data. That keeps the turns
-  strictly the user's conversation, which Gemini needs to alternate. The retry
-  adds the previous output as a model turn and the errors as a user turn.
-- **Endpoints.** The proxy speaks both styles, picked by `COACH_BASE_URL`: a
-  URL ending in `/openai` uses `chat/completions` with a `json_schema`
-  `response_format`; anything else uses the native
-  `models/{model}:generateContent` with `responseJsonSchema`. The example env
-  defaults to native, because there a schema is enforced or the call fails
-  with a 400; it can't be dropped silently.
-- **Smoke test, 2026-10-09:** both endpoints enforce the schema with
-  `gemini-3.5-flash-lite`. The probe, which never mentions JSON, came back as
-  `{"reply": "Hello!", "proposal": null}` on each, and the contract request
-  parsed and matched v1 on each (about 1.5k tokens in, 200 out, 1.3 s).
-  `gemini-3.5-flash` passed on native too, but spent about 1.3k output tokens
-  on the same request because it thinks, at about 5.5 s. The OpenAI-compatible
-  endpoint forwards `response_format` rather than dropping it: it returned the
-  same 400 as native for an unsupported schema. Native stays the default.
+  strictly the user's conversation, which Gemini needs to alternate. A retry
+  adds the previous output as a model turn and the validator's errors as a user
+  turn.
+- **The key is a header.** `x-goog-api-key`, never a query parameter, so it
+  can't end up in a log of requested addresses.
+- **Schema enforcement.** Gemini enforces `responseJsonSchema` or fails the
+  call with a 400, so it can't be dropped silently. Dart validation runs
+  either way.
 - **No `maxItems` in the schema.** With `maxItems` on the nested `sets` and
-  `exercises` arrays, Gemini answers a bare 400 `INVALID_ARGUMENT` on both
-  endpoints. Every other bound (`minItems`, lengths, `minimum`/`maximum`,
-  `enum`) is accepted. The prompt states the maximums and the Dart validator
-  enforces them.
-- **Models.** `gemini-2.5-flash-lite` and `gemini-2.5-flash` answer 404 "no
-  longer available to new users", so the defaults are `gemini-3.5-flash-lite`
-  with `gemini-3.5-flash` as the fallback. The eval moved the fallback to
-  `gemini-3.1-flash-lite`, because 3.5 Flash allows 2 free requests a day.
-- **Fallback** also covers a network error or the 40-second per-attempt
-  timeout, which behave like a 5xx. After the fallback, the last attempt
-  decides the status: 429 is `busy`, anything else `upstream`. An upstream 4xx
-  other than 429 (a bad key, a rejected schema) never falls back.
-- **Charging.** One charge per request, before the model call. The fallback
-  call isn't charged again: it only runs after the primary was refused or
-  failed. Failed calls aren't refunded. If the quota store itself fails, the
-  answer is 503 `unavailable`, and the model isn't called.
-- **Tokens** are recorded by a second service-role function,
-  `coach_record_tokens(user_id, day, input_tokens, output_tokens)`, after a
-  successful call. It takes the day `coach_charge` returned, so a call across
-  Pacific midnight lands on the day it was charged. Thinking tokens count as
-  output. A failure to record is logged and never fails the turn.
-- **`coach_charge`** returns `allowed`, `used`, `blocked_by` (`user`,
-  `global`, or null), `day`, and `resets_at` (the next Pacific midnight, which
-  becomes `quota.resetsAt`). A refused call isn't counted. A per-day advisory
-  lock serialises charges, so two requests can't both take the last global
-  slot. Both functions are executable only by `service_role`.
-- **Logs** are one JSON line per request: status, error code, contract
-  version, each attempt's model and status, token counts, and latency. Not the
-  user ID, not upstream error bodies (they can quote the request), and never
-  content.
-- **Defaults.** `COACH_USER_DAILY_LIMIT` falls back to 20 and
-  `COACH_GLOBAL_DAILY_LIMIT` to a deliberately low 200 when unset or invalid.
+  `exercises` arrays, Gemini answers a bare 400 `INVALID_ARGUMENT`. Every
+  other bound (`minItems`, lengths, `minimum`/`maximum`, `enum`) is accepted.
+  The prompt states the maximums and the Dart validator enforces them.
+- **Thinking models.** Parts marked `thought` aren't the answer and are
+  skipped. Thinking tokens count as output tokens.
+- **History.** Each request sends up to five earlier turns as user/assistant
+  pairs, plus the new message. Failed turns are left out, so the roles keep
+  alternating. The assistant side is the model output re-encoded as compact
+  JSON: Flash-Lite answers with indented JSON, about three times larger, and
+  the history is billed as input on every turn. A turn whose plan failed twice
+  is sent as `{"reply": ..., "proposal": null}`, so the model doesn't build on a
+  plan the user never saw. If the request would exceed 30 KB, the oldest turns
+  are dropped.
 
-### Local development
+### Models and fallback
 
-The function needs the Supabase CLI and Docker for a local stack. Copy
-`supabase/functions/.env.example` to `supabase/functions/.env` or
-`supabase/.env` (both git-ignored) and add the key.
+| Setting | Value |
+| --- | --- |
+| Primary | `gemini-3.5-flash-lite` (`kCoachModel`) |
+| Fallback | `gemini-3.1-flash-lite` (`kCoachFallbackModel`), a second Flash-Lite generation with its own free-tier quota |
+| Attempt timeout | 40 seconds |
 
-`supabase/migrations/` holds the whole remote history: the four split
-migrations were applied through the dashboard and pulled in with
-`supabase migration fetch --linked`, so `db push` only sends new files.
+On a 429, a 5xx, a network error, or a timeout the client tries the fallback
+once, and the last attempt decides the outcome. A rejected key or request (a
+400, 401, or 403) never falls back, because another model would be refused the
+same way. The `gemini-2.5-*` models answer 404 "no longer available to new
+users"; a 3.5 Flash model allows only 2 free requests a day, which is why it
+isn't the fallback. Check current IDs with `GET {base}/models` before changing
+either constant.
 
-```bash
-supabase start                      # local Postgres, auth, and edge runtime
-supabase db reset                   # applies supabase/migrations locally
-supabase functions serve coach --env-file supabase/functions/.env
-```
+### Errors
 
-From `supabase/functions`, the unit tests, formatting, and lint run with Deno
-alone (`npx deno@2.9.6` works without installing it):
+The status decides the failure. Google's error body is read only to tell a
+rejected key from another 400, and is never kept or logged: it can quote the
+request.
 
-```bash
-deno test --allow-read tests/
-deno fmt --check . && deno lint .
-```
+| Outcome | `CoachFailureKind` | Copy |
+| --- | --- | --- |
+| No key saved, or storage unreadable | `noKey` | Add your Google AI Studio key to use the Coach. |
+| 400 `API_KEY_INVALID` (or "API key not valid/expired"), 401, 403 | `invalidKey` | Google didn't accept your key. Check it in Google AI Studio, or paste a new one. |
+| 429 on every model | `quotaExhausted` | Your Google AI Studio key has reached its limit for now. Free keys reset every day, so try again later. |
+| Any other 400, 413, 422 | `badRequest` | Google refused the request. Try a shorter message. |
+| Network error on every model | `noConnection` | The Coach needs a connection. Your plans still work offline. |
+| 5xx on every model, or 404 | `unavailable` | Google's AI service is unavailable right now. Try again. |
+| Timeout, or a 200 with no answer text (blocked, empty) | `upstream` | The Coach couldn't answer. Try again. |
 
-The schema smoke test calls the model API directly with the `.env` values. It
-spends two requests per endpoint, and `--both` tries the native and the
-OpenAI-compatible endpoints:
+## The user's key
 
-```bash
-deno run --allow-net --allow-read --allow-env   --env-file=supabase/functions/.env supabase/functions/tests/coach_smoke.ts --both
-```
-
-`probe` sends a prompt that never mentions JSON, so only an enforced schema
-makes it pass; `contract` sends the real v1 prompt and a fixture context.
+- **Where it lives.** `SecureCoachKeyStore` (`coach_key_store.dart`) wraps
+  `flutter_secure_storage`: the Android Keystore, the iOS and macOS Keychain,
+  libsecret on Linux, and Windows credential storage. It is never in
+  SharedPreferences, Hive, a backup (`BackupService`), a sync row, or a log.
+  The Coach's code never prints the key, the prompt, the answer, or Google's
+  error bodies. `test/coach_key_store_test.dart` pins this, including a scan of
+  the sources that must not mention it. On the web the plugin keeps the key in
+  browser storage, encrypted with a key kept beside it, which is weaker; the
+  Android app is the supported platform.
+- **Whose it is.** The key is stored per owner: the signed-in user's ID, or
+  `device` when there is no account, so a key saved by one account isn't spent
+  by the next account on a shared device. A user who signs in later starts
+  without the key and pastes it again.
+- **Entry.** The key is pasted, trimmed, and checked for the mistakes pasting
+  makes: 20 to 200 characters of letters, digits, `_`, `-`, and `.`. It can't
+  be checked against Google without spending a request, so a wrong key shows up
+  as "Google didn't accept your key" on the first message. After a save the
+  field is cleared.
+- **Reading.** The client reads the store on every send, so a key changed in
+  Settings applies to the next turn. `CoachProvider.keyState` (`unknown`,
+  `missing`, `present`) only says whether a key exists. The key itself never
+  leaves the store and the UI never shows it.
 
 ## UI
 
@@ -553,40 +433,56 @@ makes it pass; `contract` sends the real v1 prompt and a fixture context.
   bar (or the desktop rail) stays on screen. The back arrow, system back, or a
   second tap on Home closes it. Switching to another tab keeps it open under
   Home.
-- **Availability:** the Coach is opt-in. Settings → Artificial intelligence →
-  Coach turns it on, and it starts off (`coach_enabled` in SharedPreferences).
-  While it is off, in an offline-only build, or while signed out, the button is
-  hidden, an open Coach closes, and `send` does nothing. Turning it off also
-  drops the conversation. The toggle is hidden in offline-only builds. Without a connection, `CoachScreen` opens with a notice: "The Coach
-  needs a connection. Your plans still work offline." Plan editing never waits
-  on the Coach.
+- **Availability:** the Coach is opt-in. Settings → Workout → Coach turns it on,
+  and it starts off (`coach_enabled` in SharedPreferences). While it is off the
+  button is hidden, an open Coach closes, and `send` does nothing. Turning it
+  off also drops the conversation. The Coach needs no sign-in and shows in
+  offline-only builds too. Plan editing never waits on the Coach.
 - **First use:** a disclosure sheet covers:
-  - what is sent: this split's plans and a summary of recent training, not
-    notes
-  - that Google processes it
-  - how free-tier data may be used
+  - that the Coach runs on the user's own Google AI Studio key
+  - what is sent, and that it goes straight from the phone to Google: this
+    split's plans and a summary of recent training, not notes
+  - that Google's terms for the key apply, including how a free key's data may
+    be used
+  - that the user's own quota and costs apply
   - that the Coach is not medical advice
 
-  It has an "I'm 18 or older" checkbox (see Risks), and `Continue` stays
+  It has an "I'm 18 or older" checkbox (see Risks and terms), and `Continue` stays
   disabled until it is ticked. The other action is `Not now`. Acceptance is
-  stored in SharedPreferences for each user and disclosure version, so changing
+  stored in SharedPreferences for each owner and disclosure version, so changing
   the text asks again.
-- **Status strip:** under the title, on the app bar's ground, "Currently on
-  gemini-3.5-flash-lite" names the model that answered last, and "14 of 20 left
-  today" sits over a meter with one segment per request. Both are unknown until
-  a user's first message, and the strip says so.
+- **No key:** until a key is saved, the Coach screen shows the key screen in
+  place of the conversation, and crosses to the chat once a key is saved. It
+  says in plain words that the Coach runs on the user's own free Google AI
+  Studio key, that OpenGym doesn't provide one and never sees it, and gives
+  three steps: open Google AI Studio, create a key (the free tier is enough),
+  paste it. `Get a free key` opens `https://aistudio.google.com/apikey` in the
+  browser. Below are the key field (hidden by default, with show and paste
+  buttons), `Save key`, and a note on where the key is kept and what is sent to
+  Google. A rejected key shows as a line under the field.
+- **Settings:** with the Coach on, a `Coach key` row says whether a key is saved
+  (never the key). Tapping it opens a sheet to paste a new key (`Replace key`)
+  or `Remove key`. Removing returns the Coach to the key screen.
+- **Status strip:** under the title, "Using your own Google AI Studio key"
+  until the first answer, then "Currently on gemini-3.5-flash-lite", the model
+  that answered last, so a fallback shows as such.
 - **Chat:** the empty state says what the Coach reads ("your 4 plans in Push
-  Pull Legs and your last four weeks of training") and lists three
-  suggestions as plain rows between hairlines, each with a hint: "Build a 4-day
-  upper/lower", "My squat has stalled", and "Swap exercises for a sore
-  shoulder". The conversation reads like a log, not a messenger: each question
-  is a line marked with the accent, and the answer follows under a "Coach"
-  label. While a request is out, the send button and a "Reading your plans"
-  line show progress.
-- **Daily limit:** once no requests are left, the input, suggestions, `Try
-  again`, and `Ask again` are disabled, and the input reads "Daily limit
-  reached. Back at 1:45 PM" (the reset in local time). `Review` and `Apply`
-  still work, because they don't call the model.
+  Pull Legs and your last four weeks of training, and sends them to Google with
+  your own key") and lists three suggestions as plain rows between hairlines,
+  each with a hint: "Build a 4-day upper/lower", "My squat has stalled", and
+  "Swap exercises for a sore shoulder". The conversation reads like a log, not a
+  messenger: each question is a line marked with the accent, and the answer
+  follows under a "Coach" label. While a request is out, the send button and a
+  "Reading your plans" line show progress. There is no daily counter: the limit
+  is Google's, on the user's key, and it shows only when a request hits it.
+- **Failure lines:** a failed request shows its copy in the chat.
+  `noConnection`, `unavailable`, and `upstream` add `Try again`, which removes
+  the failed question and its failure line and sends the message again, so a
+  recovered turn reads as one question and one answer. `noKey` and `invalidKey`
+  add `Change key`, which opens the key sheet; saving a new key removes those
+  lines, so the question can be asked again. `quotaExhausted` and `badRequest`
+  are plain lines. Only the newest failure offers `Try again`: once the
+  conversation moves on, an older failure stays as a plain line.
 - **Proposal card:** a reply that carries a proposal shows a card under it, such
   as "Push Pull Legs · 2 plans changed, 1 added", with a `Review` button. A
   stale proposal shows "Plans changed. Ask again with the latest?" instead.
@@ -619,85 +515,53 @@ makes it pass; `contract` sends the real v1 prompt and a fixture context.
   saved to Hive, synced, or included in backups. It clears when the account
   changes, and a new conversation starts when the active split changes,
   because refs and proposals belong to one split.
-
 - **Motion** (DESIGN.md's Motion section has the rules). A question the user
   sends, and the "Reading your plans" line under it, fade and lift into place;
   the reply then crosses in where that line was, without lifting again, and a
   failure line crosses to the progress line when it is tried again. Only rows
   new since the Coach opened arrive: the conversation it opens with, and rows
   rebuilt as they scroll back into view, are simply there. The welcome gives
-  way to the conversation with a cross. The connection notice and the reason
-  over the review screen's buttons fold open and closed instead of pushing
-  the screen. The send button's ground eases between quiet and the accent as
-  the message empties and fills, and its arrow crosses to the progress ring
-  while sending. The status strip crosses from its placeholder to the model
-  and count after the first answer, and the meter's segments settle to their
-  new tone. The chat follows a new message with a scroll on `enter`. Under
-  reduced motion each of these simply changes.
+  way to the conversation with a cross, and the key screen and the chat cross
+  into each other. The connection notice and the reason over the review
+  screen's buttons fold open and closed instead of pushing the screen. The send
+  button's ground eases between quiet and the accent as the message empties and
+  fills, and its arrow crosses to the progress ring while sending. The status
+  strip crosses from its placeholder to the model after the first answer. The
+  chat follows a new message with a scroll on `enter`. Under reduced motion
+  each of these simply changes.
 
 All of this uses the theme helpers, radius tokens, and sentence-case copy from
 `AGENTS.md`.
 
 ### UI implementation notes
 
-Decisions the build added to the UI above:
-
 - **Connection check.** There's no connectivity package. On open,
-  `CoachScreen` resolves the Supabase host (`probeCoachConnection`, skipped on
-  the web) and shows the notice if that fails. A request that fails with no
-  connection raises the same notice, and the next answer clears it. The input
-  stays usable either way.
-- **Status decides the error.** `SupabaseCoachClient` maps by HTTP status, and
-  reads `error` only to split 503 into `busy` and `unavailable`. The Supabase
-  gateway rejects an expired JWT with its own 401 body, which has no `error`
-  field. Any status the table doesn't name shows the `unavailable` copy. A 200
-  stamped with another `contractVersion`, without an `output` string, or not
-  JSON at all, shows the `upstream` copy. The client gives up after 100 seconds,
-  longer than the proxy's two 40-second attempts, and that also shows the
-  `upstream` copy.
-- **History.** Each request sends up to five earlier turns as user/assistant
-  pairs, plus the new message, so it stays under the proxy's 12. Failed turns
-  are left out, so the roles keep alternating. The assistant side is the model
-  output re-encoded as compact JSON: Flash-Lite answers with indented JSON, which
-  is about three times larger (8.3 KB against 3 KB for one proposal on
-  2026-10-10), and the history shares the 32 KB cap with the context. A turn whose plan failed twice is sent as
-  `{"reply": ..., "proposal": null}`, so the model doesn't build on a plan the
-  user never saw. If the body would exceed 30 KB, the oldest turns are dropped.
-- **Failure lines.** A failed request shows its copy in the chat. `busy`,
-  `unavailable`, `upstream`, and no connection add `Try again`, which removes
-  the failed question and its failure line and sends the message again, so
-  a recovered turn reads as one question and one answer. A 426 adds `Check
-  for updates`, which runs the Settings check where the user is rather than
-  switching tabs. Only the newest failure offers `Try again`: once the
-  conversation moves on, an older failure stays as a plain line. A 401 adds
-  `Sign in`, which signs out to the login. A
-  session revoked on the server otherwise leaves the app looking signed in.
+  `CoachScreen` resolves Google's API host (`probeCoachConnection`, skipped on
+  the web) and shows the notice "The Coach needs a connection. Your plans still
+  work offline." if that fails. A request that fails with no connection raises
+  the same notice, and the next answer clears it. The input stays usable either
+  way.
 - **Stale checks** run when the chat opens, whenever `SplitProvider` reloads
   (including after a sync pull), and when `Review` is tapped, so an out-of-date
   card usually shows "Plans changed" before the user opens it. `Apply` still
-  checks again.
-- **Usage and model** come from the proxy's answers (`quota` and `model`, and
-  the `quota` on a 429). `CoachProvider` keeps the last of each per user in
-  SharedPreferences (`coach_status_{userId}`), so the strip is filled as soon as
-  the Coach opens. A count whose `resetsAt` has passed reads as unused until the
-  next answer says otherwise, and a timer unlocks an open chat at the reset.
-  The model is the one that actually answered, so a fallback shows as such.
-  There's no endpoint to ask for usage without spending a request, so a user
-  who has never sent one sees no count.
+  checks again. A stale check needs an owner to compare against, so it, and
+  applying, follow whatever user ID `SplitProvider` uses for plans.
 - **A new-split proposal** makes the new split active when it's applied, so the
   conversation starts over, as it does for any split change.
 - **Disclosure** acceptance is the SharedPreferences key
-  `coach_disclosure_v{version}_{userId}`. `kCoachDisclosureVersion` lives in
+  `coach_disclosure_v{version}_{owner}`. `kCoachDisclosureVersion` lives in
   `lib/services/coach/coach_disclosure.dart`.
 - **Tests.** In `test/coach_ui_test.dart`, Hive writes started inside a widget
   test's fake-async zone leave the plans box unable to close in `tearDownAll`.
   So the review test's applier defers, and the test runs the real
   `CoachApplier` inside `tester.runAsync`. The UI path through progress,
-  outcome, navigation, and the snackbar is unchanged.
+  outcome, navigation, and the snackbar is unchanged. Widget tests use a fake
+  `CoachClient` and `MemoryCoachKeyStore` (`test/support/coach_keys.dart`), so
+  they never touch secure storage.
 
 ## Health guidance
 
-The server-side prompt tells the model to:
+The system prompt tells the model to:
 
 - not diagnose or present anything as medical advice
 - respond to pain or injury by avoiding painful movements, offering
@@ -718,20 +582,22 @@ The disclosure sheet states that the Coach is not medical advice.
 | `lib/services/coach/proposal_diff.dart` | Diff between the snapshot and the proposal |
 | `lib/services/coach/proposal_selection.dart` | The changes the user keeps, resolved back into a proposal |
 | `lib/services/coach/coach_applier.dart` | Exclusive write with rollback |
-| `lib/services/coach/coach_request.dart` | The request body, free of Flutter so the eval can use it |
-| `lib/services/coach/coach_client.dart` | Proxy call, contract version, and error mapping |
-| `lib/providers/coach_provider.dart` | App-session conversation and the turn loop |
+| `lib/services/coach/coach_request.dart` | The request (context, messages, retry), free of Flutter so the eval can use it |
+| `lib/services/coach/coach_prompt.dart` | System prompt, response schema, and how a request becomes a Gemini conversation |
+| `lib/services/coach/coach_client.dart` | `CoachClient`, the result types, and failure copy |
+| `lib/services/coach/gemini_coach_client.dart` | The Gemini call: request shaping, fallback, parsing, error mapping |
+| `lib/services/coach/coach_key_store.dart` | The key store (secure storage) and key checks |
+| `lib/services/coach/coach_connection.dart` | The "needs a connection" probe |
+| `lib/providers/coach_provider.dart` | App-session conversation, key state, and the turn loop |
 | `lib/screens/coach_screen.dart`, `coach_review_screen.dart` | Chat and review |
-| `lib/services/coach/coach_disclosure.dart` | Per-user, per-version disclosure acceptance |
-| `lib/services/coach/coach_status_store.dart` | Last reported usage and model, per user |
-| `lib/widgets/coach/` | Home button, open flow, and `CoachHost` (the shell's hook), disclosure sheet, status strip, chat entries and proposal card, review cards |
-| `supabase/functions/coach/` | The Edge Function; `contracts/` holds one prompt and schema per version |
-| `supabase/functions/tests/` | Deno unit tests and the schema smoke test |
-| `supabase/migrations/` | `coach_usage`, `coach_charge`, and `coach_record_tokens` |
-| `tool/coach_eval/` | Eval cases, runner, Deno model-call helper, report, grades, and results |
+| `lib/services/coach/coach_disclosure.dart` | Per-owner, per-version disclosure acceptance |
+| `lib/widgets/coach/` | Home button, open flow, and `CoachHost` (the shell's hook), disclosure sheet, key screen and key sheet, status strip, chat entries and proposal card, review cards |
+| `tool/coach_eval/` | Eval cases, runner, report, grades, and results |
 
 There are no Hive model changes, so there's no adapter regeneration and no
-backup format change.
+backup format change. There is no server code: the app has no Edge Functions,
+and `coach_usage` and its two functions in `supabase/migrations/` are history
+the app no longer calls.
 
 ## Build order
 
@@ -739,15 +605,14 @@ backup format change.
    unit tests. Then the applier, tested against real boxes with
    `hive_test_harness`, covering the stale check, rollback, and the new-split
    path.
-2. **Proxy:** the migration, the Edge Function, the response-schema smoke test,
-   and a local run with the Supabase CLI.
-3. **UI:** `CoachProvider`, the chat, the proposal card, and the review screen,
-   with widget tests that use a fake `CoachClient`.
+2. **Model call:** the prompt, schema, and `GeminiCoachClient`, tested with a
+   fake HTTP client (request shaping, parsing, fallback, error mapping).
+3. **UI:** `CoachProvider`, the key screen, the chat, the proposal card, and the
+   review screen, with widget tests that use a fake `CoachClient`.
 4. **Eval:** 15–20 realistic requests with fixture histories, run against
-   Flash-Lite and Flash through the proxy's own request code (see Eval; the
-   deployed proxy was skipped to spare the per-user quota and the secrets). Each model is scored on the
-   validator pass rate first time, the pass rate after a retry, and a manual
-   quality grade.
+   Flash-Lite and Flash through the app's own client (see Eval). Each model is
+   scored on the validator pass rate first time, the pass rate after a retry,
+   and a manual quality grade.
 
 ## Eval
 
@@ -765,25 +630,24 @@ backup format change.
   five-split and ten-plan limits, two follow-ups that need the history, a
   vague request, logging, rescheduling and editing history (which the
   contract can't express), load progression, and an out-of-scope request.
-- **Transport**: the model is called directly, not through the deployed proxy.
-  The per-user limit and the function secrets stay untouched.
-  `model_call.ts` (Deno) imports the proxy's own `bodyTooLarge`,
-  `parseCoachRequest`, `buildConversation`, and `attempt`, together with
-  `contracts/v1.ts`. So the request is what the proxy would send, minus auth,
-  quota, and the fallback. `run.dart` builds the body with the app's
-  `CoachRequest` (`lib/services/coach/coach_request.dart`, kept free of
-  Flutter for this), fits the history the way `CoachProvider` does, validates
-  with the real `ProposalValidator`, and retries once with `{previousOutput,
-  errors}`. History is sent as compact JSON, as the app sends it.
-- **Plain Dart.** The context builder, validator, and diff only need
-  `package:hive`, so the eval runs with `dart run`. It isn't a `_test.dart`
-  file and it reads the git-ignored `supabase/.env`, so `flutter test` and CI
-  never run it.
+- **Transport**: the model is called through the app's own `GeminiCoachClient`
+  (`attempt`, so one model with no fallback), so the request is what the app
+  would send. `run.dart` builds the body with the app's `CoachRequest`, fits
+  the history the way `CoachProvider` does, validates with the real
+  `ProposalValidator`, and retries once with `{previousOutput, errors}`. History
+  is sent as compact JSON, as the app sends it. The key comes from the
+  `GEMINI_API_KEY` environment variable, never a file in the repo, and the run
+  spends that key's quota.
+- **Not part of `flutter test` or CI.** It isn't a `_test.dart` file and it needs
+  a key. Note that the context builder reaches Flutter through `ExerciseCatalog`,
+  so `dart run` currently fails to compile it (`dart:ui` is unavailable); the
+  eval needs a Flutter-aware runner. The runs below predate the move from the old
+  server proxy to the in-app client and were not repeated.
 - **Recorded per turn**: whether it passed first time and after the retry, the
   validator errors, latency around the model call, input and output tokens
   (thinking counts as output), the reply, and the diff rendered the way the
   review screen shows it. `--prompt FILE` tries a candidate system prompt
-  without deploying it.
+  without shipping it.
 - **Results** are committed: each run's JSON and the generated
   `results/report.md` in `tool/coach_eval/results/`. The fixtures are
   synthetic, so nothing personal is in them, and the report is the evidence
@@ -811,12 +675,12 @@ dart run tool/coach_eval/report.dart                         # re-render only
 
 | Model · prompt | Pass first / after retry | Median call | Tokens in / out | Paid cost per call | Grade |
 | --- | --- | --- | --- | --- | --- |
-| Flash-Lite · v1 (deployed) | 35/40 · 39/40 | 2.8 s | 3228 / 734 | $0.0028 | 1.60 / 2 |
+| Flash-Lite · v1 | 35/40 · 39/40 | 2.8 s | 3228 / 734 | $0.0028 | 1.60 / 2 |
 | Flash · v1 | 1/2 · 1/2 (one 503) | 4.9 s | 3216 / 660 | ≈$0.0049 | 1 turn graded |
 | Flash-Lite · candidate 2 | 38/40 · 40/40 | 2.3 s | 3571 / 489 | $0.0023 | 1.82 / 2 |
 | Flash-Lite · v1 revision 2 (in the repo) | 38/40 · 40/40 | 2.3 s | 3571 / 465 | $0.0022 | 1.89 / 2 |
 | 3.1 Flash-Lite · v1 revision 2 (fallback) | 18/20 · 20/20 | 3.1 s | 3575 / 734 | $0.0020 | 1.72 / 2 |
-| Flash-Lite · v1 revision 3 (deployed, 21 cases) | 38/42 · 41/42 | 2.5 s | 3591 / 553 | $0.0025 | 1.86 / 2 |
+| Flash-Lite · v1 revision 3 (current, 21 cases) | 38/42 · 41/42 | 2.5 s | 3591 / 553 | $0.0025 | 1.86 / 2 |
 
 Medians per call, from 40 turns (20 cases, each run twice). Costs use the
 paid-tier prices: Flash-Lite $0.30 / $2.50 per million tokens. 3.5 Flash is
@@ -839,8 +703,9 @@ price of $0.75 / $3.75.
   answered that way.
 - **Revision 2** is candidate 2 plus one `retryInstruction` line, so that
   after a retry the reply describes the plan rather than the correction. It
-  lives in `contracts/v1.ts` and `prompt.ts`, and the eval ran on those files.
-- **Fallback.** `COACH_FALLBACK_MODEL` becomes `gemini-3.1-flash-lite`, which
+  lives in `coach_prompt.dart` (the eval ran on the same text when it lived in
+  the old server code).
+- **Fallback.** `kCoachFallbackModel` is `gemini-3.1-flash-lite`, which
   has its own quota; 3.5 Flash allows 2 requests a day. Its judgement is
   weaker (it once rewrote a whole split when asked to drop a day), but it
   only answers when the primary fails, and every proposal is reviewed.
@@ -854,99 +719,61 @@ price of $0.75 / $3.75.
 
   The details and the exact prompt diff are in `tool/coach_eval/findings.md`.
 
-### Before a closed test
+### Before a release
 
-- Done 2026-10-10: revision 2 deployed (`coach` version 4, JWT verification
-  on) and `COACH_FALLBACK_MODEL=gemini-3.1-flash-lite`. The validator message
-  fix reaches users with the next app release.
-- Device checks, done 2026-10-10 on the Android emulator (API 36, debug
-  build, deployed `coach` version 4). All three passed:
-  - **Offline notice.** In airplane mode the Coach shows the connection
-    notice, the input stays usable, and a message sent offline fails with the
-    same copy and `Try again`, spending no quota. The notice clears on the
-    next answer.
-  - **Keyboard and input bar.** With Gboard open, the input bar and send
-    button stay fully visible above it. The bottom bar hides behind the
-    keyboard, and nothing is clipped.
-  - **401 after an expired session.** The test user's `auth.sessions` rows
-    were deleted on the server. The next message showed "Sign in again to
-    use the Coach." and spent no quota. After signing out and back in, the
-    Coach answered again, and the conversation had started over.
-- Follow-ups the device checks found, all fixed on 2026-10-10:
-  - **A 401 gave no way forward.** The app stayed "signed in": Settings
-    still showed "Synced", even though sync couldn't work either. The 401
-    chat line now has a `Sign in` action, which signs out (as Settings →
-    Sign out does), so AuthGate shows the login.
-  - **A retried failure stayed in the chat.** `Try again` now removes the
-    failed question and its failure line before sending again
-    (`CoachProvider.retry`).
-  - **The split-limit rule leaked** into unrelated answers on an account
-    with 5 splits. Revision 3 applies the rule only when a new split is
-    requested and never mentions the limit otherwise. The eval case
-    `limit_unrelated` covers it: no mention of the limit in 2 of 2 runs.
-  - Rechecked on the emulator with a rebuilt app against `coach` version 5:
-    `Try again` after an offline failure leaves one question and its answer.
-    The squat reply on the 5-split account doesn't mention the limit. The
-    `Sign in` action is covered by a widget test, not yet on a device.
-  - **The plan-limit retry miscounted.** The validator's error now gives
-    the exact room left ("It has 9 now, so add at most 1 new plan"), and
-    4 of 4 reruns passed.
-  - **Unconfirmed:** once, the Coach screen had closed back to Home while the
-    app sat idle. The cause wasn't found.
-- Testers are informed adults only: the free tier lets Google use prompts.
-  Before any public release, turn billing on (EEA/UK/Switzerland rule) and
-  set a spend control. See Risks and terms.
+- Check the two model IDs against a real key (`GET {base}/models`, or one
+  message in the app). Google retires and renames Flash-Lite models, and a
+  retired primary shows up as every turn falling back.
+- Device checks that can't be automated: with Gboard open the input bar and send
+  button stay above the keyboard; in airplane mode the connection notice shows
+  and a sent message fails with the same copy and `Try again`; a deliberately
+  wrong key shows "Google didn't accept your key" with `Change key`; a rotated
+  key pasted in Settings applies to the next message.
 
 ## Risks and terms
 
 Checked against Google's pages on 2026-10-09: the
 [Gemini API terms](https://ai.google.dev/gemini-api/terms),
 [pricing](https://ai.google.dev/gemini-api/docs/pricing),
-[rate limits](https://ai.google.dev/gemini-api/docs/rate-limits),
-[billing](https://ai.google.dev/gemini-api/docs/billing), and
-[OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai). Read the
-exact wording on those pages before relying on any of it.
+[rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), and
+[billing](https://ai.google.dev/gemini-api/docs/billing). Read the exact
+wording on those pages before relying on any of it.
 
+- **Data goes from the phone to Google.** Plans and a training summary are sent
+  under the user's own key and Google's terms. OpenGym doesn't see them and
+  keeps no server-side copy. The disclosure sheet says so, and the key screen
+  repeats it.
 - **Free-tier data use.** On unpaid services Google uses prompts and responses
   to improve its products, and human reviewers may read them. The terms also
   say not to submit personal information to unpaid services, and training
-  history is arguably personal. So the free tier is for development and a small
-  closed test with informed testers only. A public launch needs the paid tier,
-  where prompts aren't used for improvement and are logged only for abuse
-  detection.
-- **EEA, UK, and Switzerland.** "You may use only Paid Services when making API
-  Clients available to users in the European Economic Area, Switzerland, or the
-  United Kingdom." The app has no region signal, so the rule is simple: **no
-  public release ships the Coach before billing is on.**
+  history is arguably personal. The disclosure tells free-key users this; a key
+  with billing on is treated differently under Google's terms.
 - **Age.** The terms forbid API clients that are "directed towards or … likely
   to be accessed by individuals under the age of 18". A gym app may well have
   teenage users, so the disclosure asks the user to confirm they are 18 or
   older. Without that confirmation the Coach stays unavailable. Whether a
   self-declared age gate is enough is a judgement call; it's the minimum.
-- **Free-tier limits.** They apply per project, not per key, and reset at
-  midnight Pacific time. The rate-limits page no longer publishes the numbers,
-  so read them in AI Studio and set `COACH_GLOBAL_DAILY_LIMIT` a little below
-  the daily request quota.
-- **Cost on the paid tier**, at about 5k input and 1.5k output tokens per call:
+- **EEA, UK, and Switzerland.** The terms say "You may use only Paid Services
+  when making API Clients available to users in the European Economic Area,
+  Switzerland, or the United Kingdom." That wording was written for a developer
+  who ships a client on their own key. With a key the user creates under their
+  own Google account and terms, it may not bind OpenGym, but that is a legal
+  reading, not something this document settles. A public release in those
+  regions should be checked against it.
+- **Free-tier limits.** They apply per Google project, not per key, and reset at
+  midnight Pacific time. They are the user's, not OpenGym's: free keys have a
+  small daily request quota per model, and `gemini-3.5-flash` allows only 2 a
+  day. The fallback model has its own quota, which is why a 429 tries it first.
+- **Cost on a paid key**, at about 5k input and 1.5k output tokens per call:
   roughly $0.001 per call on 2.5 Flash-Lite ($0.10 / $0.40 per million tokens),
   $0.005 on 3.5 Flash-Lite, and $0.02 on 3.5 Flash. Prices vary widely between
-  generations, so choose the model with the eval set, not by its name.
-- **Spend control.** AI Studio's monthly project spend cap is labelled
-  experimental. Billing data can lag by about 10 minutes, so the cap can
-  overshoot. Prepaid credits are the hard stop: at a zero balance the keys stop
-  working. Either way, the proxy's global daily cap is the first line of
-  defence.
-- **Cloud credit.** Google AI Pro includes $10 a month of Google Cloud credit
-  through the Google Developer Program, and Google says it can be spent on the
-  Gemini API. The billing page suggests eligible credits only apply after a
-  Prepay purchase ($5 minimum). Confirm this in the console.
-- **Schema enforcement.** The OpenAI-compatible endpoint is in beta and silently
-  ignores parameters it doesn't support. If it dropped `response_format`, the
-  model would answer in free text with no error. The first proxy milestone is
-  therefore a smoke test that the schema is actually enforced. If it isn't, the
-  proxy calls the native Gemini endpoint with `responseSchema` instead. The
-  client contract doesn't change, so this stays a server-only decision. Dart
-  validation runs in both cases.
-- **Account and network.** The Coach needs a session and a connection. Both are
-  checked before a request, and failures map to the copy in the error table.
-  Nothing else in the app depends on the Coach.
+  generations. The user pays; OpenGym can't cap it, and the app doesn't count
+  requests.
+- **A leaked key.** Anyone with the phone unlocked and the app open can open the
+  Coach key sheet, but the key is never shown, only replaced or removed. The key
+  is in the Keystore-backed secure storage, not in a backup. On Android, an
+  auto-backup restore to a new phone brings back storage the Keystore can't
+  decrypt, which the plugin resets, so the user pastes the key again.
+- **Account and network.** The Coach needs a saved key and a connection. Both
+  are checked before and during a request, and failures map to the copy in the
+  error table. Nothing else in the app depends on the Coach.

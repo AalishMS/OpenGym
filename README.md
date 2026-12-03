@@ -175,7 +175,7 @@ account data is shown.
 
 - Light, dark, and system themes with **eight accent colors**.
 - Weight display in kilograms or pounds.
-- Optional **AI Coach** for signed-in users: chat about plans, review proposed changes, and apply only the changes you choose. See [Coach documentation](docs/coach.md) for data sharing and setup details.
+- Optional **AI Coach**: chat about plans, review proposed changes, and apply only the changes you choose. It runs on your own free Google AI Studio (Gemini) key, kept in your device's secure storage, and needs no account. Your plans and a training summary go straight from your phone to Google under your key and Google's terms. See the [Coach documentation](docs/coach.md) for details.
 
 ### Keep your data
 

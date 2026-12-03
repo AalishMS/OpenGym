@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,10 +6,12 @@ import '../models/coach_proposal.dart';
 import '../models/split.dart';
 import '../services/coach/coach_applier.dart';
 import '../services/coach/coach_client.dart';
+import '../services/coach/coach_connection.dart';
 import '../services/coach/coach_context_builder.dart';
-import '../services/coach/coach_status_store.dart';
+import '../services/coach/coach_key_store.dart';
 import '../services/coach/proposal_diff.dart';
 import '../services/coach/proposal_selection.dart';
+import '../services/coach/gemini_coach_client.dart';
 import '../services/coach/proposal_validator.dart';
 import '../services/hive_service.dart';
 import '../services/supabase_service.dart';
@@ -91,36 +92,36 @@ class CoachEntry {
 
 typedef CoachContextSource = CoachContext Function(Split split);
 
+/// Whether a Gemini key is saved. Unknown until the store has been read, so
+/// the Coach doesn't flash its key screen at someone who already has one.
+enum CoachKeyState { unknown, missing, present }
+
 /// The Coach conversation for this app session. Never stored: not in Hive,
 /// not synced, not in backups. It clears when the account changes and starts
 /// over when the active split changes, because refs and proposals belong to
 /// one split.
 class CoachProvider with ChangeNotifier {
-  /// History turns sent with each request. With the new message this stays
-  /// under the proxy's twelve.
+  /// History turns sent with each request. Every call is billed to the
+  /// user's own key, so the history stays short.
   static const int maxHistoryTurns = 5;
 
-  final CoachClient _client;
+  late final CoachKeyStore _keys;
+  late final CoachClient _client;
   final SplitProvider _splits;
   final String? Function() _userIdProvider;
-  final bool Function() _isConfigured;
   final CoachContextSource _contextSource;
   final ProposalValidator _validator;
   final Future<bool> Function() _probeConnection;
-  final CoachStatusStore _statusStore;
-  final DateTime Function() _now;
-  final Future<void> Function() _signOut;
 
   final List<CoachEntry> _entries = [];
-  CoachQuota? _quota;
   String? _model;
-  Timer? _resetTimer;
   bool _disposed = false;
   bool _sending = false;
   bool _applying = false;
   bool _connectionNotice = false;
+  CoachKeyState _keyState = CoachKeyState.unknown;
   String? _splitId;
-  String? _userId;
+  String? _ownerId;
   bool _enabled;
 
   /// Bumped on every reset, so a reply to an abandoned conversation is
@@ -130,31 +131,24 @@ class CoachProvider with ChangeNotifier {
   CoachProvider({
     required SplitProvider splitProvider,
     CoachClient? client,
+    CoachKeyStore? keyStore,
     String? Function()? userIdProvider,
-    bool Function()? isConfigured,
     CoachContextSource? contextSource,
     ProposalValidator validator = const ProposalValidator(),
     Future<bool> Function()? probeConnection,
-    CoachStatusStore statusStore = const CoachStatusStore(),
-    DateTime Function()? now,
-    Future<void> Function()? signOut,
     bool enabled = true,
   }) : _enabled = enabled,
        _splits = splitProvider,
-       _client = client ?? SupabaseCoachClient(),
        _userIdProvider =
            userIdProvider ?? (() => SupabaseService.currentUserId),
-       _isConfigured = isConfigured ?? (() => SupabaseService.isConfigured),
        _contextSource = contextSource ?? _hiveContext(splitProvider),
        _validator = validator,
-       _probeConnection = probeConnection ?? probeCoachConnection,
-       _statusStore = statusStore,
-       _now = now ?? DateTime.now,
-       _signOut = signOut ?? SupabaseService.signOut {
+       _probeConnection = probeConnection ?? probeCoachConnection {
+    _keys = keyStore ?? SecureCoachKeyStore(ownerId: _userIdProvider);
+    _client = client ?? GeminiCoachClient(keys: _keys);
     _splitId = _splits.activeSplitId;
-    _userId = _userIdProvider();
+    _ownerId = ownerId;
     _splits.addListener(_onSplitsChanged);
-    _restoreStatus();
   }
 
   static CoachContextSource _hiveContext(SplitProvider splits) =>
@@ -171,30 +165,18 @@ class CoachProvider with ChangeNotifier {
   bool get sending => _sending;
   bool get applying => _applying;
 
-  /// Today's requests, as last reported. Once the reported reset time has
-  /// passed, the count starts over at zero until the next answer says
-  /// otherwise.
-  CoachQuota? get quota {
-    final quota = _quota;
-    final resetsAt = quota?.resetsAt;
-    if (quota == null || resetsAt == null || _now().isBefore(resetsAt)) {
-      return quota;
-    }
-    return CoachQuota(used: 0, limit: quota.limit);
-  }
-
-  /// Today's requests are used up. Sending is refused until the reset.
-  bool get limitReached => quota?.remaining == 0;
-
-  /// The model that answered last, as the proxy named it.
+  /// The model that answered last, as Google named it.
   String? get model => _model;
 
+  /// Who the Coach's key and disclosure belong to: the signed-in user, or
+  /// the device when there is no account.
+  String get ownerId => _userIdProvider() ?? 'device';
+
+  /// The signed-in user, if any. The Coach itself doesn't need one.
   String? get userId => _userIdProvider();
 
-  /// Hidden in offline-only builds, while signed out, and while the user has
-  /// it turned off in Settings.
-  bool get available =>
-      _enabled && _isConfigured() && _userIdProvider() != null;
+  /// Hidden only while the user has it turned off in Settings.
+  bool get available => _enabled;
 
   bool get enabled => _enabled;
 
@@ -207,37 +189,88 @@ class CoachProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  CoachKeyState get keyState => _keyState;
+
+  /// Reads the key store, so the screens know whether to ask for a key. The
+  /// key itself never leaves the store: only whether one exists.
+  Future<void> loadKey() async {
+    final owner = ownerId;
+    final CoachKeyState state;
+    try {
+      final key = await _keys.read();
+      state =
+          key == null || key.isEmpty
+              ? CoachKeyState.missing
+              : CoachKeyState.present;
+    } catch (error) {
+      debugPrint('Coach key not read: ${error.runtimeType}');
+      return;
+    }
+    if (_disposed || owner != ownerId || state == _keyState) return;
+    _keyState = state;
+    notifyListeners();
+  }
+
+  /// Saves a key the user pasted. Returns the line to show when [raw] can't
+  /// be a key or the key couldn't be stored, and null once it is saved.
+  Future<String?> saveKey(String raw) async {
+    final key = CoachApiKey.normalize(raw);
+    if (key == null) return CoachApiKey.errorFor(raw);
+    try {
+      await _keys.write(key);
+    } catch (error) {
+      debugPrint('Coach key not saved: ${error.runtimeType}');
+      return "The key couldn't be saved on this device. Try again.";
+    }
+    _keyState = CoachKeyState.present;
+    _dropKeyFailures();
+    notifyListeners();
+    return null;
+  }
+
+  /// Removes the key from this device. Returns false when storage failed.
+  Future<bool> removeKey() async {
+    try {
+      await _keys.delete();
+    } catch (error) {
+      debugPrint('Coach key not removed: ${error.runtimeType}');
+      return false;
+    }
+    _keyState = CoachKeyState.missing;
+    notifyListeners();
+    return true;
+  }
+
+  /// A new key answers the failures the old one caused, so each leaves the
+  /// chat with the question it was the answer to, as `Try again` does.
+  void _dropKeyFailures() {
+    for (var index = _entries.length - 1; index >= 0; index--) {
+      final entry = _entries[index];
+      if (entry.role != CoachEntryRole.failure ||
+          !(entry.failure?.needsKey ?? false)) {
+        continue;
+      }
+      final question =
+          index > 0 && _entries[index - 1].role == CoachEntryRole.user
+              ? index - 1
+              : index;
+      _entries.removeRange(question, index + 1);
+      index = question;
+    }
+  }
+
   /// "The Coach needs a connection" shows above the chat.
   bool get connectionNotice => _connectionNotice;
 
   /// Clears the conversation. Called when the signed-in account changes.
+  /// The key belongs to the account, so the next one starts without it until
+  /// the store says otherwise.
   void resetForAccount() {
-    _userId = _userIdProvider();
-    _quota = null;
+    _ownerId = ownerId;
     _model = null;
-    _resetTimer?.cancel();
+    _keyState = CoachKeyState.unknown;
     _reset();
-    _restoreStatus();
-  }
-
-  /// Loads what the proxy last reported for this user, unless an answer in
-  /// this session got there first.
-  Future<void> _restoreStatus() async {
-    final userId = _userId;
-    if (userId == null) return;
-    final CoachStatus status;
-    try {
-      status = await _statusStore.load(userId);
-    } catch (error) {
-      debugPrint('Coach status not restored: ${error.runtimeType}');
-      return;
-    }
-    if (_disposed || userId != _userId) return;
-    if (status.quota == null && status.model == null) return;
-    _quota ??= status.quota;
-    _model ??= status.model;
-    _scheduleReset();
-    notifyListeners();
+    loadKey();
   }
 
   Future<void> checkConnection() async {
@@ -252,8 +285,7 @@ class CoachProvider with ChangeNotifier {
     final text = rawText.trim();
     final split = _splits.activeSplit;
     if (text.isEmpty || _sending || split == null || !available) return;
-    if (_userIdProvider() != _userId) resetForAccount();
-    if (limitReached) return;
+    if (ownerId != _ownerId) resetForAccount();
     if (split.id != _splitId) {
       _splitId = split.id;
       _reset();
@@ -272,7 +304,7 @@ class CoachProvider with ChangeNotifier {
       if (generation != _generation) return;
       if (first is CoachFailure) return _fail(first, text);
       final answer = first as CoachAnswer;
-      _takeQuota(answer.quota, answer.model);
+      _model = answer.model ?? _model;
 
       final checked = _validator.validate(answer.output, context.snapshot);
       if (checked.isValid) return _answer(checked.reply!, answer.output, text);
@@ -289,7 +321,7 @@ class CoachProvider with ChangeNotifier {
       );
       if (generation != _generation) return;
       if (second is CoachAnswer) {
-        _takeQuota(second.quota, second.model);
+        _model = second.model ?? _model;
         final rechecked = _validator.validate(second.output, context.snapshot);
         if (rechecked.isValid) {
           return _answer(rechecked.reply!, second.output, text);
@@ -299,8 +331,6 @@ class CoachProvider with ChangeNotifier {
           text,
         );
       }
-      final failure = second as CoachFailure;
-      _takeQuota(failure.quota);
       _unusable(replyText(answer.output), text);
     } catch (error) {
       if (generation != _generation) return;
@@ -331,7 +361,6 @@ class CoachProvider with ChangeNotifier {
     if (prompt == null ||
         !canRetry(failure) ||
         _sending ||
-        limitReached ||
         _splits.activeSplit == null) {
       return Future.value();
     }
@@ -342,12 +371,6 @@ class CoachProvider with ChangeNotifier {
     _entries.removeRange(question, index + 1);
     return send(prompt);
   }
-
-  /// `Sign in` on a 401 line. The session was revoked or expired on the
-  /// server while the app still holds it, so the app looks signed in but
-  /// neither the Coach nor sync works. Signing out hands over to AuthGate's
-  /// login, as Settings → Sign out does.
-  Future<void> signInAgain() => _signOut();
 
   /// Marks a proposal out of date and asks the same question again with the
   /// latest plans.
@@ -421,8 +444,8 @@ class CoachProvider with ChangeNotifier {
   }
 
   /// [output] as compact JSON for the history. The model answers with
-  /// indented JSON, about three times the size, and the history shares the
-  /// proxy's 32 KB cap with the context.
+  /// indented JSON, about three times the size, and the history is billed as
+  /// input on every turn.
   static String compactOutput(String output) {
     final decoded = _decode(output);
     return decoded == null ? output : jsonEncode(decoded);
@@ -476,7 +499,7 @@ class CoachProvider with ChangeNotifier {
         : turns;
   }
 
-  /// The request with as much history as fits the proxy's size cap.
+  /// The request with as much history as fits the size cap.
   CoachRequest _fitRequest(
     Map<String, dynamic> context,
     List<(String, String)> history,
@@ -501,34 +524,6 @@ class CoachProvider with ChangeNotifier {
       }
       turns = turns.sublist(1);
     }
-  }
-
-  /// Records what the proxy reported and keeps it for the next session.
-  void _takeQuota(CoachQuota? quota, [String? model]) {
-    if (quota == null && model == null) return;
-    if (quota != null) _quota = quota;
-    if (model != null) _model = model;
-    _scheduleReset();
-    final userId = _userId;
-    if (userId == null) return;
-    unawaited(
-      _statusStore
-          .save(userId, CoachStatus(quota: _quota, model: _model))
-          .catchError((Object error) {
-            debugPrint('Coach status not saved: ${error.runtimeType}');
-          }),
-    );
-  }
-
-  /// Unlocks the chat when the quota resets while the Coach is open.
-  void _scheduleReset() {
-    _resetTimer?.cancel();
-    _resetTimer = null;
-    final resetsAt = _quota?.resetsAt;
-    if (resetsAt == null) return;
-    final wait = resetsAt.difference(_now());
-    if (wait.isNegative) return;
-    _resetTimer = Timer(wait, notifyListeners);
   }
 
   void _answer(CoachReply reply, String output, String prompt) {
@@ -563,8 +558,11 @@ class CoachProvider with ChangeNotifier {
   }
 
   void _fail(CoachFailure failure, String prompt) {
-    _takeQuota(failure.quota);
     if (failure.kind == CoachFailureKind.noConnection) _connectionNotice = true;
+    // The key was removed from under the chat, or never read: ask for one.
+    if (failure.kind == CoachFailureKind.noKey) {
+      _keyState = CoachKeyState.missing;
+    }
     _entries.add(
       CoachEntry._(
         role: CoachEntryRole.failure,
@@ -578,7 +576,6 @@ class CoachProvider with ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _resetTimer?.cancel();
     _splits.removeListener(_onSplitsChanged);
     super.dispose();
   }

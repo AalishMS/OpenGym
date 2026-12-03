@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/coach_fixtures.dart';
+import 'support/coach_keys.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
@@ -41,11 +42,8 @@ class _Client implements CoachClient {
 
   void answerRaw(String output) => _queue.add(CoachAnswer(output: output));
 
-  void answer(String reply, {CoachQuota? quota}) => _queue.add(
-    CoachAnswer(
-      output: jsonEncode({'reply': reply, 'proposal': null}),
-      quota: quota,
-    ),
+  void answer(String reply) => _queue.add(
+    CoachAnswer(output: jsonEncode({'reply': reply, 'proposal': null})),
   );
 
   /// The next answer, held until the test completes it.
@@ -115,8 +113,8 @@ class _Fixture {
     coach = CoachProvider(
       splitProvider: splits,
       client: client,
+      keyStore: MemoryCoachKeyStore(kTestCoachKey),
       userIdProvider: () => _userId,
-      isConfigured: () => true,
       probeConnection: () async => online,
     );
   }
@@ -647,23 +645,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text(reason), findsNothing);
-    });
-
-    testWidgets('the usage meter settles to a spent request', (tester) async {
-      final fixture = await openCoach(tester);
-      await turn(tester, fixture, 'One', 'One.');
-      fixture.client.answer('Two.', quota: const CoachQuota(used: 1, limit: 5));
-      await send(tester, 'Two');
-      await pumpWithStorage(tester);
-      final segments = find.descendant(
-        of: find.byKey(const ValueKey('coach-status')),
-        matching: find.byType(AnimatedContainer),
-      );
-      expect(segments, findsNWidgets(5));
-      expect(
-        tester.widget<AnimatedContainer>(segments.first).duration,
-        AppMotion.quick,
-      );
     });
   });
 }

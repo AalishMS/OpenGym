@@ -146,11 +146,12 @@ the next release. With it, 4 of 4 reruns passed (`v1-rev3-planfix`).
 ### Server change (revision 2, deployed 2026-10-10 as `coach` version 4; revision 3 above is version 5)
 
 The schema and response shape don't change, so this stays **contract v1**:
-redeploy `coach` with the new prompt, and no app release is needed. The
-validator fix ships with the next app release. Older installs keep the old
-retry hint, but the new prompt rarely triggers it.
+ship the new prompt and the validator fix together. (When this was written the
+prompt lived in a server function, so it could be redeployed without an app
+release; it now ships in the app.)
 
-`supabase/functions/coach/contracts/v1.ts`, `systemPromptV1` (the full text is
+`lib/services/coach/coach_prompt.dart`, `kCoachSystemPrompt`, moved from the
+old server code (the full text of candidate 2 is
 in `tool/coach_eval/prompts/v1_candidate2.txt`):
 
 ```diff
@@ -169,8 +170,8 @@ in `tool/coach_eval/prompts/v1_candidate2.txt`):
 +- Keep progression conservative: ... Before changing a weight, read that exercise's "trend" in "exercises". Raise a target only when it is "improving". When a lift has stalled or is declining, never raise it; suggest a deload ...
 ```
 
-`supabase/functions/coach/prompt.ts`, `retryInstruction` (not covered by the
-eval yet):
+`lib/services/coach/coach_prompt.dart`, `coachRetryInstruction` (not covered by
+the eval yet):
 
 ```diff
      "",
@@ -181,6 +182,5 @@ eval yet):
 
 The examples in the prompt deliberately don't use the eval's own wording ("I
 did squats…", "improve my program"), so the eval isn't graded against
-phrases it was taught. Before deploying, rerun candidate 2 with the
-`retryInstruction` change on Flash-Lite (about 45 calls), and confirm that
-`deno test` still passes, because a test may pin the retry text.
+phrases it was taught. Before shipping, rerun candidate 2 with the
+`coachRetryInstruction` change on Flash-Lite (about 45 calls).

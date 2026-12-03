@@ -1,10 +1,10 @@
 // Coach eval runner. See docs/coach.md, "Eval".
 //
 // Builds each case's context with the real CoachContextBuilder, sends it
-// through the proxy's own request parsing, prompt, and upstream call
-// (model_call.ts, run under Deno), validates with the real ProposalValidator,
-// and retries once with {previousOutput, errors} exactly as CoachProvider
-// does. Never part of `flutter test` or CI: it spends real model requests.
+// through the app's own Gemini client (prompt, schema, request shaping, no
+// fallback), validates with the real ProposalValidator, and retries once with
+// {previousOutput, errors} exactly as CoachProvider does. Never part of
+// `flutter test` or CI: it spends real model requests on your own key.
 //
 // From the repo root:
 //   dart run tool/coach_eval/run.dart --model gemini-3.5-flash-lite --repeat 2
@@ -15,8 +15,9 @@
 // Options: --model, --cases (comma-separated ids), --repeat N, --max-calls N,
 // --prompt FILE (a candidate system prompt, tested without deploying),
 // --label NAME (also names the prompt in the report), --pace SECONDS between calls (default 5).
-// Reads COACH_API_KEY from supabase/.env (git-ignored). Writes
-// tool/coach_eval/results/<run>.json, then regenerates report.md.
+// Reads the key from the GEMINI_API_KEY environment variable (never a file in
+// the repo). Writes tool/coach_eval/results/<run>.json, then regenerates
+// report.md.
 
 // ignore_for_file: avoid_print, a command-line tool.
 
@@ -25,7 +26,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gymapp/services/coach/coach_context_builder.dart';
+import 'package:gymapp/services/coach/coach_key_store.dart';
+import 'package:gymapp/services/coach/coach_prompt.dart';
 import 'package:gymapp/services/coach/coach_request.dart';
+import 'package:gymapp/services/coach/gemini_coach_client.dart';
 import 'package:gymapp/services/coach/proposal_diff.dart';
 import 'package:gymapp/services/coach/proposal_validator.dart';
 
@@ -33,7 +37,7 @@ import 'cases.dart';
 import 'diff_render.dart';
 import 'report.dart' as report;
 
-const String _envFile = 'supabase/.env';
+const String _keyVariable = 'GEMINI_API_KEY';
 const String _resultsDir = 'tool/coach_eval/results';
 
 Future<void> main(List<String> args) async {
@@ -67,11 +71,18 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  if (!File(_envFile).existsSync()) {
-    stderr.writeln('Missing $_envFile with COACH_API_KEY.');
+  final key = Platform.environment[_keyVariable]?.trim() ?? '';
+  if (key.isEmpty) {
+    stderr.writeln('Set $_keyVariable to a Google AI Studio key.');
     exit(2);
   }
-  final helper = await _ModelHelper.start();
+  final helper = _ModelCaller(
+    key,
+    systemPrompt:
+        options.promptFile == null
+            ? null
+            : File(options.promptFile!).readAsStringSync(),
+  );
   final runner = _Runner(helper, options);
   final started = DateTime.now();
   final turns = <Map<String, dynamic>>[];
@@ -87,7 +98,7 @@ Future<void> main(List<String> args) async {
       if (runner.dailyLimitHit || runner.budgetLeft == 0) break;
     }
   } finally {
-    await helper.close();
+    helper.close();
   }
 
   final stamp = started
@@ -110,7 +121,6 @@ Future<void> main(List<String> args) async {
   );
   print('\n${runner.calls} calls. Wrote ${file.path}');
   report.writeReport(_resultsDir);
-  // The helper's pipes can keep the VM alive on Windows after it exits.
   exit(0);
 }
 
@@ -190,7 +200,7 @@ class _Options {
 }
 
 class _Runner {
-  final _ModelHelper helper;
+  final _ModelCaller helper;
   final _Options options;
   final ProposalValidator validator = const ProposalValidator();
   int calls = 0;
@@ -299,11 +309,7 @@ class _Runner {
       }
       _lastCall = DateTime.now();
       calls++;
-      final result = await helper.call(
-        model: options.model,
-        body: jsonEncode(request.toJson()),
-        promptFile: options.promptFile,
-      );
+      final result = await helper.call(model: options.model, request: request);
       if (result['kind'] != 'rate_limited') {
         if (waits > 0) result['rateLimitWaits'] = waits;
         return result;
@@ -353,69 +359,55 @@ void _printTurn(Map<String, dynamic> turn) {
   }
 }
 
-/// model_call.ts under Deno, one JSON line per call.
-class _ModelHelper {
-  final Process _process;
-  final StreamIterator<String> _lines;
+/// One Gemini call per request through the app's client: the same prompt,
+/// schema, and request shaping, without the fallback.
+class _ModelCaller {
+  final String _key;
+  final GeminiCoachClient _client;
 
-  _ModelHelper(this._process)
-    : _lines = StreamIterator(
-        _process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
-      ) {
-    _process.stderr.transform(utf8.decoder).listen(stderr.write);
-  }
-
-  /// Deno through npx, as docs/coach.md runs it. npx resolves the binary
-  /// once; the helper is started directly, because piping stdin through
-  /// `npx` under cmd.exe on Windows hangs.
-  static Future<_ModelHelper> start() async {
-    final which = await Process.run('npx', [
-      '--yes',
-      'deno@2.9.6',
-      'eval',
-      'console.log(Deno.execPath())',
-    ], runInShell: Platform.isWindows);
-    if (which.exitCode != 0) {
-      throw StateError('Deno not available through npx: ${which.stderr}');
-    }
-    return _ModelHelper(
-      await Process.start((which.stdout as String).trim(), [
-        'run',
-        '--allow-net',
-        '--allow-read',
-        '--allow-env',
-        '--env-file=$_envFile',
-        'tool/coach_eval/model_call.ts',
-      ]),
-    );
-  }
+  _ModelCaller(this._key, {String? systemPrompt})
+    : _client = GeminiCoachClient(
+        keys: _OneKey(_key),
+        fallbackModel: null,
+        systemPrompt: systemPrompt ?? kCoachSystemPrompt,
+      );
 
   Future<Map<String, dynamic>> call({
     required String model,
-    required String body,
-    String? promptFile,
+    required CoachRequest request,
   }) async {
-    _process.stdin.writeln(
-      jsonEncode({'model': model, 'body': body, 'promptFile': promptFile}),
-    );
-    await _process.stdin.flush();
-    if (!await _lines.moveNext()) {
-      throw StateError(
-        'model_call.ts exited (exit ${await _process.exitCode})',
-      );
-    }
-    return (jsonDecode(_lines.current) as Map).cast<String, dynamic>();
+    final started = DateTime.now();
+    final attempt = await _client.attempt(_key, request, model);
+    final latencyMs = DateTime.now().difference(started).inMilliseconds;
+    return {
+      'kind': switch (attempt.kind) {
+        GeminiAttemptKind.rateLimited => 'rate_limited',
+        final kind => kind.name,
+      },
+      'status': attempt.status,
+      'latencyMs': latencyMs,
+      if (attempt.output != null) 'output': attempt.output,
+      if (attempt.kind == GeminiAttemptKind.ok) ...{
+        'inputTokens': attempt.inputTokens,
+        'outputTokens': attempt.outputTokens,
+      },
+    };
   }
 
-  Future<void> close() async {
-    await _process.stdin.close();
-    await _lines.cancel();
-    await _process.exitCode.timeout(
-      const Duration(seconds: 10),
-      onTimeout: () {
-        _process.kill();
-        return -1;
-      },
-    );
-  }
+  void close() => _client.close();
+}
+
+class _OneKey implements CoachKeyStore {
+  final String _key;
+
+  _OneKey(this._key);
+
+  @override
+  Future<String?> read() async => _key;
+
+  @override
+  Future<void> write(String key) async {}
+
+  @override
+  Future<void> delete() async {}
 }
