@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io' show File;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -894,18 +893,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_busyAction != null || _confirmingMutation) return;
     setState(() => _busyAction = 'Reading backup');
     try {
-      final pickResult = await FilePicker.pickFiles(
+      final pickedFile = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
-      if (!context.mounted || pickResult == null || pickResult.files.isEmpty) {
-        return;
-      }
-      final pickedFile = pickResult.files.single;
-      final jsonString =
-          pickedFile.bytes != null
-              ? utf8.decode(pickedFile.bytes!)
-              : await File(pickedFile.path!).readAsString();
+      if (!context.mounted || pickedFile == null) return;
+      final jsonString = utf8.decode(await pickedFile.readAsBytes());
       if (!context.mounted) return;
       final userId = SupabaseService.currentUserId;
       final imported = BackupService.importData(jsonString, userId: userId);

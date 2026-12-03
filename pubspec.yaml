@@ -15,8 +15,8 @@ dependencies:
   shared_preferences: ^2.5.6
   google_fonts: ^9.0.0
   lucide_icons_flutter: ^4.0.5
-  file_picker: ^11.0.3
-  share_plus: ^12.0.2
+  file_picker: ^13.4.1
+  share_plus: ^13.3.1
   uuid: ^4.6.0
   supabase_flutter: ^2.18.3
   # In-app updater: query the GitHub Releases API, read the installed version,
@@ -27,15 +27,15 @@ dependencies:
   # apps" check is canRequestPackageInstalls(), which MainActivity exposes over
   # the MethodChannel it already had.
   http: ^1.6.0
-  # Held at 9.x for now: package_info_plus 10.x, share_plus 13, file_picker 12+
-  # and flutter_secure_storage 11 all need win32 ^6, while the versions of the
-  # others below that need win32 ^5. They can only move together.
-  package_info_plus: ^9.0.1
+  # package_info_plus 10, share_plus 13, file_picker 12+ and
+  # flutter_secure_storage 11 all need win32 ^6, and the previous major of each
+  # needs win32 ^5, so these four can only move together.
+  package_info_plus: ^10.2.2
   url_launcher: ^6.3.3
   # The Coach's Gemini key, which each user supplies. It lives in the platform's
   # secure storage (Android Keystore, Keychain, ...), never in SharedPreferences,
-  # Hive, a backup, or sync. 10.x needs Android minSdk 23; the app uses 24.
-  flutter_secure_storage: ^10.3.4
+  # Hive, a backup, or sync. 11.x needs Android minSdk 24, which is Flutter's own.
+  flutter_secure_storage: ^11.2.0
   hive_ce: ^2.24.0
   hive_ce_flutter: ^2.6.0
 
