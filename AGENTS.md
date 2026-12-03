@@ -18,7 +18,7 @@ logging, history, records, statistics, and optional account-based sync.
   direction. Read it before structural changes and keep it current
 - `docs/splits.md` - split workspaces, which scope all plans and sessions
 - `docs/coach.md` - the AI Coach: context summary, response contract,
-  validation, the Edge Function proxy, and Gemini terms
+  validation, the direct Gemini call on the user's own key, and Gemini terms
 - `docs/online_support_verification.md` - manual online-support checks that
   can't be automated
 - Git history records completed work. These documents describe the current

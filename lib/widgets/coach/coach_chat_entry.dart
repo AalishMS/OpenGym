@@ -16,16 +16,14 @@ class CoachChatEntry extends StatelessWidget {
   final VoidCallback? onReview;
   final VoidCallback? onAskAgain;
   final VoidCallback? onRetry;
-  final VoidCallback? onCheckUpdates;
-  final VoidCallback? onSignIn;
+  final VoidCallback? onChangeKey;
 
   const CoachChatEntry({
     required this.entry,
     this.onReview,
     this.onAskAgain,
     this.onRetry,
-    this.onCheckUpdates,
-    this.onSignIn,
+    this.onChangeKey,
     super.key,
   });
 
@@ -41,8 +39,7 @@ class CoachChatEntry extends StatelessWidget {
       CoachEntryRole.failure => _FailureNotice(
         entry: entry,
         onRetry: onRetry,
-        onCheckUpdates: onCheckUpdates,
-        onSignIn: onSignIn,
+        onChangeKey: onChangeKey,
       ),
     };
   }
@@ -223,22 +220,15 @@ class CoachProposalCard extends StatelessWidget {
 class _FailureNotice extends StatelessWidget {
   final CoachEntry entry;
   final VoidCallback? onRetry;
-  final VoidCallback? onCheckUpdates;
-  final VoidCallback? onSignIn;
+  final VoidCallback? onChangeKey;
 
-  const _FailureNotice({
-    required this.entry,
-    this.onRetry,
-    this.onCheckUpdates,
-    this.onSignIn,
-  });
+  const _FailureNotice({required this.entry, this.onRetry, this.onChangeKey});
 
   @override
   Widget build(BuildContext context) {
     final kind = entry.failure;
     final retryable = switch (kind) {
       CoachFailureKind.noConnection ||
-      CoachFailureKind.busy ||
       CoachFailureKind.unavailable ||
       CoachFailureKind.upstream => true,
       _ => false,
@@ -270,13 +260,8 @@ class _FailureNotice extends StatelessWidget {
               ),
             ),
           ),
-          if (kind == CoachFailureKind.updateRequired && onCheckUpdates != null)
-            TextButton(
-              onPressed: onCheckUpdates,
-              child: const Text('Check for updates'),
-            )
-          else if (kind == CoachFailureKind.unauthenticated && onSignIn != null)
-            TextButton(onPressed: onSignIn, child: const Text('Sign in'))
+          if ((kind?.needsKey ?? false) && onChangeKey != null)
+            TextButton(onPressed: onChangeKey, child: const Text('Change key'))
           else if (retryable && onRetry != null)
             TextButton(onPressed: onRetry, child: const Text('Try again')),
         ],

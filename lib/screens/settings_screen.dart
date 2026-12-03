@@ -13,6 +13,7 @@ import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/state_switcher.dart';
 import 'exercise_management_screen.dart';
 import '../services/exercise_catalog.dart';
+import '../providers/coach_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/training_block_provider.dart';
 import '../providers/update_provider.dart';
@@ -35,6 +36,7 @@ import '../utils/weight_units.dart';
 import '../widgets/app_header.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/action_progress.dart';
+import '../widgets/coach/coach_key_entry.dart';
 import '../widgets/persistence_dialog.dart';
 import '../widgets/raised_card.dart';
 import '../widgets/segment_track.dart';
@@ -294,22 +296,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             _buildWeightUnitChoice(context, settings),
                             _buildWeekStartChoice(context, settings),
-                            if (SupabaseService.isConfigured)
-                              _SwitchRow(
-                                title: 'Coach',
-                                // Off, the switch alone doesn't say what
-                                // turning it on adds or where to find it.
-                                subtitle:
-                                    settings.coachEnabled
-                                        ? kCoachOnDescription
-                                        : kCoachOffDescription,
-                                value: settings.coachEnabled,
-                                onChanged:
-                                    (value) => _runSettingsAction(
-                                      context,
-                                      () => settings.setCoachEnabled(value),
-                                    ),
-                              ),
+                            _SwitchRow(
+                              title: 'Coach',
+                              // Off, the switch alone doesn't say what
+                              // turning it on adds or where to find it.
+                              subtitle:
+                                  settings.coachEnabled
+                                      ? kCoachOnDescription
+                                      : kCoachOffDescription,
+                              value: settings.coachEnabled,
+                              onChanged:
+                                  (value) => _runSettingsAction(
+                                    context,
+                                    () => settings.setCoachEnabled(value),
+                                  ),
+                            ),
+                            // A row, not a gap: the group draws a rule between
+                            // rows, so there is none without a Coach to ask.
+                            if (settings.coachEnabled &&
+                                context.read<CoachProvider?>() != null)
+                              const _CoachKeyRow(),
                             _ActionRow(
                               title: 'Manage exercises',
                               subtitle: 'Rename and merge your exercises',
@@ -1028,6 +1034,41 @@ class _ChoiceRow extends StatelessWidget {
 
 /// A row that does something when tapped. Only a row that opens another page
 /// carries a chevron; one that opens a dialog or runs at once does not.
+/// The Coach's Gemini key: whether one is saved, and the way to replace or
+/// remove it. The key itself is never shown.
+class _CoachKeyRow extends StatefulWidget {
+  const _CoachKeyRow();
+
+  @override
+  State<_CoachKeyRow> createState() => _CoachKeyRowState();
+}
+
+class _CoachKeyRowState extends State<_CoachKeyRow> {
+  @override
+  void initState() {
+    super.initState();
+    context.read<CoachProvider?>()?.loadKey();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.select<CoachProvider?, CoachKeyState>(
+      (coach) => coach?.keyState ?? CoachKeyState.unknown,
+    );
+    return _ActionRow(
+      title: 'Coach key',
+      subtitle: switch (state) {
+        CoachKeyState.present => 'Saved on this device. Change or remove it.',
+        CoachKeyState.missing => 'Not set. Add your free Google AI Studio key.',
+        CoachKeyState.unknown => 'Your Google AI Studio key',
+      },
+      subtitleState: state,
+      opensPage: true,
+      onTap: () => showCoachKeySheet(context),
+    );
+  }
+}
+
 class _ActionRow extends StatelessWidget {
   final String title;
   final String? subtitle;

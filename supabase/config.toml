@@ -1,10 +1,4 @@
 # Supabase CLI config for local development. Only the settings OpenGym relies
-# on are listed; everything else uses the CLI defaults.
+# on are listed; everything else uses the CLI defaults. The project has no
+# Edge Functions: the Coach calls Gemini from the app (docs/coach.md).
 project_id = "opengym"
-
-[edge_runtime]
-deno_version = 2
-
-[functions.coach]
-# The proxy reads the caller from the JWT; never deploy it with this off.
-verify_jwt = true

@@ -22,15 +22,14 @@ class CoachHost extends InheritedWidget {
   bool updateShouldNotify(CoachHost oldWidget) => false;
 }
 
-/// Opens the Coach, asking for the first-use disclosure once per user and
-/// disclosure version.
+/// Opens the Coach, asking for the first-use disclosure once per account (or
+/// device, without one) and disclosure version.
 Future<void> openCoach(BuildContext context) async {
-  final userId = context.read<CoachProvider>().userId;
-  if (userId == null) return;
-  if (!await CoachDisclosure.isAccepted(userId)) {
+  final ownerId = context.read<CoachProvider>().ownerId;
+  if (!await CoachDisclosure.isAccepted(ownerId)) {
     if (!context.mounted) return;
     if (!await showCoachDisclosureSheet(context)) return;
-    await CoachDisclosure.accept(userId);
+    await CoachDisclosure.accept(ownerId);
   }
   if (!context.mounted) return;
   final host = CoachHost.maybeOf(context);
@@ -40,8 +39,7 @@ Future<void> openCoach(BuildContext context) async {
   ).push(MaterialPageRoute<void>(builder: (_) => const CoachScreen()));
 }
 
-/// The Home header's entry point. Hidden in offline-only builds and while
-/// signed out.
+/// The Home header's entry point. Hidden while the Coach is off in Settings.
 class CoachButton extends StatelessWidget {
   const CoachButton({super.key});
 

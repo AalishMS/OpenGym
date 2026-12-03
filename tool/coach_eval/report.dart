@@ -128,7 +128,7 @@ void writeReport(String dir) {
       'Pass rates count turns whose output passed `ProposalValidator`. '
       'A call failure is an HTTP error or a 429 from the model API, not a '
       'validation failure. Latency is measured around the model call '
-      'alone, so it leaves out the proxy and the network to Supabase.',
+      'alone.',
     )
     ..writeln()
     ..writeln('## Grading rubric')

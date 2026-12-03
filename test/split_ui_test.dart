@@ -452,7 +452,6 @@ void main() {
     final coach = CoachProvider(
       splitProvider: harness.splits,
       userIdProvider: () => 'user-1',
-      isConfigured: () => true,
     );
     addTearDown(coach.dispose);
     await tester.pumpWidget(harness.host(const HomeScreen(), coach: coach));
@@ -513,7 +512,6 @@ void main() {
     final coach = CoachProvider(
       splitProvider: harness.splits,
       userIdProvider: () => 'user-1',
-      isConfigured: () => true,
     );
     addTearDown(coach.dispose);
     await tester.pumpWidget(harness.host(const HomeScreen(), coach: coach));
@@ -538,7 +536,6 @@ void main() {
     final coach = CoachProvider(
       splitProvider: harness.splits,
       userIdProvider: () => 'user-1',
-      isConfigured: () => true,
     );
     addTearDown(coach.dispose);
     tester.view.devicePixelRatio = 1;
@@ -618,7 +615,6 @@ void main() {
       final coach = CoachProvider(
         splitProvider: harness.splits,
         userIdProvider: () => 'user-1',
-        isConfigured: () => true,
       );
       addTearDown(coach.dispose);
       final fits = names.first.length < 10;

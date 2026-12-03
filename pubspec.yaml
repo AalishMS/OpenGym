@@ -33,6 +33,10 @@ dependencies:
   # same way, so there is nothing to gain by forcing it.
   package_info_plus: ^9.0.1
   url_launcher: ^6.3.2
+  # The Coach's Gemini key, which each user supplies. It lives in the platform's
+  # secure storage (Android Keystore, Keychain, ...), never in SharedPreferences,
+  # Hive, a backup, or sync. 10.x needs Android minSdk 23; the app uses 24.
+  flutter_secure_storage: ^10.3.4
 
 dev_dependencies:
   flutter_test:

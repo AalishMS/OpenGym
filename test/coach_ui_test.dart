@@ -22,13 +22,14 @@ import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/services/coach/coach_applier.dart';
 import 'package:gymapp/services/coach/coach_client.dart';
 import 'package:gymapp/services/coach/coach_disclosure.dart';
-import 'package:gymapp/services/coach/coach_status_store.dart';
+import 'package:gymapp/services/coach/coach_key_store.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:gymapp/widgets/coach/coach_button.dart';
+import 'package:gymapp/widgets/coach/coach_key_entry.dart';
 import 'package:hive/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -36,6 +37,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/coach_fixtures.dart';
+import 'support/coach_keys.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
@@ -48,11 +50,10 @@ class FakeCoachClient implements CoachClient {
   final List<CoachRequest> requests = [];
   final List<FutureOr<CoachClientResult>> _queue = [];
 
-  void answer(String output, {CoachQuota? quota, String? model}) =>
-      _queue.add(CoachAnswer(output: output, quota: quota, model: model));
+  void answer(String output, {String? model}) =>
+      _queue.add(CoachAnswer(output: output, model: model));
 
-  void fail(CoachFailureKind kind, {CoachQuota? quota}) =>
-      _queue.add(CoachFailure(kind, quota: quota));
+  void fail(CoachFailureKind kind) => _queue.add(CoachFailure(kind));
 
   void enqueue(Future<CoachClientResult> result) => _queue.add(result);
 
@@ -174,21 +175,18 @@ class _Fixture {
   final _DeferredApplier applier = _DeferredApplier();
   late final SplitProvider splits;
   late final CoachProvider coach;
+  final MemoryCoachKeyStore keys = MemoryCoachKeyStore(kTestCoachKey);
   String? userId = _userId;
   bool online = true;
-  int signOuts = 0;
-  DateTime now = DateTime(2026, 10, 10, 9);
 
   _Fixture() {
     splits = SplitProvider(userIdProvider: () => userId, coachApplier: applier);
     coach = CoachProvider(
       splitProvider: splits,
       client: client,
+      keyStore: keys,
       userIdProvider: () => userId,
-      isConfigured: () => true,
       probeConnection: () async => online,
-      now: () => now,
-      signOut: () async => signOuts++,
     );
   }
 
@@ -351,39 +349,42 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('the button is hidden while signed out', (tester) async {
+    testWidgets('the Coach needs no account: the button shows signed out', (
+      tester,
+    ) async {
       final fixture = _Fixture()..userId = null;
       addTearDown(fixture.dispose);
       await tester.pumpWidget(fixture.app(const _Home()));
       await pumpWithStorage(tester);
-      expect(find.byKey(const ValueKey('coach-button')), findsNothing);
+      expect(find.byKey(const ValueKey('coach-button')), findsOneWidget);
+      expect(fixture.coach.available, isTrue);
+
+      // Without an account the disclosure belongs to the device.
+      await tester.tap(find.byKey(const ValueKey('coach-button')));
+      await pumpWithStorage(tester);
+      expect(find.text('Before you use the Coach'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('coach-age-checkbox')),
+      );
+      await tester.tap(find.byKey(const ValueKey('coach-age-checkbox')));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Continue'));
+      await pumpWithStorage(tester);
+      expect(find.byType(CoachScreen), findsOneWidget);
+      expect(
+        await tester.runAsync(() => CoachDisclosure.isAccepted('device')),
+        isTrue,
+      );
     });
 
-    testWidgets('the button is hidden in an offline-only build', (
-      tester,
-    ) async {
-      final splits = SplitProvider(userIdProvider: () => _userId);
-      final coach = CoachProvider(
-        splitProvider: splits,
-        client: FakeCoachClient(),
-        userIdProvider: () => _userId,
-        isConfigured: () => false,
-      );
-      addTearDown(() {
-        coach.dispose();
-        splits.dispose();
-      });
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            ChangeNotifierProvider.value(value: splits),
-            ChangeNotifierProvider.value(value: coach),
-          ],
-          child: const MaterialApp(home: _Home()),
-        ),
-      );
+    testWidgets('a signed-out Coach can chat with a saved key', (tester) async {
+      final fixture = _Fixture()..userId = null;
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.app(const CoachScreen()));
       await pumpWithStorage(tester);
-      expect(find.byKey(const ValueKey('coach-button')), findsNothing);
+
+      expect(find.byKey(const ValueKey('coach-input')), findsOneWidget);
+      expect(find.byKey(const ValueKey('coach-key-input')), findsNothing);
     });
 
     testWidgets('the Settings toggle hides and shows the button', (
@@ -459,6 +460,9 @@ void main() {
       final continueButton = find.widgetWithText(ElevatedButton, 'Continue');
       expect(tester.widget<ElevatedButton>(continueButton).onPressed, isNull);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('coach-age-checkbox')),
+      );
       await tester.tap(find.byKey(const ValueKey('coach-age-checkbox')));
       await tester.pump();
       expect(
@@ -627,8 +631,11 @@ void main() {
     });
   });
 
-  group('errors and quota', () {
-    for (final kind in CoachFailureKind.values) {
+  group('errors', () {
+    // A missing key replaces the chat with the key screen instead.
+    for (final kind in CoachFailureKind.values.where(
+      (kind) => kind != CoachFailureKind.noKey,
+    )) {
       testWidgets('${kind.name} shows its copy', (tester) async {
         final fixture = await _openChat(tester);
         fixture.client.fail(kind);
@@ -642,11 +649,15 @@ void main() {
               : findsOneWidget,
         );
         expect(
-          find.text('Check for updates'),
-          kind == CoachFailureKind.updateRequired
-              ? findsOneWidget
-              : findsNothing,
+          find.text('Change key'),
+          kind == CoachFailureKind.invalidKey ? findsOneWidget : findsNothing,
         );
+        expect(find.text('Try again'), switch (kind) {
+          CoachFailureKind.noConnection ||
+          CoachFailureKind.unavailable ||
+          CoachFailureKind.upstream => findsOneWidget,
+          _ => findsNothing,
+        });
       });
     }
 
@@ -655,10 +666,10 @@ void main() {
     ) async {
       final fixture = await _openChat(tester);
       fixture.client
-        ..fail(CoachFailureKind.busy)
+        ..fail(CoachFailureKind.unavailable)
         ..answer(_output('Here you go.'));
       await _send(tester, 'Hi');
-      expect(find.text(CoachFailureKind.busy.message), findsOneWidget);
+      expect(find.text(CoachFailureKind.unavailable.message), findsOneWidget);
 
       await tester.tap(find.text('Try again'));
       await pumpWithStorage(tester);
@@ -666,7 +677,7 @@ void main() {
       expect(fixture.client.requests, hasLength(2));
       expect(find.text('Hi'), findsOneWidget);
       expect(find.text('Here you go.'), findsOneWidget);
-      expect(find.text(CoachFailureKind.busy.message), findsNothing);
+      expect(find.text(CoachFailureKind.unavailable.message), findsNothing);
       expect(find.text('Try again'), findsNothing);
       expect(fixture.coach.entries, hasLength(2));
     });
@@ -674,29 +685,65 @@ void main() {
     testWidgets('only the newest failure offers Try again', (tester) async {
       final fixture = await _openChat(tester);
       fixture.client
-        ..fail(CoachFailureKind.busy)
+        ..fail(CoachFailureKind.unavailable)
         ..answer(_output('Fine now.'));
       await _send(tester, 'First');
       expect(find.text('Try again'), findsOneWidget);
 
       await _send(tester, 'Second');
       // The first failure stays as a line, without a stale button.
-      expect(find.text(CoachFailureKind.busy.message), findsOneWidget);
+      expect(find.text(CoachFailureKind.unavailable.message), findsOneWidget);
       expect(find.text('Fine now.'), findsOneWidget);
       expect(find.text('Try again'), findsNothing);
     });
 
-    testWidgets('a 401 offers Sign in, which signs out to the login', (
+    testWidgets('a rejected key offers Change key, and a new key clears it', (
       tester,
     ) async {
       final fixture = await _openChat(tester);
-      fixture.client.fail(CoachFailureKind.unauthenticated);
+      fixture.client.fail(CoachFailureKind.invalidKey);
       await _send(tester, 'Hi');
-      expect(find.text('Try again'), findsNothing);
+      expect(find.text(CoachFailureKind.invalidKey.message), findsOneWidget);
 
-      await tester.tap(find.text('Sign in'));
+      await tester.tap(find.text('Change key'));
       await pumpWithStorage(tester);
-      expect(fixture.signOuts, 1);
+      expect(find.text('Coach key'), findsOneWidget);
+      expect(find.text('Replace key'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('coach-key-input')),
+        'AIzaSyReplacementKeyNotReal00000000000',
+      );
+      await tester.tap(find.byKey(const ValueKey('coach-key-save')));
+      await pumpWithStorage(tester);
+
+      expect(fixture.keys.value, 'AIzaSyReplacementKeyNotReal00000000000');
+      expect(find.text('Coach key'), findsNothing);
+      // The line the old key caused is gone, so the question can be asked again.
+      expect(find.text(CoachFailureKind.invalidKey.message), findsNothing);
+      expect(find.text('Hi'), findsNothing);
+    });
+
+    testWidgets('a spent key quota is a plain line and the chat stays open', (
+      tester,
+    ) async {
+      final fixture = await _openChat(tester);
+      fixture.client
+        ..fail(CoachFailureKind.quotaExhausted)
+        ..answer(_output('Back again.'));
+      await _send(tester, 'Hi');
+
+      expect(
+        find.text(CoachFailureKind.quotaExhausted.message),
+        findsOneWidget,
+      );
+      expect(find.text('Try again'), findsNothing);
+      expect(find.text('Change key'), findsNothing);
+      final input = find.byKey(const ValueKey('coach-input'));
+      expect(tester.widget<TextField>(input).enabled, isNot(false));
+
+      await _send(tester, 'Once more');
+      expect(find.text('Back again.'), findsOneWidget);
     });
 
     testWidgets('the screen opens with the notice when offline', (
@@ -716,88 +763,330 @@ void main() {
       expect(find.byKey(const ValueKey('coach-input')), findsOneWidget);
     });
 
-    testWidgets("the status shows the model and today's usage", (tester) async {
+    testWidgets('the status names the model that answered', (tester) async {
       final fixture = await _openChat(tester);
+      expect(find.text('Using your own Google AI Studio key.'), findsOneWidget);
+      // There is no daily counter: the limit is Google's, on the user's key.
+      expect(find.textContaining('left today'), findsNothing);
+
+      fixture.client.answer(_output('One.'), model: 'gemini-3.5-flash-lite');
+      await _send(tester, 'Hi');
+      expect(find.text('Currently on gemini-3.5-flash-lite'), findsOneWidget);
+      expect(find.text('Using your own Google AI Studio key.'), findsNothing);
+
+      // A fallback answer names the model that actually answered.
+      fixture.client.answer(_output('Two.'), model: 'gemini-3.1-flash-lite');
+      await _send(tester, 'Again');
+      expect(find.text('Currently on gemini-3.1-flash-lite'), findsOneWidget);
+    });
+  });
+
+  group('the key', () {
+    Future<_Fixture> openWithoutKey(WidgetTester tester) async {
+      final fixture = _Fixture();
+      fixture.keys.value = null;
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.app(const CoachScreen()));
+      await pumpWithStorage(tester);
+      return fixture;
+    }
+
+    Future<void> paste(WidgetTester tester, String text) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('coach-key-input')),
+        text,
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('coach-key-save')));
+      await pumpWithStorage(tester);
+    }
+
+    testWidgets('without a key the Coach explains and asks for one', (
+      tester,
+    ) async {
+      await openWithoutKey(tester);
+
+      expect(find.text('Add your own key'), findsOneWidget);
       expect(
-        find.text(
-          'The model and your daily limit show after your first message.',
+        find.textContaining('your own free Google AI Studio key'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          "OpenGym doesn't provide one, and never sees yours",
         ),
         findsOneWidget,
       );
-
-      fixture.client.answer(
-        _output('One.'),
-        quota: const CoachQuota(used: 6, limit: 20),
-        model: 'gemini-3.5-flash-lite',
+      expect(find.text('Get a free key'), findsOneWidget);
+      expect(find.byKey(const ValueKey('coach-key-input')), findsOneWidget);
+      expect(find.text('Save key'), findsOneWidget);
+      expect(
+        find.textContaining('straight from this phone to Google'),
+        findsOne,
       );
-      await _send(tester, 'Hi');
-      expect(find.text('Currently on gemini-3.5-flash-lite'), findsOneWidget);
-      expect(find.text('14 of 20 left today'), findsOneWidget);
-
-      // A fallback answer names the model that actually answered.
-      fixture.client.answer(
-        _output('Two.'),
-        quota: const CoachQuota(used: 7, limit: 20),
-        model: 'gemini-3.5-flash',
-      );
-      await _send(tester, 'Again');
-      expect(find.text('Currently on gemini-3.5-flash'), findsOneWidget);
-      expect(find.text('13 of 20 left today'), findsOneWidget);
+      // No chat until there is a key.
+      expect(find.byKey(const ValueKey('coach-input')), findsNothing);
+      expect(find.text('What should we work on?'), findsNothing);
     });
 
-    testWidgets('the chat locks once the daily limit is reached', (
-      tester,
-    ) async {
-      final fixture = await _openChat(tester);
-      fixture.client.answer(
-        _output('One.'),
-        quota: const CoachQuota(used: 19, limit: 20),
-      );
-      await _send(tester, 'Hi');
-      fixture.client.fail(
-        CoachFailureKind.userQuota,
-        quota: const CoachQuota(used: 20, limit: 20),
-      );
-      await _send(tester, 'More');
-
-      expect(find.text('0 of 20 left today'), findsOneWidget);
-      expect(fixture.coach.limitReached, isTrue);
-      final input = find.byKey(const ValueKey('coach-input'));
-      expect(tester.widget<TextField>(input).enabled, isFalse);
-      expect(find.text('Daily limit reached'), findsOneWidget);
-
-      await fixture.coach.send('Sneaking one in');
-      await pumpWithStorage(tester);
-      expect(fixture.client.requests, hasLength(2));
-    });
-
-    testWidgets('usage carries over to the next visit and resets on time', (
-      tester,
-    ) async {
-      final resetsAt = DateTime(2026, 10, 10, 10);
-      await tester.runAsync(
-        () => const CoachStatusStore().save(
-          _userId,
-          CoachStatus(
-            quota: CoachQuota(used: 20, limit: 20, resetsAt: resetsAt),
-            model: 'gemini-3.5-flash-lite',
+    testWidgets('the link opens Google AI Studio', (tester) async {
+      final fixture = _Fixture();
+      addTearDown(fixture.dispose);
+      final opened = <Uri>[];
+      await tester.pumpWidget(
+        fixture.app(
+          Scaffold(
+            body: CoachKeyIntro(
+              openLink: (uri) async {
+                opened.add(uri);
+                return true;
+              },
+            ),
           ),
         ),
       );
+      await tester.tap(find.byKey(const ValueKey('coach-key-link')));
+      await tester.pump();
+
+      expect(opened.single.toString(), 'https://aistudio.google.com/apikey');
+    });
+
+    testWidgets('the field hides the key until asked', (tester) async {
+      await openWithoutKey(tester);
+      TextField field() => tester.widget<TextField>(
+        find.byKey(const ValueKey('coach-key-input')),
+      );
+
+      expect(field().obscureText, isTrue);
+      await tester.tap(find.byKey(const ValueKey('coach-key-visibility')));
+      await tester.pump();
+      expect(field().obscureText, isFalse);
+    });
+
+    testWidgets('pasting from the clipboard fills the field', (tester) async {
+      await openWithoutKey(tester);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async =>
+            call.method == 'Clipboard.getData'
+                ? <String, dynamic>{'text': '  $kTestCoachKey  '}
+                : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('coach-key-paste')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('coach-key-input')))
+            .controller!
+            .text,
+        kTestCoachKey,
+      );
+    });
+
+    testWidgets('something that is not a key is refused with a reason', (
+      tester,
+    ) async {
+      final fixture = await openWithoutKey(tester);
+      await paste(tester, 'not a key');
+
+      expect(find.textContaining("doesn't look like a key"), findsOneWidget);
+      expect(fixture.keys.value, isNull);
+      expect(find.byKey(const ValueKey('coach-key-input')), findsOneWidget);
+    });
+
+    testWidgets('an empty field asks for the key', (tester) async {
+      await openWithoutKey(tester);
+      await tester.tap(find.byKey(const ValueKey('coach-key-save')));
+      await pumpWithStorage(tester);
+
+      expect(find.text('Paste your key.'), findsOneWidget);
+    });
+
+    testWidgets('a saved key opens the chat and is used for the next turn', (
+      tester,
+    ) async {
+      final fixture = await openWithoutKey(tester);
+      await paste(tester, '  $kTestCoachKey  ');
+
+      expect(fixture.keys.value, kTestCoachKey);
+      expect(find.byKey(const ValueKey('coach-key-input')), findsNothing);
+      expect(find.text('What should we work on?'), findsOneWidget);
+      // A credential doesn't stay in a field that outlives the save.
+      expect(find.text(kTestCoachKey), findsNothing);
+
+      fixture.client.answer(_output('Ready.'));
+      await _send(tester, 'Hi');
+      expect(find.text('Ready.'), findsOneWidget);
+    });
+
+    testWidgets('a key that cannot be stored says so and stays on the screen', (
+      tester,
+    ) async {
+      final fixture = await openWithoutKey(tester);
+      fixture.keys.failing = true;
+      await paste(tester, kTestCoachKey);
+
+      expect(find.textContaining("couldn't be saved"), findsOneWidget);
+      expect(find.byKey(const ValueKey('coach-key-input')), findsOneWidget);
+      expect(fixture.coach.keyState, CoachKeyState.missing);
+    });
+
+    testWidgets('a key already saved goes straight to the chat', (
+      tester,
+    ) async {
+      final fixture = _Fixture();
+      addTearDown(fixture.dispose);
+      await tester.pumpWidget(fixture.app(const CoachScreen()));
+      await pumpWithStorage(tester);
+
+      expect(fixture.coach.keyState, CoachKeyState.present);
+      expect(find.text('Add your own key'), findsNothing);
+      expect(find.byKey(const ValueKey('coach-input')), findsOneWidget);
+    });
+
+    testWidgets('a missing key found while sending shows the key screen', (
+      tester,
+    ) async {
       final fixture = await _openChat(tester);
-      TextField input() =>
-          tester.widget<TextField>(find.byKey(const ValueKey('coach-input')));
+      fixture.client.fail(CoachFailureKind.noKey);
+      await _send(tester, 'Hi');
 
-      expect(find.text('Currently on gemini-3.5-flash-lite'), findsOneWidget);
-      expect(find.text('0 of 20 left today'), findsOneWidget);
-      expect(input().enabled, isFalse);
-      expect(find.textContaining('Daily limit reached. Back at'), findsOne);
+      expect(fixture.coach.keyState, CoachKeyState.missing);
+      expect(find.text('Add your own key'), findsOneWidget);
+    });
 
-      fixture.now = resetsAt;
-      await tester.pump(const Duration(hours: 1));
-      expect(find.text('20 of 20 left today'), findsOneWidget);
-      expect(fixture.coach.limitReached, isFalse);
-      expect(input().enabled, isTrue);
+    testWidgets('removing the key in the sheet brings back the key screen', (
+      tester,
+    ) async {
+      final fixture = await _openChat(tester);
+      fixture.client.fail(CoachFailureKind.invalidKey);
+      await _send(tester, 'Hi');
+      await tester.tap(find.text('Change key'));
+      await pumpWithStorage(tester);
+
+      await tester.tap(find.byKey(const ValueKey('coach-key-remove')));
+      await pumpWithStorage(tester);
+
+      expect(fixture.keys.value, isNull);
+      expect(find.text('Add your own key'), findsOneWidget);
+    });
+
+    testWidgets('the Settings row shows, replaces, and removes the key', (
+      tester,
+    ) async {
+      final fixture = _Fixture();
+      addTearDown(fixture.dispose);
+      final settings = SettingsProvider();
+      final updates = _InstalledVersion();
+      addTearDown(settings.dispose);
+      addTearDown(updates.dispose);
+      await tester.runAsync(() => settings.setCoachEnabled(true));
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+            ChangeNotifierProvider<UpdateProvider>.value(value: updates),
+            ChangeNotifierProvider<SplitProvider>.value(value: fixture.splits),
+            ChangeNotifierProvider<CoachProvider>.value(value: fixture.coach),
+          ],
+          child: MaterialApp(
+            theme: buildTheme(const Color(0xFF00A2FF), Brightness.light),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await pumpWithStorage(tester);
+
+      expect(find.text('Coach key'), findsOneWidget);
+      expect(
+        find.text('Saved on this device. Change or remove it.'),
+        findsOneWidget,
+      );
+      // The key itself is never shown.
+      expect(find.textContaining(kTestCoachKey), findsNothing);
+
+      await tester.ensureVisible(find.text('Coach key'));
+      await tester.tap(find.text('Coach key'));
+      await pumpWithStorage(tester);
+      expect(find.text('Replace key'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('coach-key-input')),
+        'AIzaSyReplacementKeyNotReal00000000000',
+      );
+      await tester.tap(find.byKey(const ValueKey('coach-key-save')));
+      await pumpWithStorage(tester);
+      expect(fixture.keys.value, 'AIzaSyReplacementKeyNotReal00000000000');
+
+      await tester.ensureVisible(find.text('Coach key'));
+      await tester.tap(find.text('Coach key'));
+      await pumpWithStorage(tester);
+      await tester.tap(find.byKey(const ValueKey('coach-key-remove')));
+      await pumpWithStorage(tester);
+      expect(fixture.keys.value, isNull);
+      expect(
+        find.text('Not set. Add your free Google AI Studio key.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the Settings row is hidden while the Coach is off', (
+      tester,
+    ) async {
+      final fixture = _Fixture();
+      addTearDown(fixture.dispose);
+      final settings = SettingsProvider();
+      final updates = _InstalledVersion();
+      addTearDown(settings.dispose);
+      addTearDown(updates.dispose);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+            ChangeNotifierProvider<UpdateProvider>.value(value: updates),
+            ChangeNotifierProvider<CoachProvider>.value(value: fixture.coach),
+          ],
+          child: MaterialApp(
+            theme: buildTheme(const Color(0xFF00A2FF), Brightness.light),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await pumpWithStorage(tester);
+
+      expect(settings.coachEnabled, isFalse);
+      expect(find.text('Coach key'), findsNothing);
+    });
+
+    test('a key saved for one account is not read for the next', () async {
+      final splits = SplitProvider(userIdProvider: () => 'a');
+      var owner = 'a';
+      final coach = CoachProvider(
+        splitProvider: splits,
+        client: FakeCoachClient(),
+        keyStore: _OwnerKeys(() => owner),
+        userIdProvider: () => owner,
+      );
+      addTearDown(() {
+        coach.dispose();
+        splits.dispose();
+      });
+      expect(await coach.saveKey(kTestCoachKey), isNull);
+      await coach.loadKey();
+      expect(coach.keyState, CoachKeyState.present);
+
+      owner = 'b';
+      coach.resetForAccount();
+      await Future<void>.delayed(Duration.zero);
+      expect(coach.keyState, CoachKeyState.missing);
     });
   });
 
@@ -1217,19 +1506,15 @@ void main() {
 
     testWidgets('an account change clears the conversation', (tester) async {
       final fixture = await _openChat(tester);
-      fixture.client.answer(
-        _output('Hello.'),
-        quota: const CoachQuota(used: 18, limit: 20),
-      );
+      fixture.client.answer(_output('Hello.'), model: 'gemini-3.5-flash-lite');
       await _send(tester, 'Hi');
 
-      // The next account sees neither the conversation nor this one's usage.
+      // The next account sees neither the conversation nor this one's model.
       fixture.userId = 'someone-else';
       fixture.coach.resetForAccount();
       await pumpWithStorage(tester);
 
       expect(fixture.coach.isEmpty, isTrue);
-      expect(fixture.coach.quota, isNull);
       expect(fixture.coach.model, isNull);
       expect(find.text('Hello.'), findsNothing);
     });
@@ -1239,4 +1524,21 @@ void main() {
 class _InstalledVersion extends UpdateProvider {
   @override
   Future<void> loadInstalledVersion() async {}
+}
+
+/// One key per owner, as `SecureCoachKeyStore` keeps them.
+class _OwnerKeys implements CoachKeyStore {
+  final String Function() _owner;
+  final Map<String, String> _values = {};
+
+  _OwnerKeys(this._owner);
+
+  @override
+  Future<String?> read() async => _values[_owner()];
+
+  @override
+  Future<void> write(String key) async => _values[_owner()] = key;
+
+  @override
+  Future<void> delete() async => _values.remove(_owner());
 }

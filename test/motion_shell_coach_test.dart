@@ -27,6 +27,7 @@ import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
 
 import 'support/coach_fixtures.dart';
+import 'support/coach_keys.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
@@ -98,11 +99,9 @@ void main() {
     final coach = CoachProvider(
       splitProvider: splits,
       client: _SilentCoach(),
+      keyStore: MemoryCoachKeyStore(kTestCoachKey),
       userIdProvider: () => _userId,
-      isConfigured: () => true,
       probeConnection: () async => true,
-      now: () => DateTime(2026, 10, 10, 9),
-      signOut: () async {},
     );
     final plans = WorkoutPlanProvider(splits);
     final sessions = WorkoutSessionProvider(splits);
