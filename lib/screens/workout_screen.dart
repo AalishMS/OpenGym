@@ -4,9 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../services/exercise_catalog.dart';
 import '../data/plan_colors.dart';
-import '../models/exercise.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../navigation/app_navigation_observer.dart';
@@ -15,8 +13,6 @@ import '../providers/training_block_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_controller.dart';
 import '../providers/workout_session_provider.dart';
-import '../services/workout_session_edits.dart';
-import '../services/tutorial_preferences.dart';
 import '../services/workout_timer_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -25,10 +21,6 @@ import '../theme/spacing.dart';
 import '../utils/format.dart';
 import '../utils/haptics.dart';
 import '../widgets/app_header.dart';
-import '../widgets/exercise_picker_sheet.dart';
-import '../widgets/exercise_rename_dialog.dart';
-import '../widgets/motion/app_modals.dart';
-import '../widgets/persistence_dialog.dart';
 import '../widgets/workout/exercise_reorder.dart';
 import '../widgets/workout/plan_swipe_region.dart';
 import '../widgets/workout/plan_switch_motion.dart';
@@ -36,6 +28,7 @@ import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
 import '../widgets/workout/workout_confirm_dialogs.dart';
 import '../widgets/workout/workout_dialogs.dart';
+import '../widgets/workout/workout_exercise_actions.dart';
 import '../widgets/workout/workout_exercise_list.dart';
 import '../widgets/workout/workout_header.dart';
 import '../widgets/workout/workout_header_actions.dart';
@@ -70,7 +63,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     with
         TickerProviderStateMixin,
         AppRouteParticipant<WorkoutScreen>,
-        WorkoutWeekActions<WorkoutScreen>
+        WorkoutWeekActions<WorkoutScreen>,
+        WorkoutExerciseActions<WorkoutScreen>
     implements WorkoutNavigationTarget {
   @override
   Future<void> leaveRoute() => _handleBack();
@@ -332,176 +326,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       return;
     }
     await _c.discard(draft);
-  }
-
-  void _addEmptyExercise() {
-    final session = _c.currentSession();
-    showExercisePickerSheet(
-      context,
-      selectedExerciseNames: const <String>[],
-      alreadyAddedExerciseNames: session.exercises.map(
-        (exercise) => exercise.name,
-      ),
-      userId: session.userId,
-      alreadyAddedExerciseIds: session.exercises.map(
-        (e) => ExerciseCatalog.identity(e.name, e.exerciseId),
-      ),
-      onAdd: (_) {},
-      onRemove: (_) {},
-      onAddIdentified: _c.addExercise,
-      onRemoveIdentified: (name, exerciseId) => _c.removeExercise(exerciseId),
-    );
-  }
-
-  /// Renames the movement everywhere, or merges it into the movement that
-  /// already has the typed name. Nothing in this workout is rewritten: every
-  /// occurrence shows its movement's catalog name, so the new name appears
-  /// here, in other weeks and in past logs at once.
-  Future<void> _showExerciseRenameDialog(int exerciseIndex) async {
-    final session = _c.currentSession();
-    final exercise = session.exercises[exerciseIndex];
-    final outcome = await showExerciseRenameDialog(
-      context,
-      exerciseId: ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
-      currentName: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
-      userId: session.userId ?? widget.plan.userId,
-    );
-    if (outcome == null || !mounted) return;
-    // A merge changes which history Previous values and records come from.
-    _c.forgetHistory();
-    if (outcome case ExerciseMerged(:final into)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Merged into ${into.name}')));
-    }
-  }
-
-  /// Swaps another movement into this workout (see
-  /// [WorkoutController.replaceExercise]), then offers the swap to the plan.
-  Future<void> _replaceExercise(int exerciseIndex) async {
-    final session = _c.currentSession();
-    if (session.isCompleted) return;
-    final replaced = session.exercises[exerciseIndex];
-    String key(Exercise e) => ExerciseCatalog.identity(e.name, e.exerciseId);
-    final picked = await pickSingleExercise(
-      context,
-      title:
-          'Replace ${ExerciseCatalog.label(replaced.name, replaced.exerciseId)}',
-      unavailableExerciseIds: session.exercises.map(key),
-      userId: session.userId,
-    );
-    if (picked == null || !mounted) return;
-    if (!_c.stillHas(exerciseIndex, key(replaced))) return;
-    if (_c.hasExercise(picked.exerciseId)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${picked.name} is already in this workout.')),
-      );
-      return;
-    }
-    final offer = _c.replaceExercise(
-      exerciseIndex,
-      replaced: replaced,
-      name: picked.name,
-      exerciseId: picked.exerciseId,
-    );
-    if (!await _c.autoSave() || !mounted) return;
-    await _offerPlanSwap(offer);
-  }
-
-  /// After a swap in the workout, asks whether the plan should have it too.
-  ///
-  /// The workout, and the weeks that carry it over, already have the swap;
-  /// the plan keeps its own lineup unless the user says otherwise here.
-  Future<void> _offerPlanSwap(PlanSwapOffer offer) async {
-    final offered = _c.planForSwap(offer);
-    if (offered == null) return;
-    final plans = context.read<WorkoutPlanProvider>();
-    final planName = offered.name;
-    final changed = await showAppDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (_) => PersistenceDialog(
-            title: 'Also change the plan?',
-            content: Text(
-              '${offer.toName} replaced ${offer.fromName} in this workout. '
-              'Change it in the $planName plan too?',
-            ),
-            cancelLabel: 'Keep plan',
-            actionLabel: 'Change plan',
-            progressLabel: 'Changing plan',
-            failureMessage:
-                'Could not change the plan. Try again or keep the plan.',
-            onPersist: () => _c.swapInPlan(offer, plans),
-          ),
-    );
-    if (changed != true || !mounted) return;
-    await _c.adoptPlanSwap(offer);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$planName plan now has ${offer.toName}')),
-    );
-  }
-
-  void _addExerciseNote(int exerciseIndex) {
-    final session = _c.currentSession();
-    final exercise = session.exercises[exerciseIndex];
-
-    WorkoutDialogs.showExerciseNoteDialog(
-      context,
-      currentNote: exercise.note,
-      onSave: (note) => _c.setExerciseNote(session, exerciseIndex, note),
-    );
-  }
-
-  /// Move up or Move down from an exercise's menu. Someone reaching for these
-  /// is looking for a way to reorder, so the first time, say that the name
-  /// can be held and dragged instead.
-  void _moveExercise(int oldIndex, int newIndex) {
-    _c.reorderExercises(oldIndex, newIndex);
-    unawaited(_offerReorderTip());
-  }
-
-  Future<void> _offerReorderTip() async {
-    try {
-      if (!await TutorialPreferences.takeExerciseReorderTip()) return;
-    } catch (error) {
-      debugPrint('Could not read the reorder tip preference: $error');
-      return;
-    }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Tip: hold an exercise\'s name and drag it to reorder.',
-          ),
-        ),
-      );
-  }
-
-  /// An exercise dragged into a new place, by holding its name.
-  void _dragExercise(int oldIndex, int newIndex) {
-    _c.reorderExercises(oldIndex, newIndex);
-    TutorialPreferences.markExerciseReorderLearned().catchError(
-      (Object error) =>
-          debugPrint('Could not save the reorder tip preference: $error'),
-    );
-  }
-
-  void _deleteExercise(int exerciseIndex) async {
-    final session = _c.currentSession();
-    final exercise = session.exercises[exerciseIndex];
-    final confirmed = await WorkoutDialogs.showDeleteExerciseDialog(
-      context,
-      exerciseName: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
-      carriesOver: !session.isCompleted && _c.activeSlot,
-    );
-
-    if (confirmed && mounted) {
-      await _c.removeExerciseAt(session, exerciseIndex);
-    }
   }
 
   Future<void> _prepareEntry() async {
@@ -788,7 +612,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               Expanded(
                 child: ExerciseReorderScope(
                   items: WorkoutExerciseList.reorderItems(session.exercises),
-                  onReorder: _dragExercise,
+                  onReorder: dragExercise,
                   child: PlanSwipeRegion(
                     onNextPlan: onNextPlan,
                     onPreviousPlan: onPreviousPlan,
@@ -801,8 +625,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         accent: accent,
                         recordSetIndexes: liveRecords,
                         previousSetsFor: _c.previousFor,
-                        onAddExercise: _addEmptyExercise,
-                        onMove: _moveExercise,
+                        onAddExercise: addExercise,
+                        onMove: moveExercise,
                         onSetChanged: _c.changeSetValues,
                         onSetRpeChanged: _c.changeSetRpe,
                         onEntryFinished: () {
@@ -812,11 +636,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         },
                         onAddSet: _c.addSet,
                         onDeleteSet: _c.deleteSet,
-                        onAddNote: _addExerciseNote,
-                        onRename: _showExerciseRenameDialog,
-                        onReplace:
-                            session.isCompleted ? null : _replaceExercise,
-                        onDeleteExercise: _deleteExercise,
+                        onAddNote: editExerciseNote,
+                        onRename: renameExercise,
+                        onReplace: session.isCompleted ? null : replaceExercise,
+                        onDeleteExercise: deleteExercise,
                       ),
                     ),
                   ),
