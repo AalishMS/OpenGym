@@ -16,6 +16,7 @@ import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/spacing.dart';
+import '../utils/memo.dart';
 import '../utils/scroll_to_top.dart';
 import '../utils/set_history.dart';
 import '../utils/statistics_format.dart';
@@ -29,6 +30,7 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/own_scroll_controller.dart';
+import '../widgets/tab_gate.dart';
 import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/workout_dialogs.dart';
 import '../widgets/raised_card.dart';
@@ -37,7 +39,16 @@ class HistoryScreen extends StatefulWidget {
   /// Bumped when the History tab is tapped while showing.
   final int scrollToTopRequest;
 
-  const HistoryScreen({this.scrollToTopRequest = 0, super.key});
+  /// Whether History is the tab on show. While it is not, or while a pushed
+  /// screen covers it, it keeps what it last built instead of rebuilding for
+  /// each change, and catches up the moment it can be seen.
+  final bool active;
+
+  const HistoryScreen({
+    this.scrollToTopRequest = 0,
+    this.active = true,
+    super.key,
+  });
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -55,6 +66,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   String? _splitId;
   bool _hasSeenSplit = false;
 
+  /// The journal, worked out once per change to the sessions, the search or
+  /// the split rather than on every build.
+  final _journal = Memo<HistoryJournalData>();
+
   @override
   void didUpdateWidget(covariant HistoryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -63,14 +78,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final splitId = context.watch<WorkoutSessionProvider>().activeSplitId;
+  /// Another split's history starts from a clean search at the top.
+  void _syncSplit(String? splitId) {
     if (_hasSeenSplit && splitId != _splitId) {
       _query = '';
-      _searchController.clear();
+      // Not during build: the field listens to its controller.
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _searchController.clear();
         final scroll = _listScroll;
         if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
       });
@@ -92,7 +107,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<WorkoutSessionProvider>();
+    // Nothing else about the provider rebuilds this State.
+    _syncSplit(
+      context.select<WorkoutSessionProvider, String?>((p) => p.activeSplitId),
+    );
+    return TabGate(active: widget.active, builder: _buildJournal);
+  }
+
+  Widget _buildJournal(BuildContext context) {
+    final sessions = context
+        .select<WorkoutSessionProvider, List<WorkoutSession>>(
+          (p) => p.sessions,
+        );
+    final splitId = context.select<WorkoutSessionProvider, String?>(
+      (p) => p.activeSplitId,
+    );
     // Each row's PR mark takes its plan's colour.
     final planColors = {
       for (final plan
@@ -100,10 +129,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
               const <WorkoutPlan>[])
         if (plan.id != null) plan.id!: plan.planColor,
     };
-    final journal = buildHistoryJournalData(
-      provider.sessions,
-      query: _query,
-      splitId: provider.activeSplitId,
+    final journal = _journal(
+      [sessions, _query, splitId, ExerciseCatalog.revision],
+      () => buildHistoryJournalData(sessions, query: _query, splitId: splitId),
     );
     final entries = <Object>[
       for (final group in journal.groups) ...[

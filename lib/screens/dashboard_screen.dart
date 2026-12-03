@@ -14,6 +14,7 @@ import '../services/hive_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/breakpoints.dart';
 import '../theme/spacing.dart';
+import '../utils/memo.dart';
 import '../utils/plan_stats.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
@@ -25,6 +26,7 @@ import '../widgets/dashboard/progression_sparkline.dart';
 import '../widgets/dashboard/recent_prs_tile.dart';
 import '../widgets/dashboard/stat_tile.dart';
 import '../widgets/splits/preset_browser_dialog.dart';
+import '../widgets/tab_gate.dart';
 import 'plan_editor_screen.dart';
 
 /// Desktop overview: everything the phone spreads across four tabs, on one
@@ -33,12 +35,38 @@ import 'plan_editor_screen.dart';
 ///
 /// All numbers are derived from data the app already computes; nothing here
 /// introduces a new source of truth.
-class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key});
+///
+/// It is built only once it is first shown, and holds still while another tab
+/// or a pushed screen is in front, so a phone, which never shows it, never
+/// pays for it.
+class DashboardScreen extends StatefulWidget {
+  /// Whether the Dashboard is the screen on show.
+  final bool active;
+
+  const DashboardScreen({this.active = true, super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final sessions = context.watch<WorkoutSessionProvider>().sessions;
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  /// Each figure is worked out once per change to the sessions, not on every
+  /// build. Several of them read the history.
+  final _prEntries = Memo<List<PrEntry>>();
+  final _planStats = Memo<List<PlanStat>>();
+  final _thisWeek = Memo<int>();
+  final _prsTracked = Memo<int>();
+  final _progression = Memo<Widget>();
+
+  @override
+  Widget build(BuildContext context) =>
+      TabGate(active: widget.active, lazy: true, builder: _buildDashboard);
+
+  Widget _buildDashboard(BuildContext context) {
+    final sessions = context
+        .select<WorkoutSessionProvider, List<WorkoutSession>>(
+          (p) => p.sessions,
+        );
     final plans = context.watch<WorkoutPlanProvider>().plans;
     final splitId =
         context.watch<SplitProvider?>()?.activeSplitId ??
@@ -63,8 +91,14 @@ class DashboardScreen extends StatelessWidget {
     List<WorkoutPlan> plans,
     String? splitId,
   ) {
-    final prEntries = PrEntry.fromSessions(sessions);
-    final planStats = PlanStat.compute(plans, sessions);
+    final prEntries = _prEntries([
+      sessions,
+    ], () => PrEntry.fromSessions(sessions));
+    final planStats = _planStats([
+      plans,
+      sessions,
+    ], () => PlanStat.compute(plans, sessions));
+    final firstDayOfWeek = SettingsProvider.weekStartOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -84,11 +118,22 @@ class DashboardScreen extends StatelessWidget {
                     context,
                     wide: wide,
                     totalWorkouts: sessions.length,
-                    thisWeek: HiveService.getWorkoutsThisWeek(
-                      splitId,
-                      firstDayOfWeek: SettingsProvider.weekStartOf(context),
+                    thisWeek: _thisWeek(
+                      [
+                        sessions,
+                        splitId,
+                        firstDayOfWeek,
+                        DateUtils.dateOnly(DateTime.now()),
+                      ],
+                      () => HiveService.getWorkoutsThisWeek(
+                        splitId,
+                        firstDayOfWeek: firstDayOfWeek,
+                      ),
                     ),
-                    prsTracked: HiveService.getAllExercisePRs(splitId).length,
+                    prsTracked: _prsTracked([
+                      sessions,
+                      splitId,
+                    ], () => HiveService.getAllExercisePRs(splitId).length),
                     totalPlans: plans.length,
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -143,7 +188,10 @@ class DashboardScreen extends StatelessWidget {
                                     ),
                               ),
                     ),
-                    right: _progressionPanel(context, sessions, splitId),
+                    right: _progression([
+                      sessions,
+                      splitId,
+                    ], () => _progressionPanel(context, sessions, splitId)),
                   ),
                 ],
               ),

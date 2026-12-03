@@ -89,7 +89,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Future<void> _timerEvents = Future<void>.value();
 
   List<Widget> _screens({required bool coachShown, required int showing}) => [
-    const DashboardScreen(),
+    DashboardScreen(active: showing == 0),
     CoachHost(
       open: _openCoach,
       child: _CoachLayer(
@@ -110,9 +110,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         coach: (_) => CoachScreen(onClose: _closeCoach),
       ),
     ),
-    HistoryScreen(scrollToTopRequest: _historyTopRequest),
+    HistoryScreen(active: showing == 2, scrollToTopRequest: _historyTopRequest),
     StatsScreen(
       key: _statsKey,
+      active: showing == 3,
       weeklyTrainingRequest: _weeklyTrainingRequest,
       visitRequest: _statsVisit,
       scrollToTopRequest: _statsTopRequest,
@@ -832,10 +833,13 @@ class _ResumeStripState extends State<_ResumeStrip> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: HiveService.sessionsListenable(),
-      builder: (context, _, _) {
-        final live = HiveService.getLiveSession();
+    // The live-session index follows the box a row at a time, so the strip
+    // does not rescan every session for each write.
+    final index = HiveService.liveSessionIndex();
+    return ListenableBuilder(
+      listenable: index,
+      builder: (context, _) {
+        final live = index.live;
         final isLive = live != null;
         if (_wasLive != null && _wasLive != isLive && !_inView(context)) {
           _generation++;

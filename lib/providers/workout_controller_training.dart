@@ -74,6 +74,8 @@ extension WorkoutTrainingActions on WorkoutController {
     if (timerAction != null || !await autoSave() || _disposed) {
       throw StateError('Save the workout before changing blocks.');
     }
+    // Held now: the screen may be gone by the time the write ends.
+    final sessions = _sessions();
     timerAction = label;
     _notify();
     try {
@@ -84,6 +86,12 @@ extension WorkoutTrainingActions on WorkoutController {
       SyncService.instance.scheduleSync();
       return result;
     } finally {
+      // A structure change can tombstone logged workouts (a deleted week or
+      // block) before a later step throws, or the screen can close after it.
+      // The provider's list is kept a row at a time, so reload it whatever
+      // happened; History, Stats and Home read it. Before timerAction clears,
+      // so the workout screen's own listener skips it.
+      sessions.loadSessions();
       if (!_disposed) {
         timerAction = null;
         _notify();
@@ -177,10 +185,9 @@ extension WorkoutTrainingActions on WorkoutController {
         _weekSessions.remove(weekId);
       }, label: 'Deleting week');
 
-  /// Tidies up after [deletion]: reloads the sessions and dismisses the timer
-  /// notification of a draft that was deleted.
+  /// Tidies up after [deletion]: dismisses the timer notification of a draft
+  /// that was deleted. ([structureMutation] has already reloaded the sessions.)
   Future<void> settleRemovedWeek(WeekDeletion deletion) async {
-    _sessions().loadSessions();
     // Only an unfinished draft can own the running timer notification.
     final drafts = deletion.sessions
         .where((s) => !s.isCompleted)
