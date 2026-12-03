@@ -312,11 +312,30 @@ previous tag, or from the tag message if you push an annotated tag
 - With **Download updates on Wi-Fi** on (the default), a new release
   downloads in the background on unmetered networks, so "Update now" installs
   straight away.
-- Installs go through a `PackageInstaller` session, and the APK is checked
-  against GitHub's SHA-256 digest first. On Android 12+, once OpenGym has
-  installed itself one time, later updates install without a confirmation
-  screen. The app then closes, an "OpenGym updated" notification reopens it,
-  and the next launch shows what's new.
+- Installs go through a `PackageInstaller` session. On Android 12+, once
+  OpenGym has installed itself one time, later updates install without a
+  confirmation screen. The app then closes, an "OpenGym updated" notification
+  reopens it, and the next launch shows what's new.
+
+An update is only as trustworthy as whoever can publish a GitHub release, so
+the updater does not take the release at its word:
+
+- **Source.** The asset link must be an HTTPS `github.com/AalishMS/OpenGym/
+  releases/download/…` URL, and every redirect it takes (today to
+  `release-assets.githubusercontent.com`, formerly `objects.…`) must stay on
+  those GitHub hosts over HTTPS. The redirects are walked before the download
+  starts and `UpdateDownloads.kt` repeats the first-URL rule.
+- **Checksum.** A release whose asset has no SHA-256 `digest` is refused with a
+  message, never installed unchecked. The file is hashed before it is staged
+  and again as it is copied into the install session. The digest comes from the
+  same API response as the link, so it catches damage, not tampering.
+- **Signer.** Before staging, the downloaded APK's signing certificate must
+  match the running app's (`PackageManager.getPackageArchiveInfo`, in
+  `UpdateInstaller.kt`; a rotated key is accepted only if the APK's lineage
+  includes the installed one). A mismatch is refused with a message. This is
+  the check that stops a forged release. Android applies the same rule at
+  install time, which is why `UPDATE_PACKAGES_WITHOUT_USER_ACTION` stays: a
+  foreign key cannot get through silently.
 
 Two things will make a release invisible to the updater, so the workflow avoids
 both: marking it as a **draft** or a **prerelease** (the `/releases/latest`

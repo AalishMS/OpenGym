@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:gymapp/services/update_service.dart';
 
 /// A trimmed but structurally faithful copy of what
@@ -255,17 +258,18 @@ void main() {
         '3205aafc534c7bda735ba603d845d1885a124938c7d36ae8c101728d2337a00a';
 
     test('reads GitHub\'s sha256 asset digest and survives the cache', () {
-      final release = ReleaseInfo.fromJson({
-        'tag_name': 'v1.0.16+17',
-        'assets': [
-          {
-            'name': 'OpenGym.apk',
-            'size': 10,
-            'browser_download_url': 'https://example.invalid/a.apk',
-            'digest': 'sha256:${hex.toUpperCase()}',
-          },
-        ],
-      })!;
+      final release =
+          ReleaseInfo.fromJson({
+            'tag_name': 'v1.0.16+17',
+            'assets': [
+              {
+                'name': 'OpenGym.apk',
+                'size': 10,
+                'browser_download_url': 'https://example.invalid/a.apk',
+                'digest': 'sha256:${hex.toUpperCase()}',
+              },
+            ],
+          })!;
       expect(release.sha256, hex);
       expect(ReleaseInfo.fromJson(release.toCache())!.sha256, hex);
     });
@@ -288,8 +292,10 @@ void main() {
       expect(snapshot.background, isTrue);
       expect(snapshot.isWaitingForWifi, isTrue);
       expect(
-        UpdateDownloadSnapshot.fromMap(const {'state': 'running', 'tag': 'v1'})
-            .background,
+        UpdateDownloadSnapshot.fromMap(const {
+          'state': 'running',
+          'tag': 'v1',
+        }).background,
         isFalse,
       );
     });
@@ -381,5 +387,286 @@ void main() {
       expect(formatBytes(0), isEmpty);
       expect(formatBytes(-1), isEmpty);
     });
+  });
+
+  group('update download source', () {
+    const assetUrl =
+        'https://github.com/AalishMS/OpenGym/releases/download/v1.2.0%2B7/OpenGym.apk';
+    final sha = 'a' * 64;
+
+    ReleaseInfo release({String url = assetUrl, String? checksum}) {
+      return ReleaseInfo(
+        tagName: 'v1.2.0+7',
+        displayVersion: 'v1.2.0',
+        changelog: '',
+        htmlUrl: '',
+        apkUrl: url,
+        apkSize: 1,
+        version: AppVersion.tryParse('v1.2.0+7')!,
+        sha256: checksum ?? sha,
+      );
+    }
+
+    /// Answers each URL from [routes]: a `Location` string redirects, null
+    /// serves the file. Records the URLs asked for.
+    MockClient server(Map<String, String?> routes, List<Uri> asked) {
+      return MockClient((request) async {
+        asked.add(request.url);
+        expect(request.followRedirects, isFalse);
+        final key = request.url.toString();
+        if (!routes.containsKey(key)) return http.Response('', 404);
+        final location = routes[key];
+        if (location == null) return http.Response('x', 206);
+        return http.Response('', 302, headers: {'location': location});
+      });
+    }
+
+    test('allows exactly GitHub hosts, over HTTPS', () {
+      for (final host in [
+        'github.com',
+        'release-assets.githubusercontent.com',
+        'objects.githubusercontent.com',
+      ]) {
+        expect(isTrustedUpdateHost(Uri.parse('https://$host/x')), isTrue);
+      }
+      for (final bad in [
+        'http://github.com/x',
+        'https://evil.example/x',
+        'https://github.com.evil.example/x',
+        'https://evilgithub.com/x',
+        'https://githubusercontent.com/x',
+        'https://raw.githubusercontent.com/x',
+        'https://api.github.com/x',
+        'https://github.com:8443/x',
+        'https://user:pw@github.com/x',
+      ]) {
+        expect(isTrustedUpdateHost(Uri.parse(bad)), isFalse, reason: bad);
+      }
+    });
+
+    test('the first URL must be this repository\'s release asset', () {
+      expect(isTrustedUpdateAssetUrl(Uri.parse(assetUrl)), isTrue);
+      for (final bad in [
+        'https://github.com/someone/else/releases/download/v1/a.apk',
+        'https://github.com/AalishMS/OpenGym/archive/main.zip',
+        'https://release-assets.githubusercontent.com/a/b',
+        'http://github.com/AalishMS/OpenGym/releases/download/v1/a.apk',
+      ]) {
+        expect(isTrustedUpdateAssetUrl(Uri.parse(bad)), isFalse, reason: bad);
+      }
+    });
+
+    test('follows GitHub\'s real redirect to release-assets', () async {
+      const storage = 'https://release-assets.githubusercontent.com/p?sig=1';
+      final asked = <Uri>[];
+      await UpdateService.verifyDownloadSource(
+        release(),
+        client: server({assetUrl: storage, storage: null}, asked),
+      );
+      expect(asked.map((u) => u.host), [
+        'github.com',
+        'release-assets.githubusercontent.com',
+      ]);
+    });
+
+    test('refuses a redirect that leaves GitHub', () async {
+      final asked = <Uri>[];
+      await expectLater(
+        UpdateService.verifyDownloadSource(
+          release(),
+          client: server({assetUrl: 'https://evil.example/OpenGym.apk'}, asked),
+        ),
+        throwsA(
+          isA<UpdateRefusedException>().having(
+            (e) => e.message,
+            'message',
+            kUntrustedSourceMessage,
+          ),
+        ),
+      );
+      expect(asked, hasLength(1), reason: 'the off-GitHub host is never asked');
+    });
+
+    test(
+      'refuses a redirect down to plain HTTP, and a later bad hop',
+      () async {
+        await expectLater(
+          UpdateService.verifyDownloadSource(
+            release(),
+            client: server({
+              assetUrl: 'http://objects.githubusercontent.com/a',
+            }, []),
+          ),
+          throwsA(isA<UpdateRefusedException>()),
+        );
+        const hop = 'https://objects.githubusercontent.com/a';
+        await expectLater(
+          UpdateService.verifyDownloadSource(
+            release(),
+            client: server({assetUrl: hop, hop: 'https://evil.example/b'}, []),
+          ),
+          throwsA(isA<UpdateRefusedException>()),
+        );
+      },
+    );
+
+    test('refuses a redirect loop', () async {
+      await expectLater(
+        UpdateService.verifyDownloadSource(
+          release(),
+          client: server({assetUrl: assetUrl}, []),
+        ),
+        throwsA(isA<UpdateRefusedException>()),
+      );
+    });
+
+    test(
+      'refuses an asset URL that is not on GitHub, without a request',
+      () async {
+        final asked = <Uri>[];
+        await expectLater(
+          UpdateService.verifyDownloadSource(
+            release(url: 'https://example.invalid/OpenGym.apk'),
+            client: server({}, asked),
+          ),
+          throwsA(isA<UpdateRefusedException>()),
+        );
+        expect(asked, isEmpty);
+      },
+    );
+
+    test('refuses a release with no checksum, with a clear message', () async {
+      final noChecksum =
+          ReleaseInfo.fromJson(
+            jsonDecode(
+                  _releaseJson.replaceAll(
+                    'https://example.invalid/OpenGym.apk',
+                    assetUrl,
+                  ),
+                )
+                as Map<String, dynamic>,
+          )!;
+      expect(noChecksum.sha256, isNull);
+      final asked = <Uri>[];
+      await expectLater(
+        UpdateService.verifyDownloadSource(
+          noChecksum,
+          client: server({assetUrl: null}, asked),
+        ),
+        throwsA(
+          isA<UpdateRefusedException>().having(
+            (e) => e.message,
+            'message',
+            kMissingChecksumMessage,
+          ),
+        ),
+      );
+      expect(asked, isEmpty);
+    });
+
+    test('an unreachable server is a network error, not a refusal', () async {
+      final client = MockClient((_) async => http.Response('', 503));
+      await expectLater(
+        UpdateService.verifyDownloadSource(release(), client: client),
+        throwsA(isA<http.ClientException>()),
+      );
+    });
+  });
+
+  group('UpdateDownloader', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('com.aalishms.opengym/installer');
+    late List<MethodCall> calls;
+
+    setUp(() {
+      calls = [];
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            return call.method == 'installDownload' ? true : null;
+          });
+    });
+
+    tearDown(() {
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    ReleaseInfo release({String? checksum}) => ReleaseInfo(
+      tagName: 'v1.2.0+7',
+      displayVersion: 'v1.2.0',
+      changelog: '',
+      htmlUrl: '',
+      apkUrl:
+          'https://github.com/AalishMS/OpenGym/releases/download/v1.2.0%2B7/a.apk',
+      apkSize: 1,
+      version: AppVersion.tryParse('v1.2.0+7')!,
+      sha256: checksum,
+    );
+
+    test('does not start a download for an off-GitHub link', () async {
+      const downloader = UpdateDownloader();
+      final bad = ReleaseInfo(
+        tagName: 'v1.2.0+7',
+        displayVersion: 'v1.2.0',
+        changelog: '',
+        htmlUrl: '',
+        apkUrl: 'https://evil.example/a.apk',
+        apkSize: 1,
+        version: AppVersion.tryParse('v1.2.0+7')!,
+        sha256: 'a' * 64,
+      );
+      await expectLater(
+        downloader.start(bad),
+        throwsA(isA<UpdateRefusedException>()),
+      );
+      expect(calls, isEmpty);
+    });
+
+    test('does not install without a checksum', () async {
+      const downloader = UpdateDownloader();
+      await expectLater(
+        downloader.install(release()),
+        throwsA(isA<UpdateRefusedException>()),
+      );
+      expect(calls, isEmpty);
+    });
+
+    test(
+      'hands the checksum to the platform, which checks the signer',
+      () async {
+        const downloader = UpdateDownloader();
+        expect(await downloader.install(release(checksum: 'b' * 64)), isTrue);
+        expect(calls.single.method, 'installDownload');
+        expect(calls.single.arguments, {'sha256': 'b' * 64});
+      },
+    );
+
+    test(
+      'relays the platform refusing a wrong signer, or a bad checksum',
+      () async {
+        const downloader = UpdateDownloader();
+        final events = <UpdatePlatformEvent>[];
+        downloader.listen(events.add);
+        for (final outcome in ['untrusted', 'corrupt', 'unverified']) {
+          await TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+              .handlePlatformMessage(
+                channel.name,
+                channel.codec.encodeMethodCall(
+                  MethodCall('installResult', {'outcome': outcome, 'code': 0}),
+                ),
+                (_) {},
+              );
+        }
+        expect(
+          events.cast<InstallResultEvent>().map((e) => e.result?.outcome),
+          [
+            InstallOutcome.untrusted,
+            InstallOutcome.corrupt,
+            InstallOutcome.unverified,
+          ],
+        );
+      },
+    );
   });
 }

@@ -12,8 +12,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 /// Implemented in MainActivity rather than pulled in as a package: this is two
 /// platform calls, and permission_handler wanted 30+ permission handlers and a
 /// compileSdk bump to provide them. Must match INSTALLER_CHANNEL there.
-const MethodChannel _installerChannel =
-    MethodChannel('com.aalishms.opengym/installer');
+const MethodChannel _installerChannel = MethodChannel(
+  'com.aalishms.opengym/installer',
+);
 
 /// Where the app looks for new builds. The repo is public, so the GitHub REST
 /// API needs no token; unauthenticated callers get 60 requests/hour per IP,
@@ -21,8 +22,7 @@ const MethodChannel _installerChannel =
 const String kReleasesApiUrl =
     'https://api.github.com/repos/AalishMS/OpenGym/releases/latest';
 
-const String kReleasesPageUrl =
-    'https://github.com/AalishMS/OpenGym/releases';
+const String kReleasesPageUrl = 'https://github.com/AalishMS/OpenGym/releases';
 
 /// Requests are abandoned after this, so a captive portal or a stalled socket
 /// can never leave a check hanging.
@@ -90,7 +90,8 @@ class AppVersion {
   /// Compares version names component-wise, padding the shorter side with
   /// zeroes. Never a string compare: `1.10.0` must outrank `1.9.0`.
   int compareName(AppVersion other) {
-    final len = parts.length > other.parts.length ? parts.length : other.parts.length;
+    final len =
+        parts.length > other.parts.length ? parts.length : other.parts.length;
     for (var i = 0; i < len; i++) {
       final a = i < parts.length ? parts[i] : 0;
       final b = i < other.parts.length ? other.parts[i] : 0;
@@ -189,7 +190,8 @@ class ReleaseInfo {
 
     return ReleaseInfo(
       tagName: tagName,
-      displayVersion: (name is String && name.trim().isNotEmpty) ? name : tagName,
+      displayVersion:
+          (name is String && name.trim().isNotEmpty) ? name : tagName,
       changelog: body is String ? body.trim() : '',
       htmlUrl: htmlUrl is String ? htmlUrl : '',
       apkUrl: url,
@@ -200,19 +202,19 @@ class ReleaseInfo {
   }
 
   Map<String, dynamic> toCache() => {
-        'tag_name': tagName,
-        'name': displayVersion,
-        'body': changelog,
-        'html_url': htmlUrl,
-        'assets': [
-          {
-            'name': 'cached.apk',
-            'size': apkSize,
-            'browser_download_url': apkUrl,
-            if (sha256 != null) 'digest': 'sha256:$sha256',
-          },
-        ],
-      };
+    'tag_name': tagName,
+    'name': displayVersion,
+    'body': changelog,
+    'html_url': htmlUrl,
+    'assets': [
+      {
+        'name': 'cached.apk',
+        'size': apkSize,
+        'browser_download_url': apkUrl,
+        if (sha256 != null) 'digest': 'sha256:$sha256',
+      },
+    ],
+  };
 }
 
 /// Reads GitHub's `sha256:<hex>` asset digest. Anything else, including other
@@ -221,6 +223,72 @@ String? parseSha256Digest(String digest) {
   final match = RegExp(r'^sha256:([0-9a-fA-F]{64})$').firstMatch(digest.trim());
   return match?.group(1)!.toLowerCase();
 }
+
+/// The hosts an update may be downloaded from: GitHub's own. `github.com`
+/// serves the release asset URL and answers with a redirect to GitHub's
+/// release-asset storage. That storage host is `release-assets.` today and was
+/// `objects.` until late 2025; both stay allowed so an older release keeps
+/// working. Nothing else is: a release whose asset points anywhere else, or
+/// whose redirect leaves this list, is refused.
+const Set<String> kUpdateDownloadHosts = {
+  'github.com',
+  'release-assets.githubusercontent.com',
+  'objects.githubusercontent.com',
+};
+
+/// How many redirects [UpdateService.verifyDownloadSource] will follow.
+const int kMaxUpdateRedirects = 5;
+
+/// Whether [uri] is an acceptable place to download from at any hop: HTTPS, on
+/// the standard port, a [kUpdateDownloadHosts] host, no embedded credentials.
+bool isTrustedUpdateHost(Uri uri) {
+  if (uri.scheme != 'https') return false;
+  if (uri.userInfo.isNotEmpty) return false;
+  if (uri.hasPort && uri.port != 443) return false;
+  return kUpdateDownloadHosts.contains(uri.host.toLowerCase());
+}
+
+/// Whether [uri] is an acceptable *first* URL: an asset of this repository's
+/// releases on github.com, not merely any GitHub-hosted file.
+bool isTrustedUpdateAssetUrl(Uri uri) {
+  if (!isTrustedUpdateHost(uri) || uri.host.toLowerCase() != 'github.com') {
+    return false;
+  }
+  final segments = uri.pathSegments;
+  return segments.length >= 5 &&
+      segments[0].toLowerCase() == 'aalishms' &&
+      segments[1].toLowerCase() == 'opengym' &&
+      segments[2] == 'releases' &&
+      segments[3] == 'download';
+}
+
+/// Raised when an update is refused for a reason the user can be told about.
+/// The text is shown as it is.
+class UpdateRefusedException implements Exception {
+  const UpdateRefusedException(this.message);
+  final String message;
+
+  @override
+  String toString() => 'UpdateRefusedException: $message';
+}
+
+/// Shown when GitHub's release carries no checksum for the APK.
+const String kMissingChecksumMessage =
+    'This release has no checksum to verify the download against, so it was '
+    'not installed. Get the update from GitHub instead.';
+
+/// Shown when the release points the download somewhere other than GitHub.
+const String kUntrustedSourceMessage =
+    'This update does not come from GitHub, so it was not downloaded. Get '
+    'the update from the GitHub releases page instead.';
+
+/// Shown when the downloaded APK is not signed by the key that signed the
+/// installed app.
+const String kWrongSignerMessage =
+    'This update is signed with a different key from the OpenGym on this '
+    'phone, so it was not installed. If this phone has a test build, back up '
+    'your data in Settings, uninstall OpenGym, then install the latest '
+    'release from GitHub.';
 
 /// Renders a byte count for display. Returns an empty string when the size is
 /// unknown, so the UI can omit it rather than print a confident "0 B".
@@ -249,7 +317,10 @@ class UpdateService {
   /// The build number decides whenever both sides have one, because it is what
   /// Android enforces. Only when a build number is missing does this fall back
   /// to comparing version names numerically.
-  static bool isNewer({required AppVersion installed, required AppVersion candidate}) {
+  static bool isNewer({
+    required AppVersion installed,
+    required AppVersion candidate,
+  }) {
     final a = installed.build;
     final b = candidate.build;
     if (a != null && b != null) return b > a;
@@ -275,13 +346,15 @@ class UpdateService {
     final owned = client == null;
     final c = client ?? http.Client();
     try {
-      final response = await c.get(
-        Uri.parse(kReleasesApiUrl),
-        headers: const {
-          'Accept': 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-      ).timeout(kUpdateRequestTimeout);
+      final response = await c
+          .get(
+            Uri.parse(kReleasesApiUrl),
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'X-GitHub-Api-Version': '2022-11-28',
+            },
+          )
+          .timeout(kUpdateRequestTimeout);
 
       if (response.statusCode != 200) {
         // 404 before the first release, 403 when rate-limited. Both are normal.
@@ -300,12 +373,67 @@ class UpdateService {
     }
   }
 
+  /// Refuses an update that cannot be verified or that does not come from
+  /// GitHub. Throws [UpdateRefusedException]; returns when the release may be
+  /// downloaded.
+  ///
+  /// The checksum comes from the same API response as the link, so it catches
+  /// damage, not tampering; the signer check at install time is what stops a
+  /// forged release. Still, an update with no checksum is refused outright.
+  ///
+  /// Android's DownloadManager follows redirects on its own, so they are walked
+  /// here first, one hop at a time, with every hop held to the same host rule.
+  /// An unreachable server is not a refusal: it throws the original error so
+  /// the caller reports a failed download, not a distrusted one.
+  static Future<void> verifyDownloadSource(
+    ReleaseInfo release, {
+    http.Client? client,
+  }) async {
+    if (release.sha256 == null) {
+      throw const UpdateRefusedException(kMissingChecksumMessage);
+    }
+    var uri = Uri.tryParse(release.apkUrl);
+    if (uri == null || !isTrustedUpdateAssetUrl(uri)) {
+      throw const UpdateRefusedException(kUntrustedSourceMessage);
+    }
+
+    final owned = client == null;
+    final c = client ?? http.Client();
+    try {
+      for (var hop = 0; hop <= kMaxUpdateRedirects; hop++) {
+        final request =
+            http.Request('GET', uri!)
+              ..followRedirects = false
+              // Only the headers matter. One byte keeps the final hop cheap.
+              ..headers['Range'] = 'bytes=0-0';
+        final response = await c.send(request).timeout(kUpdateRequestTimeout);
+        final status = response.statusCode;
+        final location = response.headers['location'];
+        // Closing the client below drops whatever body is still streaming.
+        if (status >= 300 && status < 400 && location != null) {
+          final next = uri.resolve(location);
+          if (!isTrustedUpdateHost(next)) {
+            throw const UpdateRefusedException(kUntrustedSourceMessage);
+          }
+          uri = next;
+          continue;
+        }
+        if (status >= 200 && status < 300) return;
+        throw http.ClientException('Download source answered $status', uri);
+      }
+      throw const UpdateRefusedException(kUntrustedSourceMessage);
+    } finally {
+      if (owned) c.close();
+    }
+  }
+
   /// Whether the user has allowed this app to install APKs.
   static Future<bool> hasInstallPermission() async {
     if (!isSupportedPlatform) return false;
     try {
-      final granted =
-          await _installerChannel.invokeMethod<bool>('canRequestPackageInstalls');
+      final granted = await _installerChannel.invokeMethod<bool>(
+        'canRequestPackageInstalls',
+      );
       return granted ?? false;
     } catch (e) {
       debugPrint('UpdateService: permission check failed: $e');
@@ -323,7 +451,9 @@ class UpdateService {
     if (!isSupportedPlatform) return false;
     if (await hasInstallPermission()) return true;
     try {
-      await _installerChannel.invokeMethod<bool>('openInstallPermissionSettings');
+      await _installerChannel.invokeMethod<bool>(
+        'openInstallPermissionSettings',
+      );
     } catch (e) {
       debugPrint('UpdateService: could not open install settings: $e');
     }
@@ -410,8 +540,18 @@ class UpdateDownloadSnapshot {
 /// How the system installer answered. [corrupt] means the downloaded file did
 /// not match the release's checksum and was never handed to Android.
 /// [confirming] is progress rather than an answer: Android's confirm screen
-/// is now showing.
-enum InstallOutcome { installed, canceled, failed, corrupt, confirming }
+/// is now showing. [unverified] means the release had no checksum and
+/// [untrusted] that the APK is not signed by this app's key; neither was ever
+/// handed to Android.
+enum InstallOutcome {
+  installed,
+  canceled,
+  failed,
+  corrupt,
+  confirming,
+  unverified,
+  untrusted,
+}
 
 @immutable
 class InstallResult {
@@ -497,7 +637,10 @@ class OpenUpdateEvent extends UpdatePlatformEvent {
 /// point: it survives the screen turning off, a switch to another app, and the
 /// app being killed. Tests replace this class to drive the provider.
 class UpdateDownloader {
-  const UpdateDownloader();
+  /// [httpClient] is for tests; it checks where a download would come from.
+  const UpdateDownloader({http.Client? httpClient}) : _httpClient = httpClient;
+
+  final http.Client? _httpClient;
 
   bool get isSupported => UpdateService.isSupportedPlatform;
 
@@ -508,7 +651,8 @@ class UpdateDownloader {
 
   /// Starts a fresh download of [release], replacing any earlier one. A
   /// [background] download waits for Wi-Fi and shows no notification.
-  Future<void> start(ReleaseInfo release, {bool background = false}) {
+  Future<void> start(ReleaseInfo release, {bool background = false}) async {
+    await UpdateService.verifyDownloadSource(release, client: _httpClient);
     return _installerChannel.invokeMethod<void>('startDownload', {
       'url': release.apkUrl,
       'tag': release.tagName,
@@ -539,9 +683,13 @@ class UpdateDownloader {
   /// [release]'s checksum first. False when there is no finished file; the
   /// outcome otherwise arrives as an [InstallResultEvent].
   Future<bool> install(ReleaseInfo release) async {
+    final checksum = release.sha256;
+    if (checksum == null) {
+      throw const UpdateRefusedException(kMissingChecksumMessage);
+    }
     final launched = await _installerChannel.invokeMethod<bool>(
       'installDownload',
-      {'sha256': release.sha256},
+      {'sha256': checksum},
     );
     return launched ?? false;
   }

@@ -104,7 +104,7 @@ Provider is the only app-wide state pattern.
 | `WorkoutSessionProvider` | Completed-session list and session mutations for the active split |
 | `TrainingBlockProvider` | Split structure, per-plan progress and session indexes |
 | `SettingsProvider` | Theme mode, accent color, units, week start, Coach |
-| `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install |
+| `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install; refuses non-GitHub sources, missing checksums and APKs signed by another key |
 
 Providers mutate data through `HiveService` (`SplitProvider` goes through
 `SplitRepository`), reload local state, notify listeners, and schedule sync
@@ -485,6 +485,13 @@ per-account schema boundary. Activated accounts reject old reads and writes
 through the API pre-request guard; unactivated accounts retain legacy access.
 RLS and grants remain separate required deployment checks. Local tests do not
 certify production configuration or authorize activation/deployment.
+
+Signed-in clients cannot hard-delete: no synced table grants `DELETE` to
+`authenticated` (`20261203120000_revoke_workout_client_deletes.sql` removed it
+from plans and sessions). Removing a row is a tombstone written by update, so
+the delete reaches every device. `supabase/migrations` alone rebuilds the
+database; `20260904000000_baseline_workout_tables.sql` holds the two workout
+tables that predate migrations and is marked applied, not run, in production.
 
 Sync pulls/normalizes before migrated uploads, pushes parents before children,
 then pulls again and replays completion evidence. Deleted splits normally upload

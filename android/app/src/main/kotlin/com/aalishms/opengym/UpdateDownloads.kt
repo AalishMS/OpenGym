@@ -24,6 +24,25 @@ private const val CHANNEL_ID = "app_updates"
 private const val NOTIFICATION_ID = 4110
 private const val CONTENT_REQUEST = 4111
 
+/** The repository's release assets, and nothing else, over HTTPS. */
+internal fun isGitHubReleaseUrl(url: String): Boolean {
+    val uri = try {
+        Uri.parse(url)
+    } catch (_: Exception) {
+        return false
+    }
+    val segments = uri.pathSegments
+    return uri.scheme == "https" &&
+        uri.host.equals("github.com", ignoreCase = true) &&
+        uri.userInfo == null &&
+        (uri.port == -1 || uri.port == 443) &&
+        segments.size >= 5 &&
+        segments[0].equals("AalishMS", ignoreCase = true) &&
+        segments[1].equals("OpenGym", ignoreCase = true) &&
+        segments[2] == "releases" &&
+        segments[3] == "download"
+}
+
 const val ACTION_OPEN_UPDATE = "com.aalishms.opengym.update.OPEN"
 
 /**
@@ -57,6 +76,9 @@ object UpdateDownloads {
         background: Boolean,
     ) {
         require(fileName.isNotBlank() && !fileName.contains('/')) { "Invalid file name" }
+        // Dart checks this too, and follows the redirects. Repeated here so the
+        // native side never fetches from anywhere but GitHub, whatever calls it.
+        require(isGitHubReleaseUrl(url)) { "Update URL is not a GitHub release asset" }
         cancel(context)
         val dir = context.getExternalFilesDir(DIRECTORY)
             ?: throw IllegalStateException("App storage is unavailable")
