@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../widgets/account/sign_out_dialogs.dart';
 import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/state_switcher.dart';
@@ -20,6 +21,8 @@ import '../providers/update_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../providers/split_provider.dart';
+import '../services/account_set_aside.dart';
+import '../services/adopt_local_data.dart';
 import '../services/backup_service.dart';
 import '../services/hive_service.dart';
 import '../services/sample_data_seeder.dart';
@@ -53,6 +56,7 @@ class SettingsScreen extends StatefulWidget {
     this.onClearData,
     this.onLoadSampleData,
     this.onSignOut,
+    this.syncBeforeSignOut,
     this.onReplayTutorial,
     this.showSampleData = kDebugMode,
     this.scrollToTopRequest = 0,
@@ -63,7 +67,15 @@ class SettingsScreen extends StatefulWidget {
 
   final Future<void> Function(String splitId)? onClearData;
   final Future<void> Function()? onLoadSampleData;
+
+  /// Signs out once the person has confirmed it; [AdoptLocalData.signOut]
+  /// by default.
   final Future<void> Function()? onSignOut;
+
+  /// The last sync before signing out, reporting what is still unsynced;
+  /// [AdoptLocalData.syncBeforeSignOut] by default.
+  final Future<PendingChanges> Function()? syncBeforeSignOut;
+
   final Future<void> Function()? onReplayTutorial;
 
   /// Shows *Load sample data*. It replaces the active split's workouts, so it
@@ -373,14 +385,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               _buildSyncRow(context),
                               _ActionRow(
                                 title: 'Sign out',
-                                onTap: () async {
-                                  await _runSettingsAction(
-                                    context,
-                                    widget.onSignOut ?? SupabaseService.signOut,
-                                    progressLabel: 'Signing out',
-                                  );
-                                  // AuthGate reacts and shows LoginScreen.
-                                },
+                                onTap: () => _signOut(context),
                               ),
                             ],
                           ),
@@ -478,6 +483,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Asks, syncs and warns about anything unsynced (`confirmSignOut`), then
+  /// signs out. AuthGate then shows the login screen.
+  Future<void> _signOut(BuildContext context) async {
+    if (_busyAction != null || _confirmingMutation) return;
+    setState(() => _confirmingMutation = true);
+    final bool leave;
+    try {
+      leave = await confirmSignOut(
+        context,
+        syncFirst: widget.syncBeforeSignOut ?? AdoptLocalData.syncBeforeSignOut,
+      );
+    } finally {
+      if (mounted) setState(() => _confirmingMutation = false);
+    }
+    if (!leave || !context.mounted) return;
+    await _runSettingsAction(
+      context,
+      widget.onSignOut ?? AdoptLocalData.signOut,
+      progressLabel: 'Signing out',
     );
   }
 

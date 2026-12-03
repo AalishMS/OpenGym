@@ -1325,6 +1325,45 @@ class HiveService {
     await _splitPreferencesBox.clear();
   }
 
+  /// Takes [rows] off the device without leaving tombstones or scheduling a
+  /// sync. Only for account handover, where the rows belong to an account
+  /// that no longer has the device.
+  static Future<void> removeRowsRaw(
+    TrainingBlockGraph rows, {
+    Iterable<String> preferenceUserIds = const [],
+  }) async {
+    await ExerciseCatalog.removeRaw(rows.exerciseDefinitions.map((r) => r.id));
+    await _splitsBox.deleteAll(rows.splits.map((r) => r.id));
+    await _plansBox.deleteAll(rows.plans.map((r) => r.id));
+    await _sessionsBox.deleteAll(rows.sessions.map((r) => r.id));
+    await Hive.box<TrainingBlock>(
+      trainingBlocksBox,
+    ).deleteAll(rows.blocks.map((r) => r.id));
+    await Hive.box<TrainingWeek>(
+      trainingWeeksBox,
+    ).deleteAll(rows.weeks.map((r) => r.id));
+    await Hive.box<WorkoutProgress>(
+      workoutProgressBox,
+    ).deleteAll(rows.progress.map((r) => r.id));
+    await _splitPreferencesBox.deleteAll(preferenceUserIds);
+    await flushAllWorkoutData();
+    // A delete is appended to the box file; compaction rewrites the file
+    // without the removed rows.
+    for (final box in <Box<dynamic>>[
+      _splitsBox,
+      _plansBox,
+      _sessionsBox,
+      Hive.box<TrainingBlock>(trainingBlocksBox),
+      Hive.box<TrainingWeek>(trainingWeeksBox),
+      Hive.box<WorkoutProgress>(workoutProgressBox),
+      _splitPreferencesBox,
+      if (Hive.isBoxOpen(ExerciseCatalog.boxName))
+        Hive.box<dynamic>(ExerciseCatalog.boxName),
+    ]) {
+      await box.compact();
+    }
+  }
+
   static String? trainingCacheOwner() {
     final owners =
         [
