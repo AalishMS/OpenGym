@@ -138,7 +138,8 @@ class SyncConflictTest(unittest.TestCase):
         # after it, must not get an earlier server_seq: a reader whose cursor
         # reached the other write would never see it.
         self.activate()
-        connection = psycopg.connect(host='127.0.0.1', port=55439, dbname='opengym_training_blocks_test',
+        connection = psycopg.connect(host='127.0.0.1', port=int(test_api.os.environ.get('OPENGYM_TEST_PG_PORT', '55439')),
+                                     dbname='opengym_training_blocks_test',
                                      user=test_api.os.environ.get('USER', 'aalish'))
         try:
             connection.execute('begin')

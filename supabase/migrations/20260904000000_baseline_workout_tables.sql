@@ -22,16 +22,25 @@
 
 -- Stamps every write with the server's clock; the sync cursor is
 -- (user_id, server_seq). Identical to the definition 20260904060853 replaces.
-create or replace function public.touch_server_seq()
-returns trigger
-language plpgsql
-set search_path = ''
-as $function$
+-- Created only when missing: later migrations redefine it (20261203130000
+-- stamps the time of the write), and re-running the baseline must not put the
+-- old body back.
+do $touch$
 begin
-  new.server_seq := now();
-  return new;
-end;
-$function$;
+  if to_regprocedure('public.touch_server_seq()') is null then
+    create function public.touch_server_seq()
+    returns trigger
+    language plpgsql
+    set search_path = ''
+    as $function$
+    begin
+      new.server_seq := now();
+      return new;
+    end;
+    $function$;
+  end if;
+end
+$touch$;
 
 -- Each table is created, with its grants, row level security and policies,
 -- only when it does not exist. A database that already has it (production, or

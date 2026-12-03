@@ -27,7 +27,7 @@ No remote schema change or account activation was performed for this inventory.
 
 ## Running the SQL tests with one command
 
-`supabase/tests/run_sql_tests.sh` does the whole setup below and runs all six
+`supabase/tests/run_sql_tests.sh` does the whole setup below and runs all seven
 Python suites. CI runs the same script (`.github/workflows/ci.yml`, job `sql`).
 It needs Docker, curl, xz, and Python 3 with `venv`.
 
