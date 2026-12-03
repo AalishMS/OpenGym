@@ -1,0 +1,136 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:hive/hive.dart';
+
+import '../models/workout_session.dart';
+
+/// The one definition of "the workout the user is in the middle of".
+///
+/// Both the full scan in `HiveService` and the incremental
+/// [LiveSessionIndex] ask it, so they cannot disagree.
+abstract final class LiveSessions {
+  /// How long a paused workout still counts as in progress. A paused draft
+  /// left behind for days is no longer something the user is "in".
+  static const Duration pauseWindow = Duration(hours: 12);
+
+  /// Whether [session] can be a live workout at all: an unfinished,
+  /// undeleted draft with an id.
+  static bool isOpen(WorkoutSession session) =>
+      session.deletedAt == null && !session.isCompleted && session.id != null;
+
+  /// The session whose timer is running. There may be only one account-wide.
+  static WorkoutSession? running(
+    Iterable<WorkoutSession> sessions, {
+    String? excludingId,
+  }) {
+    WorkoutSession? found;
+    for (final session in sessions) {
+      if (session.id == excludingId || !session.isTimerRunning) continue;
+      if (found == null || session.date.isAfter(found.date)) found = session;
+    }
+    return found;
+  }
+
+  /// The running timer if there is one, otherwise the most recently started
+  /// paused workout from within [pauseWindow].
+  static WorkoutSession? live(
+    Iterable<WorkoutSession> sessions, {
+    DateTime? now,
+  }) {
+    final running = LiveSessions.running(sessions);
+    if (running != null) return running;
+    final cutoff = (now ?? DateTime.now()).subtract(pauseWindow);
+    WorkoutSession? latest;
+    for (final session in sessions) {
+      final startedAt = session.startedAt;
+      if (session.isCompleted || session.id == null || startedAt == null) {
+        continue;
+      }
+      if ((session.durationSeconds ?? 0) <= 0) continue;
+      if (startedAt.isBefore(cutoff)) continue;
+      if (latest == null || startedAt.isAfter(latest.startedAt!)) {
+        latest = session;
+      }
+    }
+    return latest;
+  }
+}
+
+/// Which workout is live, without naming its changing fields.
+typedef LiveRef = ({String id, String? planId});
+
+/// Finds the live workout from one place, kept up to date a row at a time.
+///
+/// It scans the sessions box once, then follows the box's change events and
+/// keeps only the unfinished drafts, so a set logged in a long history costs
+/// the same as one logged in a short one. Home and the resume strip both read
+/// it instead of rescanning every session on every write.
+///
+/// The index notifies when a draft changes, was added or removed. [ref]
+/// notifies only when the live workout itself changes, for a reader that
+/// cares which workout it is rather than its timer.
+class LiveSessionIndex extends ChangeNotifier {
+  LiveSessionIndex(this._box) {
+    _scan();
+    _subscription = _box.watch().listen(_onEvent);
+    ref = ValueNotifier<LiveRef?>(_refOf(live));
+  }
+
+  final Box<WorkoutSession> _box;
+  final Map<String, WorkoutSession> _open = {};
+  StreamSubscription<BoxEvent>? _subscription;
+  late final ValueNotifier<LiveRef?> ref;
+
+  /// How many times the whole box was scanned to build this index: once.
+  @visibleForTesting
+  int fullScans = 0;
+
+  Box<WorkoutSession> get box => _box;
+
+  /// The workout in progress, or null.
+  WorkoutSession? get live => LiveSessions.live(_open.values);
+
+  /// The workout whose timer is running, optionally other than [excludingId].
+  WorkoutSession? running({String? excludingId}) =>
+      LiveSessions.running(_open.values, excludingId: excludingId);
+
+  void _scan() {
+    fullScans++;
+    for (final session in _box.values) {
+      if (LiveSessions.isOpen(session)) _open[session.id!] = session;
+    }
+  }
+
+  void _onEvent(BoxEvent event) {
+    final key = '${event.key}';
+    final value = event.deleted ? null : event.value;
+    final wasOpen = _open.containsKey(key);
+    final isOpen = value is WorkoutSession && LiveSessions.isOpen(value);
+    if (isOpen) {
+      _open[key] = value;
+    } else {
+      _open.remove(key);
+    }
+    if (!wasOpen && !isOpen) return;
+    ref.value = _refOf(live);
+    notifyListeners();
+  }
+
+  static LiveRef? _refOf(WorkoutSession? session) =>
+      session == null ? null : (id: session.id!, planId: session.planId);
+
+  /// Stops following the box. Whoever owns the index calls it once the box it
+  /// watches is replaced.
+  void stop() {
+    _subscription?.cancel();
+    _subscription = null;
+  }
+
+  @override
+  void dispose() {
+    stop();
+    ref.dispose();
+    super.dispose();
+  }
+}

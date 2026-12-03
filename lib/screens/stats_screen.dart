@@ -24,6 +24,7 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/page_switcher.dart';
 import '../widgets/own_scroll_controller.dart';
+import '../widgets/tab_gate.dart';
 import '../widgets/statistics/block_statistics.dart';
 import '../widgets/statistics/lift_list.dart';
 import '../widgets/statistics/statistics_controls.dart';
@@ -49,6 +50,11 @@ class StatsScreen extends StatefulWidget {
   /// Bumped when the Stats tab is tapped while showing.
   final int scrollToTopRequest;
 
+  /// Whether Stats is the tab on show. While it is not, or while a pushed
+  /// screen covers it, it keeps what it last built instead of rebuilding for
+  /// each change, and catches up the moment it can be seen.
+  final bool active;
+
   /// Works out every figure on the screen. Replaceable so tests can count
   /// how often it runs.
   final StatisticsAnalyticsService analytics;
@@ -57,6 +63,7 @@ class StatsScreen extends StatefulWidget {
     this.weeklyTrainingRequest = 0,
     this.visitRequest = 0,
     this.scrollToTopRequest = 0,
+    this.active = true,
     this.analytics = const StatisticsAnalyticsService(),
     super.key,
   });
@@ -295,12 +302,17 @@ class StatsScreenState extends State<StatsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      TabGate(active: widget.active, builder: _buildStats);
+
+  Widget _buildStats(BuildContext context) {
     final splitId = context.watch<SplitProvider?>()?.activeSplitId;
     final unit = context.watch<SettingsProvider?>()?.weightUnit ?? 'kg';
     final training = context.watch<TrainingBlockProvider?>();
     final analytics = _analytics;
-    final all = context.watch<WorkoutSessionProvider>().sessions;
+    final all = context.select<WorkoutSessionProvider, List<WorkoutSession>>(
+      (p) => p.sessions,
+    );
     final sessions = _eligible([
       analytics,
       splitId,

@@ -416,8 +416,7 @@ void main() {
     await tester.pump();
     expect(find.text('400 kg'), findsWidgets);
 
-    sessions.values.add(session.copyWith(id: 'session-2'));
-    sessions.notifyListeners();
+    sessions.replace([...sessions.values, session.copyWith(id: 'session-2')]);
     await tester.pump();
 
     expect(find.text('800 kg'), findsWidgets);
@@ -937,10 +936,17 @@ class _Plans extends WorkoutPlanProvider {
 class _Sessions extends WorkoutSessionProvider {
   _Sessions(this.values);
 
-  final List<WorkoutSession> values;
+  List<WorkoutSession> values;
 
   @override
   List<WorkoutSession> get sessions => values;
+
+  /// The provider hands out a new list when its contents change; readers
+  /// compare it by identity.
+  void replace(List<WorkoutSession> next) {
+    values = next;
+    notifyListeners();
+  }
 }
 
 class _Updates extends UpdateProvider {

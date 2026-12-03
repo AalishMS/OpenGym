@@ -1,12 +1,14 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, visibleForTesting;
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/exercise_definition.dart';
 import 'exercise_catalog.dart';
+import 'live_session_index.dart';
 import '../models/split.dart';
 import '../models/training_block.dart';
 import '../models/training_week.dart';
@@ -960,15 +962,21 @@ class HiveService {
     }
   }
 
-  static List<WorkoutSession> getSessions({String? splitId}) =>
-      _sessionsBox.values
-          .where(
-            (s) =>
-                s.deletedAt == null &&
-                (splitId == null || s.splitId == splitId),
-          )
-          .toList()
-        ..sort((a, b) => b.date.compareTo(a.date));
+  /// How many times every session was read and sorted. A test counts it to
+  /// prove that logging a set does not rescan the history.
+  @visibleForTesting
+  static int sessionScans = 0;
+
+  static List<WorkoutSession> getSessions({String? splitId}) {
+    sessionScans++;
+    return _sessionsBox.values
+        .where(
+          (s) =>
+              s.deletedAt == null && (splitId == null || s.splitId == splitId),
+        )
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+  }
 
   /// User-facing history. Drafts remain available through [getSessions] for
   /// sync, backup, restoration, and split cleanup.
@@ -978,38 +986,43 @@ class HiveService {
       ).where((session) => session.isCompleted).toList();
 
   /// There may be only one running timer account-wide, across all splits.
+  /// Exact, for a decision such as starting another timer. Listeners follow
+  /// [liveSessionIndex] instead.
   static WorkoutSession? getRunningSession({String? excludingId}) {
-    for (final session in getSessions()) {
-      if (session.id != excludingId && session.isTimerRunning) return session;
-    }
-    return null;
+    sessionScans++;
+    return LiveSessions.running(
+      _sessionsBox.values.where(LiveSessions.isOpen),
+      excludingId: excludingId,
+    );
   }
 
-  /// How long a paused workout still counts as in progress. A paused draft
-  /// left behind for days is no longer something the user is "in".
-  static const Duration livePauseWindow = Duration(hours: 12);
+  /// How long a paused workout still counts as in progress.
+  static const Duration livePauseWindow = LiveSessions.pauseWindow;
 
   /// The workout the user is in the middle of, for the shell's resume strip:
   /// the running timer if there is one, otherwise the most recently started
   /// paused workout from within [livePauseWindow]. Account-wide, like
   /// [getRunningSession], because resuming switches to the workout's split.
+  /// A full read; widgets that follow it use [liveSessionIndex].
   static WorkoutSession? getLiveSession({DateTime? now}) {
-    final running = getRunningSession();
-    if (running != null) return running;
-    final cutoff = (now ?? DateTime.now()).subtract(livePauseWindow);
-    WorkoutSession? latest;
-    for (final session in getSessions()) {
-      final startedAt = session.startedAt;
-      if (session.isCompleted || session.id == null || startedAt == null) {
-        continue;
-      }
-      if ((session.durationSeconds ?? 0) <= 0) continue;
-      if (startedAt.isBefore(cutoff)) continue;
-      if (latest == null || startedAt.isAfter(latest.startedAt!)) {
-        latest = session;
-      }
-    }
-    return latest;
+    sessionScans++;
+    return LiveSessions.live(
+      _sessionsBox.values.where(LiveSessions.isOpen),
+      now: now,
+    );
+  }
+
+  static LiveSessionIndex? _liveIndex;
+
+  /// The one place a widget learns which workout is live. It scans once and
+  /// then follows the box a row at a time, so it stays cheap as history grows.
+  /// A new index replaces it when the sessions box is replaced.
+  static LiveSessionIndex liveSessionIndex() {
+    final box = _sessionsBox;
+    final index = _liveIndex;
+    if (index != null && identical(index.box, box) && box.isOpen) return index;
+    index?.stop();
+    return _liveIndex = LiveSessionIndex(box);
   }
 
   /// Fires on every session write, including sync pulls and completion, which
@@ -1114,8 +1127,10 @@ class HiveService {
   // ---------------------------------------------------------------------------
   static List<WorkoutPlan> getAllPlansRaw() => _plansBox.values.toList();
 
-  static List<WorkoutSession> getAllSessionsRaw() =>
-      _sessionsBox.values.toList();
+  static List<WorkoutSession> getAllSessionsRaw() {
+    sessionScans++;
+    return _sessionsBox.values.toList();
+  }
 
   static List<WorkoutPlan> getDirtyPlans() =>
       _plansBox.values.where((p) => p.dirty == true).toList();

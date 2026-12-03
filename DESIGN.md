@@ -103,7 +103,7 @@ Provider is the only app-wide state pattern.
 | --- | --- |
 | `SplitProvider` | Available splits, the active split, split CRUD and preset installs |
 | `WorkoutPlanProvider` | Workout plan list and plan CRUD for the active split |
-| `WorkoutSessionProvider` | Completed-session list and session mutations for the active split |
+| `WorkoutSessionProvider` | Completed-session list and session mutations for the active split; the list is kept incrementally (see Logging cost) |
 | `TrainingBlockProvider` | Split structure, per-plan progress and session indexes |
 | `SettingsProvider` | Theme mode, accent color, units, week start, Coach |
 | `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install; refuses non-GitHub sources, missing checksums and APKs signed by another key |
@@ -113,6 +113,46 @@ Providers mutate data through `HiveService` (`SplitProvider` goes through
 where needed. The plan and session providers take
 `SplitProvider` in their constructors and reload when the active split changes.
 See [docs/splits.md](docs/splits.md).
+
+### Logging cost
+
+Logging a set costs the same with 2,000 workouts of history as with 20. A set
+autosaves the workout's draft, and nothing a draft write does reads the
+history:
+
+- `WorkoutSessionProvider.sessions` holds the active split's completed
+  workouts, newest first, and is a *new* list whenever its contents change and
+  the same list otherwise. `upsertSession` and `deleteSession` replace, insert
+  or remove the one row (binary search for the slot, no reload, no sort). A
+  draft is not in the list, so autosaving one leaves it alone. `loadSessions()`
+  is still the full reload, for what changes many rows or which rows belong:
+  a split change, a sync pull, a restore, an account switch, deleting a plan
+  week. Readers compare `sessions` by identity to learn that something they
+  show changed.
+- `LiveSessionIndex` (`HiveService.liveSessionIndex()`) is the one place that
+  knows which workout is live. It scans the sessions box once, then follows the
+  box's change events a row at a time and keeps only the unfinished drafts.
+  Home and the resume strip read it; `LiveSessions` is the one definition of
+  "live" (the running timer, else a paused workout from the last 12 hours) that
+  it and `HiveService.getLiveSession` / `getRunningSession` (full reads, for a
+  decision such as starting a timer) share. Its `ref` notifies only when the
+  live workout itself changes, so Home does not rebuild for each set.
+- Screens select what they read (`context.select` on `sessions` and
+  `activeSplitId`), never watch the whole provider, and derive their summaries
+  once per change with `Memo` (`lib/utils/memo.dart`): History's journal,
+  Home's plan statistics and week snapshot, the Dashboard's figures. Stats'
+  own memos key on the same list.
+- `TabGate` (`lib/widgets/tab_gate.dart`) keeps a tab nobody can see from
+  rebuilding. The shell passes each tab `active`; a tab is in view when it is
+  active and no pushed route (the workout screen) covers it. Out of view it
+  returns what it last built, and the framework skips the subtree; the moment
+  it is seen again it builds from the data as it stands, so nothing shows
+  stale. Home passes its plans and split as a `revision` so those still land
+  at once; the Dashboard is lazy and never built on a phone.
+
+`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`
+and `test/workout_logging_cost_test.dart` count `HiveService.sessionScans`,
+the provider's `fullReloads` and the widgets that rebuild, not time.
 
 The workout screen is the one screen with state of its own beyond these.
 Each open workout owns a `WorkoutController` (`lib/providers/`), a
@@ -828,7 +868,8 @@ account's), and the Coach from chat to review and apply.
 ## Navigation
 
 `AppShell` owns the main tab layout using an `IndexedStack` so tabs preserve
-their state. In the phone layout, horizontal swipes across the screen select
+their state; a tab that cannot be seen holds still instead of rebuilding for
+each change (`TabGate`, see Logging cost). In the phone layout, horizontal swipes across the screen select
 the adjacent destination in Home, History, Statistics Overview, Strength,
 Blocks, Records, Settings order and update the bottom navigation. Statistics
 consumes swipes between its sections before leaving for History or Settings;
@@ -863,9 +904,9 @@ While a workout is in progress, a resume strip sits directly above the bottom
 navigation (below the content beside the desktop rail). It shows the plan's
 colour, the plan name, and the live session clock, and opens that workout in
 one tap, switching split if needed. It shows the running timer, or else a paused
-workout started within the last 12 hours (`HiveService.getLiveSession`). It
-listens to the sessions box directly, so finishing, deleting, or a sync pull
-removes it. Pushed routes such as the workout screen cover it. When it appears
+workout started within the last 12 hours (`LiveSessions.live`). It follows
+the live-session index, which follows the sessions box, so finishing, deleting,
+or a sync pull removes it. Pushed routes such as the workout screen cover it. When it appears
 or goes while the shell is in view, it folds open or closed above the
 navigation (`Collapsible`), and a strip on its way out takes no taps or
 semantics; a change

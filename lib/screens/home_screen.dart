@@ -14,10 +14,12 @@ import '../providers/split_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/hive_service.dart';
+import '../services/live_session_index.dart';
 import '../theme/app_theme.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
+import '../utils/memo.dart';
 import '../utils/plan_stats.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/app_button.dart';
@@ -35,6 +37,7 @@ import '../widgets/persistence_dialog.dart';
 import '../widgets/plan_color_picker.dart';
 import '../widgets/splits/preset_browser_dialog.dart';
 import '../widgets/splits/split_switcher.dart';
+import '../widgets/tab_gate.dart';
 import '../widgets/workout/training_block_actions.dart';
 import '../widgets/workout/training_block_dialogs.dart';
 import 'plan_editor_screen.dart';
@@ -66,6 +69,10 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// What Home works out from the plans and the completed sessions, kept
+  /// until one of them changes. A set logged mid-workout changes neither.
+  final _planStats = Memo<List<PlanStat>>();
+  final _snapshot = Memo<Widget>();
   bool _managing = false;
 
   /// Bumped when Manage is cleared for the app rather than by the user (the
@@ -187,14 +194,21 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ? null
                                   : (splitId, provider.plans.isEmpty),
                           enabled: widget.active,
-                          child:
-                              provider.plans.isEmpty
-                                  ? _buildEmptyState(context, provider)
-                                  : _buildPlanSection(
-                                    context,
-                                    provider,
-                                    splitId,
-                                  ),
+                          // Only the content holds still while Home cannot be
+                          // seen; it catches up the moment it can.
+                          child: TabGate(
+                            active: widget.active,
+                            revision: (provider.plans, splitId),
+                            builder:
+                                (context) =>
+                                    provider.plans.isEmpty
+                                        ? _buildEmptyState(context, provider)
+                                        : _buildPlanSection(
+                                          context,
+                                          provider,
+                                          splitId,
+                                        ),
+                          ),
                         ),
                   ),
                 ),
@@ -351,8 +365,14 @@ class _HomeScreenState extends State<HomeScreen> {
     String? splitId,
   ) {
     final plans = provider.plans;
-    final sessions = context.watch<WorkoutSessionProvider>().sessions;
-    final stats = PlanStat.compute(plans, sessions);
+    final sessions = context
+        .select<WorkoutSessionProvider, List<WorkoutSession>>(
+          (p) => p.sessions,
+        );
+    final stats = _planStats([
+      plans,
+      sessions,
+    ], () => PlanStat.compute(plans, sessions));
     final statsByIndex = {for (final stat in stats) stat.planIndex: stat};
     final nextIndex = PlanStat.nextInRotation(stats, plans.length);
     final today = DateTime.now();
@@ -368,27 +388,40 @@ class _HomeScreenState extends State<HomeScreen> {
     void actions(int index) =>
         _showPlanOptions(context, plans[index], index, statsByIndex[index]);
 
-    // Built once per Home build and reused by the builder below, so a session
-    // write (a set logged mid-workout) doesn't recount the week.
-    final snapshot = TrainingSnapshot(
-      // Another split's week is not this week changing, so its bars are
-      // simply there instead of growing out of the last split's.
-      key: ValueKey(splitId),
-      plans: plans,
-      sessions: sessions,
-      onOpenWeeklyTraining: widget.onOpenWeeklyTraining,
-      onOpenLastWorkout: widget.onOpenLastWorkout,
-      firstDayOfWeek: firstDayOfWeek,
+    // Built once per change to what it shows and reused by the builder below
+    // and by later builds, so a session write (a set logged mid-workout)
+    // doesn't recount the week.
+    final snapshot = _snapshot(
+      [
+        plans,
+        sessions,
+        splitId,
+        firstDayOfWeek,
+        DateUtils.dateOnly(today),
+        widget.onOpenWeeklyTraining,
+        widget.onOpenLastWorkout,
+      ],
+      () => TrainingSnapshot(
+        // Another split's week is not this week changing, so its bars are
+        // simply there instead of growing out of the last split's.
+        key: ValueKey(splitId),
+        plans: plans,
+        sessions: sessions,
+        onOpenWeeklyTraining: widget.onOpenWeeklyTraining,
+        onOpenLastWorkout: widget.onOpenLastWorkout,
+        firstDayOfWeek: firstDayOfWeek,
+      ),
     );
 
-    // Session writes do not all pass through the provider (finishing a
-    // workout, sync), so follow the box for the in-progress state. The card
-    // and the plan list read it together: the plan the card offers to resume
-    // is the one the list marks, and no other plan claims to be next.
-    return ValueListenableBuilder(
-      valueListenable: HiveService.sessionsListenable(),
-      builder: (context, _, _) {
-        final live = HiveService.getLiveSession();
+    // Which workout is live comes from the live-session index, the one place
+    // that follows every session write (finishing a workout, sync) without
+    // rescanning them. The card and the plan list read it together: the plan
+    // the card offers to resume is the one the list marks, and no other plan
+    // claims to be next. It rebuilds when the live workout changes, not for
+    // each set logged in it.
+    return ValueListenableBuilder<LiveRef?>(
+      valueListenable: HiveService.liveSessionIndex().ref,
+      builder: (context, live, _) {
         final liveIndex =
             live?.planId == null
                 ? -1
@@ -400,7 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // now. Resume and the row marked *In progress* both open it.
         void resume() => openWorkoutDestination(
           context,
-          WorkoutDestination.session(live!.id!),
+          WorkoutDestination.session(live!.id),
           requireIncomplete: true,
           heroTag: UpNextCard.heroTagFor(plans[liveIndex]),
         );
