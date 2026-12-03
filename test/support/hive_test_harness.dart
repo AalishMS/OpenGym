@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:gymapp/services/exercise_catalog.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:uuid/uuid.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -21,8 +21,23 @@ import 'package:gymapp/utils/training_block_identity.dart';
 class HiveTestHarness {
   Directory? _directory;
 
+  bool _includeSplits = false;
+
   Future<void> open({bool includeSplits = false}) async {
+    _includeSplits = includeSplits;
     _directory = await Directory.systemTemp.createTemp('opengym_test_');
+    await _openBoxes();
+  }
+
+  /// Closes every box and opens them again from the same files, as a restart
+  /// of the app does: whatever was stored is read back from disk.
+  Future<void> reopen() async {
+    await Hive.close();
+    await _openBoxes();
+  }
+
+  Future<void> _openBoxes() async {
+    final includeSplits = _includeSplits;
     Hive.init(_directory!.path);
     await ExerciseCatalog.open();
     _register(TrainingBlockAdapter());

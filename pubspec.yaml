@@ -4,13 +4,13 @@ publish_to: 'none'
 version: 1.0.27+28
 
 environment:
-  sdk: ^3.7.0
+  sdk: ^3.13.0
+  # material_ui 1.12 (a dependency of hive_ce_flutter) needs Flutter 3.47.
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  hive: ^2.2.3
-  hive_flutter: ^1.1.0
   provider: ^6.1.1
   shared_preferences: ^2.2.2
   google_fonts: ^6.0.0
@@ -37,13 +37,15 @@ dependencies:
   # secure storage (Android Keystore, Keychain, ...), never in SharedPreferences,
   # Hive, a backup, or sync. 10.x needs Android minSdk 23; the app uses 24.
   flutter_secure_storage: ^10.3.4
+  hive_ce: ^2.24.0
+  hive_ce_flutter: ^2.6.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  hive_generator: ^2.0.1
   build_runner: ^2.4.7
   flutter_lints: ^4.0.0
+  hive_ce_generator: ^1.4.0
 
 flutter:
   uses-material-design: true

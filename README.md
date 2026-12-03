@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Dart-3.7%2B-02569B?logo=flutter&logoColor=white" alt="Dart SDK 3.7 or later">
+  <img src="https://img.shields.io/badge/Dart-3.13%2B-02569B?logo=flutter&logoColor=white" alt="Dart SDK 3.13 or later">
   <img src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white" alt="Platform: Android">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/state%20management-Provider-blueviolet" alt="Provider">
-  <img src="https://img.shields.io/badge/database-Hive-FFA000?logo=hive&logoColor=white" alt="Hive">
+  <img src="https://img.shields.io/badge/database-Hive%20CE-FFA000?logo=hive&logoColor=white" alt="Hive CE">
 </p>
 
 <br>
@@ -179,7 +179,7 @@ account data is shown.
 
 ### Keep your data
 
-- **Offline first:** Hive stores training data on the device, and an account is optional. Choose *Continue without account* on the sign-in screen to use OpenGym on one device with no network; the choice is remembered. Everything works without an account: splits, ready-made programs and the AI Coach included.
+- **Offline first:** Hive CE stores training data on the device, and an account is optional. Choose *Continue without account* on the sign-in screen to use OpenGym on one device with no network; the choice is remembered. Everything works without an account: splits, ready-made programs and the AI Coach included.
 - **Account sync:** Supabase email authentication and account-scoped sync, with offline changes queued for reconnect and last-write-wins conflict resolution. Signing in later from Settings moves what is on the device into the account, splits, active split and Coach key included. An account holds at most five splits; one more stays on the device, unsynced, and the app says which until a split is deleted.
 - **Shared devices:** signing out syncs first and then removes the account's data from the device. Changes that could not sync are set aside on the device for that account, never shown to another one, and sync when it signs in there again. The account's Coach key is removed on sign-out.
 - **Backup and restore:** export or import training data and settings.
@@ -196,9 +196,9 @@ See [DESIGN.md](DESIGN.md) for architecture and data lifecycle details, and
 | Technology | Purpose |
 |---|---|
 | [Flutter](https://flutter.dev) | Cross-platform UI framework |
-| [Dart](https://dart.dev) 3.7+ | Programming language |
+| [Dart](https://dart.dev) 3.13+ | Programming language |
 | [Provider](https://pub.dev/packages/provider) | State management (ChangeNotifier) |
-| [Hive](https://pub.dev/packages/hive) | Local NoSQL database |
+| [Hive CE](https://pub.dev/packages/hive_ce) | Local NoSQL database (the maintained fork of Hive) |
 | Flutter canvas | Lightweight dashboard sparkline rendering |
 | [Google Fonts](https://pub.dev/packages/google_fonts) | App typography |
 | [SharedPreferences](https://pub.dev/packages/shared_preferences) | Settings persistence |
@@ -208,7 +208,7 @@ See [DESIGN.md](DESIGN.md) for architecture and data lifecycle details, and
 
 ```
 lib/
-├── models/        → Hive data models (Split, Plan, Session, Exercise, Set)
+├── models/        → Hive CE data models (Split, Plan, Session, Exercise, Set)
 ├── providers/     → ChangeNotifier state management
 ├── repositories/  → Thin data-access layer
 ├── services/      → Business logic (HiveService, SyncService, PR Tracking)
@@ -225,7 +225,7 @@ lib/
 
 ### Prerequisites
 
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) with Dart 3.7 or later
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) with Dart 3.13 or later (Flutter 3.47 or later)
 - Dart SDK (included with Flutter)
 - Android Studio, Xcode, or VS Code (for your target platform)
 
@@ -239,7 +239,7 @@ cd OpenGym
 # Install dependencies
 flutter pub get
 
-# Generate Hive adapters
+# Generate Hive CE adapters
 flutter pub run build_runner build --delete-conflicting-outputs
 
 # Run the app
@@ -399,13 +399,13 @@ Do the export *first*. Uninstalling the old app deletes its local database.
 ```
 OpenGym/
 ├── lib/
-│   ├── main.dart                   # Startup: Hive, Supabase, providers
+│   ├── main.dart                   # Startup: Hive CE, Supabase, providers
 │   ├── app_shell.dart              # Tab layout (Home / History / Stats / Settings)
 │   ├── auth/                       # AuthGate: login, recovery, account switching
-│   ├── models/                     # Hive models + generated *.g.dart adapters
+│   ├── models/                     # Hive CE models + generated *.g.dart adapters
 │   ├── providers/                  # ChangeNotifier state (splits, plans, sessions, settings, updates)
 │   ├── repositories/               # Thin data-access wrappers
-│   ├── services/                   # Hive, sync, backup, PR tracking, presets, updates
+│   ├── services/                   # Hive CE, sync, backup, PR tracking, presets, updates
 │   ├── screens/                    # Page-level UI
 │   ├── widgets/                    # Reusable UI, grouped by screen
 │   │   ├── dashboard/  history/  home/  splits/  statistics/  workout/

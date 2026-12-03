@@ -12,7 +12,7 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/supabase_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -975,6 +975,112 @@ void main() {
       await SyncService.instance.syncNow();
       expect(fullDownloads(), isNotEmpty);
       expect(prefs.get(key), isA<String>());
+    });
+
+    group('the daily comparison, with stamps finer than a millisecond', () {
+      // The server stamps `updated_at` to the microsecond. Hive 2.2.3 stored
+      // whole milliseconds, so a row pulled and saved there never equalled the
+      // server's stamp; hive_ce keeps the microseconds.
+      final micros = DateTime.utc(2026, 3, 1, 10, 0, 0, 123, 456);
+      final millis = DateTime.utc(2026, 3, 1, 10, 0, 0, 123);
+
+      Future<SharedPreferences> prefs() => SharedPreferences.getInstance();
+
+      Future<void> dailyDue() async => (await prefs()).setString(
+        'training_full_pull_$owner',
+        DateTime.now()
+            .toUtc()
+            .subtract(const Duration(hours: 25))
+            .toIso8601String(),
+      );
+
+      List<http.Request> byIdDownloads() => [
+        for (final r in gets('workout_sessions'))
+          if (r.url.queryParameters['id']?.startsWith('in.') ?? false) r,
+      ];
+
+      Future<void> pullServerRows(int count) async {
+        api.judgesEditTimes = true;
+        api.tables['workout_sessions'] = [
+          for (var i = 0; i < count; i++)
+            serverSession(session(i, dirty: false), updated: micros),
+        ];
+        await SyncService.instance.syncNow();
+        expect(HiveService.getAllSessionsRaw(), hasLength(count));
+      }
+
+      /// A daily comparison that ran: stamp pages, and nothing by id.
+      void expectComparedAndStable() {
+        expect(SyncService.instance.status, SyncStatus.synced);
+        final stampPages = gets(
+          'workout_sessions',
+        ).where((r) => !r.url.queryParameters['select']!.contains('data'));
+        expect(stampPages, isNotEmpty, reason: 'the daily comparison ran');
+        expect(byIdDownloads(), isEmpty);
+      }
+
+      test('stored microseconds survive a restart, so nothing is downloaded '
+          'again by id', () async {
+        await pullServerRows(20);
+        await storage.reopen();
+        for (final s in HiveService.getAllSessionsRaw()) {
+          expect(
+            s.updatedAt!.microsecondsSinceEpoch,
+            micros.microsecondsSinceEpoch,
+          );
+        }
+
+        await dailyDue();
+        api.requests.clear();
+        await SyncService.instance.syncNow();
+        expectComparedAndStable();
+
+        // And on every later day.
+        await dailyDue();
+        api.requests.clear();
+        await SyncService.instance.syncNow();
+        expectComparedAndStable();
+      });
+
+      test('a copy stored with a millisecond stamp, as Hive 2.2.3 wrote it, '
+          'is downloaded once and then stays equal', () async {
+        await pullServerRows(20);
+        // Three workouts as the old Hive would have saved them: same row,
+        // stamp cut to the millisecond.
+        const old = ['session-0001', 'session-0005', 'session-0011'];
+        for (final id in old) {
+          final saved = HiveService.getSessionById(id)!;
+          await HiveService.putSessionRaw(
+            saved.copyWith(updatedAt: millis, dirty: false),
+          );
+        }
+        await storage.reopen();
+        expect(HiveService.getSessionById('session-0001')!.updatedAt, millis);
+
+        await dailyDue();
+        api.requests.clear();
+        await SyncService.instance.syncNow();
+        expect(SyncService.instance.status, SyncStatus.synced);
+        final ids = byIdDownloads();
+        expect(ids, hasLength(1));
+        expect(
+          ids.single.url.queryParameters['id'],
+          'in.(${old.map((id) => '"$id"').join(',')})',
+        );
+        for (final id in old) {
+          expect(
+            HiveService.getSessionById(id)!.updatedAt!.microsecondsSinceEpoch,
+            micros.microsecondsSinceEpoch,
+          );
+        }
+
+        // Stable from here on, across a restart.
+        await storage.reopen();
+        await dailyDue();
+        api.requests.clear();
+        await SyncService.instance.syncNow();
+        expectComparedAndStable();
+      });
     });
 
     test(

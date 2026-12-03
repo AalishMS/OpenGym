@@ -6,7 +6,7 @@ import 'package:gymapp/models/completion_transition.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';

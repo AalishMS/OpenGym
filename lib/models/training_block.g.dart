@@ -20,13 +20,13 @@ class TrainingBlockAdapter extends TypeAdapter<TrainingBlock> {
       id: fields[0] as String,
       splitId: fields[1] as String,
       name: fields[2] as String,
-      position: fields[3] as int,
+      position: (fields[3] as num).toInt(),
       createdAt: fields[4] as DateTime,
       userId: fields[5] as String?,
       updatedAt: fields[6] as DateTime?,
       deletedAt: fields[7] as DateTime?,
       dirty: fields[8] as bool?,
-      plannedWeekCount: fields[9] as int?,
+      plannedWeekCount: (fields[9] as num?)?.toInt(),
       plannedWeekCountUpdatedAt: fields[10] as DateTime?,
     );
   }

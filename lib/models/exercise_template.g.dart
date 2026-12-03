@@ -19,7 +19,7 @@ class ExerciseTemplateAdapter extends TypeAdapter<ExerciseTemplate> {
     return ExerciseTemplate(
       name: fields[0] as String,
       exerciseId: fields[4] as String?,
-      sets: fields[1] as int,
+      sets: (fields[1] as num).toInt(),
       setTargets: (fields[2] as List?)?.cast<SetTemplate>(),
       note: fields[3] as String?,
     );

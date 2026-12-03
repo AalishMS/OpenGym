@@ -1,4 +1,4 @@
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'exercise_template.dart';
 
 part 'workout_plan.g.dart';

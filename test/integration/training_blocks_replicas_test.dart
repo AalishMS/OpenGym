@@ -21,7 +21,7 @@ import 'package:gymapp/services/training_week_session_resolver.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
 import 'package:gymapp/services/workout_session_initializer.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -19,7 +19,7 @@ import 'package:gymapp/services/training_block_graph.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 
 import 'support/hive_test_harness.dart';
 

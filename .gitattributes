@@ -11,3 +11,6 @@
 # The SQL tests compare each conflict function's body in its migration with
 # the body the database stores, which keeps whatever line endings psql sent.
 *.sql text eol=lf
+
+# Hive boxes are binary; never normalise line endings or diff them as text.
+*.hive binary

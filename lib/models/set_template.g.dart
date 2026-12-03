@@ -17,9 +17,9 @@ class SetTemplateAdapter extends TypeAdapter<SetTemplate> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return SetTemplate(
-      reps: fields[0] as int,
-      weight: fields[1] as double,
-      rpe: fields[2] as int?,
+      reps: (fields[0] as num).toInt(),
+      weight: (fields[1] as num).toDouble(),
+      rpe: (fields[2] as num?)?.toInt(),
     );
   }
 

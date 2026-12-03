@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,7 +21,7 @@ import 'package:gymapp/screens/plan_editor_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -81,6 +82,7 @@ void main() {
   Future<void> openShell(
     WidgetTester tester, {
     WorkoutSessionProvider? sessions,
+    Map<String, Object?>? timerSnapshot,
   }) async {
     await tester.runAsync(
       () => hive.prepareTraining(HiveService.getAllPlansRaw()),
@@ -92,7 +94,7 @@ void main() {
     addTearDown(tester.view.reset);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       channel,
-      (_) async => null,
+      (call) async => call.method == 'snapshot' ? timerSnapshot : null,
     );
     addTearDown(
       () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -150,6 +152,46 @@ void main() {
       (_) {},
     );
     if (settle) await tester.pumpAndSettle();
+  }
+
+  // The native snapshot carries whole milliseconds; Hive keeps microseconds.
+  for (final (name, accumulated, rewrites) in [
+    ('an unchanged timer is not rewritten on relaunch', 60, false),
+    ('a timer that really changed is saved on relaunch', 90, true),
+  ]) {
+    workoutTest(name, (tester) async {
+      final started = DateTime(2026, 1, 1, 10, 0, 0, 123, 456);
+      await tester.runAsync(
+        () => HiveService.putSessionRaw(
+          session.copyWith(timerStartedAt: started, durationSeconds: 60),
+        ),
+      );
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        await openShell(
+          tester,
+          timerSnapshot: {
+            'sessionId': 'draft',
+            'planId': 'push',
+            'planName': 'Push',
+            'weekNumber': 1,
+            'accumulatedSeconds': accumulated,
+            'runningSinceMillis': started.millisecondsSinceEpoch,
+            'running': true,
+            'actionRevision': 1,
+            'pendingStop': false,
+          },
+        );
+        await pumpWithStorage(tester);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+
+      final saved = HiveService.getSessionById('draft')!;
+      expect(saved.durationSeconds, accumulated);
+      expect(saved.dirty == true, rewrites);
+      expect(saved.updatedAt != null, rewrites);
+    });
   }
 
   Finder allWorkouts() => find.byType(WorkoutScreen, skipOffstage: false);
