@@ -8,6 +8,7 @@ import 'exercise_catalog.dart';
 import 'exercise_name_adoption.dart';
 import 'hive_service.dart';
 import 'local_only_mode.dart';
+import 'recovery_ledger.dart';
 import 'supabase_service.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
@@ -17,16 +18,15 @@ import 'training_block_restore.dart';
 /// Who the on-device cache belongs to, and handing it from one owner to the
 /// next.
 ///
-/// The cache holds one owner at a time: the account in `lastUserId`, or
-/// nobody (local-only use, or data from before accounts). An account that
-/// signs in adopts unowned data. When another account, or local-only use,
-/// takes the device, whatever the previous account had not synced is set
-/// aside for it ([AccountSetAside]) and comes back only when that account
-/// signs in here again; the rest of its cache leaves the device.
+/// The cache holds one owner at a time: the account in
+/// [RecoveryLedger.cacheOwner], or nobody (local-only use, or data from
+/// before accounts). An account that signs in adopts unowned data, and
+/// [OwnerStep.adopted] records that it has here. When another account, or
+/// local-only use, takes the device, whatever the previous account had not
+/// synced is set aside for it ([AccountSetAside]) and comes back only when
+/// that account signs in here again; the rest of its cache leaves the device.
 class AdoptLocalData {
   AdoptLocalData._();
-
-  static const _lastUserKey = 'lastUserId';
 
   /// The pull cursors. They track only the cache owner's rows.
   static const _pullCursorKeys = [
@@ -89,7 +89,7 @@ class AdoptLocalData {
     _preparedUserId = null;
     await SyncService.instance.runExclusiveLocalMutation(() async {
       final prefs = await SharedPreferences.getInstance();
-      final lastUser = prefs.getString(_lastUserKey);
+      final lastUser = await RecoveryLedger.cacheOwner();
       if (lastUser != null) await _handOver(lastUser, prefs);
       await _setAsideOtherOwners(keep: null);
       await _prepareUnowned();
@@ -130,7 +130,7 @@ class AdoptLocalData {
   static Future<void> _prepareLocalForUser(String userId) async {
     final prefs = await SharedPreferences.getInstance();
 
-    final lastUser = prefs.getString(_lastUserKey);
+    final lastUser = await RecoveryLedger.cacheOwner();
     if (lastUser != null && lastUser != userId) {
       // A different account signed in on this device, for example after the
       // previous one's session expired. Its cache leaves before this account
@@ -138,7 +138,7 @@ class AdoptLocalData {
       await _handOver(lastUser, prefs);
     }
     // No owner: local-only data, data from before accounts, or nothing.
-    final unowned = prefs.getString(_lastUserKey) == null;
+    final unowned = await RecoveryLedger.cacheOwner() == null;
     if (unowned) {
       await _setAsideOtherOwners(keep: userId);
       // Finish unowned durable intents before stamping their fixed identities.
@@ -156,13 +156,13 @@ class AdoptLocalData {
       }
     }
     await TrainingBlockRestore().recover(ownerId: userId);
-    await prefs.setString(_lastUserKey, userId);
+    await RecoveryLedger.setCacheOwner(userId);
     // What this account set aside here earlier comes back first, so its
     // workspace is checked with its own splits in place.
     await _restoreSetAside(userId);
 
-    final adoptedKey = 'adopted_$userId';
-    final isFirstAdoption = prefs.getBool(adoptedKey) != true;
+    final isFirstAdoption =
+        !await RecoveryLedger.isDone(OwnerStep.adopted, userId);
     final adopting = isFirstAdoption || unowned;
     if (adopting) {
       // On a sign-in resumed after the app stopped, too: moving is
@@ -189,7 +189,7 @@ class AdoptLocalData {
       // overwrites an existing cloud workspace, and adopted rows only add to
       // what the account has: their IDs are new to it.
       await _adoptRows(userId, everything: isFirstAdoption);
-      await prefs.setBool(adoptedKey, true);
+      await RecoveryLedger.markDone(OwnerStep.adopted, userId);
     }
     await TrainingBlockMigration().normalizeUnderGate(ownerId: userId);
     if (adopting) await TrainingBlockRestore().removeOwnerRecovery(null);
@@ -398,7 +398,7 @@ class AdoptLocalData {
     // back.
     await _deleteCoachKey(owner);
     // Last, so an interrupted handover runs again at the next preparation.
-    await prefs.remove(_lastUserKey);
+    await RecoveryLedger.setCacheOwner(null);
     _preparedUserId = null;
   }
 
@@ -522,7 +522,7 @@ class AdoptLocalData {
         debugPrint('Sign-out did not reach the server: ${error.runtimeType}');
       }
       final prefs = await SharedPreferences.getInstance();
-      final owner = prefs.getString(_lastUserKey) ?? userId;
+      final owner = await RecoveryLedger.cacheOwner() ?? userId;
       if (owner != null) await _handOver(owner, prefs);
       // The session's account, should the cache have been someone else's.
       if (userId != null && userId != owner) await _deleteCoachKey(userId);

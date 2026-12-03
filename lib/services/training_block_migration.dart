@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'exercise_catalog.dart';
 import 'exercise_identity_migration.dart';
@@ -15,6 +14,7 @@ import '../models/workout_session.dart';
 import 'training_recovery_snapshots.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
+import 'recovery_ledger.dart';
 import 'training_block_graph.dart';
 import 'sync_service.dart';
 import 'workout_progression_service.dart';
@@ -63,13 +63,9 @@ class TrainingBlockMigration {
       await HiveService.openTrainingBoxes();
       _validateOwner(ownerId);
       path = snapshotPath(ownerId);
-      final prefs = await SharedPreferences.getInstance();
-      final key = 'training_migration_${_ownerKey(ownerId)}';
-      final saved = prefs.getString(key);
       final journal =
-          saved == null
-              ? <String, dynamic>{'path': path}
-              : Map<String, dynamic>.from(jsonDecode(saved) as Map);
+          await RecoveryLedger.journal(OwnerJournal.normalization, ownerId) ??
+          <String, dynamic>{'path': path};
       // A completed normalization may be followed by late legacy inputs.
       // Snapshot those before touching them; pending recovery keeps its original.
       final needsExercises = [
@@ -217,17 +213,21 @@ class TrainingBlockMigration {
     }
   }
 
-  /// Flush phase metadata separately from the safety copy. Overridable by
-  /// storage integrations which need a different journal backend.
+  /// Flush phase metadata separately from the safety copy, to the owner's
+  /// journal in the [RecoveryLedger]. [owner] is the key the safety copy is
+  /// named by: `offline` for the unowned cache, or the URI-encoded account.
+  /// Overridable by storage integrations which need a different journal
+  /// backend.
   Future<void> checkpoint(
     String owner,
     Map<String, dynamic> journal,
     String phase,
   ) async {
     journal['phase'] = phase;
-    await (await SharedPreferences.getInstance()).setString(
-      'training_migration_$owner',
-      jsonEncode(journal),
+    await RecoveryLedger.writeJournal(
+      OwnerJournal.normalization,
+      owner == 'offline' ? null : Uri.decodeComponent(owner),
+      journal,
     );
   }
 

@@ -21,6 +21,7 @@ import 'package:gymapp/services/coach/coach_key_store.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/local_only_mode.dart';
+import 'package:gymapp/services/recovery_ledger.dart';
 import 'package:gymapp/services/supabase_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
@@ -272,6 +273,7 @@ void main() {
         expect(SupabaseService.currentUserId, isNull);
         expect(cacheIsEmpty(), isTrue);
         expect(prefs.getString('lastUserId'), isNull);
+        expect(await RecoveryLedger.cacheOwner(), isNull);
         expect(prefs.getString('plans_last_pulled'), isNull);
         expect(prefs.getString('sessions_last_pulled'), isNull);
         expect(prefs.getString('training_full_pull_$a'), isNull);
@@ -511,6 +513,7 @@ void main() {
       expect(HiveService.getSplits().single.userId, isNull);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('lastUserId'), isNull);
+      expect(await RecoveryLedger.cacheOwner(), isNull);
     });
 
     test('is remembered across launches', () async {

@@ -1,17 +1,20 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'recovery_ledger.dart';
+
 /// Installation-local tutorial choices, separate from exported app settings.
 class TutorialPreferences {
   static const String introPendingKey = 'intro_pending_v1';
   static const String tourPendingKey = 'guided_tour_pending_v1';
   static const String exerciseReorderTipKey = 'exercise_reorder_tip_v1';
 
-  /// Called before Hive migration so existing installations stay opted out.
+  /// Called before Hive migration so existing installations stay opted out:
+  /// an installation that ran the id-key migration predates the intro.
   static Future<bool> loadIntroPending() async {
     final prefs = await SharedPreferences.getInstance();
     final pending =
         prefs.getBool(introPendingKey) ??
-        !prefs.containsKey('idkey_migration_v1_done');
+        !await RecoveryLedger.idKeysMigrated();
     if (!prefs.containsKey(tourPendingKey)) {
       await _save(prefs, tourPendingKey, pending);
     }

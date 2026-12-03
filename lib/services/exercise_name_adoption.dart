@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'exercise_catalog.dart';
 import 'exercise_rename_service.dart';
 import 'hive_service.dart';
+import 'recovery_ledger.dart';
 
 /// Keeps the names people gave bundled movements before a movement had one
 /// name.
@@ -38,17 +38,15 @@ abstract final class ExerciseNameAdoption {
     );
   }
 
-  static String _doneKey(String? userId) =>
-      'exercise_names_adopted_${userId ?? 'local'}';
-
   /// Runs [adopt] once for [userId]. It stays pending until the account has a
   /// plan or a workout on this device, so a fresh install adopts after its
   /// first pull.
   /// Failures are logged and retried at the next start.
   static Future<void> run({required String? userId}) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_doneKey(userId)) == true) return;
+      if (await RecoveryLedger.isDone(OwnerStep.exerciseNamesKept, userId)) {
+        return;
+      }
       // Logs count too: an account that deleted its plans still has the
       // names its workouts were logged under.
       final hasTraining =
@@ -60,7 +58,7 @@ abstract final class ExerciseNameAdoption {
           );
       if (!hasTraining) return;
       await adopt(userId: userId);
-      await prefs.setBool(_doneKey(userId), true);
+      await RecoveryLedger.markDone(OwnerStep.exerciseNamesKept, userId);
     } catch (error) {
       debugPrint('Could not keep exercise names: $error');
     }
