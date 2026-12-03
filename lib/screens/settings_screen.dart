@@ -894,7 +894,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_busyAction != null || _confirmingMutation) return;
     setState(() => _busyAction = 'Reading backup');
     try {
-      final pickResult = await FilePicker.platform.pickFiles(
+      final pickResult = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['json'],
       );
