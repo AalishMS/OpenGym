@@ -27,7 +27,7 @@ No remote schema change or account activation was performed for this inventory.
 
 ## Running the SQL tests with one command
 
-`supabase/tests/run_sql_tests.sh` does the whole setup below and runs all seven
+`supabase/tests/run_sql_tests.sh` does the whole setup below and runs all eight
 Python suites. CI runs the same script (`.github/workflows/ci.yml`, job `sql`).
 It needs Docker, curl, xz, and Python 3 with `venv`.
 
@@ -82,6 +82,7 @@ python3 supabase/tests/training_blocks/test_block_lifecycle.py
 python3 supabase/tests/training_blocks/test_exercise_identity.py
 python3 supabase/tests/training_blocks/test_batch_upsert.py
 python3 supabase/tests/training_blocks/test_sync_conflicts.py
+python3 supabase/tests/training_blocks/test_conflict_function_sources.py
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/training_blocks_api_test.dart
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/sync_batch_api_test.dart
 flutter test test/training_block_sync_test.dart test/sync_sequence_test.dart test/sync_data_flow_test.dart
@@ -200,9 +201,12 @@ too. All of them read `OPENGYM_TEST_PG_PORT`, `OPENGYM_TEST_PG_USER` and
 `PGPASSWORD`; `test_client_delete_api.py` also reads `OPENGYM_TEST_API_PORT`.
 
 `20261203130000_server_clock_conflicts.sql` decides conflicts on the server's
-clock (`test_sync_conflicts.py`). Its `CONFLICTS` table is plain data: each
-write is stamped `skew - age` seconds from when it is sent, and the case names
-the row that must be stored. The suite checks that a fast or far-future stamp
+clock (`test_sync_conflicts.py`). Its `CONFLICTS` table is
+`../conflict_cases.json`, which `test/sync_conflict_test.dart` runs as well:
+two writes on one timeline in minutes, the first stored as it would be had it
+arrived at its time (every trigger off), the second sent through the rules,
+and the case names the write that must be stored. Cases that only make sense
+on one side stay in that side's suite. The suite checks that a fast or far-future stamp
 no longer wins once stored (judged at `accepted_at`, which a losing upload,
 an unchanged upload, a rename of the length, or a client cannot move), that a
 late offline edit loses to a later one,
@@ -219,3 +223,24 @@ schema fence, and the SQLSTATE class a single rejected row reports.
 `test_api.py`'s revision tie now uses a past stamp, because two future stamps
 no longer tie. The Dart side of the same cases is `test/sync_conflict_test.dart`,
 on the replica in `test/support/replica_api.dart` with `judgesEditTimes` on.
+
+## Where the conflict rules live
+
+Several migrations have redefined the conflict functions, and applied
+migrations are never edited. Each function's current definition is the last
+one, in:
+
+| Function | Current definition |
+| --- | --- |
+| `training_internal.keep_newest_row()` | `20261203130000_server_clock_conflicts.sql` |
+| `training_internal.keep_exercise_definition()` | `20261203130000_server_clock_conflicts.sql` |
+| `public.touch_server_seq()` | `20261203130000_server_clock_conflicts.sql` |
+
+Changing one means a new migration that re-creates it, a new row here, and
+the same name in `AUTHORITY` in `test_conflict_function_sources.py`. That
+suite fails while a later migration redefines a function this table does not
+name, and checks that the database built from the migrations runs exactly the
+body the named file holds. Review the Dart mirrors against that file, the
+client's edit time (`SyncService._editTime` and the pull's decision) and
+`test/support/replica_api.dart`, and add any new shared case to
+`../conflict_cases.json`.
