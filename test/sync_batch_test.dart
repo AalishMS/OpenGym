@@ -12,7 +12,7 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/supabase_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
