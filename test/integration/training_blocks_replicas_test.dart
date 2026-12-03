@@ -43,6 +43,8 @@ void main() {
       final storage = HiveTestHarness();
       final secondStorage = HiveTestHarness();
       final native = http.Client();
+      // These trials sync an account without preparing its cache first.
+      SyncService.requirePreparedAccount = false;
       SharedPreferences.setMockInitialValues({});
       await storage.open(includeSplits: true);
       await Supabase.initialize(

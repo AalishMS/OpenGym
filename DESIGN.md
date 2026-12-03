@@ -703,6 +703,62 @@ until it commits, so per account it follows commit order: a row uploaded late
 with an old `updated_at` still gets a new `server_seq` and reaches every
 cursor. Startup/manual/account recovery and periodic full sweeps remain as a
 backstop; absence from a partial pull never implies deletion.
+
+What a sync costs follows what changed, not the size of the history:
+
+- **Uploads go in batches.** Each table's changed rows go up as one
+  array upsert per batch of at most 100 rows and about 512 KB of JSON
+  (`uploadBatchRows`, `uploadBatchBytes`), tables still parents first and
+  deleted splits last; 1,000 changed workouts take 10 requests where they
+  took 1,000. The server's conflict triggers run per row, and the response
+  carries every row as stored, so each answer is applied by id exactly as a
+  single upload's would be. Rows are checked here first (owner, a parent set
+  aside, validation) and wait without a request as before. One row a trigger
+  refuses fails the whole statement and stores none of it, so a batch refused
+  with a row-specific error (the classes `rejectsOnlyThisRow` names) is
+  halved until that row is alone, about two requests per halving; alone, it
+  goes through its own upload, which sets it aside or resolves it (a week
+  renumbered on a duplicate, say) exactly as before, and the rest upload.
+  Anything else (the network, the account, an update being required) still
+  stops the sync. A batch is sent with the union of its rows' columns and a
+  missing one as null, so a block that leaves its length out never shares a
+  batch with one that sends it. A row answered as sent is marked synced with
+  the rest of its batch (workouts in one Hive `putAll`), checked against this
+  device's copy in the same step, so an edit made meanwhile stays pending.
+  Splits (at most a few, with their own capacity and name handling) and the
+  active-split preference still go one at a time, and so does a bootstrap
+  row, which is inserted only when absent.
+- **Full pulls are kept where something needs them.** Splits are read in
+  full on every sync: the deleted-split check and the provisional `My Split`
+  need every split id the server has. Blocks are too: whether this device
+  sends a block's length depends on having recorded the server's length for
+  every block it has (`_lengthChangedHere`), and blocks are few. Exercise
+  definitions and weeks were read in full on every sync, and everything once
+  a day, because a server before `20261203130000` stamps `server_seq` with
+  the start of the transaction, which can commit after a pull has passed it.
+  A server that answers `sync_clock` stamps it when the row changes, under
+  the account lock, so against it they are pulled incrementally like the
+  rest; against an older server they stay full.
+- **The daily full pull of workouts is a comparison.** The first full pull
+  against a commit-ordered server downloads everything, as before, and
+  records that it ran (`sync_full_pull_ordered_<user>`, cleared whenever the
+  server is not commit-ordered). From then on no row can be missing for want
+  of a pull, so the daily backstop only repairs this device's own copy: it
+  reads every workout's id, links and stamps, a few hundred bytes each in
+  pages of 500, and downloads in full, by id, only those this device lacks,
+  holds in another version, has a change to, or holds back. It forgets held
+  rows the server no longer has and leaves the cursor alone. Every other
+  table, a full pull someone asks for (`syncBeforeReplacing`) and a first
+  sync still download everything.
+- **Off the UI thread.** Workouts are pulled with `data` as text
+  (`data::text`); a page of 64 or more is decoded, and each row's workout
+  built, in a background isolate (`compute`), and a row that does not build
+  there is applied on the UI isolate, where it fails or is held as before.
+  Pulled workouts are written to Hive 50 at a time (`putAll`), deciding each
+  batch with nothing else running in between, and the rows held or released
+  among them are saved after that write, so a sync stopped in between leaves
+  the held rows as they were. The other tables are small and applied row by
+  row as before.
 New lazy slots use a block/number UUIDv5 identity, so independent offline
 allocations reuse one Week 2. Legacy random-ID append collisions preserve both
 IDs, rebasing the conflicting week and session labels, with three push attempts. Retry exhaustion leaves local

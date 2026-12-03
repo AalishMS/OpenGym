@@ -24,6 +24,8 @@ void main() {
     final native = http.Client();
     final headers = <String?>[];
     final clockAnswers = <int>[];
+    // These trials sync an account without preparing its cache first.
+    SyncService.requirePreparedAccount = false;
     SharedPreferences.setMockInitialValues({});
     await storage.open(includeSplits: true);
     await Supabase.initialize(
