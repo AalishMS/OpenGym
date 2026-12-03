@@ -19,6 +19,10 @@ PG_IMAGE="${OPENGYM_TEST_PG_IMAGE:-public.ecr.aws/supabase/postgres:17.6.1.155}"
 PG_PORT="${OPENGYM_TEST_PG_PORT:-55439}"
 API_PORT="${OPENGYM_TEST_API_PORT:-55440}"
 POSTGREST_VERSION="${OPENGYM_TEST_POSTGREST_VERSION:-v16.5}"
+# SHA-256 of postgrest-<version>-linux-static-x86-64.tar.xz, as GitHub publishes
+# it for the release. Override together with the version; empty skips the check.
+POSTGREST_SHA256="${OPENGYM_TEST_POSTGREST_SHA256-5099e7ada38f9f6846cd87c14c5f158b7c165f1e9959665ad412e61f4dceba95}"
+PSYCOPG_SPEC='psycopg[binary]==3.3.9'
 CONTAINER="${OPENGYM_TEST_CONTAINER:-opengym-sql-tests-$$}"
 # Where the downloaded PostgREST binary and the Python venv are cached.
 CACHE_DIR="${OPENGYM_TEST_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/opengym-sql-tests}"
@@ -44,6 +48,10 @@ POSTGREST_PID=""
 
 cleanup() {
   status=$?
+  if [ "$status" != 0 ] && [ -s "$WORK/postgrest.log" ]; then
+    echo "==> PostgREST log" >&2
+    tail -50 "$WORK/postgrest.log" >&2 || true
+  fi
   [ -n "$POSTGREST_PID" ] && kill "$POSTGREST_PID" 2>/dev/null || true
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
   rm -rf "$WORK"
@@ -110,8 +118,16 @@ load_schema_files | psql_in "$DB_NAME"
 echo "==> Fetching PostgREST $POSTGREST_VERSION"
 mkdir -p "$CACHE_DIR/postgrest-$POSTGREST_VERSION"
 if [ ! -x "$CACHE_DIR/postgrest-$POSTGREST_VERSION/postgrest" ]; then
-  curl -fsSL "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST_VERSION/postgrest-$POSTGREST_VERSION-linux-static-x86-64.tar.xz" \
-    | tar -xJ -C "$CACHE_DIR/postgrest-$POSTGREST_VERSION"
+  # Download and check in the scratch dir, then move the binary into the cache
+  # last, so an interrupted or bad download never leaves a cached binary.
+  curl -fsSL --retry 3 --retry-all-errors -o "$WORK/postgrest.tar.xz" \
+    "https://github.com/PostgREST/postgrest/releases/download/$POSTGREST_VERSION/postgrest-$POSTGREST_VERSION-linux-static-x86-64.tar.xz"
+  if [ -n "$POSTGREST_SHA256" ]; then
+    echo "$POSTGREST_SHA256  $WORK/postgrest.tar.xz" | sha256sum -c --quiet -
+  fi
+  mkdir "$WORK/postgrest-extract"
+  tar -xJf "$WORK/postgrest.tar.xz" -C "$WORK/postgrest-extract"
+  mv "$WORK/postgrest-extract/postgrest" "$CACHE_DIR/postgrest-$POSTGREST_VERSION/postgrest"
 fi
 
 cat > "$WORK/postgrest.conf" <<CONF
@@ -139,9 +155,11 @@ done
 [ "$ready" = 1 ] || { cat "$WORK/postgrest.log"; echo "PostgREST never became ready" >&2; exit 1; }
 
 echo "==> Python environment"
-if [ ! -x "$CACHE_DIR/venv/bin/python" ]; then
+# Gate on the import, not on the venv existing: a failed install leaves a venv
+# without psycopg, which the next run must repair rather than reuse.
+if ! "$CACHE_DIR/venv/bin/python" -c 'import psycopg' 2>/dev/null; then
   python3 -m venv "$CACHE_DIR/venv"
-  "$CACHE_DIR/venv/bin/pip" install -q 'psycopg[binary]'
+  "$CACHE_DIR/venv/bin/pip" install -q "$PSYCOPG_SPEC"
 fi
 
 echo "==> Running SQL tests"

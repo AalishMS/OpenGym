@@ -7,10 +7,11 @@ on:
   push:
     branches: [main]
 
-# A newer push to the same PR/branch supersedes the run in progress.
+# A newer push to the same PR supersedes the run in progress. On main every
+# commit keeps its own result.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -21,6 +22,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Keep in step with release.yml.
       - name: Set up Flutter 3.47.8
@@ -44,6 +47,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Starts Postgres + PostgREST in Docker and runs supabase/tests/training_blocks.
       # See supabase/tests/training_blocks/README.md.

@@ -23,7 +23,16 @@
     {
       "id": "5c0a7e00-0000-4000-8000-0000000000a1",
       "name": "Squat day",
-      "exercises": [{ "name": "Back Squat", "sets": 5 }],
+      "exercises": [
+        {
+          "name": "Back Squat",
+          "sets": 5,
+          "setTargets": [
+            { "reps": 5, "weight": 100.0, "rpe": null },
+            { "reps": 5, "weight": 105.0, "rpe": null }
+          ]
+        }
+      ],
       "planColor": null,
       "updatedAt": "2025-08-02T00:00:00.000Z",
       "deletedAt": null,

@@ -145,6 +145,11 @@ void main() {
         ('Chest day', '5c0a7e00-0000-4000-8000-000000000002'),
       ]),
     );
+    final squat = result.plans!.firstWhere((p) => p.name == 'Squat day');
+    expect(squat.exercises.single.setTargets!.map((t) => (t.reps, t.weight)), [
+      (5, 100.0),
+      (5, 105.0),
+    ]);
     expect(
       result.sessions!.map((s) => (s.planName, s.splitId)),
       unorderedEquals([
@@ -152,6 +157,114 @@ void main() {
         ('Chest day', '5c0a7e00-0000-4000-8000-000000000002'),
       ]),
     );
+  });
+
+  group('v4 and v5 backups', () {
+    /// A current export reshaped the way [version] wrote it: v5 had no
+    /// exercise identities, and v4 also had no block lengths or available
+    /// weeks (see BackupService.importData).
+    String olderExport(int version) {
+      final split = Split(
+        id: 'c4d5e6f7-0000-4000-8000-000000000001',
+        name: 'Full body',
+        createdAt: DateTime.utc(2026),
+        userId: user,
+        updatedAt: DateTime.utc(2026),
+      );
+      final plan = WorkoutPlan(
+        id: 'c4d5e6f7-0000-4000-8000-000000000101',
+        name: 'Day A',
+        exercises: [ExerciseTemplate(name: 'Bench Press', sets: 3)],
+        splitId: split.id,
+        userId: user,
+        updatedAt: DateTime.utc(2026),
+      );
+      final session = WorkoutSession(
+        id: 'c4d5e6f7-0000-4000-8000-000000000201',
+        date: DateTime.utc(2026, 3, 2),
+        planName: plan.name,
+        planId: plan.id,
+        splitId: split.id,
+        userId: user,
+        updatedAt: DateTime.utc(2026),
+        exercises: [
+          Exercise(
+            name: 'Bench Press',
+            sets: [Set(reps: 8, weight: 80, rpe: 8, note: null)],
+          ),
+        ],
+      );
+      final json =
+          jsonDecode(
+                BackupService.exportData(
+                  sourceAccountId: user,
+                  splits: [split],
+                  activeSplitId: split.id,
+                  plans: [plan],
+                  sessions: [session],
+                  settings: {'weightUnit': 'kg'},
+                ).jsonString,
+              )
+              as Map<String, dynamic>;
+      json['version'] = version;
+      json.remove('exerciseDefinitions');
+      for (final key in ['workoutPlans', 'workoutSessions']) {
+        for (final row in json[key] as List) {
+          for (final e in row['exercises'] as List) {
+            (e as Map).remove('exerciseId');
+          }
+        }
+      }
+      for (final b in json['trainingBlocks'] as List) {
+        (b as Map).remove('plannedWeekCountUpdatedAt');
+        if (version < 5) b.remove('plannedWeekCount');
+      }
+      if (version < 5) {
+        for (final p in json['workoutProgress'] as List) {
+          (p as Map).remove('availableWeekIds');
+        }
+      }
+      return jsonEncode(json);
+    }
+
+    for (final version in [4, 5]) {
+      test('a v$version backup keeps its plans, sessions and blocks', () {
+        final json = olderExport(version);
+        expect(json, isNot(contains('exerciseId')));
+
+        final result = BackupService.importData(json, userId: user);
+
+        expect(result.success, isTrue, reason: result.errorMessage);
+        expect(result.version, version);
+        expect(result.splits!.map((s) => s.name), ['Full body']);
+        expect(result.plans!.map((p) => p.name), ['Day A']);
+        expect(result.sessions, hasLength(1));
+        final set = result.sessions!.single.exercises.single.sets.single;
+        expect((set.reps, set.weight), (8, 80.0));
+        // Identities are assigned on import, so the result is a valid v6
+        // graph: built-in exercises map to the catalog.
+        expect(result.plans!.single.exercises.single.exerciseId, isNotNull);
+        expect(result.blocks, isNotEmpty);
+        expect(result.blocks!.every((b) => b.plannedWeekCount != null), isTrue);
+        expect(
+          result.progress!.every((p) => p.availableWeekIds != null),
+          isTrue,
+        );
+      });
+    }
+
+    test('a v5 backup without block lengths is refused', () {
+      final json = jsonDecode(olderExport(5)) as Map<String, dynamic>;
+      for (final b in json['trainingBlocks'] as List) {
+        (b as Map).remove('plannedWeekCount');
+      }
+      final result = BackupService.importData(jsonEncode(json), userId: user);
+      expect(result.success, isFalse);
+      expect(
+        result.errorMessage,
+        'Backup is missing block duration or available weeks.',
+      );
+    });
   });
 
   group('current exports', () {
@@ -261,34 +374,6 @@ void main() {
   });
 
   group('refused backups', () {
-    Future<void> seed() async {
-      await HiveService.putSplitRaw(
-        Split(
-          id: 'existing-split',
-          name: 'Mine',
-          createdAt: DateTime.utc(2026),
-          userId: user,
-          updatedAt: DateTime.utc(2026),
-        ),
-      );
-      await HiveService.putPlanRaw(
-        WorkoutPlan(
-          id: 'existing-plan',
-          name: 'Keep me',
-          exercises: [],
-          splitId: 'existing-split',
-          userId: user,
-          updatedAt: DateTime.utc(2026),
-        ),
-      );
-    }
-
-    List<String> snapshot() => [
-      ...HiveService.getAllPlansRaw().map((p) => jsonEncode(p.toJson())),
-      ...HiveService.getAllSessionsRaw().map((s) => jsonEncode(s.toJson())),
-      ...HiveService.getAllSplitsRaw().map((s) => jsonEncode(s.toJson())),
-    ];
-
     final cases = <String, String Function()>{
       'not JSON': () => 'this is not json',
       'a JSON array': () => '[]',
@@ -359,16 +444,14 @@ void main() {
     };
 
     for (final entry in cases.entries) {
-      test('${entry.key} is refused and existing data is untouched', () async {
-        await seed();
-        final before = snapshot();
-
+      // importData only parses and validates; nothing is written until the
+      // caller applies a successful result, so a refusal is the whole check.
+      test('${entry.key} is refused', () {
         final result = BackupService.importData(entry.value(), userId: user);
 
         expect(result.success, isFalse);
         expect(result.errorMessage, isNotEmpty);
         expect(result.graph, isNull);
-        expect(snapshot(), before);
       });
     }
 

@@ -55,8 +55,10 @@ directly.
   in-flight future, errors are swallowed and retried on the next trigger, and
   app resume triggers a sync.
 - Settings live in SharedPreferences (`SettingsProvider`), not Hive.
-  `BackupService` exports and imports versioned JSON (currently v3, which
-  includes splits). Older backups import into a single `My Split`.
+  `BackupService` exports and imports versioned JSON (currently v6: v3 added
+  splits, v4 training blocks, v5 block lengths and available weeks, v6
+  exercise identities). Backups before v3 import into a single `My Split`.
+  `test/backup_import_test.dart` covers every version.
 - After changing a Hive model's fields, update `toJson`/`fromJson`, the sync
   row mapping, and the backup format together. Then regenerate the adapters.
 
