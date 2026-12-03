@@ -270,6 +270,19 @@ after logging all read it, so they cannot disagree.
   sets, so it breaks each record at most once. Its best set is a *heaviest
   weight*, *best set volume* (weight × reps) or *estimated 1RM* record when it
   beats the previous best. An estimated 1RM needs an earlier one to beat.
+- **Estimated 1RM.** Trends and records share the formula but not the rep
+  range. Epley (`weight × (1 + reps/30)`) is used as-is for 1–12 reps. Epley
+  and its relatives overestimate as reps climb, since a long set is limited by
+  endurance as much as strength, so a trend reads a set of 13–20 reps as if it
+  were 12 reps (the estimate stops rising rather than inflating), and a set of
+  more than 20 reps counts for volume only (`kEpleyMaxReps`,
+  `kEstimateMaxReps`). Trends, block gains and the Coach's estimates
+  use this (`estimatedOneRepMax`). **Records never use sets above 12 reps**
+  (`recordOneRepMax`): before long sets counted, they had no estimate, and a
+  record judged over history must not change when a trend rule does. Otherwise
+  a 15-rep set in an old workout would become a new estimated-1RM record
+  and raise the bar for every workout after it. Long sets still earn the
+  records that never ignored them: set volume and rep bests.
 - A set of N reps at weight W is an *N-rep best* when W beats the heaviest
   weight previously lifted for N or more reps, and no other set in the workout
   matched it with as many reps and as much weight. 70 kg × 5 after 70 kg × 8 is
@@ -282,6 +295,26 @@ after logging all read it, so they cannot disagree.
   mark has always shown. A set at weight 0 with reps is a bodyweight set
   (decided by the data, for library and custom lifts alike); its best is *most
   reps*, against the most reps in an earlier bodyweight set.
+- **Assisted lifts.** Assistance (an assisted pull-up on a counterweight) is a
+  negative weight in kg: -20 is 20 kg of help. Nothing in the logger enters a
+  negative weight yet, so such sets arrive through backups and sync. They are
+  decided by the data: weight below 0. Less assistance at the same reps is
+  progress, everywhere:
+  - Trends: a lift whose sets are assisted or bodyweight (and at least one
+    assisted) shows its **least assistance** in a workout under every
+    weight-based measure, lower being better (`ProgressFallback.assistance`,
+    `ExerciseProgress.lowerIsBetter`); at equal assistance the set with more
+    reps wins. A move to no help reads `Bodyweight`. Reps and sets still count
+    every set. When the same lift also has loaded sets, the two are not
+    comparable, so the weight-based measures keep the loaded sets only.
+  - Records: an assisted set is an N-rep best when its weight (-10 beats -20)
+    beats the best for N or more reps; bodyweight sets join once the lift has
+    assisted history. Assisted sets never earn heaviest weight, estimated 1RM
+    or set volume, and stay out of *most reps*.
+  - Volume treats assistance as no load: it adds 0, never a negative amount.
+  - Display: assistance is never shown as a minus sign: `20 kg assist`
+    (`formatAssistance`). Storage stays kg and conversion stays in
+    `weight_units.dart`.
 - A timed lift (Plank, Side Plank) stores seconds in `reps`: it counts as sets
   but stays out of rep totals, volume load, estimated 1RM and block gains, and
   only earns *longest hold*. Volume load stays weight × reps, so bodyweight

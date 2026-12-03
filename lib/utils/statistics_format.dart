@@ -38,6 +38,13 @@ String formatSignedChange(
 String formatAnalyticsWeight(double kilograms, String weightUnit) =>
     '${formatWeightIn(kilograms, weightUnit)} $weightUnit';
 
+/// Assistance of [kilograms] (a positive amount) as it reads on screen:
+/// `20 kg assist`, or `Bodyweight` when there is none. Assistance is stored as
+/// a negative weight; a minus sign is never shown for it.
+String formatAssistance(double kilograms, String weightUnit) => kilograms <= 0
+    ? 'Bodyweight'
+    : '${formatAnalyticsWeight(kilograms, weightUnit)} assist';
+
 String formatVolumeLoad(double kilograms, String weightUnit) {
   if (weightUnit == 'kg' && kilograms >= 1000) {
     final tonnes = kilograms / 1000;
@@ -199,7 +206,11 @@ String formatSetSummary(
         ? '${formatAnalyticsWeight(kilograms, weightUnit)} · $time'
         : time;
   }
-  if (kilograms <= 0) return formatRepCount(reps);
+  if (kilograms < 0) {
+    return '${formatRepCount(reps)} · '
+        '${formatAssistance(-kilograms, weightUnit)}';
+  }
+  if (kilograms == 0) return formatRepCount(reps);
   return '${formatAnalyticsWeight(kilograms, weightUnit)} × $reps';
 }
 
@@ -209,6 +220,12 @@ String formatRecordTitle(RecordAchievement achievement) =>
 
 String _recordAmount(RecordType type, double value, String weightUnit) =>
     switch (type) {
+      // A rep best below zero is an assisted set: show the assistance, not a
+      // negative weight, and no help at all as bodyweight.
+      RecordType.repBest when value <= 0 => formatAssistance(
+        -value,
+        weightUnit,
+      ),
       RecordType.estimatedOneRepMax ||
       RecordType.heaviestWeight ||
       RecordType.repBest => formatAnalyticsWeight(value, weightUnit),
@@ -240,6 +257,7 @@ String progressMeasureLabel(ExerciseMetric metric, ProgressFallback fallback) =>
       ProgressFallback.none => metric.label,
       ProgressFallback.bestReps => 'Best reps in one set',
       ProgressFallback.bestTime => 'Longest hold',
+      ProgressFallback.assistance => 'Assistance (less is better)',
     };
 
 /// An Exercise progress value (or a change in one) in its display unit:
@@ -254,14 +272,16 @@ String formatProgressValue(
   ProgressFallback.none => formatChartExerciseValue(value, metric, weightUnit),
   ProgressFallback.bestReps => formatRepCount(value.round()),
   ProgressFallback.bestTime => formatHoldTime(value.round()),
+  ProgressFallback.assistance => formatAssistance(value, weightUnit),
 };
 
 /// Whether an Exercise progress value is a weight, so it is converted to the
-/// display unit before it is plotted.
+/// display unit before it is plotted. An assisted lift's assistance is one.
 bool progressValueIsWeight(ExerciseMetric metric, ProgressFallback fallback) =>
-    fallback == ProgressFallback.none &&
-    metric != ExerciseMetric.totalReps &&
-    metric != ExerciseMetric.totalSets;
+    fallback == ProgressFallback.assistance ||
+    (fallback == ProgressFallback.none &&
+        metric != ExerciseMetric.totalReps &&
+        metric != ExerciseMetric.totalSets);
 
 /// The plot's unit for an Exercise progress chart: the weight unit, `reps`,
 /// `sets`, or `s` for a hold.
@@ -272,6 +292,7 @@ String progressAxisUnit(
 ) => switch (fallback) {
   ProgressFallback.bestReps => 'reps',
   ProgressFallback.bestTime => 's',
+  ProgressFallback.assistance => weightUnit,
   ProgressFallback.none =>
     metric == ExerciseMetric.totalReps
         ? 'reps'

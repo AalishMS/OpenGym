@@ -125,7 +125,10 @@ exercises. The validator and the applier both work against that snapshot.
 - **Trend.** Each exercise is measured over a 28-day window split into two
   halves. "Recent" is the last 14 days and "earlier" is the 14 days before
   that. The metric is the best estimated 1RM per session, or the best reps when
-  the exercise has no 1RM (bodyweight work, or more than 12 reps).
+  the exercise has no 1RM (bodyweight work, or more than 20 reps). Sets of 13
+  to 20 reps are estimated as if they were 12, as in Stats. An assisted set
+  (stored as a negative weight; only imported data carries one today) is sent
+  as bodyweight, 0 kg, so an assisted lift's trend is measured in reps.
   `bestRecent` and `bestEarlier` are the best values in each half. The trend is
   set as follows:
   - `not_recent`: the exercise wasn't trained in the window.
@@ -136,8 +139,11 @@ exercises. The validator and the applier both work against that snapshot.
   - `declining`: `bestRecent` is more than 2.5% below `bestEarlier`.
   - `stalled`: anything else.
 
-  Known gap, found by the eval: above 12 reps, a weight increase doesn't show.
-  So a 15-rep Face Pull that gains 1 kg a week reads as `stalled`.
+  Known gap: from 13 to 20 reps the estimate follows the weight but not the
+  reps, so a Face Pull that goes from 15 to 18 reps at the same weight reads as
+  `stalled`. Above 20 reps a weight increase doesn't show either. (The eval
+  found the gap when it began at 13 reps; adding weight at 13 to 20 reps now
+  reads as `improving`.)
 - **Caps.** The summary includes the 25 most recently trained exercises and
   every plan in the split. It counts only completed, non-deleted sessions.
 - **Never sent:** session and set notes (free text the user wrote for

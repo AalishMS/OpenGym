@@ -109,6 +109,12 @@ void main() {
         StatisticsAnalyticsService.estimatedOneRepMax(
           Set(weight: 100, reps: 13),
         ),
+        closeTo(140, 0.01),
+      );
+      expect(
+        StatisticsAnalyticsService.estimatedOneRepMax(
+          Set(weight: 100, reps: 21),
+        ),
         0,
       );
       expect(
@@ -457,7 +463,7 @@ void main() {
           session(
             id: 'invalid',
             date: DateTime(2026, 8, 1),
-            sets: [Set(weight: 100, reps: 15), Set(weight: 0, reps: 5)],
+            sets: [Set(weight: 100, reps: 25), Set(weight: 0, reps: 5)],
           ),
         ],
         'Bench Press',

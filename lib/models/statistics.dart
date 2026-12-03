@@ -218,6 +218,10 @@ enum ProgressFallback {
 
   /// Longest hold in seconds: a timed lift under any measure but sets.
   bestTime,
+
+  /// Least assistance in one workout, in kg: an assisted lift (stored as
+  /// negative weights) under a weight-based measure. **Lower is better.**
+  assistance,
 }
 
 class ExerciseProgress {
@@ -240,6 +244,9 @@ class ExerciseProgress {
     required this.sessionCount,
     this.fallback = ProgressFallback.none,
   });
+
+  /// Whether a falling value is progress: an assisted lift's assistance.
+  bool get lowerIsBetter => fallback == ProgressFallback.assistance;
 }
 
 /// What a block-comparison bar measures, as an average per trained week.

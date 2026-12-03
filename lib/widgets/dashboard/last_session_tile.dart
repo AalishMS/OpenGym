@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/workout_session.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/statistics_analytics_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/spacing.dart';
@@ -28,7 +29,8 @@ class LastSessionTile extends StatelessWidget {
     for (final exercise in session.exercises) {
       sets += exercise.sets.length;
       for (final set in exercise.sets) {
-        volume += (set.weight * set.reps).round();
+        // Assistance adds no load, as in Stats.
+        volume += (StatisticsAnalyticsService.loadOf(set) * set.reps).round();
         if (set.weight > topWeight) topWeight = set.weight;
       }
     }

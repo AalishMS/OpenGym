@@ -125,21 +125,27 @@ class _LiftRow extends StatelessWidget {
     // A bodyweight or timed lift reads in reps or time, whatever the measure.
     final fallback = lift.progress.fallback;
     final value = formatProgressValue(latest.value, metric, fallback, unit);
+    // Less assistance is progress, so an assisted lift's drop is the good one.
+    final improved =
+        change != null &&
+        (lift.progress.lowerIsBetter ? change < 0 : change > 0);
+    // Assistance never shows a sign: it reads as more or less of it.
     final changeText =
         change == null || change == 0
             ? null
+            : lift.progress.lowerIsBetter
+            ? '${formatAnalyticsWeight(change.abs(), unit)} '
+                '${change < 0 ? 'less' : 'more'} assist'
             : '${change > 0 ? '+' : '−'}'
                 '${formatProgressValue(change.abs(), metric, fallback, unit)}';
     final changeColor =
-        change != null && change > 0
-            ? successColor(context)
-            : textSecondaryColor(context);
+        improved ? successColor(context) : textSecondaryColor(context);
     final changeLabel = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (changeText != null) ...[
           Icon(
-            change! > 0 ? LucideIcons.trendingUp : LucideIcons.trendingDown,
+            improved ? LucideIcons.trendingUp : LucideIcons.trendingDown,
             size: 14,
             color: changeColor,
           ),

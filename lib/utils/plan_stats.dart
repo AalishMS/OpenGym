@@ -1,5 +1,6 @@
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
+import '../services/statistics_analytics_service.dart';
 
 /// Rolled-up training history for one plan.
 ///
@@ -52,7 +53,9 @@ class PlanStat {
         if (last == null || session.date.isAfter(last)) last = session.date;
         for (final exercise in session.exercises) {
           for (final set in exercise.sets) {
-            volume += (set.weight * set.reps).round();
+            // Assistance adds no load, as in Stats.
+            volume +=
+                (StatisticsAnalyticsService.loadOf(set) * set.reps).round();
           }
         }
       }
