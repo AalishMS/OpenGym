@@ -9,7 +9,7 @@ import 'training_block_restore.dart';
 /// Called inside the caller's exclusive mutation. Explicit failures roll back;
 /// interruption is recovered by the shared replacement journal at startup.
 Future<void> installTrainingPlansUnderGate({
-  required String ownerId,
+  required String? ownerId,
   required Map<String, WorkoutPlan> plans,
   Map<String, String> startingWeekIds = const {},
   Split? split,

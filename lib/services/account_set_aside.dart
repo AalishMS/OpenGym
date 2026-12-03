@@ -13,9 +13,7 @@ import 'hive_service.dart';
 import 'training_block_graph.dart';
 import 'training_recovery_snapshots.dart';
 
-/// The key a local-only cache files its active split under (see
-/// `HiveService.readTrainingGraph`). No account has it.
-const String kLocalPreferenceKey = 'local';
+export 'hive_service.dart' show kLocalPreferenceKey;
 
 /// How much the local cache holds that the server has not accepted yet.
 class PendingChanges {
@@ -264,39 +262,170 @@ class SetAsideCopy {
 /// a native file written and flushed beside the Hive boxes, then renamed into
 /// place, or an IndexedDB entry on the web. An interrupted write leaves the
 /// previous copy whole. Only the owner's own sign-in on this device reads one.
+///
+/// An owner can have a few copies. A copy that can't be read is never
+/// overwritten or deleted, since it may be the only record of something; the
+/// next copy goes beside it, and restoring takes every copy that reads.
 abstract final class AccountSetAside {
-  static String path(String ownerId) =>
-      TrainingRecoverySnapshots.path('set-aside', Uri.encodeComponent(ownerId));
+  static const SetAsideStore _store = SetAsideStore('set-aside');
 
-  static Future<bool> exists(String ownerId) =>
-      TrainingRecoverySnapshots.exists(path(ownerId));
+  static String path(String ownerId) => _store.path(ownerId);
 
-  static Future<SetAsideCopy?> read(String ownerId) async {
-    final location = path(ownerId);
-    if (!await TrainingRecoverySnapshots.exists(location)) return null;
-    final copy = SetAsideCopy.fromJson(
-      Map<String, dynamic>.from(
-        jsonDecode(await TrainingRecoverySnapshots.read(location)) as Map,
-      ),
-    );
-    if (copy.ownerId != ownerId) {
-      throw StateError('The set-aside copy belongs to another account.');
+  static Future<bool> exists(String ownerId) => _store.exists(ownerId);
+
+  /// Every copy of [ownerId]'s that reads, as one, or null when none does.
+  static Future<SetAsideCopy?> read(String ownerId) => _store.read(ownerId);
+
+  /// Saves [copy] over the copy already set aside for the same account.
+  static Future<void> save(SetAsideCopy copy) => _store.save(copy);
+
+  /// Hands each copy of [ownerId]'s that reads to [restore], oldest first,
+  /// and removes it once [restore] returns. A copy that can't be read stays.
+  static Future<void> restore(
+    String ownerId,
+    Future<void> Function(SetAsideCopy copy) restore,
+  ) => _store.restore(ownerId, restore);
+
+  static Future<void> remove(String ownerId) => _store.remove(ownerId);
+}
+
+/// Splits that came from local-only use but didn't fit in the account: an
+/// account holds at most five live splits, and the server refuses a sixth.
+/// They wait here, owned by the account and still unsynced, and are put back
+/// once the account has room (see `AdoptLocalData.bringBackWaitingSplits`).
+/// Each is a whole split: its plans, workouts, blocks, weeks and progress.
+abstract final class WaitingSplits {
+  static const SetAsideStore _store = SetAsideStore('waiting-splits');
+
+  static Future<bool> exists(String ownerId) => _store.exists(ownerId);
+
+  static Future<SetAsideCopy?> read(String ownerId) => _store.read(ownerId);
+
+  static Future<void> save(SetAsideCopy copy) => _store.save(copy);
+
+  /// Replaces what waits for [ownerId] with [copy], or removes it when
+  /// [copy] holds no split.
+  static Future<void> replace(String ownerId, SetAsideCopy? copy) async {
+    await _store.remove(ownerId, onlyReadable: true);
+    if (copy != null && copy.graph.splits.isNotEmpty) await _store.save(copy);
+  }
+}
+
+/// Copies of an account's rows kept off the live cache, a few per owner.
+class SetAsideStore {
+  const SetAsideStore(this.kind);
+
+  /// Names the directory (or IndexedDB prefix) the copies live in.
+  final String kind;
+
+  /// Copies that can't be read, kept beside the newer ones, before saving
+  /// gives up. Reaching it takes that many corrupt files in a row.
+  static const int maxCopies = 8;
+
+  String path(String ownerId, [int index = 0]) =>
+      TrainingRecoverySnapshots.path(
+        kind,
+        Uri.encodeComponent(index == 0 ? ownerId : '$ownerId~$index'),
+      );
+
+  Future<bool> exists(String ownerId) async {
+    for (var index = 0; index < maxCopies; index++) {
+      if (await TrainingRecoverySnapshots.exists(path(ownerId, index))) {
+        return true;
+      }
     }
-    return copy;
+    return false;
   }
 
-  /// Saves [copy] over any copy already set aside for the same account.
-  static Future<void> save(SetAsideCopy copy) async {
-    final existing = await read(copy.ownerId);
-    final merged = existing == null ? copy : copy.over(existing);
-    await TrainingRecoverySnapshots.write(
-      path(copy.ownerId),
-      jsonEncode(merged.toJson()),
-    );
+  /// [ownerId]'s copies that read, each with where it is, oldest slot first.
+  Future<List<(String, SetAsideCopy)>> _readable(String ownerId) async {
+    final copies = <(String, SetAsideCopy)>[];
+    for (var index = 0; index < maxCopies; index++) {
+      final location = path(ownerId, index);
+      if (!await TrainingRecoverySnapshots.exists(location)) continue;
+      final copy = await _tryRead(location);
+      if (copy == null) continue;
+      if (copy.ownerId != ownerId) {
+        throw StateError('The set-aside copy belongs to another account.');
+      }
+      copies.add((location, copy));
+    }
+    return copies;
   }
 
-  static Future<void> remove(String ownerId) async {
-    final location = path(ownerId);
+  static Future<SetAsideCopy?> _tryRead(String location) async {
+    try {
+      return SetAsideCopy.fromJson(
+        Map<String, dynamic>.from(
+          jsonDecode(await TrainingRecoverySnapshots.read(location)) as Map,
+        ),
+      );
+    } on Object {
+      // Kept as it is: it may be the only record of something.
+      return null;
+    }
+  }
+
+  Future<SetAsideCopy?> read(String ownerId) async {
+    SetAsideCopy? merged;
+    for (final (_, copy) in await _readable(ownerId)) {
+      merged = merged == null ? copy : copy.over(merged);
+    }
+    return merged;
+  }
+
+  /// Merges [copy] into the first copy of its owner that reads, or writes it
+  /// in the first free slot. A copy that can't be read is stepped over.
+  Future<void> save(SetAsideCopy copy) async {
+    final owner = copy.ownerId;
+    for (var index = 0; index < maxCopies; index++) {
+      final location = path(owner, index);
+      if (await TrainingRecoverySnapshots.exists(location)) {
+        final existing = await _tryRead(location);
+        if (existing == null) continue;
+        if (existing.ownerId != owner) {
+          throw StateError('The set-aside copy belongs to another account.');
+        }
+        await TrainingRecoverySnapshots.write(
+          location,
+          jsonEncode(copy.over(existing).toJson()),
+        );
+        return;
+      }
+      await TrainingRecoverySnapshots.write(
+        location,
+        jsonEncode(copy.toJson()),
+      );
+      return;
+    }
+    throw StateError('Too many unreadable set-aside copies.');
+  }
+
+  Future<void> restore(
+    String ownerId,
+    Future<void> Function(SetAsideCopy copy) restore,
+  ) async {
+    for (final (location, copy) in await _readable(ownerId)) {
+      await restore(copy);
+      await _removeAt(location);
+    }
+  }
+
+  /// Removes [ownerId]'s copies; with [onlyReadable], a copy that can't be
+  /// read stays.
+  Future<void> remove(String ownerId, {bool onlyReadable = false}) async {
+    for (var index = 0; index < maxCopies; index++) {
+      final location = path(ownerId, index);
+      if (onlyReadable &&
+          await TrainingRecoverySnapshots.exists(location) &&
+          await _tryRead(location) == null) {
+        continue;
+      }
+      await _removeAt(location);
+    }
+  }
+
+  static Future<void> _removeAt(String location) async {
     for (final candidate in [location, '$location.pending']) {
       await TrainingRecoverySnapshots.remove(candidate);
     }

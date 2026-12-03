@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -81,10 +82,14 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    // The account has no splits on the server unless a test says otherwise.
+    AdoptLocalData.accountSplitIds = (_) async => <String>{};
     LocalOnlyMode.active.value = false;
     await storage.open(includeSplits: true);
   });
   tearDown(() async {
+    AdoptLocalData.debugAfterSetAside = null;
     if (SupabaseService.currentUserId != null) {
       await SupabaseService.signOut();
     }
@@ -517,6 +522,128 @@ void main() {
       await LocalOnlyMode.end();
       await LocalOnlyMode.load();
       expect(LocalOnlyMode.active.value, isFalse);
+    });
+  });
+
+  group('an interrupted handover', () {
+    test('drops the pull cursors before any row, and a sign-in over the '
+        'cleared cache never overwrites the account workspace', () async {
+      final a = _uuid.v4();
+      await signIn(a);
+      await seedAccount(a);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('splits_last_pulled', '5');
+      await prefs.setString('training_full_pull_$a', '2026-03-01T00:00:00Z');
+      var checked = false;
+      AdoptLocalData.debugAfterSetAside = () async {
+        // The rows are still here, the cursors already gone.
+        expect(HiveService.getAllSplitsRaw(), isNotEmpty);
+        expect(prefs.getString('splits_last_pulled'), isNull);
+        expect(prefs.getString('training_full_pull_$a'), isNull);
+        checked = true;
+      };
+      await AdoptLocalData.signOut();
+      expect(checked, isTrue);
+      AdoptLocalData.debugAfterSetAside = null;
+
+      // As if the app stopped once the rows were gone, before the owner was
+      // forgotten: the account signs in again over an empty cache.
+      await prefs.setString('lastUserId', a);
+      await signIn(a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      final split = HiveService.getSplits().single;
+      expect(split.id, defaultSplitIdForUser(a));
+      // Provisional: the server's split, name and active choice win.
+      expect(split.updatedAt, isNull);
+      expect(HiveService.getSplitPreference(a)!.updatedAt, isNull);
+    });
+
+    test('keeps a save that lands while the copy is set aside, for its '
+        'account', () async {
+      final a = _uuid.v4();
+      await signIn(a);
+      final seeded = await seedAccount(a, unsyncedWorkout: true);
+      final late = HiveService.getSessionById(
+        seeded.session,
+      )!.copyWith(id: _uuid.v4(), dirty: true);
+      AdoptLocalData.debugAfterSetAside = () async {
+        AdoptLocalData.debugAfterSetAside = null;
+        await HiveService.putSessionRaw(late);
+      };
+      await AdoptLocalData.signOut();
+      final kept = HiveService.getSessionById(late.id!)!;
+      expect(kept.userId, a);
+      expect(HiveService.getSessionById(seeded.session), isNull);
+
+      // The next preparation sets it aside with the rest.
+      await LocalOnlyMode.start();
+      await AdoptLocalData.prepareLocalOnly();
+      expect(HiveService.getSessionById(late.id!), isNull);
+      final copy = await AccountSetAside.read(a);
+      expect(
+        copy!.graph.sessions.map((s) => s.id),
+        containsAll([seeded.session, late.id]),
+      );
+    });
+
+    test('finishes a write the app stopped in before setting the copy '
+        'aside', () async {
+      final a = _uuid.v4();
+      await signIn(a);
+      final seeded = await seedAccount(a);
+      final graph = HiveService.readTrainingGraph(ownerId: a);
+      final added = HiveService.getSessionById(
+        seeded.session,
+      )!.copyWith(id: _uuid.v4(), dirty: true);
+      await expectLater(
+        TrainingBlockRestore(
+          onPhase: (phase) async {
+            if (phase == 'plans') throw StateError('The app stopped.');
+          },
+        ).replace(
+          graph: graph.copyWith(sessions: [...graph.sessions, added]),
+          stampRecords: false,
+        ),
+        throwsStateError,
+      );
+      expect(HiveService.getSessionById(added.id!), isNull);
+
+      await AdoptLocalData.signOut();
+      final copy = await AccountSetAside.read(a);
+      expect(copy!.graph.sessions.map((s) => s.id), contains(added.id));
+      expect(
+        await TrainingRecoverySnapshots.exists(
+          TrainingBlockRestore().snapshotPath(a),
+        ),
+        isFalse,
+      );
+    });
+
+    test('an unreadable set-aside copy is kept, and blocks no sign-out or '
+        'sign-in', () async {
+      final a = _uuid.v4();
+      final b = _uuid.v4();
+      await TrainingRecoverySnapshots.write(
+        AccountSetAside.path(a),
+        'not a copy',
+      );
+      await signIn(a);
+      final seeded = await seedAccount(a, unsyncedWorkout: true);
+      await AdoptLocalData.signOut();
+
+      // Another account, and local-only use, still take the device.
+      await AdoptLocalData.prepareLocalForUser(b);
+      await AdoptLocalData.signOut();
+      await LocalOnlyMode.start();
+      await AdoptLocalData.prepareLocalOnly();
+
+      await signIn(a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      expect(HiveService.getSessionById(seeded.session)!.dirty, isTrue);
+      expect(
+        await TrainingRecoverySnapshots.read(AccountSetAside.path(a)),
+        'not a copy',
+      );
     });
   });
 }

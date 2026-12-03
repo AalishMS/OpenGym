@@ -102,9 +102,7 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
               children: [
                 Text(
                   _isRename ? 'Rename split' : 'New split',
-                  style: Theme.of(
-                    context,
-                  ).dialogTheme.titleTextStyle,
+                  style: Theme.of(context).dialogTheme.titleTextStyle,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
@@ -168,6 +166,19 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
   }
 }
 
+/// Splits from this device that didn't fit in the account, as Manage splits
+/// explains them.
+String waitingSplitsMessage(List<String> names) {
+  final list =
+      names.length == 1
+          ? names.single
+          : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  return 'Kept on this device: $list. An account holds at most '
+      '${SplitProvider.maxSplits} splits, so '
+      '${names.length == 1 ? "it's" : "they're"} added when yours has room. '
+      'Delete a split to make room.';
+}
+
 class _ManageSplitsDialog extends StatelessWidget {
   final BuildContext hostContext;
 
@@ -190,9 +201,7 @@ class _ManageSplitsDialog extends StatelessWidget {
                 children: [
                   Text(
                     'Manage splits',
-                    style: Theme.of(
-                      context,
-                    ).dialogTheme.titleTextStyle,
+                    style: Theme.of(context).dialogTheme.titleTextStyle,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
@@ -201,6 +210,16 @@ class _ManageSplitsDialog extends StatelessWidget {
                       context,
                     ).textTheme.bodySmall?.copyWith(color: textSecondary),
                   ),
+                  if (provider.waitingSplitNames.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      waitingSplitsMessage(provider.waitingSplitNames),
+                      key: const ValueKey('waiting-splits'),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: textSecondary),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   Flexible(
                     child: SingleChildScrollView(

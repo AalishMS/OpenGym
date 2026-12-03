@@ -30,6 +30,7 @@ void main() async {
   useBundledFonts();
 
   bool showIntro = false;
+  var storageReady = false;
   try {
     showIntro = await loadIntroPending();
     // Needs the intro flag just recorded: an installation from before the
@@ -41,6 +42,7 @@ void main() async {
       LocalOnlyMode.load(),
     ]);
     await SyncService.instance.restoreNegotiatedSchemas();
+    storageReady = true;
     await AdoptLocalData.prepareLocal();
   } catch (e) {
     debugPrint('Local startup error: $e');
@@ -58,6 +60,17 @@ void main() async {
               () => exportTrainingSafetyCopy(
                 e is TrainingPreparationException ? e.safetySnapshotPath : null,
               ),
+          // Local-only use is remembered, so without a way out this screen
+          // would greet every launch.
+          onLeaveLocalOnly:
+              storageReady &&
+                      LocalOnlyMode.active.value &&
+                      SupabaseService.isConfigured
+                  ? () async {
+                    await LocalOnlyMode.end();
+                    runApp(MyApp(showIntro: showIntro));
+                  }
+                  : null,
         ),
       ),
     );

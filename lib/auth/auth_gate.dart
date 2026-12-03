@@ -229,6 +229,12 @@ class _AuthGateState extends State<AuthGate> {
       final recovering =
           _recoveringPassword && session.user.id == _recoveryUserId;
       _showedRecovery = recovering;
+      // A reset link opened in local-only use signs in to that account, and
+      // the app under the recovery screen would adopt this device's data
+      // into it before the new password is saved. So the app isn't built
+      // until the reset is done; cancelling it returns to local-only use
+      // with nothing moved.
+      final holdApp = recovering && LocalOnlyMode.active.value;
       return SurfaceFade(
         identity:
             recovering ? 'password-recovery:${session.user.id}' : 'signed-in',
@@ -247,10 +253,11 @@ class _AuthGateState extends State<AuthGate> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    KeyedSubtree(
-                      key: const ValueKey('signed-in-content'),
-                      child: widget.child,
-                    ),
+                    if (!holdApp)
+                      KeyedSubtree(
+                        key: const ValueKey('signed-in-content'),
+                        child: widget.child,
+                      ),
                     // Floats over the app rather than pushing every screen
                     // down.
                     FloatingNoticeHost(
@@ -309,8 +316,14 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     context.read<SplitProvider>().loadSplits();
     context.read<WorkoutPlanProvider>().loadPlans();
     context.read<WorkoutSessionProvider>().loadSessions();
+    final notice = AdoptLocalData.takeAdoptionNotice();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(AdoptLocalData.syncInBackground());
+      if (notice != null && mounted) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(notice)));
+      }
     });
   }
 
@@ -343,6 +356,14 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
             onRetry: () async {
               setState(() => _ready = _prepare());
             },
+            // Local-only use is remembered, so a failure here would greet
+            // every launch. Signing in instead is a way out.
+            onLeaveLocalOnly:
+                LocalOnlyMode.active.value &&
+                        SupabaseService.isConfigured &&
+                        SupabaseService.currentUserId == null
+                    ? LocalOnlyMode.end
+                    : null,
             onExport:
                 () => exportTrainingSafetyCopy(
                   error is TrainingPreparationException

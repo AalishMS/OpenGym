@@ -508,7 +508,7 @@ class TrainingBlockRestore {
     await checkpoint(payload, 'progress');
     if (graph.activeSplitId case final active?) {
       await HiveService.setActiveSplitForRecovery(
-        owner ?? 'local',
+        HiveService.preferenceKey(owner),
         active,
         DateTime.parse(payload['preferenceUpdatedAt'] as String),
       );

@@ -2,6 +2,10 @@ import 'package:hive/hive.dart';
 
 part 'split.g.dart';
 
+/// The most live splits an account (or a device without one) can have. The
+/// server enforces it for accounts.
+const int kMaxSplits = 5;
+
 @HiveType(typeId: 6)
 class Split extends HiveObject {
   @HiveField(0)

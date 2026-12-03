@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:gymapp/app_shell.dart';
+import 'package:gymapp/auth/data_preparation_failure.dart';
 import 'package:gymapp/auth/auth_gate.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/providers/settings_provider.dart';
@@ -26,12 +27,15 @@ import 'package:gymapp/services/local_only_mode.dart';
 import 'package:gymapp/services/supabase_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_bottom_nav.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
 const _userId = '00000000-0000-4000-8000-0000000000c1';
+const _recoveryLink =
+    'io.opengym.app://reset-password/#access_token=test-token&refresh_token=refresh-token&expires_in=3600&token_type=bearer&type=recovery';
 const _signInLink =
     'io.opengym.app://callback/#access_token=test-token&refresh_token=refresh-token&expires_in=3600&token_type=bearer&type=signup';
 
@@ -51,22 +55,39 @@ void main() {
       httpClient: MockClient((request) async {
         requests.add(request);
         if (!online) throw http.ClientException('No connection', request.url);
+        final user = {
+          'id': _userId,
+          'aud': 'authenticated',
+          'role': 'authenticated',
+          'email': 'person@example.com',
+          'created_at': '2026-01-01T00:00:00Z',
+          'app_metadata': <String, dynamic>{},
+          'user_metadata': <String, dynamic>{},
+        };
         if (request.url.path.endsWith('/user')) {
+          return http.Response(jsonEncode(user), 200);
+        }
+        if (request.url.path.endsWith('/token')) {
           return http.Response(
             jsonEncode({
-              'id': _userId,
-              'aud': 'authenticated',
-              'role': 'authenticated',
-              'email': 'person@example.com',
-              'created_at': '2026-01-01T00:00:00Z',
-              'app_metadata': <String, dynamic>{},
-              'user_metadata': <String, dynamic>{},
+              'access_token': 'test-token',
+              'token_type': 'bearer',
+              'expires_in': 3600,
+              'refresh_token': 'refresh-token',
+              'user': user,
             }),
             200,
+            headers: {'content-type': 'application/json'},
           );
         }
         if (request.url.path.startsWith('/rest/')) {
-          return http.Response('[]', 200);
+          // An empty database: the account has nothing yet.
+          return http.Response(
+            '[]',
+            200,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
         }
         return http.Response('{}', 200);
       }),
@@ -217,6 +238,134 @@ void main() {
       expect(plan.dirty, isTrue);
       expect(HiveService.getSplits().single.userId, _userId);
       expect(LocalOnlyMode.active.value, isFalse);
+      await closeStorageWithFrames(tester, storage.close);
+    });
+  });
+
+  group('in local-only use', () {
+    /// Local-only use with a plan of the device's own, open in the app.
+    Future<String> openWithLocalPlan(WidgetTester tester) async {
+      const planId = '00000000-0000-4000-8000-0000000000d2';
+      await tester.runAsync(() async {
+        await LocalOnlyMode.start();
+        await AdoptLocalData.prepareLocal();
+        await HiveService.putPlanRaw(
+          WorkoutPlan(
+            id: planId,
+            name: 'Legs',
+            exercises: [],
+            splitId: HiveService.getSplits().single.id,
+            updatedAt: DateTime.utc(2026, 3, 1),
+            dirty: true,
+          ),
+        );
+        await TrainingBlockMigration().normalize(ownerId: null);
+      });
+      await tester.pumpWidget(appHost());
+      await pumpUntil(tester, showsApp);
+      return planId;
+    }
+
+    testWidgets('a password reset link moves nothing into the account until '
+        'the new password is saved, and cancelling it keeps local-only use', (
+      tester,
+    ) async {
+      final planId = await openWithLocalPlan(tester);
+
+      online = true;
+      await tester.runAsync(
+        () => SupabaseService.auth.getSessionFromUrl(Uri.parse(_recoveryLink)),
+      );
+      await pumpUntil(
+        tester,
+        () => find.text('Choose a new password').evaluate().isNotEmpty,
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // The app isn't built under the recovery screen, so nothing adopted.
+      expect(find.byType(AuthenticatedHome), findsNothing);
+      expect(HiveService.getPlanById(planId)!.userId, isNull);
+      expect(LocalOnlyMode.active.value, isTrue);
+
+      await tester.tap(find.text('Cancel password reset'));
+      await pumpUntil(tester, showsApp);
+      expect(SupabaseService.currentUserId, isNull);
+      expect(HiveService.getPlanById(planId)!.userId, isNull);
+      expect(LocalOnlyMode.active.value, isTrue);
+      await closeStorageWithFrames(tester, storage.close);
+    });
+
+    testWidgets('signing in from Settings returns to the app with the '
+        "device's data in the account", (tester) async {
+      final planId = await openWithLocalPlan(tester);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBottomNav),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.ensureVisible(find.text('Sign in or create account'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Sign in or create account'));
+      await pumpUntil(
+        tester,
+        () => find.byType(LoginScreen).evaluate().isNotEmpty,
+      );
+
+      online = true;
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Email'),
+        'person@example.com',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Password'),
+        'password123',
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+      await pumpUntil(
+        tester,
+        () => HiveService.getPlanById(planId)?.userId == _userId,
+      );
+      await pumpUntil(
+        tester,
+        () => showsApp() && find.byType(LoginScreen).evaluate().isEmpty,
+      );
+      expect(HiveService.getPlanById(planId)!.dirty, isTrue);
+      expect(HiveService.getSplits().single.userId, _userId);
+      expect(LocalOnlyMode.active.value, isFalse);
+      await closeStorageWithFrames(tester, storage.close);
+    });
+
+    testWidgets('a failure to prepare the data offers to sign in instead', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await LocalOnlyMode.start();
+        final prefs = await SharedPreferences.getInstance();
+        // A replacement journal that can't be read.
+        await prefs.setString('training_restore_pending_offline', '{');
+      });
+      await tester.pumpWidget(appHost());
+      await pumpUntil(
+        tester,
+        () => find.byType(DataPreparationFailure).evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('Sign in instead'));
+      await pumpUntil(
+        tester,
+        () => find.byType(LoginScreen).evaluate().isNotEmpty,
+      );
+      expect(LocalOnlyMode.active.value, isFalse);
+      await tester.runAsync(() async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('training_restore_pending_offline');
+      });
       await closeStorageWithFrames(tester, storage.close);
     });
   });

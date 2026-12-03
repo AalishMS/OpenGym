@@ -69,7 +69,7 @@ class CoachApplier {
 
   Future<CoachApplyOutcome> apply(
     ValidatedProposal proposal, {
-    required String userId,
+    required String? userId,
     Map<String, String> startingWeekIds = const {},
   }) async {
     final outcome = await SyncService.instance.runExclusiveLocalMutation(() {
@@ -93,7 +93,7 @@ class CoachApplier {
   /// `updatedAt`.
   static CoachStaleReason? staleReason(
     CoachSnapshot snapshot, {
-    required String userId,
+    required String? userId,
   }) {
     if (HiveService.getActiveSplitId(userId) != snapshot.splitId) {
       return CoachStaleReason.activeSplitChanged;
@@ -113,7 +113,7 @@ class CoachApplier {
 
   Future<CoachApplyOutcome> _applyToActiveSplit(
     ValidatedProposal proposal,
-    String userId,
+    String? userId,
     Map<String, String> startingWeekIds,
   ) async {
     final splitId = proposal.snapshot.splitId;
@@ -209,7 +209,7 @@ class CoachApplier {
 
   Future<CoachApplyOutcome> _applyToNewSplit(
     ValidatedProposal proposal,
-    String userId,
+    String? userId,
   ) async {
     final target = SplitInstallTarget.prepare(
       requestedName: proposal.newSplitName!,

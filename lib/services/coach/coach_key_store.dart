@@ -55,7 +55,7 @@ class SecureCoachKeyStore implements CoachKeyStore {
   }) : _ownerId = ownerId,
        _storage = storage;
 
-  String get _name => 'coach_gemini_key_${_ownerId() ?? 'device'}';
+  String get _name => CoachKeySlots.nameFor(_ownerId());
 
   @override
   Future<String?> read() => _storage.read(key: _name);
@@ -65,4 +65,34 @@ class SecureCoachKeyStore implements CoachKeyStore {
 
   @override
   Future<void> delete() => _storage.delete(key: _name);
+}
+
+/// The Coach key slots as a whole, for the moments an account comes to or
+/// leaves this device. A slot is named after its owner: an account, or the
+/// device when there is no account.
+abstract final class CoachKeySlots {
+  /// Replaced in tests.
+  static FlutterSecureStorage storage = const FlutterSecureStorage();
+
+  static String nameFor(String? owner) =>
+      'coach_gemini_key_${owner ?? 'device'}';
+
+  /// Signing in from local-only use: the key pasted without an account moves
+  /// to [userId], so it needn't be pasted again. An account that already has
+  /// a key keeps its own, and the device key goes either way: no account
+  /// uses this device any more.
+  static Future<void> moveDeviceKeyTo(String userId) async {
+    final device = await storage.read(key: nameFor(null));
+    if (device == null) return;
+    final own = await storage.read(key: nameFor(userId));
+    if (own == null || own.isEmpty) {
+      await storage.write(key: nameFor(userId), value: device);
+    }
+    await storage.delete(key: nameFor(null));
+  }
+
+  /// Signing out removes [userId]'s key with its data. It is a credential,
+  /// not data, so nothing keeps it: the next sign-in asks for it again.
+  static Future<void> deleteFor(String userId) =>
+      storage.delete(key: nameFor(userId));
 }

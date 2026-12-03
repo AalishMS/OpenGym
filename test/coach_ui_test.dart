@@ -150,7 +150,7 @@ class _DeferredApplier extends CoachApplier {
   @override
   Future<CoachApplyOutcome> apply(
     ValidatedProposal proposal, {
-    required String userId,
+    required String? userId,
     Map<String, String> startingWeekIds = const {},
   }) {
     this.proposal = proposal;

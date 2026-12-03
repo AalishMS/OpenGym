@@ -23,7 +23,8 @@ Future<bool> confirmSignOut(
           title: 'Sign out?',
           content: const Text(
             'Your changes sync to your account first. Then your plans and '
-            'workouts are removed from this device, until you sign in again.',
+            'workouts are removed from this device until you sign in again, '
+            'and so is your Coach key.',
           ),
           actionLabel: 'Sign out',
           progressLabel: 'Syncing',
@@ -132,6 +133,7 @@ class _UnsyncedChangesDialogState extends State<UnsyncedChangesDialog> {
           ),
           TextButton(
             onPressed: _busy ? null : () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: errorColor(context)),
             child: const Text('Sign out anyway'),
           ),
           FilledButton(

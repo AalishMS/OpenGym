@@ -702,10 +702,13 @@ class _FakeSplitRepository extends SplitRepository {
   List<gym.Split> getSplits() => List.of(values);
 
   @override
-  SplitPreference? getPreference(String userId) => preference;
+  SplitPreference? getPreference(String? userId) => preference;
 
   @override
-  Future<void> setActive(String userId, String splitId) async {
-    preference = SplitPreference(userId: userId, activeSplitId: splitId);
+  Future<void> setActive(String? userId, String splitId) async {
+    preference = SplitPreference(
+      userId: userId ?? kLocalPreferenceKey,
+      activeSplitId: splitId,
+    );
   }
 }

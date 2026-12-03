@@ -40,16 +40,23 @@ Host tests cover the handover with a mocked auth server and an unreachable
 database. On a real installation and test accounts, check:
 
 - A fresh install in airplane mode: *Continue without account* opens the app,
-  a plan and a workout can be logged, and a restart (still offline) opens the
-  app again without the login screen.
+  a plan and a workout can be logged, splits can be created, renamed, switched
+  and deleted, a ready-made program installs, and a restart (still offline)
+  opens the app again without the login screen. Online, with a key saved, the
+  Coach answers and a proposal can be reviewed and applied.
 - From that local-only use, sign in to an account that already has plans and
   history on the server. After the first sync, both the account's data and the
-  device's data are present; a local split named like an existing one is
-  renamed *My Split (2)*. An account already at five splits refuses the extra
-  split, and its sync stops at *Couldn't sync* until a split is deleted; check
-  that deleting one lets everything upload.
+  device's data are present, the local active split is active, and the Coach
+  key saved without an account works without pasting it again; a local split
+  named like an existing one is renamed *My Split (2)*. With local splits that
+  don't fit (an account at four splits, three local ones): the snackbar says
+  how many are kept on the device, Manage splits names them, everything else
+  syncs, and deleting a split brings one back and uploads it.
+- Open a password-reset link while in local-only use, then cancel the reset:
+  the app returns to local-only use and no local plan reached the account.
 - Sign out with everything synced: the device's Hive boxes and
-  `training-*-<account>.json` files no longer hold the account's data.
+  `training-*-<account>.json` files no longer hold the account's data, and
+  the Coach asks for a key again after signing back in.
 - Log a workout offline, then sign out: the warning names it, *Try again*
   fails while offline, and *Sign out anyway* leaves a
   `training-set-aside-<account>.json` file. Sign in with another account and

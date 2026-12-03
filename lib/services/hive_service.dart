@@ -27,6 +27,10 @@ import 'training_block_migration.dart';
 import 'sync_service.dart';
 import 'workout_progression_service.dart';
 
+/// The key a cache with no account files its active split under. No account
+/// has it, so it never reaches sync; signing in adopts it.
+const String kLocalPreferenceKey = 'local';
+
 class HiveService {
   static const String trainingBlocksBox = 'training_blocks';
   static const String trainingWeeksBox = 'training_weeks';
@@ -223,7 +227,7 @@ class HiveService {
   static TrainingBlockGraph readTrainingGraph({required String? ownerId}) =>
       TrainingBlockGraph(
         ownerId: ownerId,
-        activeSplitId: getActiveSplitId(ownerId ?? 'local'),
+        activeSplitId: getActiveSplitId(ownerId),
         splits: getAllSplitsRaw(),
         plans: getAllPlansRaw(),
         sessions: getAllSessionsRaw(),
@@ -368,6 +372,14 @@ class HiveService {
     await _sessionsBox.flush();
   }
 
+  static Future<void> clearTrainingOperations() async {
+    if (Hive.isBoxOpen(trainingOperationsBox)) {
+      final box = Hive.box<dynamic>(trainingOperationsBox);
+      await box.clear();
+      await box.flush();
+    }
+  }
+
   static Future<void> clearTrainingData() async {
     if (Hive.isBoxOpen(trainingBlocksBox)) {
       await Hive.box<TrainingBlock>(trainingBlocksBox).clear();
@@ -470,8 +482,14 @@ class HiveService {
   static SplitPreference? getSplitPreference(String userId) =>
       _splitPreferencesBox.get(userId);
 
-  static String? getActiveSplitId(String userId) {
-    final preference = getSplitPreference(userId);
+  /// Where [owner]'s active split is filed: the account's id, or
+  /// [kLocalPreferenceKey] when there is no account (local-only use and the
+  /// offline-only build).
+  static String preferenceKey(String? owner) => owner ?? kLocalPreferenceKey;
+
+  /// [owner]'s active split, or the first live split when it has none.
+  static String? getActiveSplitId(String? owner) {
+    final preference = getSplitPreference(preferenceKey(owner));
     final split =
         preference == null ? null : getSplitById(preference.activeSplitId);
     if (split != null && split.deletedAt == null) return split.id;
@@ -619,14 +637,14 @@ class HiveService {
     await _splitPreferencesBox.put(userId, preference);
   }
 
-  static Future<void> setActiveSplit(String userId, String splitId) async {
+  static Future<void> setActiveSplit(String? owner, String splitId) async {
     final split = getSplitById(splitId);
     if (split == null || split.deletedAt != null) {
       throw StateError('The selected split is unavailable.');
     }
     await putSplitPreference(
       SplitPreference(
-        userId: userId,
+        userId: preferenceKey(owner),
         activeSplitId: splitId,
         updatedAt: SyncClock.now(),
         dirty: true,
@@ -635,10 +653,23 @@ class HiveService {
   }
 
   static Future<void> softDeleteSplit({
-    required String userId,
+    required String? userId,
     required String splitId,
     required String replacementSplitId,
-  }) => SyncService.instance.runExclusiveLocalMutation(() async {
+  }) => SyncService.instance.runExclusiveLocalMutation(
+    () => softDeleteSplitUnderGate(
+      userId: userId,
+      splitId: splitId,
+      replacementSplitId: replacementSplitId,
+    ),
+  );
+
+  /// [softDeleteSplit] for a caller that already holds the mutation gate.
+  static Future<void> softDeleteSplitUnderGate({
+    required String? userId,
+    required String splitId,
+    required String replacementSplitId,
+  }) async {
     if (splitId == replacementSplitId) {
       throw StateError('Choose a different replacement split.');
     }
@@ -647,7 +678,7 @@ class HiveService {
     if (active.length <= 1) {
       throw StateError('The last split cannot be deleted.');
     }
-    if (getSplitPreference(userId)?.activeSplitId == splitId) {
+    if (getSplitPreference(preferenceKey(userId))?.activeSplitId == splitId) {
       await setActiveSplit(userId, replacementSplitId);
     }
     // The parent is the durable deletion intent. Startup can finish every
@@ -697,7 +728,7 @@ class HiveService {
         p.copyWith(deletedAt: now, updatedAt: now, dirty: true),
       );
     }
-  });
+  }
 
   // ---------------------------------------------------------------------------
   // ONE-SHOT MIGRATION: int-keyed (box.add) -> id-keyed (box.put(id)) records,

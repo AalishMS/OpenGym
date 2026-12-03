@@ -34,7 +34,7 @@ class WorkoutPresetInstaller {
 
   Future<PresetInstallResult> install({
     required WorkoutPreset preset,
-    required String userId,
+    required String? userId,
     required int maxSplits,
   }) async {
     _validate(preset);

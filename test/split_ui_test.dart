@@ -877,7 +877,7 @@ class _FakeSplitRepository extends SplitRepository {
   List<gym.Split> getSplits() => List.of(values);
 
   @override
-  SplitPreference? getPreference(String userId) => preference;
+  SplitPreference? getPreference(String? userId) => preference;
 
   @override
   Future<void> upsertSplit(gym.Split split) async {
@@ -890,20 +890,23 @@ class _FakeSplitRepository extends SplitRepository {
   }
 
   @override
-  Future<void> setActive(String userId, String splitId) async {
-    preference = SplitPreference(userId: userId, activeSplitId: splitId);
+  Future<void> setActive(String? userId, String splitId) async {
+    preference = SplitPreference(
+      userId: userId ?? kLocalPreferenceKey,
+      activeSplitId: splitId,
+    );
   }
 
   @override
   Future<void> deleteSplit({
-    required String userId,
+    required String? userId,
     required String splitId,
     required String replacementSplitId,
   }) async {
     values.removeWhere((split) => split.id == splitId);
     if (preference.activeSplitId == splitId) {
       preference = SplitPreference(
-        userId: userId,
+        userId: userId ?? kLocalPreferenceKey,
         activeSplitId: replacementSplitId,
       );
     }
