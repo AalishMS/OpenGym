@@ -14,7 +14,7 @@ dependencies:
   provider: ^6.1.1
   shared_preferences: ^2.5.6
   google_fonts: ^9.0.0
-  lucide_icons_flutter: ^3.1.25
+  lucide_icons_flutter: ^4.0.5
   file_picker: ^8.1.6
   share_plus: ^10.1.4
   uuid: ^4.6.0
