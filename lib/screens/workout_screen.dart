@@ -23,6 +23,7 @@ import '../providers/workout_session_provider.dart';
 import '../repositories/training_block_repository.dart';
 import '../services/hive_service.dart';
 import '../services/plan_exercise_swap.dart';
+import '../services/running_timer_conflicts.dart';
 import '../services/live_record_tracker.dart';
 import '../services/sync_service.dart';
 import '../services/tutorial_preferences.dart';
@@ -114,6 +115,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   late final bool _ownsTraining;
   late final TrainingBlockRepository _structure;
   late final WorkoutProgressionService _progression;
+  late final RunningTimerConflicts _timerConflicts = RunningTimerConflicts(
+    writeSession:
+        (session) =>
+            context.read<WorkoutSessionProvider>().upsertSession(session),
+  );
   bool _boundaryShowing = false;
   bool _progressError = false;
   final ValueNotifier<DateTime> _now = ValueNotifier(DateTime.now());
@@ -644,7 +650,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       return;
     }
 
-    var other = await _otherRunningSession(current.id);
+    var other = await _timerConflicts.otherRunning(
+      current.id,
+      isActive: () => mounted,
+    );
     if (!mounted) return;
     while (other != null) {
       final conflict = other;
@@ -653,21 +662,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         conflict,
       );
       if (!switchWorkout || !mounted) return;
-      // Read again after the dialog so a notification action or sync cannot
-      // make us write an older copy of the other workout's sets.
-      final latest = HiveService.getSessionById(conflict.id!);
-      if (latest != null && latest.deletedAt == null && latest.isTimerRunning) {
-        final paused = latest.copyWith(
-          timerStartedAt: null,
-          durationSeconds: latest.elapsedSeconds(),
-        );
-        await context.read<WorkoutSessionProvider>().upsertSession(paused);
+      final paused = await _timerConflicts.pause(conflict);
+      if (paused != null) {
         await _updateTimerNotification(
           () => WorkoutTimerNotificationService.instance.pause(paused),
         );
       }
       if (!mounted) return;
-      other = await _otherRunningSession(current.id);
+      other = await _timerConflicts.otherRunning(
+        current.id,
+        isActive: () => mounted,
+      );
       if (!mounted) return;
     }
 
@@ -724,33 +729,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       }
     });
     if (mounted) setState(() {});
-  }
-
-  Future<WorkoutSession?> _otherRunningSession(String? currentId) async {
-    final other = HiveService.getRunningSession(excludingId: currentId);
-    if (other == null) return null;
-    WorkoutTimerNotificationSnapshot? snapshot;
-    try {
-      snapshot = await WorkoutTimerNotificationService.instance.snapshot();
-    } catch (error) {
-      // Hive still supports timers when notification controls are unavailable.
-      debugPrint('Could not read workout timer notification: $error');
-    }
-    if (!mounted) return null;
-    if (snapshot?.sessionId == other.id && !snapshot!.isRunning) {
-      // Pause/Stop can run in Android while Flutter is suspended. Apply that
-      // state before deciding whether an old Hive flag should block Start.
-      final latest = HiveService.getSessionById(other.id!);
-      if (latest != null && latest.deletedAt == null && latest.isTimerRunning) {
-        await context.read<WorkoutSessionProvider>().upsertSession(
-          latest.copyWith(
-            timerStartedAt: null,
-            durationSeconds: snapshot.accumulatedSeconds,
-          ),
-        );
-      }
-    }
-    return HiveService.getRunningSession(excludingId: currentId);
   }
 
   Future<void> _updateTimerNotification(Future<void> Function() update) async {
