@@ -13,6 +13,7 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/state_switcher.dart';
 import 'exercise_management_screen.dart';
+import 'login_screen.dart';
 import '../services/exercise_catalog.dart';
 import '../providers/coach_provider.dart';
 import '../providers/settings_provider.dart';
@@ -386,6 +387,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               _ActionRow(
                                 title: 'Sign out',
                                 onTap: () => _signOut(context),
+                              ),
+                            ],
+                          )
+                        else if (SupabaseService.isConfigured)
+                          // Using the app without an account.
+                          _SettingsGroup(
+                            title: 'Account',
+                            children: [
+                              _ActionRow(
+                                title: 'Sign in or create account',
+                                subtitle:
+                                    'Back up and sync. Your plans and workouts move into the account.',
+                                opensPage: true,
+                                onTap:
+                                    () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder:
+                                            (_) =>
+                                                const LoginScreen(asPage: true),
+                                      ),
+                                    ),
                               ),
                             ],
                           ),

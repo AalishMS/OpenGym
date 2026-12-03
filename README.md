@@ -179,8 +179,9 @@ account data is shown.
 
 ### Keep your data
 
-- **Offline first:** Hive stores training data on the device; an account is optional.
-- **Account sync:** Supabase email authentication and account-scoped sync, with offline changes queued for reconnect and last-write-wins conflict resolution.
+- **Offline first:** Hive stores training data on the device, and an account is optional. Choose *Continue without account* on the sign-in screen to use OpenGym on one device with no network; the choice is remembered. Managing splits, ready-made programs and the AI Coach need an account.
+- **Account sync:** Supabase email authentication and account-scoped sync, with offline changes queued for reconnect and last-write-wins conflict resolution. Signing in later from Settings moves what is on the device into the account.
+- **Shared devices:** signing out syncs first and then removes the account's data from the device. Changes that could not sync are set aside on the device for that account, never shown to another one, and sync when it signs in there again.
 - **Backup and restore:** export or import training data and settings.
 - **Android updates:** signed APK releases with in-app update checks.
 - Debug builds offer sample data for exploring the app; loading it replaces workouts in the active split.

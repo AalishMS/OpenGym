@@ -18,6 +18,7 @@ import 'providers/split_provider.dart';
 import 'providers/training_block_provider.dart';
 import 'services/hive_service.dart';
 import 'services/adopt_local_data.dart';
+import 'services/local_only_mode.dart';
 import 'services/supabase_service.dart';
 import 'services/sync_service.dart';
 import 'services/tutorial_preferences.dart';
@@ -34,7 +35,11 @@ void main() async {
     // Needs the intro flag just recorded: an installation from before the
     // system default keeps light instead of changing appearance on update.
     await SettingsProvider.resolveStoredThemeMode();
-    await Future.wait([HiveService.init(), SupabaseService.init()]);
+    await Future.wait([
+      HiveService.init(),
+      SupabaseService.init(),
+      LocalOnlyMode.load(),
+    ]);
     await SyncService.instance.restoreNegotiatedSchemas();
     await AdoptLocalData.prepareLocal();
   } catch (e) {

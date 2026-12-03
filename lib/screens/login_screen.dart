@@ -8,6 +8,7 @@ import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/spacing.dart';
 import '../widgets/app_button.dart';
+import '../widgets/app_header.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/state_switcher.dart';
@@ -19,10 +20,20 @@ class LoginScreen extends StatefulWidget {
   final VoidCallback? onPasswordRecovered;
   final String? initialError;
 
+  /// Offers *Continue without account*, which opens the app on this device
+  /// alone. Left null where the app is already open.
+  final Future<void> Function()? onContinueWithoutAccount;
+
+  /// Opened from Settings while using the app without an account: a page of
+  /// its own with a back control, saying where the device's data goes.
+  final bool asPage;
+
   const LoginScreen({
     this.passwordRecovery = false,
     this.onPasswordRecovered,
     this.initialError,
+    this.onContinueWithoutAccount,
+    this.asPage = false,
     super.key,
   });
 
@@ -166,6 +177,24 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _continueWithoutAccount() async {
+    if (_loading) return;
+    setState(() {
+      _error = null;
+      _message = null;
+    });
+    try {
+      await widget.onContinueWithoutAccount!();
+    } catch (error) {
+      debugPrint('Could not continue without an account: $error');
+      if (mounted) {
+        setState(
+          () => _error = 'Could not continue without an account. Try again.',
+        );
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (_loading) return;
     final email = _emailController.text.trim();
@@ -261,6 +290,10 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     return Scaffold(
       backgroundColor: backgroundColor(context),
+      appBar:
+          widget.asPage
+              ? AppHeader(leading: AppBackButton(enabled: !_loading))
+              : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -291,6 +324,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? 'Enter your account email to receive a reset link.'
                                 : _newPassword
                                 ? 'Save a new password for your account.'
+                                : widget.asPage
+                                ? 'The plans and workouts on this device move into your account.'
                                 : _isSignUp
                                 ? 'Sync your training across devices.'
                                 : 'Continue with your saved plans and history.',
@@ -502,6 +537,14 @@ class _LoginScreenState extends State<LoginScreen> {
                             _switchLabel,
                             key: ValueKey(_switchLabel),
                           ),
+                        ),
+                      ),
+                    if (widget.onContinueWithoutAccount != null)
+                      Collapsible(
+                        open: _mode == _LoginMode.signIn || _isSignUp,
+                        child: AppButton.text(
+                          label: 'Continue without account',
+                          onPressed: _loading ? null : _continueWithoutAccount,
                         ),
                       ),
                     if (_newPassword)
