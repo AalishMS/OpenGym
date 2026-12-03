@@ -111,6 +111,16 @@ class SyncRequiredException implements Exception {
   String toString() => 'SyncRequiredException($message)';
 }
 
+/// The account changed while a sync was running. Its own type, so that a
+/// row's own failure (a StateError, say) can be set aside without ever
+/// mistaking an account change for one.
+class _SyncAccountChanged implements Exception {
+  const _SyncAccountChanged();
+
+  @override
+  String toString() => 'The sync account changed.';
+}
+
 class _SyncAccount {
   final String id;
   final int generation;
@@ -119,7 +129,7 @@ class _SyncAccount {
       SupabaseService.currentUserId == id &&
       SupabaseService.accountGeneration == generation;
   void check() {
-    if (!current) throw StateError('The sync account changed.');
+    if (!current) throw const _SyncAccountChanged();
   }
 }
 
@@ -659,6 +669,7 @@ class SyncService {
         await _pull(
           table,
           account,
+          retryHeld: true,
           full:
               full ||
               table == 'exercise_definitions' ||
@@ -796,10 +807,14 @@ class SyncService {
     _ => '${table}_last_pulled',
   };
 
+  /// Pulls [table]. With [retryHeld] (the first pass of a sync, and only it)
+  /// an incremental pull first retries up to [heldRetryBatch] rows that could
+  /// not be applied before; a full pull reads them anyway.
   Future<void> _pull(
     String table,
     _SyncAccount account, {
     required bool full,
+    bool retryHeld = false,
   }) async {
     final prefs = await _checked(SharedPreferences.getInstance(), account);
     final cursor = prefs.getString(_cursorKey(table));
@@ -808,7 +823,9 @@ class SyncService {
     String? afterSequence;
     final idColumn = table == 'split_preferences' ? 'user_id' : 'id';
     // A full pull reads every row, the held ones included.
-    if (!full) await _retryHeldRows(table, idColumn, account);
+    if (!full && retryHeld) await _retryHeldRows(table, idColumn, account);
+    // The ids a full pull returned: a held row it did not return is gone.
+    final returned = <String>{};
     while (true) {
       var query = _db.from(table).select().eq('user_id', account.id);
       if (full) {
@@ -831,6 +848,7 @@ class SyncService {
       final rows = await _checked(request, account);
       for (final row in rows) {
         account.check();
+        if (full) returned.add('${row[idColumn]}');
         await _applyPulled(table, idColumn, row, account);
         // Past a row that could not be applied too: it is kept by id and
         // fetched again on every sync, so the rest of the table never waits
@@ -840,6 +858,19 @@ class SyncService {
       if (rows.length < _pageSize) break;
       afterId = rows.last[idColumn] as String;
       afterSequence = rows.last['server_seq'] as String;
+    }
+    if (full) {
+      final held = _pullRejected[account.id];
+      final prefix = '$table/';
+      final before = held?.length ?? 0;
+      held?.removeWhere(
+        (key, _) =>
+            key.startsWith(prefix) &&
+            !returned.contains(key.substring(prefix.length)),
+      );
+      if ((held?.length ?? 0) != before) {
+        await _checked(_saveRejected(account.id), account);
+      }
     }
     // Never below where it was: a full pull reads rows older than the cursor,
     // and _maxSequence only ever moves forward from it.
@@ -851,25 +882,44 @@ class SyncService {
   /// Applies one pulled row and keeps [_pullRejected] in step with it: a row
   /// that cannot be applied is remembered with its reason, and one that
   /// applies is forgotten, wherever it failed before.
+  /// [requeue] moves a row that still fails to the back of the queue, so the
+  /// next retry starts with ones not tried yet.
   Future<void> _applyPulled(
     String table,
     String idColumn,
     Map<String, dynamic> row,
-    _SyncAccount account,
-  ) async {
+    _SyncAccount account, {
+    bool requeue = false,
+  }) async {
     final key = '$table/${row[idColumn]}';
+    // Anything about the row itself, including a value of the wrong type
+    // (TypeError, ArgumentError) or a state its helpers refuse (StateError),
+    // holds this row only. An account change has its own type and still
+    // stops the sync, as do the network and local storage.
     final reason = await _rejection(
       () => _checked(_applyRow(table, row, account.id), account),
+      anyRowError: true,
     );
     final held = _pullRejected[account.id] ??= {};
-    final changed =
-        reason == null ? held.remove(key) != null : held[key] != reason;
-    if (reason != null) held[key] = reason;
+    var changed = false;
+    if (reason == null) {
+      changed = held.remove(key) != null;
+    } else {
+      changed = held[key] != reason || requeue;
+      if (requeue) held.remove(key);
+      held[key] = reason;
+    }
     if (changed) await _checked(_saveRejected(account.id), account);
   }
 
-  /// Fetches the rows of [table] that could not be applied before, by id, and
-  /// tries them again. A row the server no longer returns is forgotten.
+  /// How many held rows of one table a sync fetches again by id.
+  @visibleForTesting
+  static int heldRetryBatch = 100;
+
+  /// Fetches up to [heldRetryBatch] rows of [table] that could not be applied
+  /// before, by id, oldest first, and tries them again. One that still fails
+  /// goes to the back, so every held row comes round; one the server no
+  /// longer returns is forgotten. A sync runs this once per table.
   Future<void> _retryHeldRows(
     String table,
     String idColumn,
@@ -877,32 +927,28 @@ class SyncService {
   ) async {
     final held = _pullRejected[account.id];
     final prefix = '$table/';
-    final ids = [
-      for (final key in held?.keys ?? const <String>[])
-        if (key.startsWith(prefix)) key.substring(prefix.length),
-    ];
-    for (var start = 0; start < ids.length; start += 100) {
-      final batch = ids.sublist(
-        start,
-        start + 100 > ids.length ? ids.length : start + 100,
+    final batch =
+        [
+          for (final key in held?.keys ?? const <String>[])
+            if (key.startsWith(prefix)) key.substring(prefix.length),
+        ].take(heldRetryBatch).toList();
+    if (batch.isEmpty) return;
+    var query = _db.from(table).select().eq('user_id', account.id);
+    if (idColumn != 'user_id') query = query.inFilter(idColumn, batch);
+    final rows = await _checked(query, account);
+    final found = {for (final row in rows) '${row[idColumn]}'};
+    if (batch.any((id) => !found.contains(id))) {
+      held!.removeWhere(
+        (key, _) =>
+            key.startsWith(prefix) &&
+            batch.contains(key.substring(prefix.length)) &&
+            !found.contains(key.substring(prefix.length)),
       );
-      var query = _db.from(table).select().eq('user_id', account.id);
-      if (idColumn != 'user_id') query = query.inFilter(idColumn, batch);
-      final rows = await _checked(query, account);
-      final found = {for (final row in rows) '${row[idColumn]}'};
-      if (batch.any((id) => !found.contains(id))) {
-        held!.removeWhere(
-          (key, _) =>
-              key.startsWith(prefix) &&
-              batch.contains(key.substring(prefix.length)) &&
-              !found.contains(key.substring(prefix.length)),
-        );
-        await _checked(_saveRejected(account.id), account);
-      }
-      for (final row in rows) {
-        account.check();
-        await _applyPulled(table, idColumn, row, account);
-      }
+      await _checked(_saveRejected(account.id), account);
+    }
+    for (final row in rows) {
+      account.check();
+      await _applyPulled(table, idColumn, row, account, requeue: true);
     }
   }
 
@@ -910,10 +956,20 @@ class SyncService {
   /// rejected: validation here, a server error that concerns that row only,
   /// or a row this app cannot read. Anything else (the network, the account,
   /// an update being required) is rethrown and stops the whole sync.
-  Future<String?> _rejection(Future<void> Function() step) async {
+  ///
+  /// [anyRowError] also counts the errors a malformed row throws on the way
+  /// in (a cast, an argument, a refused state). Only applying a pulled row
+  /// asks for that; an upload of this device's own data that throws one is a
+  /// bug to surface, not a row to hide.
+  Future<String?> _rejection(
+    Future<void> Function() step, {
+    bool anyRowError = false,
+  }) async {
     try {
       await step();
       return null;
+    } on _SyncAccountChanged {
+      rethrow;
     } on SyncRowRejected catch (error) {
       return error.message;
     } on FormatException catch (error) {
@@ -921,6 +977,15 @@ class SyncService {
     } on PostgrestException catch (error) {
       if (!rejectsOnlyThisRow(error)) rethrow;
       return '${error.code}: ${error.message}';
+    } on TypeError catch (error) {
+      if (!anyRowError) rethrow;
+      return 'Unreadable row: $error';
+    } on ArgumentError catch (error) {
+      if (!anyRowError) rethrow;
+      return 'Unreadable row: ${error.message}';
+    } on StateError catch (error) {
+      if (!anyRowError) rethrow;
+      return error.message;
     }
   }
 
@@ -1021,22 +1086,23 @@ class SyncService {
     );
   }
 
-  /// Whether [block]'s length was changed on this device since it last had
-  /// the server's: only then is it this device's to send, and to weigh against
-  /// another device's. Without a record (the block was last synced by an older
-  /// app) a clock ahead of the server's is a stale stamp from a fast phone, not
-  /// a change made here.
-  bool _lengthChangedHere(TrainingBlock block) {
+  /// Whether [block]'s length differs from the server's as this device last
+  /// saw it. Null when the server has never sent this device the block: a
+  /// block an older app synced, or one the server does not have yet.
+  bool? _lengthChangedSinceSeen(TrainingBlock block) {
     final seen =
         block.userId == null ? null : _seenLengths[block.userId!]?[block.id];
-    if (seen != null) {
-      return seen.count != block.plannedWeekCount ||
-          !_sameInstant(seen.clock, block.plannedWeekCountUpdatedAt);
-    }
-    final clock = block.plannedWeekCountUpdatedAt;
-    return clock == null ||
-        !clock.isAfter(SyncClock.now().add(SyncClock.tolerance));
+    if (seen == null) return null;
+    return seen.count != block.plannedWeekCount ||
+        !_sameInstant(seen.clock, block.plannedWeekCountUpdatedAt);
   }
+
+  /// Whether this device sends [block]'s length: when it changed here since
+  /// the server's was last seen, or when the server has never sent the block
+  /// (every pull records the blocks the server has, so after one this means
+  /// the server does not have it yet).
+  bool _lengthChangedHere(TrainingBlock block) =>
+      _lengthChangedSinceSeen(block) ?? true;
 
   /// A refusal about the row itself: invalid data (SQLSTATE class 22), a
   /// broken constraint or link (class 23, which the triggers raise for an
@@ -1596,7 +1662,9 @@ class SyncService {
           block.userId == owner &&
           block.splitId == row['split_id'] &&
           block.deletedAt == null &&
-          ((block.dirty == true && _lengthChangedHere(block)) ||
+          // Without a record the server's length wins: a block an older app
+          // synced cannot tell a pending length change from a stale stamp.
+          ((block.dirty == true && _lengthChangedSinceSeen(block) == true) ||
               (remoteCount == null && block.plannedWeekCount != null))) {
         final localCount =
             block.plannedWeekCount ??

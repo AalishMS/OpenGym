@@ -714,25 +714,38 @@ class ReplicaApi {
           if (violation != null) return checkViolation(violation);
         }
         stored = Map<String, dynamic>.from(stored);
-        if (judgesEditTimes) {
-          // a_accept_insert, and keep_newest_row's acceptance of an edit.
-          if (old == null) {
-            stored['accepted_at'] = nextSequence();
-            if (table == 'training_blocks' &&
-                stored['planned_week_count_updated_at'] != null) {
-              stored['planned_week_count_accepted_at'] = stored['accepted_at'];
-            }
-          } else if (!kept && edits(stored, old)) {
-            stored['accepted_at'] = nextSequence();
-          } else {
-            stored['accepted_at'] = old['accepted_at'];
+        if (!judgesEditTimes) {
+          stored['server_seq'] =
+              stamp.add(const Duration(days: 1)).toIso8601String();
+        } else if (old == null) {
+          // a_accept_insert.
+          stored['accepted_at'] = nextSequence();
+          if (table == 'training_blocks' &&
+              stored['planned_week_count_updated_at'] != null) {
+            stored['planned_week_count_accepted_at'] = stored['accepted_at'];
           }
+          stored['server_seq'] = nextSequence();
+        } else {
+          // keep_newest_row stamps an accepted edit; the server owns the
+          // column, so anything else keeps the stored value.
+          stored['accepted_at'] =
+              !kept && edits(stored, old) ? nextSequence() : old['accepted_at'];
+          // touch_server_seq: a write that changes nothing moves nothing.
+          if (!edits(stored, old)) {
+            saved.add(old);
+            continue;
+          }
+          // A row stored before the migration is pinned to its last change
+          // before server_seq moves.
+          stored['accepted_at'] ??= old['server_seq'];
+          if (table == 'training_blocks' &&
+              stored['planned_week_count_accepted_at'] == null &&
+              stored['planned_week_count_updated_at'] != null) {
+            stored['planned_week_count_accepted_at'] = old['server_seq'];
+          }
+          stored['server_seq'] = nextSequence();
         }
         rows.removeWhere((r) => r[key] == row[key]);
-        stored['server_seq'] =
-            judgesEditTimes
-                ? nextSequence()
-                : stamp.add(const Duration(days: 1)).toIso8601String();
         rows.add(stored);
         saved.add(stored);
       }

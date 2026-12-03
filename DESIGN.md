@@ -586,8 +586,13 @@ clock rather than each phone's (`20261203130000_server_clock_conflicts.sql`):
   by running fast; at worst its edit counts as made when it arrived. A slow
   uncorrected clock still makes that phone's edits look older, which only the
   correction fixes. The length clock is judged the same way against its own
-  column, and a writer that omits or echoes it still ties. Rows stored before
-  the migration fall back to `server_seq`.
+  column, and a writer that omits or echoes it still ties. A row stored
+  before the migration has neither time and falls back to `server_seq`, which
+  holds still: a write that changes nothing (an upload that lost, or one that
+  sent what is stored) moves nothing at all, and the first write that does
+  change such a row (a rename, a merged length, a backfill) first pins its
+  acceptance times to the `server_seq` it had, so a stale fast stamp never
+  starts counting as recent.
 - Keeping the stamp as sent means an older app reads back exactly what it
   uploaded and marks it synced. The client mirrors the server: a pulled row's
   edit time is the same `least()` (only against a server that answers
@@ -598,9 +603,13 @@ clock rather than each phone's (`20261203130000_server_clock_conflicts.sql`):
   the server's on every pull, and its uploads (a rename, say) leave the length
   out, so they can neither undo a newer length set elsewhere nor revive a
   stale clock. A length changed here and not uploaded is weighed against the
-  server's, its clock judged no later than now. A block last synced by an
-  older app has no record, and then a clock ahead of the server's counts as
-  that app's stale stamp, not a change made here.
+  server's, its clock judged no later than now. A block the server has but
+  this device has no record of (last synced by an older app) always takes the
+  server's length: such a block cannot tell a pending length change from a
+  fast phone's stale stamp. Known limit: a length changed offline in 1.0.27
+  and still not uploaded when the app updates is lost; the rest of that
+  pending edit (a rename, say) still uploads. A block the server does not
+  have yet sends its length.
 - Stamps decide only against a change this device has not uploaded. A
   pulled row with no pending local change is applied as it is, because the
   server has already resolved every conflict since this device last saw it;
@@ -660,9 +669,15 @@ here, or that the server rejects with an error about that row (SQLSTATE class
 Rows whose split, block, plan or week had its own upload set aside wait
 without a request; a parent that only failed to arrive from the server does
 not hold back this device's rows under it. A pulled row this device cannot
-apply is kept by id with its reason (`sync_pull_rejected_<user>`), the cursor
-moves past it (and never backwards), and every sync fetches it again by id
-until it applies, when it is forgotten. The account row counts both kinds
+apply, including one too malformed to read (a cast or an argument that
+fails), is kept by id with its reason (`sync_pull_rejected_<user>`), the cursor
+moves past it (and never backwards), and it is fetched again by id until it
+applies, when it is forgotten. Each sync fetches at most 100 held rows per
+table, once, in its first pass, oldest first; one that still fails goes to the
+back, so every held row comes round without anyone tapping *Retry*. A full
+pull reads every row anyway, and forgets a held row the server no longer
+returns. Only an account change, the network and local storage stop the sync
+from inside a pulled row. The account row counts both kinds
 (*2 changes couldn't sync. Retry, or update OpenGym*) with *Retry*. Anything
 else (the network, the account, an update being required) still stops the
 sync and shows as retryable/upgrade-required, while Hive remains available for

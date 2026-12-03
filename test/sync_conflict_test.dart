@@ -174,6 +174,7 @@ void main() {
     await TrainingBlockMigration().normalize(ownerId: owner);
   });
   tearDown(() async {
+    SyncService.heldRetryBatch = 100;
     api.intercept = null;
     SyncClock.reset();
     await SupabaseService.signOut();
@@ -184,12 +185,15 @@ void main() {
       api.tables[table]!.singleWhere((r) => r['id'] == id);
 
   /// Writes [row] as another device's upload, accepted at [at]. With
-  /// [newLength] the block's length was part of that edit.
+  /// [newLength] the block's length was part of that edit. With
+  /// [beforeMigration] the row looks as it would if stored before
+  /// 20261203130000: no acceptance times, only `server_seq`.
   void remoteWrite(
     String table,
     Map<String, dynamic> row,
     DateTime at, {
     bool newLength = false,
+    bool beforeMigration = false,
   }) {
     final saved = serverClock;
     serverClock = at;
@@ -197,12 +201,48 @@ void main() {
     rows.removeWhere((r) => r['id'] == row['id']);
     final seq = api.nextSequence();
     rows.add({
-      ...row,
+      ...{
+        for (final e in row.entries)
+          if (e.key != 'accepted_at' &&
+              e.key != 'planned_week_count_accepted_at')
+            e.key: e.value,
+      },
       'server_seq': seq,
-      'accepted_at': seq,
-      if (newLength) 'planned_week_count_accepted_at': seq,
+      if (!beforeMigration) 'accepted_at': seq,
+      if (!beforeMigration && newLength) 'planned_week_count_accepted_at': seq,
     });
     serverClock = saved;
+  }
+
+  /// Another device's upload of [row] at [at], through the replica's own
+  /// rules (last-write-wins, acceptance times, no-op writes).
+  Future<Map<String, dynamic>> otherDeviceUploads(
+    String table,
+    Map<String, dynamic> row,
+    DateTime at,
+  ) async {
+    final saved = serverClock;
+    serverClock = at;
+    final request =
+        http.Request(
+            'POST',
+            Uri.parse('https://example.supabase.co/rest/v1/$table?select=*'),
+          )
+          ..headers['x-opengym-training-schema'] = '4'
+          ..headers['Prefer'] = 'resolution=merge-duplicates'
+          ..body = jsonEncode({
+            for (final e in row.entries)
+              if (e.key != 'server_seq' &&
+                  e.key != 'accepted_at' &&
+                  e.key != 'planned_week_count_accepted_at')
+                e.key: e.value,
+          });
+    final response = await api.handle(request);
+    serverClock = saved;
+    expect(response.statusCode, lessThan(300), reason: response.body);
+    return Map<String, dynamic>.from(
+      (jsonDecode(response.body) as List).single as Map,
+    );
   }
 
   Iterable<http.Request> posts(String table) => api.requests.where(
@@ -1005,5 +1045,264 @@ void main() {
       final restored = await stampOverA2030Row();
       expect(restored.isAfter(DateTime.utc(2030)), isTrue);
     });
+  });
+
+  group('rows stored before the migration', () {
+    test('a row keeps its time through an upload that loses', () async {
+      SyncClock.deviceNow = () => serverClock;
+      await SyncService.instance.syncNow();
+      // 1.0.27 an hour fast saved the plan before the migration.
+      final plan = serverRow('workout_plans', planId);
+      remoteWrite(
+        'workout_plans',
+        {
+          ...plan,
+          'name': 'Fast',
+          'data': {...plan['data'] as Map, 'name': 'Fast'},
+          'updated_at': firstSync.add(_hour).toIso8601String(),
+        },
+        firstSync,
+        beforeMigration: true,
+      );
+      final storedSeq = serverRow('workout_plans', planId)['server_seq'];
+      serverClock = firstSync.add(_minute * 15);
+      await HiveService.upsertPlan(
+        HiveService.getPlanById(planId)!.copyWith(name: 'Here'),
+      );
+      // Another device's stale copy arrives and loses; it moves nothing.
+      final stale = await otherDeviceUploads('workout_plans', {
+        ...serverRow('workout_plans', planId),
+        'name': 'Stale',
+        'updated_at': firstSync.subtract(_hour).toIso8601String(),
+      }, firstSync.add(_minute * 20));
+      expect(stale['name'], 'Fast');
+      expect(serverRow('workout_plans', planId)['server_seq'], storedSeq);
+      expect(serverRow('workout_plans', planId)['accepted_at'], isNull);
+      serverClock = firstSync.add(_minute * 30);
+      await SyncService.instance.syncNow();
+      expect(serverRow('workout_plans', planId)['name'], 'Here');
+      expect(HiveService.getPlanById(planId)!.name, 'Here');
+    });
+
+    test('a length keeps its time through a rename elsewhere', () async {
+      SyncClock.deviceNow = () => serverClock;
+      await SyncService.instance.syncNow();
+      final blockId = HiveService.getAllTrainingBlocksRaw().single.id;
+      final ahead = firstSync.add(_hour).toIso8601String();
+      remoteWrite(
+        'training_blocks',
+        {
+          ...serverRow('training_blocks', blockId),
+          'planned_week_count': 8,
+          'planned_week_count_updated_at': ahead,
+          'updated_at': ahead,
+        },
+        firstSync,
+        beforeMigration: true,
+      );
+      serverClock = firstSync.add(_minute * 5);
+      await SyncService.instance.syncNow();
+      expect(HiveService.getTrainingBlockById(blockId)!.plannedWeekCount, 8);
+      serverClock = firstSync.add(_minute * 10);
+      await TrainingBlockRepository(ownerId: () => owner).updateBlock(
+        splitId: splitId,
+        blockId: blockId,
+        name: HiveService.getTrainingBlockById(blockId)!.name,
+        weekCount: 4,
+      );
+      // The phone an hour fast renames the block, echoing its length.
+      final renamed = await otherDeviceUploads('training_blocks', {
+        ...serverRow('training_blocks', blockId),
+        'name': 'Renamed',
+        'updated_at': firstSync.add(_hour + _minute * 20).toIso8601String(),
+      }, firstSync.add(_minute * 20));
+      expect(renamed['name'], 'Renamed');
+      expect(
+        renamed['planned_week_count_accepted_at'],
+        serverRow('training_blocks', blockId)['planned_week_count_accepted_at'],
+      );
+      serverClock = firstSync.add(_minute * 30);
+      await SyncService.instance.syncNow();
+      await SyncService.instance.syncNow();
+      expect(serverRow('training_blocks', blockId)['planned_week_count'], 4);
+      expect(serverRow('training_blocks', blockId)['name'], 'Renamed');
+      expect(HiveService.getTrainingBlockById(blockId)!.plannedWeekCount, 4);
+      expect(SyncService.instance.status, SyncStatus.synced);
+    });
+
+    test('a pending block an older app synced takes the server\'s length, '
+        'even once its fast stamp is in the past', () async {
+      SyncClock.deviceNow = () => serverClock;
+      await SyncService.instance.syncNow();
+      final blockId = HiveService.getAllTrainingBlocksRaw().single.id;
+      // 1.0.27 two hours fast set 8 weeks at first sync and synced it, then
+      // renamed the block offline. Another device shortened it an hour
+      // later. Two hours after that this phone, upgraded, syncs: its stamp
+      // is now in the past but still later than the shorten.
+      final ahead = firstSync.add(_hour * 2);
+      remoteWrite(
+        'training_blocks',
+        {
+          ...serverRow('training_blocks', blockId),
+          'planned_week_count': 4,
+          'planned_week_count_updated_at':
+              firstSync.add(_hour).toIso8601String(),
+          'updated_at': firstSync.add(_hour).toIso8601String(),
+        },
+        firstSync.add(_hour),
+        newLength: true,
+      );
+      await HiveService.putTrainingBlockRaw(
+        HiveService.getTrainingBlockById(blockId)!.copyWith(
+          name: 'Renamed offline',
+          plannedWeekCount: 8,
+          plannedWeekCountUpdatedAt: ahead,
+          updatedAt: ahead,
+          dirty: true,
+        ),
+      );
+      await (await SharedPreferences.getInstance()).remove(
+        'sync_block_lengths_$owner',
+      );
+      SyncService.instance.forgetNegotiatedSchemas();
+      serverClock = firstSync.add(_hour * 3);
+      await SyncService.instance.syncNow();
+      expect(serverRow('training_blocks', blockId)['planned_week_count'], 4);
+      expect(serverRow('training_blocks', blockId)['name'], 'Renamed offline');
+      expect(HiveService.getTrainingBlockById(blockId)!.plannedWeekCount, 4);
+    });
+  });
+
+  group('pulled rows that cannot be applied, continued', () {
+    Map<String, dynamic> session(
+      String id, {
+      String? weekId,
+      Object? exercises,
+    }) {
+      final week = HiveService.getAllTrainingWeeksRaw().first;
+      final value = WorkoutSession(
+        id: id,
+        date: firstSync,
+        planName: 'Push',
+        planId: planId,
+        splitId: splitId,
+        userId: owner,
+        trainingWeekId: weekId ?? week.id,
+        weekNumber: week.number,
+        exercises: [],
+      );
+      return {
+        'id': id,
+        'user_id': owner,
+        'split_id': splitId,
+        'plan_id': planId,
+        'training_week_id': value.trainingWeekId,
+        'plan_name': 'Push',
+        'week_number': week.number,
+        'date': firstSync.toIso8601String(),
+        'data': {
+          ...value.toJson(),
+          if (exercises != null) 'exercises': exercises,
+        },
+        'updated_at': serverClock.toIso8601String(),
+        'deleted_at': null,
+      };
+    }
+
+    test(
+      'a malformed row is held, and the rest of the sync still runs',
+      () async {
+        await SyncService.instance.syncNow();
+        serverClock = firstSync.add(_minute);
+        remoteWrite(
+          'workout_sessions',
+          session('malformed', exercises: 'not a list'),
+          serverClock,
+        );
+        await HiveService.upsertPlan(
+          HiveService.getPlanById(planId)!.copyWith(name: 'Uploaded'),
+        );
+        serverClock = firstSync.add(_minute * 2);
+        await SyncService.instance.syncNow();
+        expect(serverRow('workout_plans', planId)['name'], 'Uploaded');
+        expect(HiveService.getSessionById('malformed'), isNull);
+        expect(
+          SyncService.instance.rejectedRows['workout_sessions/malformed'],
+          contains('Unreadable row'),
+        );
+        expect(SyncService.instance.status, SyncStatus.notAllSynced);
+      },
+    );
+
+    test('held rows are fetched again once per sync, a batch at a time, '
+        'and every one comes round', () async {
+      SyncService.heldRetryBatch = 2;
+      await SyncService.instance.syncNow();
+      serverClock = firstSync.add(_minute);
+      for (final id in ['h1', 'h2', 'h3']) {
+        remoteWrite(
+          'workout_sessions',
+          session(id, weekId: 'gone'),
+          serverClock,
+        );
+      }
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.rejectedCount, 3);
+      List<List<String>> retries() => [
+        for (final r in api.requests)
+          if (r.url.path.endsWith('/workout_sessions') &&
+              (r.url.queryParameters['id'] ?? '').startsWith('in.'))
+            r.url.queryParameters['id']!
+                .substring(4, r.url.queryParameters['id']!.length - 1)
+                .replaceAll('"', '')
+                .split(','),
+      ];
+      api.requests.clear();
+      await SyncService.instance.syncNow();
+      expect(retries(), [
+        ['h1', 'h2'],
+      ]);
+      api.requests.clear();
+      await SyncService.instance.syncNow();
+      expect(retries().single, contains('h3'));
+      // Fixed on the server without a newer server_seq; it clears on its own.
+      for (final id in ['h1', 'h2', 'h3']) {
+        final fixed = session(id);
+        serverRow('workout_sessions', id)
+          ..['training_week_id'] = fixed['training_week_id']
+          ..['data'] = fixed['data'];
+      }
+      for (var i = 0; i < 3; i++) {
+        await SyncService.instance.syncNow();
+      }
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(SyncService.instance.status, SyncStatus.synced);
+    });
+
+    test(
+      'a full pull forgets a held row the server no longer returns',
+      () async {
+        await SyncService.instance.syncNow();
+        final week = HiveService.getAllTrainingWeeksRaw().single;
+        serverClock = firstSync.add(_minute);
+        remoteWrite('training_weeks', {
+          ...serverRow('training_weeks', week.id),
+          'id': '00000000-0000-4000-8000-0000000000f1',
+          'block_id': '00000000-0000-4000-8000-0000000000f2',
+          'number': 9,
+        }, serverClock);
+        await SyncService.instance.syncNow();
+        expect(
+          SyncService.instance.rejectedRows.keys,
+          contains('training_weeks/00000000-0000-4000-8000-0000000000f1'),
+        );
+        api.tables['training_weeks']!.removeWhere(
+          (r) => r['id'] == '00000000-0000-4000-8000-0000000000f1',
+        );
+        await SyncService.instance.syncNow();
+        expect(SyncService.instance.rejectedRows, isEmpty);
+        expect(SyncService.instance.status, SyncStatus.synced);
+      },
+    );
   });
 }

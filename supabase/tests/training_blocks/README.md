@@ -204,7 +204,10 @@ tombstone precedence both ways, that an old client reads back its own stamp
 (so it does not re-upload), the duration clock, preferences and exercise
 definitions under the same rule, that `server_seq` is the write time, so a
 late row with an old stamp passes no cursor and a reader's cursor never skips a
-write that commits after it read, that `data` keys an older app
+write that commits after it read, that a write which changes nothing moves
+neither `server_seq` nor `accepted_at`, that rows stored before the migration
+(acceptance times NULL, set with every trigger off) keep their time through a
+losing upload and, for a block length, through a rename, that `data` keys an older app
 leaves out are kept (and null clears them), `public.sync_clock()` behind the
 schema fence, and the SQLSTATE class a single rejected row reports.
 `test_api.py`'s revision tie now uses a past stamp, because two future stamps
