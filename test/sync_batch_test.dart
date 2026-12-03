@@ -33,7 +33,7 @@ void main() {
   );
 
   Future<void> prepare() async {
-    api = ReplicaApi();
+    api = ReplicaApi()..clockAfterWrites = true;
     SyncService.instance.forgetNegotiatedSchemas();
     SharedPreferences.setMockInitialValues({});
     await storage.open(includeSplits: true);
@@ -282,8 +282,8 @@ void main() {
       expect(api.tables['workout_sessions'], hasLength(300));
     });
 
-    test('a batch that fails for any other reason stops the sync and sets '
-        'nothing aside', () async {
+    test('a batch that fails about the request itself stops the sync and '
+        'sets nothing aside', () async {
       await seedSessions(250);
       api.intercept = (request) async {
         if (request.method == 'POST' &&
@@ -298,6 +298,110 @@ void main() {
       expect(HiveService.getDirtySessions(), hasLength(250));
       // The first refusal ended it: nothing was bisected.
       expect(posts('workout_sessions'), hasLength(1));
+    });
+
+    test('an error only a batch can cause is split until each part goes '
+        'through, and nothing is set aside', () async {
+      await seedSessions(250);
+      const first = 'session-0010';
+      const second = 'session-0011';
+      var conflicts = 0;
+      api.intercept = (request) async {
+        // A trigger on one row touches the other: in one statement Postgres
+        // refuses the pair, alone each is fine.
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/workout_sessions') &&
+            request.body.contains('"id":"$first"') &&
+            request.body.contains('"id":"$second"')) {
+          conflicts++;
+          return api.failure(
+            500,
+            '21000',
+            'ON CONFLICT DO UPDATE command cannot affect row a second time',
+          );
+        }
+        return null;
+      };
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.status, SyncStatus.synced);
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(api.tables['workout_sessions'], hasLength(250));
+      expect(HiveService.getDirtySessions(), isEmpty);
+      expect(conflicts, inInclusiveRange(1, 8));
+      expect(
+        posts('workout_sessions').length,
+        lessThanOrEqualTo(ceilDiv(250, SyncService.uploadBatchRows) + 2 * 7),
+      );
+    });
+
+    test(
+      'a statement timeout on a heavy batch is split until the parts fit',
+      () async {
+        await seedSessions(250);
+        api.intercept = (request) async {
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/workout_sessions') &&
+              (jsonDecode(request.body) is List) &&
+              (jsonDecode(request.body) as List).length > 30) {
+            return api.failure(
+              500,
+              '57014',
+              'canceling statement due to statement timeout',
+            );
+          }
+          return null;
+        };
+        await SyncService.instance.syncNow();
+        expect(SyncService.instance.status, SyncStatus.synced);
+        expect(api.tables['workout_sessions'], hasLength(250));
+        expect(HiveService.getDirtySessions(), isEmpty);
+      },
+    );
+
+    test('which errors concern the whole request', () {
+      bool whole(String? code) => SyncService.failsWholeRequest(
+        PostgrestException(message: '', code: code),
+      );
+      for (final code in [
+        null,
+        'PT426',
+        'PGRST000',
+        'PGRST001',
+        'PGRST003',
+        'PGRST301',
+        'PGRST303',
+        'PGRST204',
+        '42703',
+        '42P01',
+        '08006',
+        '28000',
+        '53300',
+        '57P01',
+        'XX000',
+        '401',
+        '403',
+        '500',
+        '502',
+        '503',
+      ]) {
+        expect(whole(code), isTrue, reason: '$code');
+      }
+      for (final code in [
+        '21000',
+        '27000',
+        '57014',
+        '40P01',
+        '23514',
+        '23505',
+        '22P02',
+        'P0001',
+        '42501',
+        'PGRST102',
+        '400',
+        '409',
+      ]) {
+        expect(whole(code), isFalse, reason: code);
+      }
     });
 
     test('parents go before children and deleted splits last, across '
@@ -752,7 +856,7 @@ void main() {
         await SyncService.instance.syncNow();
         expect(HiveService.getAllSessionsRaw(), hasLength(600));
         final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getBool('sync_full_pull_ordered_$owner'), isTrue);
+        expect(prefs.getString('sync_full_pull_ordered_$owner'), isNotNull);
 
         // This device lost one workout, and the next full pull is due.
         await Hive.box<WorkoutSession>(
@@ -806,6 +910,105 @@ void main() {
           gets('workout_sessions').first.url.queryParameters['select'],
           contains('data::text'),
         );
+      },
+    );
+
+    test('every workout is downloaded again in full once a week, which '
+        'repairs a copy the daily comparison cannot see is wrong', () async {
+      api.judgesEditTimes = true;
+      api.tables['workout_sessions'] = [
+        for (var i = 0; i < 40; i++) serverSession(session(i, dirty: false)),
+      ];
+      await SyncService.instance.syncNow();
+      final prefs = await SharedPreferences.getInstance();
+      const key = 'sync_full_pull_ordered_$owner';
+      final first = DateTime.parse(prefs.getString(key)!);
+
+      // Damaged on this device without being marked changed: the stamps
+      // still match the server's.
+      final damaged = HiveService.getSessionById('session-0007')!;
+      await HiveService.putSessionRaw(damaged.copyWith(planName: 'Damaged'));
+      Future<void> dailyDue() => prefs.setString(
+        'training_full_pull_$owner',
+        DateTime.now()
+            .toUtc()
+            .subtract(const Duration(hours: 25))
+            .toIso8601String(),
+      );
+      List<http.Request> fullDownloads() => [
+        for (final r in gets('workout_sessions'))
+          if (r.url.queryParameters['select']!.contains('data::text') &&
+              (r.url.queryParameters['order'] ?? '').startsWith('id.asc'))
+            r,
+      ];
+
+      // Within the week: the daily pull compares, and cannot see it.
+      await dailyDue();
+      api.requests.clear();
+      await SyncService.instance.syncNow();
+      expect(fullDownloads(), isEmpty);
+      expect(HiveService.getSessionById('session-0007')!.planName, 'Damaged');
+      expect(DateTime.parse(prefs.getString(key)!), first);
+
+      // A week on: the daily pull is a full download again.
+      await dailyDue();
+      await prefs.setString(
+        key,
+        DateTime.now()
+            .toUtc()
+            .subtract(SyncService.workoutsFullPullEvery)
+            .toIso8601String(),
+      );
+      api.requests.clear();
+      await SyncService.instance.syncNow();
+      expect(fullDownloads(), isNotEmpty);
+      expect(HiveService.getSessionById('session-0007')!.planName, 'Push');
+      expect(
+        DateTime.now().difference(DateTime.parse(prefs.getString(key)!)),
+        lessThan(const Duration(minutes: 5)),
+      );
+
+      // The value this branch first stored (a flag) counts as never.
+      await dailyDue();
+      await prefs.setBool(key, true);
+      api.requests.clear();
+      await SyncService.instance.syncNow();
+      expect(fullDownloads(), isNotEmpty);
+      expect(prefs.get(key), isA<String>());
+    });
+
+    test(
+      'a full pull saves a cursor no later than the server clock from '
+      'before it, so a row written behind it during the pull still comes',
+      () async {
+        api.judgesEditTimes = true;
+        api.tables['workout_sessions'] = [
+          for (var i = 0; i < 600; i++)
+            if (i != 3) serverSession(session(i, dirty: false)),
+        ];
+        var injected = false;
+        api.intercept = (request) async {
+          final q = request.url.queryParameters;
+          // Between the first and second page of the full pull of workouts,
+          // another device writes c (behind the page read) and then x (ahead).
+          if (!injected &&
+              request.method == 'GET' &&
+              request.url.path.endsWith('/workout_sessions') &&
+              (q['order'] ?? '').startsWith('id.asc') &&
+              (q['id']?.startsWith('gt.') ?? false)) {
+            injected = true;
+            api.tables['workout_sessions']!
+              ..add(serverSession(session(3, dirty: false)))
+              ..add(serverSession(session(900, dirty: false)));
+          }
+          return null;
+        };
+        await SyncService.instance.syncNow();
+        expect(injected, isTrue);
+        expect(HiveService.getSessionById('session-0900'), isNotNull);
+        expect(HiveService.getSessionById('session-0003'), isNotNull);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('sessions_last_pulled'), isNotNull);
       },
     );
   });

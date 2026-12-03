@@ -212,6 +212,10 @@ class SyncService {
   /// decides conflicts the same way. Asked at the start of every sync and
   /// remembered ([_judgesKey]), so a cold start does not begin from "no".
   bool _serverJudgesEditTimes = false;
+
+  /// The server's clock as this sync cycle measured it, before any pull; null
+  /// against a server without `sync_clock`.
+  DateTime? _serverClock;
   static const _judgesKey = 'sync_server_judges_edit_times';
 
   /// Whether the server answered `sync_clock` the last time it was asked.
@@ -734,13 +738,19 @@ class SyncService {
       final orderedKey = _orderedFullPullKey(user);
       // Once a full pull has run against such a server, no row can be missing
       // from this device's copy for want of a pull. The daily backstop then
-      // compares workouts by their stamps instead of downloading every one.
+      // compares workouts by their stamps instead of downloading every one,
+      // and every workout is downloaded again once a week, which repairs
+      // what a comparison cannot see ([_sweepSessions]).
+      final stored = prefs.get(orderedKey);
+      final lastWorkoutsFull =
+          stored is String ? DateTime.tryParse(stored) : null;
       final sweep =
           full &&
           !requestedFull &&
           lastFull != null &&
           ordered &&
-          prefs.getBool(orderedKey) == true;
+          lastWorkoutsFull != null &&
+          DateTime.now().difference(lastWorkoutsFull) < workoutsFullPullEvery;
       if (!ordered && prefs.containsKey(orderedKey)) {
         await _checked(prefs.remove(orderedKey), account);
       }
@@ -859,7 +869,13 @@ class SyncService {
           account,
         );
         if (ordered && !sweep) {
-          await _checked(prefs.setBool(orderedKey, true), account);
+          await _checked(
+            prefs.setString(
+              orderedKey,
+              DateTime.now().toUtc().toIso8601String(),
+            ),
+            account,
+          );
         }
       }
       _lastSuccessfulUserId = user;
@@ -968,16 +984,43 @@ class SyncService {
     }
     // Never below where it was: a full pull reads rows older than the cursor,
     // and _maxSequence only ever moves forward from it.
-    final reached = maxSeq;
+    // A full pull reads by id, so a row written while it ran can be passed
+    // over (its id was behind the page being read) while a later one is
+    // read: the cursor it saves stops at the server's clock from before it
+    // started, and the next pull reads everything since. Every row stamped
+    // before that clock had committed by then: the clock is read under the
+    // account lock every write holds until it commits.
+    var reached = maxSeq;
+    final clock = _serverClock;
+    if (full && clock != null && reached != null) {
+      final at = DateTime.tryParse(reached);
+      if (at == null || at.isAfter(clock)) {
+        reached = _maxSequence(cursor, _sequenceText(clock));
+      }
+    }
     if (reached != null && reached != cursor) {
       await _checked(prefs.setString(_cursorKey(table), reached), account);
     }
   }
 
-  /// Set once a full pull has finished against a server that stamps
-  /// `server_seq` in commit order, cleared when the server does not.
+  /// When every workout was last downloaded in full against a server that
+  /// stamps `server_seq` in commit order; removed when the server does not.
   static String _orderedFullPullKey(String user) =>
       'sync_full_pull_ordered_$user';
+
+  /// How often every workout is downloaded again in full, where the daily
+  /// full pull only compares stamps ([_sweepSessions]).
+  @visibleForTesting
+  static Duration workoutsFullPullEvery = const Duration(days: 7);
+
+  /// [at] as PostgREST prints a `timestamptz`, with microseconds, so it
+  /// compares with `server_seq` values as text as well as in time.
+  static String _sequenceText(DateTime at) {
+    final utc = at.toUtc();
+    final micros = utc.millisecond * 1000 + utc.microsecond;
+    return '${utc.toIso8601String().substring(0, 19)}.'
+        '${micros.toString().padLeft(6, '0')}+00:00';
+  }
 
   /// The workout columns a pull reads: every one applying a row looks at,
   /// with `data` as text, so the heavy part of a page is decoded off the UI
@@ -1560,12 +1603,43 @@ class SyncService {
         code == '42501';
   }
 
+  /// An error about the request rather than any row in it: the account must
+  /// update (PT426), the session or its token (PGRST3xx, 28xxx, 401, 403),
+  /// the schema (PGRST204, class 42 but an ownership check, 3D, 3F), or the
+  /// server or the connection to the database (PGRST0xx, 08, 53, 57P, 58,
+  /// XX, or an HTTP 5xx with no PostgREST code). Splitting a batch that
+  /// failed this way would fail every part the same way.
+  @visibleForTesting
+  static bool failsWholeRequest(PostgrestException error) {
+    final code = error.code;
+    if (code == null || code.isEmpty) return true;
+    if (RegExp(r'^\d{3}$').hasMatch(code)) {
+      return code == '401' || code == '403' || code.startsWith('5');
+    }
+    return code == 'PT426' ||
+        code.startsWith('PGRST0') ||
+        code.startsWith('PGRST3') ||
+        code == 'PGRST204' ||
+        (code.startsWith('42') && code != '42501') ||
+        const [
+          '08',
+          '28',
+          '3D',
+          '3F',
+          '53',
+          '57P',
+          '58',
+          'XX',
+        ].any(code.startsWith);
+  }
+
   /// Asks the server for its clock and corrects [SyncClock] by it. Only an
   /// answer that the function does not exist (a server before 20261203130000,
   /// which judges conflicts by the raw stamps) turns judging off; any other
   /// failure stops this sync like every other request, so a passing outage
   /// cannot make this device compare raw stamps.
   Future<void> _measureServerClock(_SyncAccount account) async {
+    _serverClock = null;
     final sentAt = SyncClock.deviceNow();
     Object? value;
     try {
@@ -1582,6 +1656,7 @@ class SyncService {
     final server = value is String ? DateTime.tryParse(value) : null;
     await _checked(_rememberJudges(server != null), account);
     if (server == null) return;
+    _serverClock = server.toUtc();
     await _checked(
       SyncClock.observe(server: server, sentAt: sentAt, receivedAt: receivedAt),
       account,
@@ -1652,11 +1727,12 @@ class SyncService {
   /// as [uploadBatchRows] and [uploadBatchBytes] allow, with each row treated
   /// as it is on its own ([_push]). A row that fails the checks here is set
   /// aside without a request. The server refuses a batch as a whole when one
-  /// row is refused (one statement), and stores none of it, so a batch
-  /// refused for a row's sake is halved until that row is alone; it then
-  /// goes through its own upload, which sets it aside or resolves it exactly
-  /// as before, and everything else uploads. Any other failure (the
-  /// network, the account, an update being required) stops the sync.
+  /// row is refused (one statement), and stores none of it, so a refused
+  /// batch is halved until each part goes through or a row is alone; alone,
+  /// it goes through its own upload, which sets it aside or resolves it
+  /// exactly as before, and everything else uploads. Only an error about the
+  /// request itself ([failsWholeRequest]: the network, the account, an update
+  /// being required) stops the sync without halving.
   Future<void> _uploadTable(
     String table,
     List<_Upload> uploads,
@@ -1718,7 +1794,12 @@ class SyncService {
         account,
       );
     } on PostgrestException catch (error) {
-      if (!rejectsOnlyThisRow(error)) rethrow;
+      // A batch can fail where its rows alone would not (two of them
+      // touching one row through a trigger, 21000; a statement timeout,
+      // 57014), so it is split unless the error is about the request
+      // itself. Alone, a row decides as it always has: a real outage still
+      // stops the sync there.
+      if (failsWholeRequest(error)) rethrow;
       final half = batch.length ~/ 2;
       await _uploadBatch(table, batch.sublist(0, half), account);
       await _uploadBatch(table, batch.sublist(half), account);
@@ -1859,8 +1940,19 @@ class SyncService {
       if (clean.isNotEmpty) await HiveService.putSessionsRaw(clean);
       return;
     }
+    // The catalog is read once for the batch, not once per row.
+    final definitions =
+        table == 'exercise_definitions'
+            ? {for (final d in ExerciseCatalog.stored) d.id: d}
+            : null;
     for (final MapEntry(:key, :value) in sent.entries) {
-      final latest = _localRow(table, key);
+      final latest =
+          definitions == null
+              ? _localRow(table, key)
+              : switch (definitions[key]) {
+                final d? => _exerciseRow(d),
+                null => null,
+              };
       if (latest == null || !_same(latest, value)) continue;
       await _markClean(table, key);
     }

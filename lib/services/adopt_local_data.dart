@@ -362,6 +362,7 @@ class AdoptLocalData {
       await prefs.remove(key);
     }
     await prefs.remove('training_full_pull_$owner');
+    await prefs.remove('sync_full_pull_ordered_$owner');
     // Safety copies the split migration once took of the plans and history.
     await prefs.remove('split_scope_backup_plans_$owner');
     await prefs.remove('split_scope_backup_sessions_$owner');

@@ -12,6 +12,9 @@ behaviour that relies on:
   lost comes back as the stored one), so the app can match answers by id;
 - one row refused by a trigger fails the whole statement and stores none of
   the batch, which is why the app halves a refused batch to find the row;
+- two rows can fail together where each alone would not (a trigger on one
+  updating the other), which is why the app halves on any error that is not
+  about the request itself;
 - a column in `columns` that a row lacks is sent as null, which is why the
   app never mixes blocks that send their length with blocks that leave it
   out."""
@@ -121,6 +124,35 @@ class BatchUpsertTest(unittest.TestCase):
         self.assertIn(new['id'], stored)
         for row_id, row in answered.items():
             self.assertEqual(when(row['updated_at']), when(stored[row_id]['updated_at']))
+
+    def test_a_legacy_week_renumbering_a_later_row_of_its_batch_fails_only_together(self):
+        # reserve_week_label (BEFORE INSERT) moves a random-id week off the
+        # number a legacy week takes, with an UPDATE. When that week is a
+        # later row of the same statement, Postgres refuses the statement for
+        # touching one row twice. Neither row is wrong: the app splits a batch
+        # that fails this way, and alone each goes through.
+        self.activate()
+        block = api(f'training_blocks?split_id=eq.{SPLIT}', schema=4)[1][0]
+        self.assertEqual(block['id'], test_api.BLOCK)
+        random = {'id': str(uuid.uuid4()), 'user_id': OWNER, 'split_id': SPLIT, 'block_id': block['id'],
+                  'number': 2, 'created_at': stamp(), 'updated_at': stamp(), 'deleted_at': None}
+        self.assertLess(self.post('training_weeks', [random])[0], 300)
+        legacy = {**random, 'id': str(uuid.uuid5(uuid.UUID(test_api.BLOCK), '2')), 'updated_at': stamp()}
+        edited = {**random, 'updated_at': stamp()}
+        status, body = self.post('training_weeks', [legacy, edited])
+        self.assertGreaterEqual(status, 400, body)
+        self.assertIn(body['code'], ('21000', '27000'), body)
+        stored = self.stored('training_weeks', [legacy['id'], random['id']])
+        self.assertEqual(set(stored), {random['id']})
+        self.assertEqual(stored[random['id']]['number'], 2)
+        # Alone, in the same order, both go through.
+        status, body = self.post('training_weeks', [legacy])
+        self.assertLess(status, 300, body)
+        status, body = self.post('training_weeks', [{**edited, 'number': 3}])
+        self.assertLess(status, 300, body)
+        stored = self.stored('training_weeks', [legacy['id'], random['id']])
+        self.assertEqual(stored[legacy['id']]['number'], 2)
+        self.assertEqual(stored[random['id']]['number'], 3)
 
     def test_parents_earlier_in_the_same_statement_are_visible_to_later_rows(self):
         # Not relied on (the app uploads parents in an earlier request), but a

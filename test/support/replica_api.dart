@@ -60,11 +60,28 @@ class ReplicaApi {
     if (name == 'delete_training_block') return deleteBlock(request);
     if (name == 'sync_clock') {
       return judgesEditTimes
-          ? http.Response(jsonEncode(serverNow().toIso8601String()), 200)
+          ? http.Response(
+            jsonEncode(
+              (clockAfterWrites
+                      ? serverNow().toUtc().add(
+                        Duration(microseconds: _writes + 1),
+                      )
+                      : serverNow())
+                  .toIso8601String(),
+            ),
+            200,
+          )
           : failure(404, 'PGRST202', 'Could not find public.sync_clock');
     }
     return http.Response('null', 200);
   }
+
+  /// Whether `sync_clock` reads later than every `server_seq` stamped so far,
+  /// as the real one does: it is read under the account lock every write
+  /// holds until it commits. Off, it answers [serverNow] exactly, which the
+  /// clock-offset tests measure against; every `server_seq` is then a little
+  /// later, so a full pull's cursor (capped at the clock) is read again.
+  bool clockAfterWrites = false;
 
   /// What `now()` is inside the server's procedures.
   DateTime Function() serverNow = () => DateTime.utc(2026, 11, 16, 12);

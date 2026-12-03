@@ -714,13 +714,18 @@ What a sync costs follows what changed, not the size of the history:
   carries every row as stored, so each answer is applied by id exactly as a
   single upload's would be. Rows are checked here first (owner, a parent set
   aside, validation) and wait without a request as before. One row a trigger
-  refuses fails the whole statement and stores none of it, so a batch refused
-  with a row-specific error (the classes `rejectsOnlyThisRow` names) is
-  halved until that row is alone, about two requests per halving; alone, it
-  goes through its own upload, which sets it aside or resolves it (a week
-  renumbered on a duplicate, say) exactly as before, and the rest upload.
-  Anything else (the network, the account, an update being required) still
-  stops the sync. A batch is sent with the union of its rows' columns and a
+  refuses fails the whole statement and stores none of it, and a batch can
+  also fail where its rows alone would not: a legacy week whose
+  `reserve_week_label` trigger renumbers a later row of the same statement
+  (21000, one row touched twice), or a statement timeout (57014). So a
+  refused batch is halved, about two requests per halving, until each part
+  goes through or a row is alone; alone, it goes through its own upload,
+  which sets it aside or resolves it (a week renumbered on a duplicate, say)
+  exactly as before, and the rest upload. Only an error about the request
+  itself stops the sync without halving (`failsWholeRequest`: an update
+  being required, the session or token, the schema, the server or its
+  database connection); a real outage that halving cannot tell apart still
+  stops the sync once a row is alone. A batch is sent with the union of its rows' columns and a
   missing one as null, so a block that leaves its length out never shares a
   batch with one that sends it. A row answered as sent is marked synced with
   the rest of its batch (workouts in one Hive `putAll`), checked against this
@@ -739,17 +744,32 @@ What a sync costs follows what changed, not the size of the history:
   A server that answers `sync_clock` stamps it when the row changes, under
   the account lock, so against it they are pulled incrementally like the
   rest; against an older server they stay full.
-- **The daily full pull of workouts is a comparison.** The first full pull
-  against a commit-ordered server downloads everything, as before, and
-  records that it ran (`sync_full_pull_ordered_<user>`, cleared whenever the
-  server is not commit-ordered). From then on no row can be missing for want
-  of a pull, so the daily backstop only repairs this device's own copy: it
-  reads every workout's id, links and stamps, a few hundred bytes each in
-  pages of 500, and downloads in full, by id, only those this device lacks,
-  holds in another version, has a change to, or holds back. It forgets held
-  rows the server no longer has and leaves the cursor alone. Every other
-  table, a full pull someone asks for (`syncBeforeReplacing`) and a first
-  sync still download everything.
+- **The daily full pull of workouts is a comparison, and once a week a
+  download.** A full download of every workout against a commit-ordered
+  server records when it ran (`sync_full_pull_ordered_<user>`, removed
+  whenever the server is not commit-ordered, and on handover). From then on
+  no row can be missing for want of a pull, so on the other days the daily
+  backstop only repairs this device's own copy: it reads every workout's id,
+  split, plan, week link, week number, edit time and tombstone, a few hundred
+  bytes each in pages of 500, and downloads in full, by id, only those this
+  device lacks, holds with any of those different, has a pending change to,
+  or holds back. It forgets held rows the server no longer has and leaves
+  the cursor alone. What it does not repair is a clean workout whose content
+  differs while all of those match: `data` (exercises, sets, timers, notes,
+  the plan name) damaged on this device, or a write here that changed a
+  workout without marking it changed. Once 7 days have passed since the
+  last full download (`workoutsFullPullEvery`), the daily pull downloads
+  every workout again and applies each, as every daily pull used to, which
+  overwrites such a copy with the server's. Every other table, a full pull
+  someone asks for (`syncBeforeReplacing`) and a first sync still download
+  everything.
+- **A full pull's cursor stops at the server's clock.** A full pull reads
+  by id in pages, so a row another device writes while it runs can fall
+  behind the page being read while a later write is read. The cursor a full
+  pull saves is therefore no later than the server clock measured at the
+  start of the cycle (`sync_clock`, read under the account lock that every
+  write holds until it commits, so every row stamped before it had
+  committed), and the next incremental pull reads everything since.
 - **Off the UI thread.** Workouts are pulled with `data` as text
   (`data::text`); a page of 64 or more is decoded, and each row's workout
   built, in a background isolate (`compute`), and a row that does not build
