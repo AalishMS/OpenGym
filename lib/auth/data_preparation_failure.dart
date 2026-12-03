@@ -21,9 +21,12 @@ Future<XFile> trainingSafetyCopyFile(String? path) async {
 }
 
 Future<void> exportTrainingSafetyCopy(String? path) async {
-  await Share.shareXFiles([
-    await trainingSafetyCopyFile(path),
-  ], subject: 'OpenGym training safety copy');
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [await trainingSafetyCopyFile(path)],
+      subject: 'OpenGym training safety copy',
+    ),
+  );
 }
 
 /// Failed preparation never falls through into a partially migrated logger.

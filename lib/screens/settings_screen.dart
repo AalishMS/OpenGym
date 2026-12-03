@@ -874,13 +874,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'weekStartsOn': settings.weekStartsOn,
           },
         );
-        await Share.shareXFiles([
-          XFile.fromData(
-            utf8.encode(result.jsonString),
-            name: result.fileName,
-            mimeType: 'application/json',
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [
+              XFile.fromData(
+                utf8.encode(result.jsonString),
+                name: result.fileName,
+                mimeType: 'application/json',
+              ),
+            ],
+            text: 'OpenGym Backup',
           ),
-        ], text: 'OpenGym Backup');
+        );
       },
     );
   }

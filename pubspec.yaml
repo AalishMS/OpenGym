@@ -16,7 +16,7 @@ dependencies:
   google_fonts: ^9.0.0
   lucide_icons_flutter: ^4.0.5
   file_picker: ^8.1.6
-  share_plus: ^10.1.4
+  share_plus: ^12.0.2
   uuid: ^4.6.0
   supabase_flutter: ^2.18.3
   # In-app updater: query the GitHub Releases API, read the installed version,
@@ -27,10 +27,9 @@ dependencies:
   # apps" check is canRequestPackageInstalls(), which MainActivity exposes over
   # the MethodChannel it already had.
   http: ^1.6.0
-  # Held at 9.x: package_info_plus 10.x needs win32 ^6.0.1 while share_plus
-  # 10.1.4 needs win32 ^5.5.3. Bumping share_plus instead is a breaking API
-  # change to the working export flow, and 9.x reads version/buildNumber the
-  # same way, so there is nothing to gain by forcing it.
+  # Held at 9.x for now: package_info_plus 10.x, share_plus 13, file_picker 12+
+  # and flutter_secure_storage 11 all need win32 ^6, while the versions of the
+  # others below that need win32 ^5. They can only move together.
   package_info_plus: ^9.0.1
   url_launcher: ^6.3.3
   # The Coach's Gemini key, which each user supplies. It lives in the platform's
