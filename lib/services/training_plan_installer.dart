@@ -2,7 +2,6 @@ import '../models/split.dart';
 import '../models/training_block.dart';
 import '../models/workout_plan.dart';
 import 'hive_service.dart';
-import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_block_migration.dart';
 import 'training_block_restore.dart';

@@ -6,7 +6,6 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../services/hive_service.dart';
 import '../services/supabase_service.dart';
-import '../services/sync_clock.dart';
 import '../services/sync_service.dart';
 import '../services/training_block_lifecycle.dart';
 import '../utils/training_block_identity.dart';

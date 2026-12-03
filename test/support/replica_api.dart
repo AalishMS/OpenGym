@@ -67,11 +67,13 @@ class ReplicaApi {
   DateTime Function() serverNow = () => DateTime.utc(2026, 11, 16, 12);
 
   /// Models `20261203130000_server_clock_conflicts.sql`: `sync_clock` answers
-  /// with [serverNow]; every write is stamped `server_seq` from it; an edit's
-  /// time is the earlier of its `updated_at` and when it was stored (for an
-  /// upload, [serverNow]); exercise definitions follow their own trigger; and
-  /// the `data` keys an upload leaves out are kept. Off, the replica is the
-  /// server before that migration.
+  /// with [serverNow]; every write is stamped `server_seq` from it; a row's
+  /// `accepted_at` (and a block's `planned_week_count_accepted_at`) is set
+  /// only when an edit (or length) is accepted; an edit's time is the earlier
+  /// of its stamp and that acceptance (for an upload, [serverNow]); exercise
+  /// definitions follow their own trigger; and the `data` keys an upload
+  /// leaves out are kept. Off, the replica is the server before that
+  /// migration.
   bool judgesEditTimes = false;
   int _writes = 0;
 
@@ -91,11 +93,23 @@ class ReplicaApi {
     Map<String, dynamic> row, {
     required bool incoming,
     String column = 'updated_at',
+    String accepted = 'accepted_at',
   }) {
     final stamp = ts(row[column]);
     if (!judgesEditTimes || stamp == null) return stamp;
-    final limit = incoming ? serverNow() : ts(row['server_seq']);
+    final limit =
+        incoming ? serverNow() : ts(row[accepted]) ?? ts(row['server_seq']);
     return limit != null && limit.isBefore(stamp) ? limit : stamp;
+  }
+
+  /// Whether [row] differs from [old] in anything but the server's columns.
+  bool edits(Map<String, dynamic> row, Map<String, dynamic> old) {
+    const own = {'server_seq', 'accepted_at', 'planned_week_count_accepted_at'};
+    Map<String, dynamic> strip(Map<String, dynamic> r) => {
+      for (final e in r.entries)
+        if (!own.contains(e.key)) e.key: e.value,
+    };
+    return jsonEncode(strip(row)) != jsonEncode(strip(old));
   }
 
   bool olderEdit(Map<String, dynamic> row, Map<String, dynamic> old) =>
@@ -223,6 +237,7 @@ class ReplicaApi {
             r,
             incoming: incoming,
             column: 'planned_week_count_updated_at',
+            accepted: 'planned_week_count_accepted_at',
           ) ??
           past.subtract(const Duration(days: 365000));
       final oldClock = clock(old, incoming: false);
@@ -237,8 +252,19 @@ class ReplicaApi {
         row['planned_week_count'] = oldCount;
         row['planned_week_count_updated_at'] =
             old['planned_week_count_updated_at'];
+        row['planned_week_count_accepted_at'] =
+            old['planned_week_count_accepted_at'];
       } else if (oldCount != null && oldClock == newClock) {
         row['planned_week_count'] = oldCount > newCount ? oldCount : newCount;
+        row['planned_week_count_accepted_at'] =
+            old['planned_week_count_accepted_at'];
+      } else if (judgesEditTimes &&
+          row['planned_week_count_updated_at'] !=
+              old['planned_week_count_updated_at']) {
+        row['planned_week_count_accepted_at'] = nextSequence();
+      } else {
+        row['planned_week_count_accepted_at'] =
+            old['planned_week_count_accepted_at'];
       }
     } else {
       // greatest() ignores nulls.
@@ -258,6 +284,10 @@ class ReplicaApi {
     if (serverSchema >= 4) {
       result['planned_week_count_updated_at'] =
           row['planned_week_count_updated_at'];
+      if (row.containsKey('planned_week_count_accepted_at')) {
+        result['planned_week_count_accepted_at'] =
+            row['planned_week_count_accepted_at'];
+      }
     }
     return (row: result, kept: kept);
   }
@@ -550,6 +580,16 @@ class ReplicaApi {
         final dot = filter.indexOf('.');
         final op = filter.substring(0, dot);
         final value = filter.substring(dot + 1);
+        if (op == 'in') {
+          final ids =
+              value
+                  .substring(1, value.length - 1)
+                  .split(',')
+                  .map((v) => v.replaceAll('"', ''))
+                  .toSet();
+          result = result.where((r) => ids.contains('${r[key]}')).toList();
+          continue;
+        }
         result =
             result.where((r) {
               final cmp = '${r[key]}'.compareTo(value);
@@ -629,6 +669,7 @@ class ReplicaApi {
         }
         var stored = incoming;
         var changed = true;
+        var kept = false;
         if (old != null) {
           // BEFORE UPDATE: a_training_lww first. At schema 4 a write which
           // loses is a silent no-op, and the parents are not checked again
@@ -645,6 +686,7 @@ class ReplicaApi {
                       : (row: incoming, kept: false))
                   : keepNewest(table, old, incoming);
           stored = result.row;
+          kept = result.kept;
           // Keys of `data` the upload leaves out are kept from the stored row.
           if (judgesEditTimes &&
               !result.kept &&
@@ -672,6 +714,20 @@ class ReplicaApi {
           if (violation != null) return checkViolation(violation);
         }
         stored = Map<String, dynamic>.from(stored);
+        if (judgesEditTimes) {
+          // a_accept_insert, and keep_newest_row's acceptance of an edit.
+          if (old == null) {
+            stored['accepted_at'] = nextSequence();
+            if (table == 'training_blocks' &&
+                stored['planned_week_count_updated_at'] != null) {
+              stored['planned_week_count_accepted_at'] = stored['accepted_at'];
+            }
+          } else if (!kept && edits(stored, old)) {
+            stored['accepted_at'] = nextSequence();
+          } else {
+            stored['accepted_at'] = old['accepted_at'];
+          }
+        }
         rows.removeWhere((r) => r[key] == row[key]);
         stored['server_seq'] =
             judgesEditTimes

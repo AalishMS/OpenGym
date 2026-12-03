@@ -10,7 +10,6 @@ import '../repositories/split_repository.dart';
 import '../services/coach/coach_applier.dart';
 import '../services/split_install_target.dart';
 import '../services/supabase_service.dart';
-import '../services/sync_clock.dart';
 import '../services/sync_service.dart';
 import '../services/workout_preset_installer.dart';
 

@@ -25,7 +25,6 @@ import 'training_week_choices.dart';
 import 'training_block_restore.dart';
 import 'training_block_migration.dart';
 import 'sync_service.dart';
-import 'sync_clock.dart';
 import 'workout_progression_service.dart';
 
 class HiveService {

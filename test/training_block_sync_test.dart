@@ -575,29 +575,46 @@ void main() {
     },
   );
 
-  test(
-    'failed relationship application keeps the cursor and retries the page',
-    () async {
-      await SyncService.instance.syncNow();
-      final prefs = await SharedPreferences.getInstance();
-      final before = prefs.getString('sessions_last_pulled');
-      api.tables['workout_sessions'] = [
-        remoteSession('invalid', weekId: 'missing'),
-      ];
-      await SyncService.instance.syncNow();
-      // The cursor stops at the row it could not apply, so the next pull reads
-      // it again; the row is set aside and the sync finishes.
-      expect(
-        prefs.getString('sessions_last_pulled'),
-        anyOf(before, api.tables['workout_sessions']!.single['server_seq']),
-      );
-      expect(HiveService.getSessionById('invalid'), isNull);
-      expect(SyncService.instance.status, SyncStatus.notAllSynced);
-      api.tables['workout_sessions'] = [remoteSession('invalid')];
-      await SyncService.instance.syncNow();
-      expect(HiveService.getSessionById('invalid'), isNotNull);
-    },
-  );
+  test('a row that cannot be applied is kept by id, the cursor moves past it, '
+      'and it is retried until it applies', () async {
+    await SyncService.instance.syncNow();
+    final prefs = await SharedPreferences.getInstance();
+    // One page: the held row first, then one that applies.
+    final held = remoteSession(
+      'invalid',
+      weekId: 'missing',
+      sequence: stamp.add(const Duration(days: 3)).toIso8601String(),
+    );
+    final applies = remoteSession(
+      'valid',
+      sequence: stamp.add(const Duration(days: 4)).toIso8601String(),
+    );
+    api.tables['workout_sessions'] = [held, applies];
+    await SyncService.instance.syncNow();
+    expect(prefs.getString('sessions_last_pulled'), applies['server_seq']);
+    expect(HiveService.getSessionById('valid'), isNotNull);
+    expect(HiveService.getSessionById('invalid'), isNull);
+    expect(
+      SyncService.instance.rejectedRows.keys,
+      contains('workout_sessions/invalid'),
+    );
+    expect(
+      prefs.getString('sync_pull_rejected_$owner'),
+      contains('workout_sessions/invalid'),
+    );
+    expect(SyncService.instance.status, SyncStatus.notAllSynced);
+    // Fixed on the server without a newer server_seq: only the retry by id
+    // can find it, since the cursor is past it.
+    api.tables['workout_sessions'] = [
+      remoteSession('invalid', sequence: held['server_seq'] as String),
+      applies,
+    ];
+    await SyncService.instance.syncNow();
+    expect(HiveService.getSessionById('invalid'), isNotNull);
+    expect(SyncService.instance.rejectedRows, isEmpty);
+    expect(prefs.getString('sync_pull_rejected_$owner'), isNull);
+    expect(SyncService.instance.status, SyncStatus.synced);
+  });
 
   test(
     'account switch during a response prevents writes into the next cache',

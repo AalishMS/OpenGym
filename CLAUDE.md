@@ -59,7 +59,8 @@ directly.
   Concurrent `syncNow()` calls share one in-flight future, errors are
   swallowed and retried on the next trigger, and app resume triggers a sync.
   A row the server rejects or that fails validation is set aside
-  (`SyncRowRejected`, status `notAllSynced`) while the rest still sync.
+  (`SyncRowRejected`, status `notAllSynced`) while the rest still sync; a
+  pulled row that cannot be applied is kept by id and retried every sync.
 - Settings live in SharedPreferences (`SettingsProvider`), not Hive.
   `BackupService` exports and imports versioned JSON (currently v6: v3 added
   splits, v4 training blocks, v5 block lengths and available weeks, v6

@@ -117,7 +117,7 @@ class CoachApplier {
     Map<String, String> startingWeekIds,
   ) async {
     final splitId = proposal.snapshot.splitId;
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final live = HiveService.getPlans(splitId: splitId);
     final removedIds = {for (final plan in proposal.removedPlans) plan.id!};
 
@@ -215,7 +215,7 @@ class CoachApplier {
       requestedName: proposal.newSplitName!,
       userId: userId,
       maxSplits: proposal.snapshot.maxSplits,
-      now: DateTime.now(),
+      now: SyncClock.now(),
     );
 
     final usedSlots = <int>{};

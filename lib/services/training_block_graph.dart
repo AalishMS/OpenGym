@@ -9,7 +9,6 @@ import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../utils/training_block_identity.dart';
-import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_week_choices.dart';
 

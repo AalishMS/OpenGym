@@ -6,7 +6,6 @@ import '../data/workout_presets.dart';
 import '../models/training_block.dart';
 import '../models/workout_plan.dart';
 import 'split_install_target.dart';
-import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_plan_installer.dart';
 

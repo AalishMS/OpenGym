@@ -11,7 +11,6 @@ import '../models/workout_session.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
 import 'supabase_service.dart';
-import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
 import 'workout_completion_service.dart';

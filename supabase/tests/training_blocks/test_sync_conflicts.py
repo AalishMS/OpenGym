@@ -8,7 +8,6 @@ how far the writer's clock is off, age is how long before sending the edit was
 made (an offline edit is old by the time it arrives)."""
 import datetime
 import json
-import threading
 import time
 import unittest
 import urllib.parse
@@ -20,6 +19,7 @@ import test_api
 from test_api import OWNER, PLAN, SPLIT, api, session_row, sql
 
 HOUR = 3600
+PG_PORT = int(test_api.os.environ.get('OPENGYM_TEST_PG_PORT', '55439'))
 
 CONFLICTS = [
     {'case': 'a fast clock does not win against a later edit',
@@ -138,7 +138,7 @@ class SyncConflictTest(unittest.TestCase):
         # after it, must not get an earlier server_seq: a reader whose cursor
         # reached the other write would never see it.
         self.activate()
-        connection = psycopg.connect(host='127.0.0.1', port=int(test_api.os.environ.get('OPENGYM_TEST_PG_PORT', '55439')),
+        connection = psycopg.connect(host='127.0.0.1', port=PG_PORT,
                                      dbname='opengym_training_blocks_test',
                                      user=test_api.os.environ.get('USER', 'aalish'))
         try:
@@ -235,21 +235,84 @@ class SyncConflictTest(unittest.TestCase):
         self.assertTrue(body['code'].startswith(('22', '23')), body)
         self.assertEqual(self.post('workout_plans', plan_row('Still fine', stamp()))['name'], 'Still fine')
 
-    def test_concurrent_writes_get_increasing_server_seq_in_commit_order(self):
+    def test_a_reader_cursor_never_skips_a_write_that_commits_later(self):
+        # A transaction starts before a reader pulls, but writes and commits
+        # after it. The reader's cursor reached everything committed at the
+        # time; the late write must still sort after that cursor, or the next
+        # incremental pull (server_seq > cursor) never returns it. With
+        # server_seq = now() (the transaction's start) it sorts before.
         self.activate()
-        ids = [str(uuid.uuid4()) for _ in range(6)]
-        results = {}
+        writer = psycopg.connect(host='127.0.0.1', port=PG_PORT, dbname='opengym_training_blocks_test',
+                                 user=test_api.os.environ.get('USER', 'aalish'))
+        try:
+            writer.execute('begin')
+            writer.execute('select now()')
+            time.sleep(0.05)
+            self.post('workout_sessions', session_row(2, updated_at=stamp()))
+            # The reader pulls and advances its cursor to the newest row it saw.
+            cursor = max(r['server_seq'] for r in self.get('workout_sessions'))
+            late = str(uuid.uuid4())
+            row = session_row(2, session_id=late)
+            writer.execute(
+                '''insert into public.workout_sessions(id,user_id,split_id,plan_id,plan_name,week_number,date,data,updated_at)
+                   values(%s,%s,%s,%s,'Push',2,%s,%s::jsonb,%s)''',
+                (late, OWNER, SPLIT, PLAN, row['date'], json.dumps(row['data']), row['updated_at']))
+            writer.execute('commit')
+        finally:
+            writer.close()
+        pulled = self.get(f'workout_sessions?server_seq=gt.{urllib.parse.quote(cursor)}')
+        self.assertEqual([r['id'] for r in pulled], [late])
 
-        def push(session_id):
-            results[session_id] = self.post('workout_sessions', session_row(1, session_id=session_id, updated_at=stamp()))
+    def test_an_upload_that_loses_or_changes_nothing_keeps_the_acceptance_time(self):
+        self.activate()
+        saved = self.post('workout_plans', plan_row('Push', stamp()))
+        accepted = saved['accepted_at']
+        self.assertIsNotNone(accepted)
+        time.sleep(0.05)
+        stale = self.post('workout_plans', plan_row('Stale', stamp(age=HOUR)))
+        self.assertEqual((stale['name'], stale['accepted_at']), ('Push', accepted))
+        self.assertGreater(when(stale['server_seq']), when(saved['server_seq']))
+        time.sleep(0.05)
+        again = self.post('workout_plans', {**plan_row('Push', saved['updated_at'])})
+        self.assertEqual(again['accepted_at'], accepted)
+        # The server owns the column: an upload cannot set it.
+        forged = self.post('workout_plans', {**plan_row('Forged', stamp()), 'accepted_at': '2099-01-01T00:00:00Z'})
+        self.assertEqual(forged['name'], 'Forged')
+        self.assertLess(when(forged['accepted_at']), when('2099-01-01T00:00:00Z'))
 
-        threads = [threading.Thread(target=push, args=(i,)) for i in ids]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        seqs = sorted(when(r['server_seq']) for r in results.values())
-        self.assertEqual(len(set(seqs)), len(ids))
+    def test_a_fast_stamp_is_judged_at_its_acceptance_not_at_later_writes(self):
+        # A phone an hour fast edits the plan. A later upload that loses still
+        # writes the row (server_seq moves), but must not move the time the
+        # fast edit counts as made, or an edit made in between would lose.
+        self.activate()
+        self.post('workout_plans', plan_row('Fast', stamp(skew=HOUR)))
+        time.sleep(0.2)
+        between = stamp()
+        time.sleep(0.2)
+        self.post('workout_plans', plan_row('Stale', stamp(age=HOUR)))
+        self.assertEqual(self.post('workout_plans', plan_row('Between', between))['name'], 'Between')
+
+    def test_a_rename_does_not_move_the_length_clock_acceptance(self):
+        # A (an hour fast) sets the length, then renames the block, echoing its
+        # length clock. B's length change, made between the two, arrives after
+        # the rename: it is the newer length and must win.
+        self.activate()
+        block = self.get(f'training_blocks?split_id=eq.{SPLIT}')[0]
+        fast = stamp(skew=HOUR)
+        self.post('training_blocks', {**block, 'planned_week_count': 8, 'planned_week_count_updated_at': fast,
+                                      'updated_at': fast})
+        time.sleep(0.2)
+        made_by_b = stamp()
+        time.sleep(0.2)
+        renamed = self.post('training_blocks', {**block, 'name': 'Renamed', 'planned_week_count': 8,
+                                                'planned_week_count_updated_at': fast, 'updated_at': stamp(skew=HOUR)})
+        self.assertEqual(renamed['name'], 'Renamed')
+        stored = self.get(f"training_blocks?id=eq.{block['id']}")[0]
+        legacy = {k: v for k, v in stored.items()
+                  if k not in ('server_seq', 'accepted_at', 'planned_week_count_accepted_at')}
+        self.post('training_blocks', {**legacy, 'planned_week_count': 3,
+                                      'planned_week_count_updated_at': made_by_b, 'updated_at': made_by_b})
+        self.assertEqual(self.get(f"training_blocks?id=eq.{block['id']}")[0]['planned_week_count'], 3)
 
 
 if __name__ == '__main__':

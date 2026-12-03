@@ -570,19 +570,37 @@ clock rather than each phone's (`20261203130000_server_clock_conflicts.sql`):
   nothing). Every stamp that takes part in a conflict comes from
   `SyncClock.now()`, which also never steps back by less than ten seconds,
   so this device's own edits stay in order. A phone whose clock runs fast or
-  slow is corrected once it has synced.
-- The server keeps each row's `updated_at` as its writer sent it, but judges
-  a stored row's edit time as `least(updated_at, server_seq)` and an upload's
-  as `least(updated_at, now())`: no edit counts as later than when the server
-  received it. An app that does not correct its clock (1.0.27 and older) can
-  then no longer win every conflict by running fast; at worst its edit counts
-  as made when it arrived. A slow uncorrected clock still makes that phone's
-  edits look older, which only the correction fixes. The block duration clock
-  is judged the same way, and a writer that omits it still ties.
+  slow is corrected once it has synced. Only a missing function (PGRST202 or
+  404) means an older server that judges raw stamps; any other failure stops
+  the sync like any request, and the last answer is remembered across
+  restarts, so a passing outage never makes this device compare raw stamps.
+- The server keeps each row's `updated_at` as its writer sent it, and records
+  `accepted_at`, the server time it accepted the stored version (for a block
+  also `planned_week_count_accepted_at`, the time it accepted the length).
+  Those move only when an edit (or a length) wins: an upload that loses or
+  changes nothing leaves them alone, a rename leaves the length's alone, and a
+  client cannot set them. A stored row's edit time is
+  `least(updated_at, accepted_at)` and an upload's `least(updated_at, now())`:
+  no edit counts as later than when the server took it. An app that does not
+  correct its clock (1.0.27 and older) can then no longer win every conflict
+  by running fast; at worst its edit counts as made when it arrived. A slow
+  uncorrected clock still makes that phone's edits look older, which only the
+  correction fixes. The length clock is judged the same way against its own
+  column, and a writer that omits or echoes it still ties. Rows stored before
+  the migration fall back to `server_seq`.
 - Keeping the stamp as sent means an older app reads back exactly what it
   uploaded and marks it synced. The client mirrors the server: a pulled row's
   edit time is the same `least()` (only against a server that answers
   `sync_clock`), and it is stored as the row's `updatedAt`.
+- A block's length is this device's to send only when it was changed here.
+  The client keeps the length and clock each block last had on the server
+  (`sync_block_lengths_<user>`); a block whose length still matches takes
+  the server's on every pull, and its uploads (a rename, say) leave the length
+  out, so they can neither undo a newer length set elsewhere nor revive a
+  stale clock. A length changed here and not uploaded is weighed against the
+  server's, its clock judged no later than now. A block last synced by an
+  older app has no record, and then a clock ahead of the server's counts as
+  that app's stale stamp, not a change made here.
 - Stamps decide only against a change this device has not uploaded. A
   pulled row with no pending local change is applied as it is, because the
   server has already resolved every conflict since this device last saw it;
@@ -639,13 +657,16 @@ data dirty. One bad row never blocks the rest: a row that fails validation
 here, or that the server rejects with an error about that row (SQLSTATE class
 22 or 23, a raised exception, an ownership check), is set aside
 (`SyncRowRejected`) and stays pending locally, while every other row uploads.
-Rows whose split, block, plan or week was set aside wait without a request.
-A pulled row this device cannot apply is set aside the same way, and that
-table's cursor stops at it so the next pull reads it again. Every sync retries
-them, and the account row says *Some changes couldn't sync, kept on this
-device* with *Retry*. Anything else (the network, the account, an update being
-required) still stops the sync and shows as retryable/upgrade-required,
-while Hive remains available for local training after successful preparation.
+Rows whose split, block, plan or week had its own upload set aside wait
+without a request; a parent that only failed to arrive from the server does
+not hold back this device's rows under it. A pulled row this device cannot
+apply is kept by id with its reason (`sync_pull_rejected_<user>`), the cursor
+moves past it (and never backwards), and every sync fetches it again by id
+until it applies, when it is forgotten. The account row counts both kinds
+(*2 changes couldn't sync. Retry, or update OpenGym*) with *Retry*. Anything
+else (the network, the account, an update being required) still stops the
+sync and shows as retryable/upgrade-required, while Hive remains available for
+local training after successful preparation.
 Concurrent sync calls share an active future; account-generation checks reject
 old-account results, and structural mutations serialize with sync.
 
@@ -1541,9 +1562,15 @@ this device holds, so for a signed-in account they first run a full sync
 replaced or cleared too, and a backup row another device deleted is seen as a
 resurrection and restored under a new identity instead of being deleted again
 by the next pull. If that sync cannot finish (offline, or an update is
-required) the action refuses with `SyncRequiredException`, says why in the
-dialog, and changes nothing. Replacement stamps are later than every version
-this device holds, so a restore wins even when this device's clock is behind.
+required), or it leaves rows from the server that cannot be applied here (a
+restore would keep the identity of a row whose deletion is the one that
+failed, and a clear would miss it), the action refuses with
+`SyncRequiredException`, says why in the dialog, and changes nothing. This
+device's own set-aside changes do not stop it. Replacement stamps are later
+than every version this device holds, so a restore wins even when this
+device's clock is behind; against a server that judges edit times the bump
+stops at now plus two seconds, so one wrong-clock stamp cannot push every
+restored row years ahead.
 
 Deleting a plan tombstones progress and retains history. Split deletion cascades
 the entire graph after saving the replacement preference. Clear All Data retains

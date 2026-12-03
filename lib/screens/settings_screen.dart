@@ -494,8 +494,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SyncStatus.synced => 'Synced',
           SyncStatus.upgradeRequired => 'Update OpenGym to sync',
           SyncStatus.retryableError => "Couldn't sync, saved on this device",
-          SyncStatus.notAllSynced =>
-            "Some changes couldn't sync, kept on this device",
+          SyncStatus.notAllSynced => switch (SyncService
+              .instance
+              .rejectedCount) {
+            1 => "1 change couldn't sync. Retry, or update OpenGym",
+            final count =>
+              "$count changes couldn't sync. Retry, or update OpenGym",
+          },
         };
         final canRetry =
             status == SyncStatus.retryableError ||

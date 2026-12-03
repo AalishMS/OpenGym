@@ -197,11 +197,14 @@ too. All of them read `OPENGYM_TEST_PG_PORT`, `OPENGYM_TEST_PG_USER` and
 clock (`test_sync_conflicts.py`). Its `CONFLICTS` table is plain data: each
 write is stamped `skew - age` seconds from when it is sent, and the case names
 the row that must be stored. The suite checks that a fast or far-future stamp
-no longer wins once stored, that a late offline edit loses to a later one,
+no longer wins once stored (judged at `accepted_at`, which a losing upload,
+an unchanged upload, a rename of the length, or a client cannot move), that a
+late offline edit loses to a later one,
 tombstone precedence both ways, that an old client reads back its own stamp
 (so it does not re-upload), the duration clock, preferences and exercise
-definitions under the same rule, that `server_seq` is the write time and so a
-late row with an old stamp passes no cursor, that `data` keys an older app
+definitions under the same rule, that `server_seq` is the write time, so a
+late row with an old stamp passes no cursor and a reader's cursor never skips a
+write that commits after it read, that `data` keys an older app
 leaves out are kept (and null clears them), `public.sync_clock()` behind the
 schema fence, and the SQLSTATE class a single rejected row reports.
 `test_api.py`'s revision tie now uses a past stamp, because two future stamps
