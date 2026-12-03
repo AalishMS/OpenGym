@@ -28,6 +28,38 @@ class WeekDeletion {
   bool get needsConfirmation => sessions.isNotEmpty || unsavedEdits;
 }
 
+/// Where a plan can go once its block's last week is logged, for the
+/// boundary choices. Read again whenever the training structure changes.
+class TrainingBoundaryChoices {
+  /// The finished week, or null once progress has no active week.
+  final TrainingWeek? source;
+  final String? blockName;
+
+  /// The next week, when the block already supplies it.
+  final TrainingWeek? supplied;
+
+  /// True when the block was made longer after this workout reached its
+  /// end: the next week is already planned, just not allocated yet.
+  final bool planned;
+
+  /// The block after this one, and its first week, when there is one.
+  final TrainingBlock? nextBlock;
+  final TrainingWeek? nextWeek;
+
+  /// True once progress has moved on since the choices were offered.
+  final bool stale;
+
+  const TrainingBoundaryChoices._({
+    required this.source,
+    required this.blockName,
+    required this.supplied,
+    required this.planned,
+    required this.nextBlock,
+    required this.nextWeek,
+    required this.stale,
+  });
+}
+
 /// Training blocks and weeks: the [WorkoutController] actions that change
 /// the split's structure or the workout's progress through it. A part of the
 /// controller's library, so it shares the controller's draft without
@@ -174,6 +206,74 @@ extension WorkoutTrainingActions on WorkoutController {
     if (!_disposed) selectProgress();
     SyncService.instance.scheduleSync();
   }
+
+  /// The boundary choices offered at progress [revision].
+  TrainingBoundaryChoices boundaryChoices(String revision) {
+    final current = progress;
+    final source = current == null ? null : _weekById[current.activeWeekId];
+    final supplied =
+        source == null
+            ? <TrainingWeek>[]
+            : (training.weeksByBlock[source.blockId] ?? <TrainingWeek>[])
+                .where(
+                  (w) =>
+                      w.number == source.number + 1 &&
+                      w.number <=
+                          (training
+                                  .blockById[source.blockId]
+                                  ?.plannedWeekCount ??
+                              w.number),
+                )
+                .toList();
+    final planned =
+        source != null &&
+        supplied.isEmpty &&
+        (training.blockById[source.blockId]?.plannedWeekCount ?? 0) >
+            source.number;
+    final blockIndex =
+        source == null ? -1 : _blocks.indexWhere((b) => b.id == source.blockId);
+    final nextBlock =
+        blockIndex >= 0 && blockIndex + 1 < _blocks.length
+            ? _blocks[blockIndex + 1]
+            : null;
+    return TrainingBoundaryChoices._(
+      source: source,
+      blockName:
+          source == null ? null : training.blockById[source.blockId]?.name,
+      supplied: supplied.firstOrNull,
+      planned: planned,
+      nextBlock: nextBlock,
+      nextWeek:
+          nextBlock == null ? null : _weeksByBlock[nextBlock.id]?.firstOrNull,
+      stale:
+          current?.revision != revision ||
+          current?.state != WorkoutProgressState.awaitingBoundary,
+    );
+  }
+
+  /// Moves on to [destinationWeekId] from the block's end at [revision].
+  Future<void> chooseBoundary(String revision, String destinationWeekId) =>
+      progression.chooseBoundary(
+        planId: plan.id!,
+        expectedRevision: revision,
+        destinationWeekId: destinationWeekId,
+      );
+
+  /// Adds the next week to the block, from its end at [revision].
+  Future<void> extendBoundary(String revision) =>
+      progression.extendBoundary(planId: plan.id!, expectedRevision: revision);
+
+  /// Starts a new block after this one, from its end at [revision].
+  Future<TrainingBlock> createBoundary(
+    String revision,
+    String name,
+    int weekCount,
+  ) => progression.createBoundary(
+    planId: plan.id!,
+    expectedRevision: revision,
+    name: name,
+    weekCount: weekCount,
+  );
 
   /// A boundary choice landed: follow progress to the chosen week.
   void boundaryChosen() {

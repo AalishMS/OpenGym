@@ -36,6 +36,7 @@ import '../widgets/workout/plan_switch_motion.dart';
 import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/training_block_dialogs.dart';
 import '../widgets/workout/training_block_strip.dart';
+import '../widgets/workout/training_boundary_prompt.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
 import '../widgets/workout/workout_confirm_dialogs.dart';
 import '../widgets/workout/workout_dialogs.dart';
@@ -680,6 +681,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
   }
 
+  /// Offers where the plan goes next once its block's last week is logged.
   Future<void> _maybeBoundaryPrompt() async {
     if (!mounted ||
         _c.weeks.isEmpty ||
@@ -690,214 +692,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
     _boundaryShowing = true;
     final revision = _c.progress!.revision;
-    var saving = false;
-    String? error;
     try {
       await showAppSheet<void>(
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
         builder:
-            (sheet) => StatefulBuilder(
-              builder:
-                  (sheet, setSheetState) => ListenableBuilder(
-                    listenable: _c.training,
-                    builder: (sheet, _) {
-                      final current = _c.progress;
-                      final source =
-                          current == null
-                              ? null
-                              : _c.weekById[current.activeWeekId];
-                      final supplied =
-                          source == null
-                              ? <TrainingWeek>[]
-                              : (_c.training.weeksByBlock[source.blockId] ??
-                                      <TrainingWeek>[])
-                                  .where(
-                                    (w) =>
-                                        w.number == source.number + 1 &&
-                                        w.number <=
-                                            (_c
-                                                    .training
-                                                    .blockById[source.blockId]
-                                                    ?.plannedWeekCount ??
-                                                w.number),
-                                  )
-                                  .toList();
-                      final planned =
-                          source != null &&
-                          supplied.isEmpty &&
-                          (_c
-                                      .training
-                                      .blockById[source.blockId]
-                                      ?.plannedWeekCount ??
-                                  0) >
-                              source.number;
-                      final blockIndex =
-                          source == null
-                              ? -1
-                              : _c.blocks.indexWhere(
-                                (b) => b.id == source.blockId,
-                              );
-                      final nextBlock =
-                          blockIndex >= 0 && blockIndex + 1 < _c.blocks.length
-                              ? _c.blocks[blockIndex + 1]
-                              : null;
-                      final nextWeek =
-                          nextBlock == null
-                              ? null
-                              : _c.weeksByBlock[nextBlock.id]?.firstOrNull;
-                      final stale =
-                          current?.revision != revision ||
-                          current?.state !=
-                              WorkoutProgressState.awaitingBoundary;
-                      Future<void> choose(
-                        Future<void> Function() action,
-                      ) async {
-                        if (saving) return;
-                        setSheetState(() {
-                          saving = true;
-                          error = null;
-                        });
-                        try {
-                          await action();
-                          if (sheet.mounted) Navigator.pop(sheet);
-                          _c.boundaryChosen();
-                        } catch (_) {
-                          _c.boundaryFailed();
-                          if (sheet.mounted) {
-                            setSheetState(
-                              () =>
-                                  error =
-                                      'Training choices changed or could not be saved. Try again.',
-                            );
-                          }
-                        } finally {
-                          if (sheet.mounted) {
-                            setSheetState(() => saving = false);
-                          }
-                        }
-                      }
-
-                      final blockName =
-                          source == null
-                              ? null
-                              : _c.training.blockById[source.blockId]?.name;
-                      Future<void> createBlock() async {
-                        final block = await TrainingBlockDialogs.create(
-                          sheet,
-                          onSave:
-                              (name, count) => _c.progression.createBoundary(
-                                planId: widget.plan.id!,
-                                expectedRevision: revision,
-                                name: name,
-                                weekCount: count,
-                              ),
-                        );
-                        if (block != null && sheet.mounted) {
-                          Navigator.pop(sheet);
-                          _c.boundaryChosen();
-                        }
-                      }
-
-                      return PopScope(
-                        canPop: !saving,
-                        child: SafeArea(
-                          child: TrainingBoundarySheet(
-                            message:
-                                source == null || blockName == null
-                                    ? 'Choose where ${widget.plan.name} '
-                                        'goes next.'
-                                    : 'You finished Week ${source.number} of '
-                                        '$blockName. Choose where '
-                                        '${widget.plan.name} goes next.',
-                            staleMessage:
-                                stale
-                                    ? 'Training progress changed. Close and '
-                                        'open the workout again.'
-                                    : null,
-                            saving: saving,
-                            error: error,
-                            onDismiss: () => Navigator.pop(sheet),
-                            options: [
-                              if (supplied.isNotEmpty)
-                                TrainingBoundaryOption(
-                                  icon: LucideIcons.arrowRight,
-                                  title:
-                                      'Continue to Week ${supplied.first.number}',
-                                  detail:
-                                      'Week ${supplied.first.number} is ready'
-                                      '${blockName == null ? '' : ' in $blockName'}.',
-                                  onTap:
-                                      () => choose(
-                                        () => _c.progression.chooseBoundary(
-                                          planId: widget.plan.id!,
-                                          expectedRevision: revision,
-                                          destinationWeekId: supplied.first.id,
-                                        ),
-                                      ),
-                                )
-                              else
-                                TrainingBoundaryOption(
-                                  icon:
-                                      planned
-                                          ? LucideIcons.arrowRight
-                                          : LucideIcons.plus,
-                                  // The block was made longer after this
-                                  // workout reached its end: the next week is
-                                  // already planned, just not allocated yet.
-                                  title:
-                                      planned
-                                          ? 'Continue to Week '
-                                              '${source.number + 1}'
-                                          : 'Add week',
-                                  detail:
-                                      source == null || blockName == null
-                                          ? 'Keep going in this block.'
-                                          : 'Keep going in $blockName with '
-                                              'Week ${source.number + 1}.',
-                                  onTap:
-                                      () => choose(
-                                        () => _c.progression.extendBoundary(
-                                          planId: widget.plan.id!,
-                                          expectedRevision: revision,
-                                        ),
-                                      ),
-                                ),
-                              if (supplied.isEmpty && nextWeek != null)
-                                TrainingBoundaryOption(
-                                  icon: LucideIcons.chevronsRight,
-                                  title: 'Move to ${nextBlock!.name}',
-                                  detail:
-                                      'Start Week ${nextWeek.number} of '
-                                      '${nextBlock.name}.',
-                                  onTap:
-                                      () => choose(
-                                        () => _c.progression.chooseBoundary(
-                                          planId: widget.plan.id!,
-                                          expectedRevision: revision,
-                                          destinationWeekId: nextWeek.id,
-                                        ),
-                                      ),
-                                ),
-                              if (supplied.isEmpty && nextWeek == null)
-                                TrainingBoundaryOption(
-                                  icon: LucideIcons.layersPlus,
-                                  title: 'Create block',
-                                  detail:
-                                      blockName == null
-                                          ? 'Start a new phase of training.'
-                                          : 'Start a new block after '
-                                              '$blockName.',
-                                  onTap: createBlock,
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-            ),
+            (sheet) =>
+                TrainingBoundaryPrompt(controller: _c, revision: revision),
       );
     } finally {
       _boundaryShowing = false;
