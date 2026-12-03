@@ -208,11 +208,13 @@ extension WorkoutTimerActions on WorkoutController {
   }
 
   /// Deletes the logged workout [id], once any save in flight has landed
-  /// (it would otherwise write the log back).
-  Future<void> deleteLog(String id) async {
+  /// (it would otherwise write the log back). [sessions] is read by the
+  /// caller before it asks, so the delete doesn't depend on the screen still
+  /// being mounted.
+  Future<void> deleteLog(String id, WorkoutSessionProvider sessions) async {
     final pending = _saveFuture;
     if (pending != null) await pending;
-    await _sessions().deleteSession(id);
+    await sessions.deleteSession(id);
   }
 
   /// The log on screen was deleted and the screen is leaving: edits that

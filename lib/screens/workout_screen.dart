@@ -369,11 +369,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final session = _c.currentSession();
     final id = session.id;
     if (!session.isCompleted || id == null) return;
+    // Read before the dialog: the delete must still run if the screen goes
+    // while the dialog is open.
+    final sessions = context.read<WorkoutSessionProvider>();
     final deleted = await WorkoutDialogs.showDeleteLoggedWorkoutDialog(
       context,
       planName: session.planName,
       date: session.date,
-      delete: () => _c.deleteLog(id),
+      delete: () => _c.deleteLog(id, sessions),
     );
     if (!deleted || !mounted) return;
     // Edits that never saved belong to the deleted log.

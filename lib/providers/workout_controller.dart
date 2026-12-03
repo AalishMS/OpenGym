@@ -606,11 +606,11 @@ class WorkoutController extends ChangeNotifier {
   /// and one landing between the check and the write would be undone.
   Future<void> swapInPlan(PlanSwapOffer offer, WorkoutPlanProvider plans) =>
       SyncService.instance.runExclusiveLocalMutation(() async {
-        final plan = savedPlan;
-        if (plan == null || !offer.appliesTo(plan)) {
+        final saved = savedPlan;
+        if (saved == null || !offer.appliesTo(saved)) {
           throw StateError('The plan changed.');
         }
-        await plans.updatePlan(offer.applyTo(plan));
+        await plans.updatePlan(offer.applyTo(saved));
       });
 
   /// Records that this workout has seen the plan's swap, which keeps the
