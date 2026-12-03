@@ -20,7 +20,7 @@ class TrainingWeekAdapter extends TypeAdapter<TrainingWeek> {
       id: fields[0] as String,
       splitId: fields[1] as String,
       blockId: fields[2] as String,
-      number: fields[3] as int,
+      number: (fields[3] as num).toInt(),
       createdAt: fields[4] as DateTime,
       userId: fields[5] as String?,
       updatedAt: fields[6] as DateTime?,

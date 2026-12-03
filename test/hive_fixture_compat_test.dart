@@ -22,7 +22,7 @@ import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_fixture_data.dart';
@@ -333,6 +333,38 @@ void main() {
         Hive.init(temp.path);
         await _openAll();
         _expectBoxesMatch(_expected());
+      },
+    );
+
+    test(
+      'keep the microseconds of a DateTime that Hive 2.2.3 dropped',
+      () async {
+        // The one deliberate difference: hive_ce 2.21 stores a DateTime's
+        // microseconds, where Hive 2.2.3 kept whole milliseconds. Old data is
+        // unaffected (it has none to keep); new stamps now read back exactly.
+        final local = DateTime(2026, 3, 14, 9, 26, 53, 589, 417);
+        final utc = DateTime.utc(2026, 3, 14, 9, 26, 53, 589, 417);
+        Hive.init(temp.path);
+        final box = await Hive.openBox<dynamic>('training_operations');
+        await box.put('local', local);
+        await box.put('utc', utc);
+        await box.put(
+          'split',
+          Split(id: 's', name: 'n', createdAt: local, updatedAt: utc),
+        );
+        await Hive.close();
+
+        Hive.init(temp.path);
+        final reopened = await Hive.openBox<dynamic>('training_operations');
+        expect(reopened.get('local'), local);
+        expect(reopened.get('utc'), utc);
+        expect((reopened.get('utc') as DateTime).isUtc, isTrue);
+        final split = reopened.get('split') as Split;
+        expect(
+          split.createdAt.microsecondsSinceEpoch,
+          local.microsecondsSinceEpoch,
+        );
+        expect(split.updatedAt, utc);
       },
     );
 

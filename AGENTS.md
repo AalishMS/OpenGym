@@ -9,7 +9,10 @@ logging, history, records, statistics, and optional account-based sync.
 
 - **Type**: Flutter mobile app (gym tracking)
 - **State Management**: Provider with ChangeNotifier
-- **Local Storage**: Hive (NoSQL) is the source of truth; settings use SharedPreferences
+- **Local Storage**: Hive CE (`hive_ce`, the maintained fork of Hive 2) is the
+  source of truth; settings use SharedPreferences. Import
+  `package:hive_ce/hive_ce.dart` (and `hive_ce_flutter` for `initFlutter`),
+  never `package:hive`
 - **Auth & Sync**: Supabase (email auth, Postgres with RLS, last-write-wins sync)
 - **Architecture**: Clean separation - models, providers, services, screens, widgets, theme
 
@@ -55,6 +58,11 @@ flutter test test/statistics_analytics_test.dart --name="session calculations"
 flutter pub run build_runner build --delete-conflicting-outputs
 ```
 **Required** whenever Hive model files (.dart) are modified. Run `flutter analyze` after.
+`hive_ce_generator` also writes `lib/hive_registrar.g.dart` (a `registerAdapters()`
+extension); it is generated like the `*.g.dart` adapters, so commit it with them.
+Never change a `typeId` or a `@HiveField` index: `test/hive_fixture_compat_test.dart`
+reads boxes written by the app on Hive 2.2.3 (`test/fixtures/hive_2_2_3/`, never
+regenerate them) and fails if existing data stops reading back.
 
 ### Releasing
 
@@ -349,6 +357,7 @@ lib/
 ├── auth/                       # AuthGate: login, password recovery, account switching
 ├── models/                     # Hive models (split, workout_plan, workout_session, ...)
 │   └── *.g.dart                # Generated adapters (do not edit)
+├── hive_registrar.g.dart       # Generated registerAdapters() (do not edit)
 ├── providers/                  # State management (ChangeNotifier)
 ├── repositories/               # Thin data-access wrappers (SplitRepository)
 ├── services/                   # Business logic (HiveService, SyncService, BackupService, ...)

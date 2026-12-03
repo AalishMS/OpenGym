@@ -19,14 +19,14 @@ class WorkoutPlanAdapter extends TypeAdapter<WorkoutPlan> {
     return WorkoutPlan(
       name: fields[0] as String,
       exercises: (fields[1] as List).cast<ExerciseTemplate>(),
-      planColor: fields[2] as int?,
+      planColor: (fields[2] as num?)?.toInt(),
       id: fields[4] as String?,
       userId: fields[5] as String?,
       updatedAt: fields[6] as DateTime?,
       deletedAt: fields[7] as DateTime?,
       dirty: fields[8] as bool?,
       splitId: fields[9] as String?,
-      position: fields[10] as int?,
+      position: (fields[10] as num?)?.toInt(),
     );
   }
 

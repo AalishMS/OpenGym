@@ -68,6 +68,10 @@ directly.
   `test/backup_import_test.dart` covers every version.
 - After changing a Hive model's fields, update `toJson`/`fromJson`, the sync
   row mapping, and the backup format together. Then regenerate the adapters.
+- The local database is Hive CE (`hive_ce`). Boxes written by Hive 2.2.3, the
+  package before it, open unchanged; `test/fixtures/hive_2_2_3/` holds real ones
+  and `test/hive_fixture_compat_test.dart` guards them. Keep every `typeId` and
+  field index as it is.
 
 ## Tests
 

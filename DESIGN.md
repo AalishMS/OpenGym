@@ -6,7 +6,7 @@ OpenGym is an offline-first workout tracking app. It lets users create workout
 plans, log sets, reps, weights, RPE, and notes, review workout history, track
 personal records, and sync data across devices when signed in.
 
-The app favors fast local use in the gym over server-first workflows. Local Hive
+The app favors fast local use in the gym over server-first workflows. Local Hive CE
 storage is the primary runtime data source; Supabase is used for account-based
 backup and cross-device sync.
 
@@ -35,7 +35,7 @@ recognizable details rather than a theme that users need to understand. The
 | App framework | Flutter |
 | Language | Dart |
 | State management | Provider with `ChangeNotifier` |
-| Local storage | Hive |
+| Local storage | Hive CE (`hive_ce`) |
 | Settings storage | SharedPreferences |
 | Charts | Flutter canvas and custom chart widgets |
 | Auth and cloud sync | Supabase |
@@ -208,7 +208,8 @@ only `updatedAt` and `dirty`: it is keyed by `userId` and is never deleted.
 | `deletedAt` | Tombstone for soft deletes |
 | `dirty` | Marks local changes that still need to be pushed |
 
-Hive adapters are generated in `*.g.dart`; those files are not edited by hand.
+Hive CE adapters are generated in `*.g.dart` (and `lib/hive_registrar.g.dart`);
+those files are not edited by hand.
 Plans are shared prescription templates across all blocks. A saved destination
 always wins over initialization. A week with no saved data starts from the
 plan's most recent logged workout before it (`WorkoutSessionInitializer`,
@@ -571,6 +572,88 @@ Account handover clears the previous owner's boxes, cursors,
 intents, safety artifacts and route/native state before showing another cache; what
 that owner had not synced is set aside for it first (see
 [Accounts On This Device](#accounts-on-this-device)).
+
+### Storage engine: Hive CE
+
+The boxes are read and written by `hive_ce` (with `hive_ce_flutter` for
+`initFlutter` and `hive_ce_generator` for the adapters), the maintained fork of
+Hive 2.2.3, which the app used before. Imports are
+`package:hive_ce/hive_ce.dart`. Every `typeId` and `@HiveField` index is
+unchanged and must stay so.
+
+**Existing data opens as it is.** Hive CE keeps Hive 2's box file format, so no
+migration step runs. `initFlutter()`
+still puts the boxes straight in the application documents directory, with no
+sub-directory. `test/fixtures/hive_2_2_3/` holds boxes that the app's real
+adapters wrote on Hive 2.2.3 (every model type with every nullable field null
+and set, the raw `training_operations` and `exercise_definitions` boxes, a
+compacted box, a box with deleted and overwritten keys left in the file, and
+the pre-id int-keyed plans and sessions). `test/hive_fixture_compat_test.dart`
+opens copies with the current Hive, directly and through `HiveService.init`,
+and asserts every value; it then appends to them, compacts them, and writes
+and rereads the same data with the current Hive. Replaying the fixture's
+writes with hive_ce produces files byte for byte identical to the Hive 2.2.3
+ones. Do not regenerate the fixtures with any other Hive: they stand in for
+what is already on users' phones (`generate_hive_2_2_3_fixture.dart` records
+how they were made).
+
+What does change:
+
+- **DateTime precision.** hive_ce 2.21 stores a `DateTime`'s microseconds;
+  Hive 2.2.3 kept whole milliseconds. Old rows have no microseconds to keep, and
+  new stamps now read back exactly as they were written (`DateTime.now()` normally
+  has microseconds on Android). Whole-millisecond values encode identically.
+- **Adapters** read numbers through `num` (`(f as num).toInt()`), so a field
+  stored as an `int` or a `double` reads back as the declared type.
+- **`initFlutter`** registers `ColorAdapter` and `TimeOfDayAdapter` at type ids
+  200 and 201; keep OpenGym's ids clear of those. Since hive_ce_flutter 2.6 it
+  also computes checksums with the platform's zlib (a native-asset hook that
+  links `libz`; it falls back to Dart if zlib cannot be loaded). The checksum is
+  the same CRC-32, so the files are unchanged.
+
+**Downgrading.** hive_ce's documentation does not promise that Hive 2.x can
+read what it writes, and it adds frame types and features Hive 2 lacks (type ids
+above 223, `Set`, `Duration`, microsecond `DateTime`s). For OpenGym's
+current models the files are byte-identical to Hive 2.2.3's for whole-millisecond
+values, and Hive 2.2.3 reads a hive_ce-written microsecond `DateTime` back with
+the microseconds dropped. That holds today only: a future hive_ce feature used in
+a model, or a type id above 223, would make an older APK unable to read the box.
+Treat a downgrade as unsupported. Android also refuses to install an APK whose
+`versionCode` is lower than the installed one, so going back normally means
+uninstalling the app, which erases the Hive boxes; sync restores a signed-in
+account's data, and a backup export restores the rest.
+
+**Memory and full scans.** Hive CE does not change either. A normal `Box` decodes
+every value into memory when it opens and `values` iterates that map, so
+the whole database is in RAM while the app runs. There is no query API and no
+index: every filter (`where` over `box.values`) is a linear scan of the box.
+Hive CE's changelog and benchmarks report faster opening of large boxes than
+Hive 2, which helps launch time, not memory or scan cost. `HiveService.sessionScans` counts the
+full session scans and the tests above (`workout_logging_cost_test` and friends)
+hold the logging path to none; `LiveSessionIndex` and the provider's
+single-row upserts keep the draft path off the box.
+
+A logged workout is a couple of kilobytes, so even years of history is a few
+megabytes and nothing needs restructuring now.
+If sessions grow enough to matter, the options, cheapest first:
+
+1. **In-memory secondary indexes** over the session box (by split, plan, date),
+   built at open and kept by its change events, as `LiveSessionIndex` already
+   does for drafts. No storage change.
+2. **A lazy sessions box** (`openLazyBox`): only keys stay in memory and each value
+   is read from disk on demand. Reads become `Future`s, so every synchronous
+   `HiveService` session read, the live index and the providers would change,
+   and a scan costs a disk read per row. It trades RAM for latency; it only pays
+   with the indexes above, which narrow what is read.
+3. **Split cold history from hot**: keep the last months in the in-memory box
+   and older sessions in a lazy box (or one box per year), opened on demand for
+   History and Stats.
+4. **A SQL store** (drift or sqflite) with real indexes, if filtering history
+   in the database becomes necessary. This is a data migration with its own
+   recovery story, not a package swap.
+
+`IsolatedHive` exists for sharing a box across isolates (background work); it
+does not reduce memory.
 
 ## Cloud Sync
 
@@ -2077,7 +2160,7 @@ renamed/extended/reordered empty structure counts as user content.
 ## Development Constraints
 
 - Keep Provider as the app-wide state pattern.
-- Keep Hive as the local source of truth.
+- Keep Hive CE as the local source of truth.
 - Run `flutter analyze` after changes.
 - Run build runner after editing Hive model fields or type adapters.
 - Do not edit generated `*.g.dart` files manually.

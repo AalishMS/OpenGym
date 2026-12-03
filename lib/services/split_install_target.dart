@@ -5,7 +5,7 @@ import '../models/split_preference.dart';
 import '../utils/split_identity.dart';
 import 'hive_service.dart';
 import '../utils/training_block_identity.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 
 /// The split a batch of generated plans is installed into, shared by the
 /// preset installer and the Coach: the user's untouched default split, reused

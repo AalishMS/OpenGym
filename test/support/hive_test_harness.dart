@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:gymapp/services/exercise_catalog.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:uuid/uuid.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';

@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:gymapp/models/coach_proposal.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set_template.dart';
