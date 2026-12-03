@@ -1,8 +1,9 @@
 # Online support verification
 
-The production app uses mandatory Supabase authentication and keeps Hive as its
-local runtime store. The sync architecture and security invariants are described
-in [DESIGN.md](../DESIGN.md).
+The production app offers Supabase authentication, or *Continue without
+account* for use on one device, and keeps Hive as its local runtime store. The
+sync architecture, security invariants and account handover are described in
+[DESIGN.md](../DESIGN.md).
 
 Deployment checks that require live accounts remain manual:
 
@@ -32,6 +33,38 @@ the deployment's redirect allowlist, email delivery, or device link handling.
 
 The values embedded in `SupabaseService` are publishable client configuration,
 not service-role credentials. Row-level security is the security boundary.
+
+## Accounts and local-only use
+
+Host tests cover the handover with a mocked auth server and an unreachable
+database. On a real installation and test accounts, check:
+
+- A fresh install in airplane mode: *Continue without account* opens the app,
+  a plan and a workout can be logged, splits can be created, renamed, switched
+  and deleted, a ready-made program installs, and a restart (still offline)
+  opens the app again without the login screen. Online, with a key saved, the
+  Coach answers and a proposal can be reviewed and applied.
+- From that local-only use, sign in to an account that already has plans and
+  history on the server. After the first sync, both the account's data and the
+  device's data are present, the local active split is active, and the Coach
+  key saved without an account works without pasting it again; a local split
+  named like an existing one is renamed *My Split (2)*. With local splits that
+  don't fit (an account at four splits, three local ones): all three appear on
+  the device, the account row says *Your account allows 5 splits. Delete one
+  to sync <name>.*, Manage splits marks that split, everything else syncs, and
+  deleting a split lets the next sync upload it with its plans and workouts.
+  A split deleted in local-only use before signing in never reaches the
+  server.
+- Open a password-reset link while in local-only use, then cancel the reset:
+  the app returns to local-only use and no local plan reached the account.
+- Sign out with everything synced: the device's Hive boxes and
+  `training-*-<account>.json` files no longer hold the account's data, and
+  the Coach asks for a key again after signing back in.
+- Log a workout offline, then sign out: the warning names it, *Try again*
+  fails while offline, and *Sign out anyway* leaves a
+  `training-set-aside-<account>.json` file. Sign in with another account and
+  confirm none of it appears; sign in again with the first account, reconnect,
+  and confirm the workout reaches the server and the file is gone.
 
 
 ## Training-block compatibility

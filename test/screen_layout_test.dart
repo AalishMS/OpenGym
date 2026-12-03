@@ -24,6 +24,7 @@ import 'package:gymapp/screens/dashboard_screen.dart';
 import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/screens/settings_screen.dart';
+import 'package:gymapp/services/account_set_aside.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 
@@ -751,6 +752,7 @@ void main() {
           },
           onLoadSampleData: () async => sampleCalls++,
           onSignOut: () async => signOutCalls++,
+          syncBeforeSignOut: () async => const PendingChanges(),
         ),
         size: const Size(390, 4000),
         settingsProvider: settings,
@@ -781,7 +783,11 @@ void main() {
     await tester.ensureVisible(find.text('Sign out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sign out'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(Dialog), matching: find.text('Sign out')),
+    );
+    await tester.pumpAndSettle();
     expect(sampleCalls, 1);
     expect(clearCalls, 1);
     expect(training.reloads, reloadsBefore + 2);

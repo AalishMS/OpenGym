@@ -14,12 +14,16 @@ import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
+import '../utils/split_identity.dart';
 import '../utils/training_block_identity.dart';
+import 'adopt_local_data.dart';
 import 'hive_service.dart';
+import 'split_install_target.dart';
 import 'supabase_service.dart';
 import 'sync_clock.dart';
 import 'training_block_lifecycle.dart';
 import 'training_block_migration.dart';
+import 'training_block_graph.dart';
 import 'training_block_restore.dart';
 import 'workout_progression_service.dart';
 
@@ -206,6 +210,21 @@ class SyncService {
   /// How many rows of the current account could not sync ([rejectedRows]).
   int get rejectedCount => rejectedRows.length;
 
+  /// Splits of the current account the server refused because the account
+  /// already has its five (`enforce_split_limit`). Each stays on this device
+  /// with everything in it, and the next sync after a split is deleted
+  /// uploads it.
+  Set<String> get splitsOverLimit => {
+    for (final MapEntry(:key, :value) in rejectedRows.entries)
+      if (key.startsWith('splits/') && isSplitLimitRefusal(value))
+        key.substring('splits/'.length),
+  };
+
+  /// Whether [reason], as [rejectedRows] gives it, is the server's split
+  /// limit. Older servers raise it as P0001, newer ones as 23514.
+  static bool isSplitLimitRefusal(String reason) =>
+      reason.contains('at most 5 active splits');
+
   /// Whether rows pulled from the server for the current account could not
   /// be applied here. Restoring or clearing would then work from an incomplete
   /// copy, so they wait until these apply.
@@ -222,8 +241,18 @@ class SyncService {
   Stream<void> get changes => _changes.stream;
   Stream<void> get statusChanges => _statusChanges.stream;
   SupabaseClient get _db => SupabaseService.client;
+
+  /// Off in tests that sync an account without preparing it first.
+  @visibleForTesting
+  static bool requirePreparedAccount = true;
+
+  /// An account syncs only once its cache has been prepared on this device:
+  /// not between a sign-in and its preparation, and not under the
+  /// password-reset screen, where the app (and so the preparation) waits.
   bool get _canSync =>
-      SupabaseService.isConfigured && SupabaseService.currentUserId != null;
+      SupabaseService.isConfigured &&
+      SupabaseService.currentUserId != null &&
+      (!requirePreparedAccount || AdoptLocalData.isPreparedForCurrentUser);
 
   SyncStatus get status {
     final user = SupabaseService.currentUserId;
@@ -601,7 +630,15 @@ class SyncService {
   /// Does nothing without an account to sync. Call it before taking the
   /// mutation gate: the sync waits for that gate.
   Future<void> syncBeforeReplacing() async {
-    if (!_canSync) return;
+    if (!_canSync) {
+      // Signed in, but the account's cache isn't prepared here yet: what
+      // would be replaced can't be checked against the server.
+      if (SupabaseService.isConfigured &&
+          SupabaseService.currentUserId != null) {
+        throw const SyncRequiredException(SyncRequiredReason.offline);
+      }
+      return;
+    }
     final user = SupabaseService.currentUserId;
     final finished = await _sync(true);
     if (!finished || SupabaseService.currentUserId != user) {
@@ -665,6 +702,9 @@ class SyncService {
           requestedFull ||
           lastFull == null ||
           DateTime.now().difference(lastFull) >= const Duration(hours: 24);
+      // Every split the server has ever had for the account, deleted ones
+      // included: splits are pulled in full on every sync.
+      final serverSplits = <String>{};
       for (final table in _tables) {
         await _pull(
           table,
@@ -676,7 +716,13 @@ class SyncService {
               table == 'splits' ||
               table == 'training_blocks' ||
               table == 'training_weeks',
+          seen: table == 'splits' ? serverSplits : null,
         );
+        // At once, before any other table: the sooner the cache's names are
+        // unique again, the less a stopped sync leaves to the next one.
+        if (table == 'splits') {
+          await _checked(_settleLocalOnlySplits(user, serverSplits), account);
+        }
       }
       await _checked(HiveService.ensureSplitWorkspace(user), account);
       await _checked(
@@ -815,6 +861,7 @@ class SyncService {
     _SyncAccount account, {
     required bool full,
     bool retryHeld = false,
+    Set<String>? seen,
   }) async {
     final prefs = await _checked(SharedPreferences.getInstance(), account);
     final cursor = prefs.getString(_cursorKey(table));
@@ -849,6 +896,7 @@ class SyncService {
       for (final row in rows) {
         account.check();
         if (full) returned.add('${row[idColumn]}');
+        seen?.add('${row[idColumn]}');
         await _applyPulled(table, idColumn, row, account);
         // Past a row that could not be applied too: it is kept by id and
         // fetched again on every sync, so the rest of the table never waits
@@ -877,6 +925,136 @@ class SyncService {
     if (maxSeq != null && maxSeq != cursor) {
       await _checked(prefs.setString(_cursorKey(table), maxSeq), account);
     }
+  }
+
+  /// Splits the server has never had, once a full pull of splits says so.
+  ///
+  /// - A split deleted before it ever uploaded has nothing to delete there,
+  ///   and its children would upload under a parent the server refuses. Its
+  ///   rows are marked synced instead, so nothing of it uploads.
+  /// - The `My Split` a sign-in makes while the cache is empty stays only
+  ///   while the account has no other split. Once its own splits are here, an
+  ///   untouched one that never uploaded leaves the device: it would be an
+  ///   extra split, or a sixth the server refuses. Nothing of it is sent.
+  Future<void> _settleLocalOnlySplits(
+    String user,
+    Set<String> serverSplits,
+  ) async {
+    for (final split in HiveService.getAllSplitsRaw()) {
+      if (split.dirty != true ||
+          split.deletedAt == null ||
+          serverSplits.contains(split.id) ||
+          (split.userId != null && split.userId != user)) {
+        continue;
+      }
+      bool under(String? splitId) => splitId == split.id;
+      for (final r in HiveService.getAllPlansRaw()) {
+        if (under(r.splitId) && r.dirty == true) {
+          await HiveService.putPlanRaw(r.copyWith(dirty: false));
+        }
+      }
+      for (final r in HiveService.getAllSessionsRaw()) {
+        if (under(r.splitId) && r.dirty == true) {
+          await HiveService.putSessionRaw(r.copyWith(dirty: false));
+        }
+      }
+      for (final r in HiveService.getAllTrainingBlocksRaw()) {
+        if (under(r.splitId) && r.dirty == true) {
+          await HiveService.putTrainingBlockRaw(r.copyWith(dirty: false));
+        }
+      }
+      for (final r in HiveService.getAllTrainingWeeksRaw()) {
+        if (under(r.splitId) && r.dirty == true) {
+          await HiveService.putTrainingWeekRaw(r.copyWith(dirty: false));
+        }
+      }
+      for (final r in HiveService.getAllWorkoutProgressRaw()) {
+        if (under(r.splitId) && r.dirty == true) {
+          await HiveService.putWorkoutProgressRaw(r.copyWith(dirty: false));
+        }
+      }
+      await HiveService.putSplitRaw(split.copyWith(dirty: false));
+    }
+
+    await _dropUnusedPlaceholder(user, serverSplits);
+    // Then a split made here that has the name of one the pull just brought
+    // (local-only use adopted beside the account's own, say) is renamed the
+    // way the server's refusal of a duplicate name would have it, *My Split
+    // (2)*: the cache keeps names unique.
+    for (final split in HiveService.getSplits()) {
+      if (split.dirty != true || serverSplits.contains(split.id)) continue;
+      final others = {
+        for (final s in HiveService.getSplits())
+          if (s.id != split.id) s.name.toLowerCase(),
+      };
+      if (!others.contains(split.name.toLowerCase())) continue;
+      var index = 2;
+      String candidate;
+      do {
+        final suffix = ' ($index)';
+        candidate =
+            '${split.name.substring(0, split.name.length.clamp(0, 24 - suffix.length))}$suffix';
+        index++;
+      } while (others.contains(candidate.toLowerCase()));
+      await HiveService.putSplitRaw(
+        split.copyWith(
+          name: candidate,
+          updatedAt: SyncClock.now(),
+          dirty: true,
+        ),
+      );
+    }
+  }
+
+  Future<void> _dropUnusedPlaceholder(
+    String user,
+    Set<String> serverSplits,
+  ) async {
+    final placeholder = HiveService.getSplitById(defaultSplitIdForUser(user));
+    final others = [
+      for (final s in HiveService.getSplits())
+        if (s.id != placeholder?.id) s,
+    ];
+    if (placeholder == null ||
+        serverSplits.contains(placeholder.id) ||
+        placeholder.updatedAt != null ||
+        placeholder.dirty != true ||
+        placeholder.deletedAt != null ||
+        others.isEmpty ||
+        !SplitInstallTarget.isUntouchedDefault(placeholder, user)) {
+      return;
+    }
+    final preference = HiveService.getSplitPreference(user);
+    if (preference != null && preference.activeSplitId == placeholder.id) {
+      await HiveService.putSplitPreferenceRaw(
+        SplitPreference(
+          userId: user,
+          activeSplitId: others.first.id,
+          updatedAt: preference.updatedAt,
+          dirty: true,
+        ),
+      );
+    }
+    await HiveService.removeRowsRaw(
+      TrainingBlockGraph(
+        ownerId: user,
+        splits: [placeholder],
+        plans: const [],
+        sessions: const [],
+        blocks: [
+          for (final r in HiveService.getAllTrainingBlocksRaw())
+            if (r.splitId == placeholder.id) r,
+        ],
+        weeks: [
+          for (final r in HiveService.getAllTrainingWeeksRaw())
+            if (r.splitId == placeholder.id) r,
+        ],
+        progress: [
+          for (final r in HiveService.getAllWorkoutProgressRaw())
+            if (r.splitId == placeholder.id) r,
+        ],
+      ),
+    );
   }
 
   /// Applies one pulled row and keeps [_pullRejected] in step with it: a row
@@ -1286,8 +1464,8 @@ class SyncService {
         return;
       } on PostgrestException catch (error) {
         final capacity =
-            error.code == '23514' &&
-            error.message.contains('at most 5 active splits');
+            (error.code == '23514' || error.code == 'P0001') &&
+            isSplitLimitRefusal(error.message);
         if ((capacity || error.code == '23505') &&
             await _releaseDeletedSplit(
               account,

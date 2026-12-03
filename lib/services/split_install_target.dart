@@ -17,7 +17,8 @@ class SplitInstallTarget {
   static const Uuid _uuid = Uuid();
   static const int maxNameLength = 24;
 
-  final String userId;
+  /// The account, or null with no account.
+  final String? userId;
   final String splitId;
   final String splitName;
   final bool reusedDefaultSplit;
@@ -45,12 +46,14 @@ class SplitInstallTarget {
   /// nothing.
   factory SplitInstallTarget.prepare({
     required String requestedName,
-    required String userId,
+    required String? userId,
     required int maxSplits,
     required DateTime now,
   }) {
     final activeSplits = HiveService.getSplits();
-    final originalPreference = HiveService.getSplitPreference(userId);
+    final originalPreference = HiveService.getSplitPreference(
+      HiveService.preferenceKey(userId),
+    );
     final preferenceSnapshot =
         originalPreference == null
             ? null
@@ -109,7 +112,7 @@ class SplitInstallTarget {
 
   Future<void> writePreference() => HiveService.putSplitPreferenceRaw(
     SplitPreference(
-      userId: userId,
+      userId: HiveService.preferenceKey(userId),
       activeSplitId: splitId,
       updatedAt: now,
       dirty: true,
@@ -127,17 +130,23 @@ class SplitInstallTarget {
     }
     final originalPreference = _originalPreference;
     if (originalPreference == null) {
-      await HiveService.deleteSplitPreferenceRaw(userId);
+      await HiveService.deleteSplitPreferenceRaw(
+        HiveService.preferenceKey(userId),
+      );
     } else {
       await HiveService.putSplitPreferenceRaw(originalPreference);
     }
   }
 
-  /// The deterministic `My Split` with no plans and no sessions.
-  static bool isUntouchedDefault(Split? split, String userId) {
+  /// The `My Split` an empty workspace starts with, still with no plans and
+  /// no sessions: an account's deterministic one, or with no account
+  /// ([userId] null) the device's own.
+  static bool isUntouchedDefault(Split? split, String? userId) {
     if (split == null ||
-        split.id != defaultSplitIdForUser(userId) ||
-        split.name != 'My Split') {
+        split.name != 'My Split' ||
+        (userId == null
+            ? split.userId != null
+            : split.id != defaultSplitIdForUser(userId))) {
       return false;
     }
     if (HiveService.getAllPlansRaw().any((p) => p.splitId == split.id) ||

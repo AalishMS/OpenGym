@@ -403,6 +403,14 @@ class ExerciseCatalog {
     await Hive.box<dynamic>(boxName).flush();
   }
 
+  /// Drops stored definitions without tombstones. Account handover only.
+  static Future<void> removeRaw(Iterable<String> ids) async {
+    if (!Hive.isBoxOpen(boxName)) return;
+    await Hive.box<dynamic>(boxName).deleteAll(ids);
+    _invalidate();
+    _changes.value++;
+  }
+
   static Future<void> clear() async {
     if (Hive.isBoxOpen(boxName)) await Hive.box<dynamic>(boxName).clear();
     _invalidate();

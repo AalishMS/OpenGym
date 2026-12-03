@@ -13,8 +13,12 @@ import '../services/supabase_service.dart';
 import '../services/sync_service.dart';
 import '../services/workout_preset_installer.dart';
 
+/// The splits on this device and which one is active. With no account
+/// (local-only use, or the offline-only build) everything works the same:
+/// the splits have no owner, and the active one is filed under
+/// `kLocalPreferenceKey`.
 class SplitProvider with ChangeNotifier {
-  static const int maxSplits = 5;
+  static const int maxSplits = kMaxSplits;
   static const Uuid _uuid = Uuid();
 
   final SplitRepository _repository;
@@ -41,6 +45,12 @@ class SplitProvider with ChangeNotifier {
     loadSplits();
   }
 
+  /// Whether the server refused [splitId] because the account already has
+  /// [maxSplits] splits. It stays on this device, unsynced, with everything
+  /// in it, and uploads once a split is deleted.
+  bool isOverSplitLimit(String splitId) =>
+      SyncService.instance.splitsOverLimit.contains(splitId);
+
   List<Split> get splits => List.unmodifiable(_splits);
   String? get activeSplitId => _activeSplitId;
   Split? get activeSplit {
@@ -53,10 +63,10 @@ class SplitProvider with ChangeNotifier {
   bool get canCreate => _splits.length < maxSplits;
 
   String? get presetInstallBlockReason {
-    final userId = _userIdProvider();
-    final active = activeSplit;
-    final reusable =
-        userId != null && SplitInstallTarget.isUntouchedDefault(active, userId);
+    final reusable = SplitInstallTarget.isUntouchedDefault(
+      activeSplit,
+      _userIdProvider(),
+    );
     if (reusable || canCreate) return null;
     return 'You can have at most five splits. Delete one in Manage splits.';
   }
@@ -81,11 +91,8 @@ class SplitProvider with ChangeNotifier {
 
   void loadSplits() {
     _splits = _repository.getSplits();
-    final userId = _userIdProvider();
     final preferred =
-        userId == null
-            ? null
-            : _repository.getPreference(userId)?.activeSplitId;
+        _repository.getPreference(_userIdProvider())?.activeSplitId;
     _activeSplitId =
         _splits.any((split) => split.id == preferred)
             ? preferred
@@ -94,7 +101,7 @@ class SplitProvider with ChangeNotifier {
   }
 
   Future<void> createSplit(String rawName) async {
-    final userId = _requireUser();
+    final userId = _userIdProvider();
     final name = rawName.trim();
     if (!canCreate) throw StateError('You can have at most five splits.');
     final validationError = nameError(rawName);
@@ -129,16 +136,14 @@ class SplitProvider with ChangeNotifier {
   }
 
   Future<void> setActiveSplit(String id) async {
-    final userId = _requireUser();
-    await _repository.setActive(userId, id);
+    await _repository.setActive(_userIdProvider(), id);
     loadSplits();
     SyncService.instance.scheduleSync();
   }
 
   Future<void> deleteSplit(String id, String replacementId) async {
-    final userId = _requireUser();
     await _repository.deleteSplit(
-      userId: userId,
+      userId: _userIdProvider(),
       splitId: id,
       replacementSplitId: replacementId,
     );
@@ -150,7 +155,7 @@ class SplitProvider with ChangeNotifier {
     try {
       return await _presetInstaller.install(
         preset: preset,
-        userId: _requireUser(),
+        userId: _userIdProvider(),
         maxSplits: maxSplits,
       );
     } finally {
@@ -167,18 +172,12 @@ class SplitProvider with ChangeNotifier {
     try {
       return await _coachApplier.apply(
         proposal,
-        userId: _requireUser(),
+        userId: _userIdProvider(),
         startingWeekIds: startingWeekIds,
       );
     } finally {
       loadSplits();
     }
-  }
-
-  String _requireUser() {
-    final userId = _userIdProvider();
-    if (userId == null) throw StateError('Sign in to manage splits.');
-    return userId;
   }
 
   @override

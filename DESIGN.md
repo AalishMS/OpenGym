@@ -56,9 +56,10 @@ main.dart
 `AuthGate` wraps the app Navigator through `MaterialApp.builder`, so login and
 password-recovery UI can appear above pushed routes. When the signed-in account
 changes, the navigator key is replaced so the previous user's route stack is
-discarded. `AdoptLocalData` adopts on-device data into an account the first
-time that user signs in, and keeps one account's cache hidden from the next
-user on a shared device.
+discarded. `AdoptLocalData` decides whose data the on-device cache holds: an
+account signing in adopts data made without one, and on a shared device one
+account's cache is never shown to the next (see
+[Accounts On This Device](#accounts-on-this-device)).
 
 Each surface the gate puts in place of another (login, password recovery,
 the app once `AuthenticatedHome` has prepared its data, or the preparation
@@ -74,10 +75,11 @@ that is real (`PatientProgress`); screen readers hear the progress label from
 the start.
 
 The login screen has four modes (sign in, create account, reset email, new
-password). Switching between them crosses the heading and its line, the
-primary button's label and the mode link in place; fields and links that
-come and go fold open and closed, and one on its way out gives up focus at
-once. The error or confirmation line folds open beneath the fields and, when
+password). Sign in and create account also offer *Continue without account*,
+which opens the app on this device alone. Switching between modes crosses
+the heading and its line, the primary button's label and the mode link in
+place; fields and links that come and go fold open and closed, and one on
+its way out gives up focus at once. The error or confirmation line folds open beneath the fields and, when
 a new attempt clears it, folds away still reading what it said. While
 signing in, the button's label crosses to its progress indicator.
 
@@ -523,7 +525,9 @@ interruption. Caught installer failures restore the safety graph under the
 exclusive mutation gate. Recovery failure hides the logger behind an export/
 retry flow. Export reads the artifact as JSON bytes on either platform.
 Account handover clears the previous owner's boxes, cursors,
-intents, safety artifacts and route/native state before showing another cache.
+intents, safety artifacts and route/native state before showing another cache; what
+that owner had not synced is set aside for it first (see
+[Accounts On This Device](#accounts-on-this-device)).
 
 ## Cloud Sync
 
@@ -685,11 +689,141 @@ local training after successful preparation.
 Concurrent sync calls share an active future; account-generation checks reject
 old-account results, and structural mutations serialize with sync.
 
-Supabase auth gates the app when online support is configured. The Supabase URL
+When online support is configured, a signed-out launch shows the login
+screen, and *Continue without account* opens the app instead (see
+[Accounts On This Device](#accounts-on-this-device)). The Supabase URL
 and publishable key are compiled in as `--dart-define` defaults
 (`SUPABASE_URL`, `SUPABASE_ANON_KEY`), and row-level security is the security
 boundary. A build that overrides either one with an empty value is
 offline-only: it skips auth and opens the app shell directly.
+
+## Accounts On This Device
+
+The cache holds one owner at a time: the account in `lastUserId`, or nobody.
+Nobody owns it in local-only use, in an offline-only build, or with data from
+before accounts. `AdoptLocalData` hands the cache from one owner to the next,
+under the exclusive mutation gate and without network calls. An account
+syncs only once its cache is prepared on this device (`_canSync` checks
+`AdoptLocalData.isPreparedForCurrentUser`): not between a sign-in and its
+preparation, and not under the password-reset screen.
+
+With no account the owner is null throughout: unowned splits, plans,
+workouts, blocks, weeks and progress, and an active split filed under the
+`local` preference key (`kLocalPreferenceKey`, `HiveService.preferenceKey`),
+which no account has and sync never sends. Everything that takes an owner
+(`SplitProvider`, `SplitRepository`, `SplitInstallTarget`, the preset
+installer, `CoachApplier` and its stale check) takes it nullable, so
+local-only use and the offline-only build offer the whole app: creating,
+renaming, switching and deleting splits up to the same five, ready-made
+programs (which reuse an untouched local `My Split` as they reuse an
+account's), and the Coach from chat to review and apply.
+
+- **Local-only use.** *Continue without account* on the login screen sets
+  `LocalOnlyMode` (`local_only_mode` in SharedPreferences) and opens the app
+  with no session: no sync, no network, and no wait for the sign-in check.
+  The choice is remembered, so later launches open the app directly, offline
+  included. Preparation is the offline-only build's, plus a handover first if
+  an account's cache is still on the device (its session ended without a
+  sign-out). Settings → Account offers *Sign in or create account*, which
+  opens the login screen as a page with a back control. If preparation fails,
+  the recovery screen also offers *Sign in instead*, which ends local-only use
+  for the login screen, since the remembered choice would otherwise reopen the
+  failure at every launch. A password-reset link opened in local-only use
+  signs in to that account, so the app is not built under the recovery screen
+  until the new password is saved; cancelling the reset returns to local-only
+  use with nothing moved.
+- **Signing in adopts unowned data.** When an account signs in over an
+  unowned cache, every unowned row is stamped with the account and marked
+  dirty, next to whatever the account already has (`adopted_<userId>` only
+  records that this device has adopted for it before). The rows were made on
+  the device, so their IDs are new to the account and add to it; a split whose
+  name the account already uses is renamed on upload (*My Split (2)*). The
+  workspace check runs provisionally, so a default split or active-split
+  choice made on the device never overwrites the account's own. An untouched
+  local workspace (no plans, workouts, custom exercises or splits of its own)
+  is dropped rather than adopted, so signing in adds no empty split. The
+  local active split becomes the account's when it has none on this device.
+  A successful preparation ends local-only use. Splits deleted in local-only
+  use, and every row under them, leave the device instead: they never reached
+  a server, and their tombstones would upload children of a parent the server
+  has never had. A Coach key saved without an account moves to the account's
+  slot unless the account has one; either way the device slot is emptied. The
+  move is idempotent and runs again on a sign-in resumed after the app
+  stopped.
+- **The split limit.** Adoption takes every local split, with no question to
+  the server. The server keeps at most five live splits per account
+  (`enforce_split_limit`) and refuses one more; sync sets that split aside
+  like any refused row, its children wait for it without a request, and
+  everything else uploads. `SyncService.splitsOverLimit` reads which splits
+  that refusal hit from `rejectedRows`, and the app says so plainly: the
+  account row reads *Your account allows 5 splits. Delete one to sync
+  <name>.*, and Manage splits marks that split. The split counts read *6
+  splits, 1 over the limit* rather than *6 of 5*, and the Coach treats a
+  count at or past the limit as no room. Deleting a split lets the next
+  sync upload it with its children (the capacity refusal first sends the
+  pending tombstone, `_releaseDeletedSplit`).
+- **Splits the server never had.** Splits are pulled in full on every sync, so
+  after that pull sync knows which ones the server has ever had, and it
+  settles the following at once, before any other table downloads. A dirty
+  deleted split it never had uploads nothing: it and every row under it are
+  marked synced. The `My Split` a sign-in makes while the cache is empty
+  (provisional: no edit stamp) stays only while the account has no other
+  split; once a pull has brought the account's own, an untouched one that
+  never uploaded leaves the device without anything being sent, and the
+  active choice moves to one of the account's splits. A split the server may
+  have is never touched. Then a split made here whose name the pull brought
+  too is renamed *My Split (2)*, as the server's duplicate-name refusal
+  would have it. Until then the cache may hold two live splits of one name,
+  and it may hold a sixth live split: the graph check
+  (`TrainingBlockGraph.validate`) holds the five-split limit and unique names
+  only for backups (`enforceSplitLimit`, `enforceUniqueNames`), so a sync
+  stopped between the download and the rename never leaves a cache that fails
+  its own preparation. Creating or renaming a split, installing a program and
+  the Coach still keep to five, uniquely named.
+- **Signing out.** Settings → *Sign out* asks first, then runs a last sync
+  (`syncBeforeSignOut`). If anything is still unsynced (offline, a failed
+  sync, or an app that must update to sync), a dialog says how much and
+  offers *Try again*, *Cancel* or *Sign out anyway*. Signing out ends the
+  session and hands the cache over: the account's Hive rows, pull cursors,
+  full-sync stamp, split-migration backups and recovery snapshots leave the
+  device, and so does its Coach key, whether its data was removed or set
+  aside (a credential, pasted again after signing in); the same happens when
+  another account or local-only use takes the device after a session ended.
+  The login screen follows, and *Continue without account* starts an empty
+  local workspace.
+- **Handover order.** The pull cursors, full-sync stamp and migration backups
+  go first, so a handover the app stops in leaves no cursor trusting rows that
+  are gone. An interrupted replacement or training operation of the account's
+  is finished from its safety copy before the rows are read, and only then is
+  the safety copy removed. Rows leave by ID, exactly those just set aside and
+  only while still as they were read (`OwnedRows.readAs` keeps each row's
+  edit stamp, dirty flag and tombstone at read time, since the rows
+  themselves are the live Hive objects a save may edit in place), never by
+  clearing whole boxes: a save that lands meanwhile (a new row, a new version
+  of one already read, or a delete made in place) stays, still the account's,
+  and the next preparation sets it aside. `lastUserId` goes last.
+  An account signing in over a cache with none of its splits runs the
+  workspace check provisionally, so a synthesized `My Split` never renames
+  the server's split or resets its active choice.
+- **Unsynced rows are set aside, never deleted.** Whenever an account's cache
+  leaves the live boxes (sign-out, local-only use, or another account signing
+  in after a session expired) and any of its rows are dirty, the whole cache
+  is written to a per-account set-aside copy (`AccountSetAside`) before the
+  boxes are cleared: a flushed file beside the Hive boxes renamed into place,
+  as recovery snapshots are, or an IndexedDB entry on the web. It is the whole
+  cache rather than the dirty rows so that it comes back as a graph that was
+  valid when it left. Only that account's own sign-in on this device reads it:
+  its rows return with their sync flags, so dirty rows upload and clean ones
+  are reconciled by the next pull, and a row the cache already holds in a
+  newer version stays. The copy is deleted once its rows are on disk. A copy
+  set aside again merges over the earlier one. A copy that can't be read is
+  never overwritten or deleted, since it may be the only record of something:
+  the next copy goes in another slot beside it, and restoring takes every
+  copy that reads, so one bad file blocks no handover.
+- **No other account sees them.** Preparation runs before any account data is
+  shown. A row in an unowned cache that belongs to some account (a save that
+  landed after a handover) is set aside for that account and removed before
+  anything is adopted.
 
 ## Navigation
 
@@ -1103,8 +1237,9 @@ signature:
   rows split by hairlines: Appearance (theme, accent), Workout (weight unit,
   week start, the Coach switch and, with it on, the *Coach key* row,
   *Manage exercises*), Data (export, import, *Clear current split
-  data* last and in the error colour), Account (only when signed in: the
-  email with the sync status and *Retry*, then *Sign out*), and About (update
+  data* last and in the error colour), Account (signed in: the email with the
+  sync status and *Retry*, then *Sign out*; without an account: *Sign in or
+  create account*), and About (update
   check, Wi-Fi download on Android, *Replay tutorial*). The version and credit
   close the page as a centred footer. Rows carry no leading icons, a subtitle
   only when it says something the title doesn't, and a chevron only when they

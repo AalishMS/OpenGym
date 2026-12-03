@@ -339,6 +339,31 @@ class ReplicaApi {
     return (row: row, kept: false);
   }
 
+  /// The `split_id` foreign key of plans and sessions (and the training
+  /// tables' own check), which the real tables have. Off by default, as most
+  /// tests seed children without their split.
+  bool enforceSplitForeignKey = false;
+
+  /// `enforce_split_limit`: an account keeps at most five live splits. The
+  /// first version of the trigger raises it as P0001.
+  String? splitLimitViolation(
+    Map<String, dynamic>? old,
+    Map<String, dynamic> row,
+  ) {
+    if (row['deleted_at'] != null) return null;
+    if (old != null && old['deleted_at'] == null) return null;
+    final live =
+        (tables['splits'] ?? const <Map<String, dynamic>>[])
+            .where(
+              (r) =>
+                  r['user_id'] == row['user_id'] &&
+                  r['deleted_at'] == null &&
+                  r['id'] != row['id'],
+            )
+            .length;
+    return live >= 5 ? 'A user can have at most 5 active splits' : null;
+  }
+
   /// A rejected write the way PostgREST reports a raised check_violation.
   http.Response checkViolation(String message) =>
       failure(400, '23514', message);
@@ -656,6 +681,20 @@ class ReplicaApi {
           final (linked, reason) = linkSession(null, row, storedForInsert: old);
           if (reason != null) return checkViolation(reason);
           incoming = linked!;
+        }
+        if (table == 'splits') {
+          final limit = splitLimitViolation(old, incoming);
+          if (limit != null) return failure(400, 'P0001', limit);
+        }
+        if (enforceSplitForeignKey &&
+            (table == 'workout_plans' || table == 'workout_sessions') &&
+            byId('splits', incoming['split_id']) == null) {
+          return failure(
+            409,
+            '23503',
+            'insert or update on table "$table" violates foreign key '
+                'constraint "${table}_split_id_fkey"',
+          );
         }
         final insertViolation =
             parentViolation(table, incoming) ??

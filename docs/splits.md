@@ -18,6 +18,17 @@ previous-set lookups, shared blocks/weeks and independent plan progress are scop
 The active selection is synchronized across the account on the normal sync
 cadence. Every split remains cached locally, so switching works offline.
 
+Splits work the same with no account (local-only use and the offline-only
+build): create, rename, switch, delete and install ready-made programs, up to
+the same five. The splits have a null owner and the active one is filed under
+the `local` preference key. Signing in later adopts every live split into the
+account with everything in it; a split deleted without an account leaves the
+device instead. An account holds at most five live splits: the server
+refuses one more, sync sets it aside with its children while everything else
+uploads, and the account row and Manage splits say *Your account allows 5
+splits. Delete one to sync <name>.* Deleting a split lets the next sync
+upload it. DESIGN.md, Accounts On This Device, has the details.
+
 ## Data behavior
 
 `SplitProvider` owns the available splits and active selection. Plan and session

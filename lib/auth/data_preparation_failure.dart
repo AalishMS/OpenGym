@@ -31,9 +31,13 @@ class DataPreparationFailure extends StatefulWidget {
   final Future<void> Function() onRetry;
   final Future<void> Function() onExport;
 
+  /// Given in local-only use: leaves it for the login screen.
+  final Future<void> Function()? onLeaveLocalOnly;
+
   const DataPreparationFailure({
     required this.onRetry,
     required this.onExport,
+    this.onLeaveLocalOnly,
     super.key,
   });
 
@@ -128,6 +132,13 @@ class _DataPreparationFailureState extends State<DataPreparationFailure> {
                     icon: const Icon(LucideIcons.download, size: 18),
                     label: const Text('Export safety copy'),
                   ),
+                  if (widget.onLeaveLocalOnly case final leave?) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton(
+                      onPressed: _busy ? null : () => _run(leave),
+                      child: const Text('Sign in instead'),
+                    ),
+                  ],
                   if (_busy) ...[
                     const SizedBox(height: AppSpacing.lg),
                     const Center(child: ActionProgress('Working')),

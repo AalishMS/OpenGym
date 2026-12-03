@@ -18,6 +18,7 @@ import 'providers/split_provider.dart';
 import 'providers/training_block_provider.dart';
 import 'services/hive_service.dart';
 import 'services/adopt_local_data.dart';
+import 'services/local_only_mode.dart';
 import 'services/supabase_service.dart';
 import 'services/sync_service.dart';
 import 'services/tutorial_preferences.dart';
@@ -29,13 +30,19 @@ void main() async {
   useBundledFonts();
 
   bool showIntro = false;
+  var storageReady = false;
   try {
     showIntro = await loadIntroPending();
     // Needs the intro flag just recorded: an installation from before the
     // system default keeps light instead of changing appearance on update.
     await SettingsProvider.resolveStoredThemeMode();
-    await Future.wait([HiveService.init(), SupabaseService.init()]);
+    await Future.wait([
+      HiveService.init(),
+      SupabaseService.init(),
+      LocalOnlyMode.load(),
+    ]);
     await SyncService.instance.restoreNegotiatedSchemas();
+    storageReady = true;
     await AdoptLocalData.prepareLocal();
   } catch (e) {
     debugPrint('Local startup error: $e');
@@ -53,6 +60,17 @@ void main() async {
               () => exportTrainingSafetyCopy(
                 e is TrainingPreparationException ? e.safetySnapshotPath : null,
               ),
+          // Local-only use is remembered, so without a way out this screen
+          // would greet every launch.
+          onLeaveLocalOnly:
+              storageReady &&
+                      LocalOnlyMode.active.value &&
+                      SupabaseService.isConfigured
+                  ? () async {
+                    await LocalOnlyMode.end();
+                    runApp(MyApp(showIntro: showIntro));
+                  }
+                  : null,
         ),
       ),
     );

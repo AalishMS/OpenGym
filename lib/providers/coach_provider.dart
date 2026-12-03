@@ -383,8 +383,8 @@ class CoachProvider with ChangeNotifier {
   /// Marks pending proposals whose plans changed since they were made.
   /// Returns whether [entry], if given, is still current.
   bool refreshStale([CoachEntry? entry]) {
+    // No account is an owner too: the device's own splits.
     final userId = _userIdProvider();
-    if (userId == null) return false;
     var changed = false;
     for (final item in _entries) {
       final proposal = item.proposal;

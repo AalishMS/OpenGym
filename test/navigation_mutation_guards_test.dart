@@ -326,7 +326,7 @@ class _MemorySplits extends SplitRepository {
   @override
   List<gym.Split> getSplits() => List.of(values);
   @override
-  SplitPreference? getPreference(String userId) => preference;
+  SplitPreference? getPreference(String? userId) => preference;
   @override
   Future<void> upsertSplit(gym.Split split) async {
     values.removeWhere((value) => value.id == split.id);
@@ -334,13 +334,16 @@ class _MemorySplits extends SplitRepository {
   }
 
   @override
-  Future<void> setActive(String userId, String splitId) async {
-    preference = SplitPreference(userId: userId, activeSplitId: splitId);
+  Future<void> setActive(String? userId, String splitId) async {
+    preference = SplitPreference(
+      userId: userId ?? kLocalPreferenceKey,
+      activeSplitId: splitId,
+    );
   }
 
   @override
   Future<void> deleteSplit({
-    required String userId,
+    required String? userId,
     required String splitId,
     required String replacementSplitId,
   }) async {

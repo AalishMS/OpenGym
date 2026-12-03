@@ -31,8 +31,11 @@ progress and keeps historical sessions.
   of the active split.
 - Each turn produces one proposal. Gemini's response schema enforces its shape,
   Dart validates it again, and a failed proposal gets at most one retry.
-- The Coach needs no OpenGym account. It works signed out, and with a local-only
-  profile, as long as a key is saved and the phone is online.
+- The Coach needs no OpenGym account. It works in local-only use and in the
+  offline-only build, from chat through review to applying a proposal, as long
+  as a key is saved and the phone is online. Without an account a proposal
+  writes unowned plans and splits, and the stale check reads the active split
+  filed under the `local` preference key.
 
 ## Flow of one turn
 
@@ -420,8 +423,13 @@ request.
   Android app is the supported platform.
 - **Whose it is.** The key is stored per owner: the signed-in user's ID, or
   `device` when there is no account, so a key saved by one account isn't spent
-  by the next account on a shared device. A user who signs in later starts
-  without the key and pastes it again.
+  by the next account on a shared device. Signing in from local-only use moves
+  the `device` key to the account (`CoachKeySlots.moveDeviceKeyTo`), unless the
+  account already has a key of its own, and empties the device slot either
+  way. Signing out deletes the account's key with its data, whether the data
+  was removed or set aside for later: it is a credential, not data, so the next
+  sign-in asks for it again. The key sheet says so: the key stays on the device
+  until it is removed or the account signs out.
 - **Entry.** The key is pasted, trimmed, and checked for the mistakes pasting
   makes: 20 to 200 characters of letters, digits, `_`, `-`, and `.`. It can't
   be checked against Google without spending a request, so a wrong key shows up

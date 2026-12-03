@@ -8,8 +8,10 @@ import '../services/training_block_restore.dart';
 class SplitRepository {
   List<Split> getSplits() => HiveService.getSplits();
 
-  SplitPreference? getPreference(String userId) =>
-      HiveService.getSplitPreference(userId);
+  /// [owner]'s active-split choice; null [owner] is the device with no
+  /// account.
+  SplitPreference? getPreference(String? owner) =>
+      HiveService.getSplitPreference(HiveService.preferenceKey(owner));
 
   Future<void> upsertSplit(Split split) =>
       SyncService.instance.runExclusiveLocalMutation(() async {
@@ -31,11 +33,11 @@ class SplitRepository {
         );
       });
 
-  Future<void> setActive(String userId, String splitId) =>
-      HiveService.setActiveSplit(userId, splitId);
+  Future<void> setActive(String? owner, String splitId) =>
+      HiveService.setActiveSplit(owner, splitId);
 
   Future<void> deleteSplit({
-    required String userId,
+    required String? userId,
     required String splitId,
     required String replacementSplitId,
   }) => HiveService.softDeleteSplit(

@@ -458,7 +458,7 @@ class _SplitMenu extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${provider.splits.length} of ${SplitProvider.maxSplits}',
+                      splitCountLabel(provider.splits.length),
                       style: Theme.of(
                         context,
                       ).textTheme.labelMedium?.copyWith(color: textSecondary),

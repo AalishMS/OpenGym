@@ -27,6 +27,14 @@ import 'training_block_migration.dart';
 import 'sync_service.dart';
 import 'workout_progression_service.dart';
 
+/// The key a cache with no account files its active split under. No account
+/// has it, so it never reaches sync; signing in adopts it.
+const String kLocalPreferenceKey = 'local';
+
+/// A row's sync stamps as they were read, by `kind/id` (see
+/// `OwnedRows.readAs`): what tells a row edited since, in place or not.
+typedef RowStamp = ({DateTime? updatedAt, bool? dirty, DateTime? deletedAt});
+
 class HiveService {
   static const String trainingBlocksBox = 'training_blocks';
   static const String trainingWeeksBox = 'training_weeks';
@@ -223,7 +231,7 @@ class HiveService {
   static TrainingBlockGraph readTrainingGraph({required String? ownerId}) =>
       TrainingBlockGraph(
         ownerId: ownerId,
-        activeSplitId: getActiveSplitId(ownerId ?? 'local'),
+        activeSplitId: getActiveSplitId(ownerId),
         splits: getAllSplitsRaw(),
         plans: getAllPlansRaw(),
         sessions: getAllSessionsRaw(),
@@ -368,6 +376,14 @@ class HiveService {
     await _sessionsBox.flush();
   }
 
+  static Future<void> clearTrainingOperations() async {
+    if (Hive.isBoxOpen(trainingOperationsBox)) {
+      final box = Hive.box<dynamic>(trainingOperationsBox);
+      await box.clear();
+      await box.flush();
+    }
+  }
+
   static Future<void> clearTrainingData() async {
     if (Hive.isBoxOpen(trainingBlocksBox)) {
       await Hive.box<TrainingBlock>(trainingBlocksBox).clear();
@@ -470,8 +486,14 @@ class HiveService {
   static SplitPreference? getSplitPreference(String userId) =>
       _splitPreferencesBox.get(userId);
 
-  static String? getActiveSplitId(String userId) {
-    final preference = getSplitPreference(userId);
+  /// Where [owner]'s active split is filed: the account's id, or
+  /// [kLocalPreferenceKey] when there is no account (local-only use and the
+  /// offline-only build).
+  static String preferenceKey(String? owner) => owner ?? kLocalPreferenceKey;
+
+  /// [owner]'s active split, or the first live split when it has none.
+  static String? getActiveSplitId(String? owner) {
+    final preference = getSplitPreference(preferenceKey(owner));
     final split =
         preference == null ? null : getSplitById(preference.activeSplitId);
     if (split != null && split.deletedAt == null) return split.id;
@@ -619,14 +641,14 @@ class HiveService {
     await _splitPreferencesBox.put(userId, preference);
   }
 
-  static Future<void> setActiveSplit(String userId, String splitId) async {
+  static Future<void> setActiveSplit(String? owner, String splitId) async {
     final split = getSplitById(splitId);
     if (split == null || split.deletedAt != null) {
       throw StateError('The selected split is unavailable.');
     }
     await putSplitPreference(
       SplitPreference(
-        userId: userId,
+        userId: preferenceKey(owner),
         activeSplitId: splitId,
         updatedAt: SyncClock.now(),
         dirty: true,
@@ -635,10 +657,23 @@ class HiveService {
   }
 
   static Future<void> softDeleteSplit({
-    required String userId,
+    required String? userId,
     required String splitId,
     required String replacementSplitId,
-  }) => SyncService.instance.runExclusiveLocalMutation(() async {
+  }) => SyncService.instance.runExclusiveLocalMutation(
+    () => softDeleteSplitUnderGate(
+      userId: userId,
+      splitId: splitId,
+      replacementSplitId: replacementSplitId,
+    ),
+  );
+
+  /// [softDeleteSplit] for a caller that already holds the mutation gate.
+  static Future<void> softDeleteSplitUnderGate({
+    required String? userId,
+    required String splitId,
+    required String replacementSplitId,
+  }) async {
     if (splitId == replacementSplitId) {
       throw StateError('Choose a different replacement split.');
     }
@@ -647,7 +682,7 @@ class HiveService {
     if (active.length <= 1) {
       throw StateError('The last split cannot be deleted.');
     }
-    if (getSplitPreference(userId)?.activeSplitId == splitId) {
+    if (getSplitPreference(preferenceKey(userId))?.activeSplitId == splitId) {
       await setActiveSplit(userId, replacementSplitId);
     }
     // The parent is the durable deletion intent. Startup can finish every
@@ -697,7 +732,7 @@ class HiveService {
         p.copyWith(deletedAt: now, updatedAt: now, dirty: true),
       );
     }
-  });
+  }
 
   // ---------------------------------------------------------------------------
   // ONE-SHOT MIGRATION: int-keyed (box.add) -> id-keyed (box.put(id)) records,
@@ -1323,6 +1358,125 @@ class HiveService {
   static Future<void> clearSplitData() async {
     await _splitsBox.clear();
     await _splitPreferencesBox.clear();
+  }
+
+  /// Takes [rows] off the device without leaving tombstones or scheduling a
+  /// sync. A row whose stored copy changed since [rows] were read stays. Only for account handover, where the rows belong to an account
+  /// that no longer has the device.
+  static Future<void> removeRowsRaw(
+    TrainingBlockGraph rows, {
+    Iterable<String> preferenceUserIds = const [],
+    Map<String, RowStamp>? readAs,
+  }) async {
+    // Only rows still as they were read: a save that landed since (a
+    // closing workout screen, which takes no lock, and may edit the very
+    // object that was read) stays for the next preparation to deal with,
+    // rather than vanishing unseen. [readAs] is what the caller read; without
+    // it, the rows as they are now.
+    bool unchanged(String kind, String id, RowStamp now, RowStamp current) =>
+        now == (readAs?['$kind/$id'] ?? current);
+    RowStamp stampOf(DateTime? updatedAt, bool? dirty, DateTime? deletedAt) => (
+      updatedAt: updatedAt,
+      dirty: dirty,
+      deletedAt: deletedAt,
+    );
+    await ExerciseCatalog.removeRaw([
+      for (final r in rows.exerciseDefinitions)
+        if (ExerciseCatalog.getById(r.id) case final v?
+            when unchanged(
+              'exercise',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, null),
+              stampOf(r.updatedAt, r.dirty, null),
+            ))
+          r.id,
+    ]);
+    await _splitsBox.deleteAll([
+      for (final r in rows.splits)
+        if (_splitsBox.get(r.id) case final v?
+            when unchanged(
+              'split',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
+          r.id,
+    ]);
+    await _plansBox.deleteAll([
+      for (final r in rows.plans)
+        if (_plansBox.get(r.id) case final v?
+            when unchanged(
+              'plan',
+              r.id!,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
+          r.id,
+    ]);
+    await _sessionsBox.deleteAll([
+      for (final r in rows.sessions)
+        if (_sessionsBox.get(r.id) case final v?
+            when unchanged(
+              'session',
+              r.id!,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
+          r.id,
+    ]);
+    final blocks = Hive.box<TrainingBlock>(trainingBlocksBox);
+    await blocks.deleteAll([
+      for (final r in rows.blocks)
+        if (blocks.get(r.id) case final v?
+            when unchanged(
+              'block',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
+          r.id,
+    ]);
+    final weeks = Hive.box<TrainingWeek>(trainingWeeksBox);
+    await weeks.deleteAll([
+      for (final r in rows.weeks)
+        if (weeks.get(r.id) case final v?
+            when unchanged(
+              'week',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
+          r.id,
+    ]);
+    final progress = Hive.box<WorkoutProgress>(workoutProgressBox);
+    await progress.deleteAll([
+      for (final r in rows.progress)
+        if (progress.get(r.id) case final v?
+            when unchanged(
+              'progress',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
+          r.id,
+    ]);
+    await _splitPreferencesBox.deleteAll(preferenceUserIds);
+    await flushAllWorkoutData();
+    // A delete is appended to the box file; compaction rewrites the file
+    // without the removed rows.
+    for (final box in <Box<dynamic>>[
+      _splitsBox,
+      _plansBox,
+      _sessionsBox,
+      Hive.box<TrainingBlock>(trainingBlocksBox),
+      Hive.box<TrainingWeek>(trainingWeeksBox),
+      Hive.box<WorkoutProgress>(workoutProgressBox),
+      _splitPreferencesBox,
+      if (Hive.isBoxOpen(ExerciseCatalog.boxName))
+        Hive.box<dynamic>(ExerciseCatalog.boxName),
+    ]) {
+      await box.compact();
+    }
   }
 
   static String? trainingCacheOwner() {

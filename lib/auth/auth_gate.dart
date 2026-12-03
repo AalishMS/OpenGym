@@ -10,6 +10,7 @@ import 'auth_error_message.dart';
 import 'data_preparation_failure.dart';
 import '../services/training_block_migration.dart';
 import '../services/adopt_local_data.dart';
+import '../services/local_only_mode.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../providers/split_provider.dart';
@@ -63,6 +64,7 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
     if (!SupabaseService.isConfigured) return;
+    LocalOnlyMode.active.addListener(_onLocalOnlyChanged);
     _subscription = SupabaseService.auth.onAuthStateChange.listen(
       (state) {
         if (!mounted) return;
@@ -117,9 +119,14 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
+    LocalOnlyMode.active.removeListener(_onLocalOnlyChanged);
     _offlineNoticeCooldown?.cancel();
     _subscription?.cancel();
     super.dispose();
+  }
+
+  void _onLocalOnlyChanged() {
+    if (mounted) setState(() {});
   }
 
   void _dismissAuthError() {
@@ -185,6 +192,22 @@ class _AuthGateState extends State<AuthGate> {
     }
     final showedRecovery = _showedRecovery;
     _showedRecovery = false;
+    // Local-only use opens the app without the sign-in check: no session is
+    // stored, so there is nothing to check and no network to wait for. The
+    // app fades in through AuthenticatedHome once its data is ready, as it
+    // does after signing in.
+    if (LocalOnlyMode.active.value &&
+        !_requestingPasswordReset &&
+        SupabaseService.auth.currentSession == null) {
+      return SurfaceFade(
+        identity: 'local-only',
+        enabled: false,
+        child: KeyedSubtree(
+          key: const ValueKey('local-only-content'),
+          child: widget.child,
+        ),
+      );
+    }
     // Wait for the SDK's replayed event before preparing account data. A
     // recovered session may already exist when this widget is first mounted.
     if (!_authStateReady) {
@@ -206,6 +229,12 @@ class _AuthGateState extends State<AuthGate> {
       final recovering =
           _recoveringPassword && session.user.id == _recoveryUserId;
       _showedRecovery = recovering;
+      // A reset link opened in local-only use signs in to that account, and
+      // the app under the recovery screen would adopt this device's data
+      // into it before the new password is saved. So the app isn't built
+      // until the reset is done; cancelling it returns to local-only use
+      // with nothing moved.
+      final holdApp = recovering && LocalOnlyMode.active.value;
       return SurfaceFade(
         identity:
             recovering ? 'password-recovery:${session.user.id}' : 'signed-in',
@@ -224,10 +253,11 @@ class _AuthGateState extends State<AuthGate> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    KeyedSubtree(
-                      key: const ValueKey('signed-in-content'),
-                      child: widget.child,
-                    ),
+                    if (!holdApp)
+                      KeyedSubtree(
+                        key: const ValueKey('signed-in-content'),
+                        child: widget.child,
+                      ),
                     // Floats over the app rather than pushing every screen
                     // down.
                     FloatingNoticeHost(
@@ -259,7 +289,11 @@ class _AuthGateState extends State<AuthGate> {
     }
     return SurfaceFade(
       identity: 'login',
-      child: LoginScreen(key: ValueKey(_authError), initialError: _authError),
+      child: LoginScreen(
+        key: ValueKey(_authError),
+        initialError: _authError,
+        onContinueWithoutAccount: LocalOnlyMode.start,
+      ),
     );
   }
 }
@@ -316,6 +350,14 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
             onRetry: () async {
               setState(() => _ready = _prepare());
             },
+            // Local-only use is remembered, so a failure here would greet
+            // every launch. Signing in instead is a way out.
+            onLeaveLocalOnly:
+                LocalOnlyMode.active.value &&
+                        SupabaseService.isConfigured &&
+                        SupabaseService.currentUserId == null
+                    ? LocalOnlyMode.end
+                    : null,
             onExport:
                 () => exportTrainingSafetyCopy(
                   error is TrainingPreparationException

@@ -102,9 +102,7 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
               children: [
                 Text(
                   _isRename ? 'Rename split' : 'New split',
-                  style: Theme.of(
-                    context,
-                  ).dialogTheme.titleTextStyle,
+                  style: Theme.of(context).dialogTheme.titleTextStyle,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
@@ -168,6 +166,32 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
   }
 }
 
+/// How many splits there are against the limit: *3 of 5*, or with more than
+/// the account allows (one sync has set aside), *6 splits, 1 over the limit*.
+/// [noun] names the splits in the short form (*3 of 5 workspaces*).
+String splitCountLabel(int count, {String? noun}) {
+  const max = SplitProvider.maxSplits;
+  if (count <= max) {
+    return noun == null ? '$count of $max' : '$count of $max $noun';
+  }
+  final over = count - max;
+  return noun == null
+      ? '$count splits, $over over the limit'
+      : "$count splits, $over over your account's limit";
+}
+
+/// Why [names] didn't sync: the server keeps at most five live splits per
+/// account. Generic when the split's name isn't known.
+String splitLimitMessage(List<String> names) {
+  final subject = switch (names.length) {
+    0 => 'the rest',
+    1 => names.single,
+    _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
+  };
+  return 'Your account allows ${SplitProvider.maxSplits} splits. '
+      'Delete one to sync $subject.';
+}
+
 class _ManageSplitsDialog extends StatelessWidget {
   final BuildContext hostContext;
 
@@ -190,13 +214,11 @@ class _ManageSplitsDialog extends StatelessWidget {
                 children: [
                   Text(
                     'Manage splits',
-                    style: Theme.of(
-                      context,
-                    ).dialogTheme.titleTextStyle,
+                    style: Theme.of(context).dialogTheme.titleTextStyle,
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    '${provider.splits.length} of ${SplitProvider.maxSplits} workspaces',
+                    splitCountLabel(provider.splits.length, noun: 'workspaces'),
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: textSecondary),
@@ -210,6 +232,7 @@ class _ManageSplitsDialog extends StatelessWidget {
                             _ManageSplitRow(
                               split: split,
                               isActive: split.id == provider.activeSplitId,
+                              overLimit: provider.isOverSplitLimit(split.id),
                               canDelete: provider.splits.length > 1,
                               onRename:
                                   () => showAppDialog<void>(
@@ -259,6 +282,9 @@ class _ManageSplitRow extends StatelessWidget {
   final gym.Split split;
   final bool isActive;
   final bool canDelete;
+
+  /// The server refused this split: the account already has five.
+  final bool overLimit;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
@@ -266,6 +292,7 @@ class _ManageSplitRow extends StatelessWidget {
     required this.split,
     required this.isActive,
     required this.canDelete,
+    this.overLimit = false,
     required this.onRename,
     required this.onDelete,
   });
@@ -319,6 +346,15 @@ class _ManageSplitRow extends StatelessWidget {
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: accent),
+                  ),
+                if (overLimit)
+                  Text(
+                    "Not synced: your account allows ${SplitProvider.maxSplits} "
+                    'splits. Delete one to sync this split.',
+                    key: ValueKey('split-limit-${split.id}'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: textSecondaryColor(context),
+                    ),
                   ),
               ],
             ),
