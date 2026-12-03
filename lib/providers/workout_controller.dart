@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -15,11 +14,11 @@ import '../repositories/training_block_repository.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/live_record_tracker.dart';
-import '../services/plan_exercise_swap.dart';
 import '../services/running_timer_conflicts.dart';
 import '../services/sync_service.dart';
 import '../services/workout_completion_service.dart';
 import '../services/workout_progression_service.dart';
+import '../services/workout_session_edits.dart';
 import '../services/workout_session_initializer.dart';
 import '../services/workout_timer_notification_service.dart';
 import '../utils/haptics.dart';
@@ -27,35 +26,6 @@ import '../utils/set_history.dart';
 import 'training_block_provider.dart';
 import 'workout_plan_provider.dart';
 import 'workout_session_provider.dart';
-
-/// A swap made in the workout that the plan could make too: the plan's
-/// [occurrence]th listing of movement [from] becomes [to].
-class PlanSwapOffer {
-  final String from;
-  final String fromName;
-  final String to;
-  final String toName;
-  final int occurrence;
-
-  /// The new movement's latest logged sets, for the plan's targets.
-  final List<gym.Set> history;
-
-  const PlanSwapOffer({
-    required this.from,
-    required this.fromName,
-    required this.to,
-    required this.toName,
-    required this.occurrence,
-    required this.history,
-  });
-
-  bool appliesTo(WorkoutPlan plan) => PlanExerciseSwap.canApply(
-    plan,
-    from: from,
-    to: to,
-    occurrence: occurrence,
-  );
-}
 
 /// What deleting a week would remove, checked before asking.
 class WeekDeletion {
@@ -577,102 +547,57 @@ class WorkoutController extends ChangeNotifier {
   }
 
   void addExercise(String name, String exerciseId) {
-    final session = currentSession();
-    final normalizedName = exerciseId;
-    if (session.exercises.any(
-      (exercise) =>
-          ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
-          normalizedName,
-    )) {
-      return;
-    }
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises.add(
-      Exercise(name: name, exerciseId: exerciseId, sets: [], note: null),
+    final edited = WorkoutSessionEdits.addExercise(
+      currentSession(),
+      name,
+      exerciseId,
     );
-    updateSession(session.copyWith(exercises: updatedExercises));
+    if (edited == null) return;
+    updateSession(edited);
     autoSave();
   }
 
   void removeExercise(String exerciseId) {
-    final session = currentSession();
-    final normalizedName = exerciseId;
-    final updatedExercises =
-        session.exercises
-            .where(
-              (exercise) =>
-                  ExerciseCatalog.identity(
-                    exercise.name,
-                    exercise.exerciseId,
-                  ) !=
-                  normalizedName,
-            )
-            .toList();
-    updateSession(session.copyWith(exercises: updatedExercises));
+    updateSession(
+      WorkoutSessionEdits.removeExercise(currentSession(), exerciseId),
+    );
     autoSave();
   }
 
   /// Removes the exercise at [index] from [from], the workout as it was
   /// when the user asked.
   Future<void> removeExerciseAt(WorkoutSession from, int index) async {
-    final updatedExercises = List<Exercise>.from(from.exercises);
-    updatedExercises.removeAt(index);
-    updateSession(from.copyWith(exercises: updatedExercises));
+    updateSession(WorkoutSessionEdits.removeExerciseAt(from, index));
     await autoSave();
   }
 
   /// Sets the note of the exercise at [index] in [from], the workout as it
   /// was when the note was opened.
   void setExerciseNote(WorkoutSession from, int index, String? note) {
-    final exercise = from.exercises[index];
-    final updatedExercises = List<Exercise>.from(from.exercises);
-    updatedExercises[index] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: exercise.sets,
-      note: note,
-    );
-    updateSession(from.copyWith(exercises: updatedExercises));
+    updateSession(WorkoutSessionEdits.withNote(from, index, note));
     autoSave();
   }
 
   /// Whether the exercise at [index] is still movement [exerciseId] in a
   /// workout that can change.
-  bool stillHas(int index, String exerciseId) {
-    final current = currentSession();
-    return !current.isCompleted &&
-        index < current.exercises.length &&
-        ExerciseCatalog.identity(
-              current.exercises[index].name,
-              current.exercises[index].exerciseId,
-            ) ==
-            exerciseId;
-  }
+  bool stillHas(int index, String exerciseId) =>
+      WorkoutSessionEdits.stillHas(currentSession(), index, exerciseId);
 
   /// Whether the workout already has movement [exerciseId].
-  bool hasExercise(String exerciseId) {
-    final wanted = ExerciseCatalog.canonicalId(exerciseId);
-    return currentSession().exercises.any(
-      (e) => ExerciseCatalog.identity(e.name, e.exerciseId) == wanted,
-    );
-  }
+  bool hasExercise(String exerciseId) =>
+      WorkoutSessionEdits.has(currentSession(), exerciseId);
 
-  /// Swaps another movement into this workout, keeping the set count. Like
-  /// any lineup change, the next week carries the swap over. The plan keeps
-  /// its own lineup unless the user also changes it (see [swapInPlan]).
-  ///
-  /// Sets take the new movement's latest logged weights and reps in this
-  /// split, or weight 0 with the [replaced] exercise's reps when it has none.
-  /// RPE, set notes and the exercise note are cleared. The replacement gets
-  /// the chosen catalog identity, so its own history and measurement apply.
+  /// Swaps another movement into this workout, keeping the set count (see
+  /// [WorkoutSessionEdits.replace]). Like any lineup change, the next week
+  /// carries the swap over. The plan keeps its own lineup unless the user
+  /// also changes it (see [swapInPlan]). The new movement's sets come from
+  /// its latest logged sets in this split.
   PlanSwapOffer replaceExercise(
     int index, {
     required Exercise replaced,
     required String name,
     required String exerciseId,
   }) {
-    String key(Exercise e) => ExerciseCatalog.identity(e.name, e.exerciseId);
-    final replacedId = key(replaced);
     final current = currentSession();
     final history = previousExerciseSets(
       HiveService.getCompletedSessions(splitId: plan.splitId),
@@ -681,32 +606,16 @@ class WorkoutController extends ChangeNotifier {
       splitId: plan.splitId,
       excludingSessionId: current.id,
     );
-    final updated = List<Exercise>.from(current.exercises);
-    updated[index] = Exercise(
+    final (:session, :offer) = WorkoutSessionEdits.replace(
+      current,
+      index,
+      replaced: replaced,
       name: name,
       exerciseId: exerciseId,
-      sets: [
-        for (var i = 0; i < replaced.sets.length; i++)
-          history.isEmpty
-              ? gym.Set(weight: 0, reps: replaced.sets[i].reps)
-              : gym.Set(
-                weight: history[math.min(i, history.length - 1)].weight,
-                reps: history[math.min(i, history.length - 1)].reps,
-              ),
-      ],
-    );
-    // Which listing of the movement this was, for a plan that has it twice.
-    final occurrence =
-        current.exercises.take(index).where((e) => key(e) == replacedId).length;
-    updateSession(current.copyWith(exercises: updated));
-    return PlanSwapOffer(
-      from: replacedId,
-      fromName: ExerciseCatalog.label(replaced.name, replaced.exerciseId),
-      to: exerciseId,
-      toName: name,
-      occurrence: occurrence,
       history: history,
     );
+    updateSession(session);
+    return offer;
   }
 
   /// The saved plan, when [offer] can be made in it. Nothing is offered when
@@ -726,16 +635,7 @@ class WorkoutController extends ChangeNotifier {
         if (plan == null || !offer.appliesTo(plan)) {
           throw StateError('The plan changed.');
         }
-        await plans.updatePlan(
-          PlanExerciseSwap.apply(
-            plan,
-            from: offer.from,
-            to: offer.to,
-            name: offer.toName,
-            occurrence: offer.occurrence,
-            history: offer.history,
-          ),
-        );
+        await plans.updatePlan(offer.applyTo(plan));
       });
 
   /// Records that this workout has seen the plan's swap, which keeps the
@@ -743,12 +643,7 @@ class WorkoutController extends ChangeNotifier {
   /// since.
   Future<void> adoptPlanSwap(PlanSwapOffer offer) async {
     final session = currentSession();
-    final lineup = PlanExerciseSwap.inLineup(
-      session.planExerciseIds,
-      from: offer.from,
-      to: offer.to,
-      occurrence: offer.occurrence,
-    );
+    final lineup = offer.lineupIn(session);
     if (!session.isCompleted &&
         lineup != null &&
         !listEquals(lineup, session.planExerciseIds)) {
@@ -760,43 +655,24 @@ class WorkoutController extends ChangeNotifier {
   void addSet(int exerciseIndex) {
     final session = currentSession();
     final exercise = session.exercises[exerciseIndex];
-
-    // Duplicate the last set's values, or fall back to defaults.
-    final gym.Set newSet;
-    if (exercise.sets.isNotEmpty) {
-      final last = exercise.sets.last;
-      newSet = gym.Set(reps: last.reps, weight: last.weight, rpe: last.rpe);
-    } else {
-      final planSet =
-          previousFor(
-            ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
-          ).lastOrNull;
-      newSet = gym.Set(reps: planSet?.reps ?? 8, weight: planSet?.weight ?? 0);
-    }
-
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: [...exercise.sets, newSet],
-      note: exercise.note,
+    updateSession(
+      WorkoutSessionEdits.addSet(
+        session,
+        exerciseIndex,
+        lastLogged:
+            () =>
+                previousFor(
+                  ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
+                ).lastOrNull,
+      ),
     );
-    updateSession(session.copyWith(exercises: updatedExercises));
     autoSave();
   }
 
   void deleteSet(int exerciseIndex, int setIndex) {
-    final session = currentSession();
-    final exercise = session.exercises[exerciseIndex];
-    final updatedSets = List<gym.Set>.from(exercise.sets)..removeAt(setIndex);
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: updatedSets,
-      note: exercise.note,
+    updateSession(
+      WorkoutSessionEdits.deleteSet(currentSession(), exerciseIndex, setIndex),
     );
-    updateSession(session.copyWith(exercises: updatedExercises));
     autoSave();
   }
 
@@ -806,63 +682,38 @@ class WorkoutController extends ChangeNotifier {
     double weight,
     int reps,
   ) {
-    final session = currentSession();
-    final exercise = session.exercises[exerciseIndex];
-    final set = exercise.sets[setIndex];
-
-    final updatedSets = List<gym.Set>.from(exercise.sets);
-    final updatedSet = gym.Set(
-      reps: reps,
-      weight: weight,
-      rpe: set.rpe,
-      note: set.note,
+    updateSession(
+      WorkoutSessionEdits.withSetValues(
+        currentSession(),
+        exerciseIndex,
+        setIndex,
+        weight,
+        reps,
+      ),
     );
-    updatedSets[setIndex] = updatedSet;
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: updatedSets,
-      note: exercise.note,
-    );
-
-    updateSession(session.copyWith(exercises: updatedExercises));
     // Persist once entry closes so PR dialogs never interrupt typing.
   }
 
   void changeSetRpe(int exerciseIndex, int setIndex, int? rpe) {
-    final session = currentSession();
-    final exercise = session.exercises[exerciseIndex];
-    final set = exercise.sets[setIndex];
-    final updatedSets = List<gym.Set>.from(exercise.sets);
-    updatedSets[setIndex] = gym.Set(
-      reps: set.reps,
-      weight: set.weight,
-      rpe: rpe,
-      note: set.note,
+    updateSession(
+      WorkoutSessionEdits.withSetRpe(
+        currentSession(),
+        exerciseIndex,
+        setIndex,
+        rpe,
+      ),
     );
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[exerciseIndex] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: updatedSets,
-      note: exercise.note,
-    );
-    updateSession(session.copyWith(exercises: updatedExercises));
     // Persist once entry closes, matching weight and rep edits.
   }
 
   void reorderExercises(int oldIndex, int newIndex) {
-    final session = currentSession();
-    final exerciseCount = session.exercises.length;
-    if (oldIndex < 0 || oldIndex >= exerciseCount) return;
-    // The final drop slot can land after the non-draggable Add exercise tile.
-    if (newIndex < 0 || newIndex > exerciseCount) return;
-    final exercises = List<Exercise>.from(session.exercises);
-    final exercise = exercises.removeAt(oldIndex);
-    exercises.insert(newIndex.clamp(0, exercises.length), exercise);
-    if (oldIndex == exercises.indexOf(exercise)) return;
-    updateSession(session.copyWith(exercises: exercises));
+    final reordered = WorkoutSessionEdits.reorder(
+      currentSession(),
+      oldIndex,
+      newIndex,
+    );
+    if (reordered == null) return;
+    updateSession(reordered);
     autoSave();
   }
 

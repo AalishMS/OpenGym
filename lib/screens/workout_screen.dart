@@ -16,6 +16,7 @@ import '../providers/training_block_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_controller.dart';
 import '../providers/workout_session_provider.dart';
+import '../services/workout_session_edits.dart';
 import '../services/tutorial_preferences.dart';
 import '../services/workout_timer_notification_service.dart';
 import '../theme/app_theme.dart';
