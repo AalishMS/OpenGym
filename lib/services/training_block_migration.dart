@@ -143,7 +143,7 @@ class TrainingBlockMigration {
           }),
         );
       }
-      await checkpoint(_ownerKey(ownerId), journal, 'snapshot');
+      await checkpoint(ownerId, journal, 'snapshot');
       await HiveService.recoverTrainingOperations(ownerId: ownerId);
       final count = HiveService.getAllSessionsRaw().length;
       final prepared = prepareGraph(
@@ -174,7 +174,7 @@ class TrainingBlockMigration {
         }
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'parents');
+      await checkpoint(ownerId, journal, 'parents');
       for (final plan in prepared.plans) {
         final old = HiveService.getPlanById(plan.id!);
         if (old == null ||
@@ -190,7 +190,7 @@ class TrainingBlockMigration {
         }
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'links');
+      await checkpoint(ownerId, journal, 'links');
       for (final value in prepared.progress) {
         final old = HiveService.getWorkoutProgressById(value.id);
         if (old == null ||
@@ -199,34 +199,33 @@ class TrainingBlockMigration {
         }
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'progress');
+      await checkpoint(ownerId, journal, 'progress');
       _readGraph(ownerId).validate();
       if (HiveService.getAllSessionsRaw().length != count) {
         throw StateError('Training verification failed.');
       }
       await HiveService.flushTrainingData();
-      await checkpoint(_ownerKey(ownerId), journal, 'verification');
+      await checkpoint(ownerId, journal, 'verification');
       await HiveService.recoverTrainingOperation(ownerId: ownerId);
-      await checkpoint(_ownerKey(ownerId), journal, 'complete');
+      await checkpoint(ownerId, journal, 'complete');
     } catch (error) {
       throw TrainingPreparationException(error, safetySnapshotPath: path);
     }
   }
 
-  /// Flush phase metadata separately from the safety copy, to the owner's
-  /// journal in the [RecoveryLedger]. [owner] is the key the safety copy is
-  /// named by: `offline` for the unowned cache, or the URI-encoded account.
+  /// Flush phase metadata separately from the safety copy, to [ownerId]'s
+  /// journal in the [RecoveryLedger] (null for the unowned cache).
   /// Overridable by storage integrations which need a different journal
   /// backend.
   Future<void> checkpoint(
-    String owner,
+    String? ownerId,
     Map<String, dynamic> journal,
     String phase,
   ) async {
     journal['phase'] = phase;
     await RecoveryLedger.writeJournal(
       OwnerJournal.normalization,
-      owner == 'offline' ? null : Uri.decodeComponent(owner),
+      ownerId,
       journal,
     );
   }

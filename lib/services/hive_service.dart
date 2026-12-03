@@ -409,18 +409,27 @@ class HiveService {
   static const String splitPreferencesBox = 'split_preferences';
   static const _uuid = Uuid();
 
+  static bool get _boxesOpen =>
+      Hive.isBoxOpen(plansBox) &&
+      Hive.isBoxOpen(sessionsBox) &&
+      Hive.isBoxOpen(splitsBox) &&
+      Hive.isBoxOpen(splitPreferencesBox) &&
+      Hive.isBoxOpen(trainingBlocksBox) &&
+      Hive.isBoxOpen(trainingWeeksBox) &&
+      Hive.isBoxOpen(workoutProgressBox) &&
+      Hive.isBoxOpen(trainingOperationsBox) &&
+      Hive.isBoxOpen(ExerciseCatalog.boxName);
+
   static Future<void> init() async {
-    if (Hive.isBoxOpen(plansBox) &&
-        Hive.isBoxOpen(sessionsBox) &&
-        Hive.isBoxOpen(splitsBox) &&
-        Hive.isBoxOpen(splitPreferencesBox) &&
-        Hive.isBoxOpen(trainingBlocksBox) &&
-        Hive.isBoxOpen(trainingWeeksBox) &&
-        Hive.isBoxOpen(workoutProgressBox) &&
-        Hive.isBoxOpen(trainingOperationsBox) &&
-        Hive.isBoxOpen(ExerciseCatalog.boxName)) {
-      return;
-    }
+    if (_boxesOpen) return;
+    await openBoxes();
+    await _migrateToIdKeys();
+  }
+
+  /// Opens every box without the id-key migration, which reads the
+  /// [RecoveryLedger]: for exporting a backup when that record can't be read.
+  static Future<void> openBoxes() async {
+    if (_boxesOpen) return;
     await Hive.initFlutter();
 
     if (!Hive.isAdapterRegistered(SetAdapter().typeId)) {
@@ -467,7 +476,6 @@ class HiveService {
     await Hive.openBox<WorkoutProgress>(workoutProgressBox);
     await Hive.openBox<dynamic>(trainingOperationsBox);
     await ExerciseCatalog.open();
-    await _migrateToIdKeys();
   }
 
   static Box<WorkoutPlan> get _plansBox => Hive.box<WorkoutPlan>(plansBox);

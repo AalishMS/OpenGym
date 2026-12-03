@@ -108,7 +108,7 @@ class _InterruptedMigration extends TrainingBlockMigration {
 
   @override
   Future<void> checkpoint(
-    String owner,
+    String? owner,
     Map<String, dynamic> journal,
     String phase,
   ) async {
@@ -450,6 +450,278 @@ void main() {
     });
   });
 
+  group('an older app run since the ledger was written', () {
+    final restore = {
+      'ownerId': 'account-a',
+      'operationId': 'operation-1',
+      'path': '/data/training-restore.json',
+      'phase': 'plans',
+    };
+    final normalization = {
+      'path': '/data/training-safety.json',
+      'phase': 'complete',
+    };
+
+    /// What 1.0.27 leaves when it starts signed in as account-a: the id-key
+    /// flag it finds missing, the cache owner, an adoption, the split copy
+    /// and a normalization.
+    final signedInStart = <String, Object>{
+      'idkey_migration_v1_done': true,
+      'lastUserId': 'account-a',
+      'adopted_account-a': true,
+      'split_scope_migration_account-a': true,
+      'training_migration_account-a': jsonEncode(normalization),
+    };
+
+    Map<String, Object> withLedger(
+      Map<String, dynamic> record,
+      Map<String, Object> old,
+    ) => {RecoveryLedger.storageKey: jsonEncode(record), ...old};
+
+    test('drops a replacement only the ledger knew of, rather than roll it '
+        'forward over what was done there', () async {
+      SharedPreferences.setMockInitialValues(
+        withLedger({
+          'version': 1,
+          'cacheOwner': 'account-a',
+          'accounts': {
+            'account-a': {'adopted': true, 'restore': restore},
+          },
+        }, signedInStart),
+      );
+      expect(
+        await RecoveryLedger.journal(OwnerJournal.restore, 'account-a'),
+        isNull,
+      );
+      expect(await _oldKeys(), isEmpty);
+      expect(await _record(), {
+        'version': 1,
+        'idKeysMigrated': true,
+        'cacheOwner': 'account-a',
+        'accounts': {
+          'account-a': {
+            'adopted': true,
+            'splitScopeBackedUp': true,
+            'normalization': normalization,
+          },
+        },
+      });
+    });
+
+    test('drops the unowned cache\'s replacement the same way', () async {
+      SharedPreferences.setMockInitialValues(
+        withLedger(
+          {
+            'version': 1,
+            'local': {'restore': restore, 'exerciseNamesKept': true},
+          },
+          {'idkey_migration_v1_done': true},
+        ),
+      );
+      expect(
+        await RecoveryLedger.hasJournal(OwnerJournal.restore, null),
+        isFalse,
+      );
+      expect(
+        await RecoveryLedger.isDone(OwnerStep.exerciseNamesKept, null),
+        isTrue,
+      );
+    });
+
+    test('rolls forward a replacement the older app left unfinished', () async {
+      final its = {
+        ...restore,
+        'operationId': 'operation-2',
+        'phase': 'parents',
+      };
+      SharedPreferences.setMockInitialValues(
+        withLedger(
+          {
+            'version': 1,
+            'accounts': {
+              'account-a': {'restore': restore},
+            },
+          },
+          {
+            ...signedInStart,
+            'training_restore_pending_account-a': jsonEncode(its),
+          },
+        ),
+      );
+      expect(
+        await RecoveryLedger.journal(OwnerJournal.restore, 'account-a'),
+        its,
+      );
+    });
+
+    test('forgets a cache owner the older app never set', () async {
+      SharedPreferences.setMockInitialValues(
+        withLedger(
+          {'version': 1, 'cacheOwner': 'account-a'},
+          {'idkey_migration_v1_done': true},
+        ),
+      );
+      expect(await RecoveryLedger.cacheOwner(), isNull);
+    });
+
+    test('takes the cache owner the older app set', () async {
+      SharedPreferences.setMockInitialValues(
+        withLedger(
+          {'version': 1, 'cacheOwner': 'account-a'},
+          {'idkey_migration_v1_done': true, 'lastUserId': 'account-b'},
+        ),
+      );
+      expect(await RecoveryLedger.cacheOwner(), 'account-b');
+    });
+
+    test(
+      'keeps every step done, and adds the ones the older app did',
+      () async {
+        SharedPreferences.setMockInitialValues(
+          withLedger(
+            {
+              'version': 1,
+              'idKeysMigrated': true,
+              'accounts': {
+                'account-a': {
+                  'adopted': true,
+                  'splitScopeBackedUp': true,
+                  'exerciseNamesKept': true,
+                },
+              },
+            },
+            {
+              'idkey_migration_v1_done': true,
+              'adopted_account-a': false,
+              'adopted_account-b': true,
+            },
+          ),
+        );
+        for (final step in OwnerStep.values) {
+          expect(await RecoveryLedger.isDone(step, 'account-a'), isTrue);
+        }
+        expect(
+          await RecoveryLedger.isDone(OwnerStep.adopted, 'account-b'),
+          isTrue,
+        );
+        expect(await RecoveryLedger.idKeysMigrated(), isTrue);
+      },
+    );
+
+    test('keeps a normalization journal the older app left alone', () async {
+      final mid = {...normalization, 'phase': 'links'};
+      SharedPreferences.setMockInitialValues(
+        withLedger(
+          {
+            'version': 1,
+            'local': {'normalization': mid},
+          },
+          {'idkey_migration_v1_done': true},
+        ),
+      );
+      expect(
+        await RecoveryLedger.journal(OwnerJournal.normalization, null),
+        mid,
+      );
+    });
+  });
+
+  group('a fold the app stops in', () {
+    final restore = {
+      'ownerId': 'account-a',
+      'operationId': 'operation-1',
+      'path': '/data/training-restore.json',
+      'phase': 'plans',
+    };
+    // An install of 1.0.27 stopped mid-replacement, in the order the fold
+    // deletes its keys: the id-key flag first, replacements last.
+    final oldInstall = <String, Object>{
+      'idkey_migration_v1_done': true,
+      'lastUserId': 'account-a',
+      'adopted_account-a': true,
+      'training_migration_account-a': jsonEncode({
+        'path': '/data/training-safety.json',
+        'phase': 'complete',
+      }),
+      'training_restore_pending_account-a': jsonEncode(restore),
+    };
+    tearDown(() => RecoveryLedger.debugFoldStep = null);
+
+    /// The record a fold of [start] gives when nothing stops it.
+    Future<Map<String, dynamic>?> cleanFold(Map<String, Object> start) async {
+      SharedPreferences.setMockInitialValues(start);
+      await RecoveryLedger.cacheOwner();
+      return _record();
+    }
+
+    /// [start] folded until [deleted] old keys are gone, then stopped.
+    Future<void> stoppedFold(Map<String, Object> start, int deleted) async {
+      SharedPreferences.setMockInitialValues(start);
+      RecoveryLedger.debugFoldStep = (step) async {
+        if (step == deleted) throw StateError('The app stopped.');
+      };
+      await expectLater(RecoveryLedger.cacheOwner(), throwsStateError);
+      RecoveryLedger.debugFoldStep = null;
+    }
+
+    for (final (name, start) in [
+      ('a first fold', oldInstall),
+      (
+        'a fold over a ledger',
+        {
+          RecoveryLedger.storageKey: jsonEncode({
+            'version': 1,
+            'cacheOwner': 'account-b',
+            'accounts': {
+              'account-b': {
+                'adopted': true,
+                'restore': {...restore, 'ownerId': 'account-b'},
+              },
+            },
+          }),
+          ...oldInstall,
+        },
+      ),
+    ]) {
+      for (var deleted = 0; deleted <= oldInstall.length; deleted++) {
+        test('$name stopped with $deleted keys gone ends as one never '
+            'stopped', () async {
+          final expected = await cleanFold(start);
+          await stoppedFold(start, deleted);
+          expect((await _record())!.containsKey('folding'), isTrue);
+          await RecoveryLedger.cacheOwner();
+          expect(await _record(), expected);
+          expect(await _oldKeys(), isEmpty);
+        });
+
+        test('$name stopped with $deleted keys gone, then an older app '
+            'started: its replacement is rolled forward only if that app '
+            'could see it', () async {
+          await stoppedFold(start, deleted);
+          // 1.0.27 signed in as account-a: it sets the flag and the owner,
+          // whatever is there, and sees only the keys still present.
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('idkey_migration_v1_done', true);
+          await prefs.setString('lastUserId', 'account-a');
+          final sawIt = prefs.containsKey('training_restore_pending_account-a');
+          expect(sawIt, deleted < oldInstall.length);
+          expect(
+            await RecoveryLedger.journal(OwnerJournal.restore, 'account-a'),
+            sawIt ? restore : isNull,
+          );
+          expect(await RecoveryLedger.cacheOwner(), 'account-a');
+          // A replacement of an account the older app never had stays gone.
+          expect(
+            await RecoveryLedger.hasJournal(OwnerJournal.restore, 'account-b'),
+            isFalse,
+          );
+          expect((await _record())!.containsKey('folding'), isFalse);
+          expect(await _oldKeys(), isEmpty);
+        });
+      }
+    }
+  });
+
   group('an install upgrading from before the ledger', () {
     final storage = HiveTestHarness();
 
@@ -758,6 +1030,70 @@ void main() {
         });
       }
 
+      test('stopped here, then an older app used, is not rolled forward '
+          'over what was done there', () async {
+        final graph = await renamedGraph();
+        await RecoveryLedger.setCacheOwner(owner);
+        await expectLater(
+          _InterruptedRestore('parents').replace(graph: graph),
+          throwsStateError,
+        );
+        expect(
+          await RecoveryLedger.hasJournal(OwnerJournal.restore, owner),
+          isTrue,
+        );
+        // 1.0.27 starts signed in as the account and knows nothing of the
+        // replacement. The plan is renamed and a workout logged there.
+        await setOld({
+          'idkey_migration_v1_done': true,
+          'lastUserId': owner,
+          'adopted_$owner': true,
+          'split_scope_migration_$owner': true,
+          'training_migration_$owner': jsonEncode({
+            'path': TrainingBlockMigration().snapshotPath(owner),
+            'phase': 'complete',
+          }),
+        });
+        final week = HiveService.getAllTrainingWeeksRaw().firstWhere(
+          (w) => w.splitId == 'split-a' && w.deletedAt == null,
+        );
+        await HiveService.putPlanRaw(
+          HiveService.getPlanById('p')!.copyWith(name: 'Edited there'),
+        );
+        await HiveService.putSessionRaw(
+          WorkoutSession(
+            id: 'logged-there',
+            date: _stamp,
+            planName: 'Edited there',
+            planId: 'p',
+            splitId: 'split-a',
+            weekNumber: week.number,
+            trainingWeekId: week.id,
+            isCompleted: true,
+            updatedAt: _stamp,
+            userId: owner,
+            dirty: true,
+            exercises: const [],
+          ),
+        );
+
+        await AdoptLocalData.prepareLocalForUser(owner);
+        expect(HiveService.getPlanById('p')!.name, 'Edited there');
+        expect(HiveService.getSessionById('logged-there')!.deletedAt, isNull);
+        expect(
+          await RecoveryLedger.hasJournal(OwnerJournal.restore, owner),
+          isFalse,
+        );
+        // Its safety copy stays until the account's next handover.
+        expect(
+          await TrainingRecoverySnapshots.exists(
+            TrainingBlockRestore().snapshotPath(owner),
+          ),
+          isTrue,
+        );
+        expect(await _oldKeys(), isEmpty);
+      });
+
       test('is finished before its account hands the device over', () async {
         final graph = await renamedGraph();
         await RecoveryLedger.setCacheOwner(owner);
@@ -828,6 +1164,60 @@ void main() {
             },
           },
         });
+      });
+    });
+
+    group('an older app used since the ledger was written', () {
+      test('local-only use keeps what it made without an account', () async {
+        // This app left the cache to account-a, with a plan not synced.
+        await seedSplit('split-a', owner: 'account-a');
+        await HiveService.putPlanRaw(
+          plan('mine', splitId: 'split-a', owner: 'account-a', dirty: true),
+        );
+        await RecoveryLedger.setCacheOwner('account-a');
+        // An older app, never signed in, made a plan with no owner.
+        await setOld({'idkey_migration_v1_done': true});
+        await seedSplit('split-l', name: 'Garage', dirty: true);
+        await HiveService.putPlanRaw(
+          plan('theirs', splitId: 'split-l', dirty: true),
+        );
+
+        await LocalOnlyMode.start();
+        await AdoptLocalData.prepareLocalOnly();
+        expect(HiveService.getPlanById('theirs')!.userId, isNull);
+        expect(HiveService.getPlanById('mine'), isNull);
+        expect(
+          [
+            for (final p
+                in (await AccountSetAside.read('account-a'))!.graph.plans)
+              p.id,
+          ],
+          ['mine'],
+        );
+        expect(await RecoveryLedger.cacheOwner(), isNull);
+      });
+
+      test('keeps the steps done here when the older app did none', () async {
+        await seedSplit('split-a', owner: 'account-a');
+        await HiveService.putPlanRaw(
+          plan('synced', splitId: 'split-a', owner: 'account-a'),
+        );
+        await RecoveryLedger.setCacheOwner('account-a');
+        await RecoveryLedger.markDone(OwnerStep.adopted, 'account-a');
+        await RecoveryLedger.markDone(
+          OwnerStep.splitScopeBackedUp,
+          'account-a',
+        );
+        // An older app that only reached its login screen.
+        await setOld({'idkey_migration_v1_done': true});
+
+        await AdoptLocalData.prepareLocalForUser('account-a');
+        // Not a first adoption: the synced plan is not sent again.
+        expect(HiveService.getPlanById('synced')!.dirty, isFalse);
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('split_scope_backup_plans_account-a'), isNull);
+        expect(await RecoveryLedger.cacheOwner(), 'account-a');
+        expect(await _oldKeys(), isEmpty);
       });
     });
 

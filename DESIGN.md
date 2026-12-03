@@ -1014,20 +1014,82 @@ the recovery files stay where they are. They hold the data a recovery
 replays, and their presence already is the pending work, so a second record
 of it could only disagree with them.
 
-Every read folds in any old key still present first. The old key's value
-replaces the record's, since only an older app writes one, and the key is
-deleted. The record is saved before any old key is removed, so a fold the app
-stops in folds again with the same result. Folds are serialized, and every
-change is a read-modify-write of the whole record with nothing awaited
-between, so concurrent callers never lose each other's changes. A journal
-that does not read is kept as found, so the recovery that reads it still
-stops as it did. A record that does not read (a wrong `version`, or
-corrupt) is never started over, since that would forget an interrupted
-recovery: preparation stops with the recovery screen, as it does for a
-corrupt journal. `test/recovery_ledger_test.dart` builds old states the way
-an older app leaves them: each key alone, all of them, mid-replacement and
-mid-normalization, before adoption and handover. Each must end where the
-app before the ledger did.
+Every read folds in any old key still present first, and the key is then
+deleted. Folds are serialized, and every change is a read-modify-write of the
+whole record with nothing awaited between, so concurrent callers never lose
+each other's changes. A journal that does not read is kept as found, so the
+recovery that reads it still stops as it did. `test/recovery_ledger_test.dart`
+builds old states the way an older app leaves them (each key alone, all of
+them, mid-replacement and mid-normalization, before adoption and handover),
+and each must end where the app before the ledger did.
+
+**An older app run in between.** Downgrading is not supported (Android only
+installs a lower version from a debuggable build or a rooted device, and
+both lose the data), but a desktop build or a developer can run an older
+OpenGym on the same data. That app reads only the old keys. Writing them as
+well would keep it informed, but keys left behind go stale as this version
+moves on: an older app finding `lastUserId` still naming an account that has
+since handed over would take another account's sign-in for a change of user
+and clear the whole cache, unsynced work included. So the old keys are
+deleted, and an older app is detected instead. Every release runs the id-key
+migration at start and sets `idkey_migration_v1_done` again when it finds it
+missing, and a signed-in one also sets `lastUserId`, so any old key found
+next to an existing record means an older app ran since. Its keys then win
+where present, and for what it left no key:
+
+- the cache owner is cleared. That app treated the cache as unowned, so
+  anything it made has no owner, and a handover from the stale owner would
+  set that work aside as the account's. Rows keep their own owner, so
+  clearing loses nothing;
+- a replacement journal is dropped, not rolled forward. That app could not
+  see it, and rolling forward would replace what was logged there since. The
+  safety copy stays on disk until the owner's next handover;
+- steps (`adopted`, `splitScopeBackedUp`, `exerciseNamesKept`,
+  `idKeysMigrated`) only add up: no app undoes one. The older app does
+  repeat them (it re-runs the id-key migration and re-adopts, marking rows
+  for upload, and retakes the migration copies), which is harmless;
+- a normalization journal stays, as an older app leaving it alone always
+  did: it only decides when a new safety copy is taken.
+
+A fold the app stops in must not be taken for an older app, or it would drop
+a replacement still owed a roll-forward. Before deleting anything, the fold
+saves the record with a `folding` marker, the old keys and values in the
+order it deletes them, and removes the marker once the last key is gone. The
+next read finishes the fold when the keys left are exactly the tail of that
+list, values included. Anything else is an older app. The id-key flag is
+deleted first, so an older app setting it again after a crash never looks
+like the tail. Replacement journals are deleted last, so a crash leaves an
+older app every replacement it could still finish itself. A replacement that
+app could see is rolled forward; one it could not is dropped. The tests stop
+a fold after every step, with and without an older app starting next. The
+one case this can't see: a crash inside a fold, followed by a build before
+1.0.14 without accounts whose id-key migration fails, which then writes no
+old key while it edits plans and workouts.
+
+**A record that can't be read.** It is never started over, since that would
+forget an interrupted recovery. Startup stops on `UnreadableLedgerException`
+(from wherever the record is first read: the intro check, the id-key
+migration or preparation) and shows `UnreadableLedgerScreen` instead of the
+retry screen, because retrying would fail the same way:
+
+- **Export a backup** opens the boxes without the id-key migration
+  (`HiveService.openBoxes`) and shares one `BackupService` backup per owner
+  in the cache. An owner whose data does not validate as a backup (a
+  replacement stopped part-way, say) is exported whole, as the safety copies
+  hold it.
+- **Set aside and continue** keeps the damaged value under
+  `recovery_ledger_unreadable_<ms>` and starts a new record. The new record
+  says the id-key migration has run: a record exists only where this version
+  has started, and every start runs that migration first. Everything else
+  starts over, which at worst marks rows for upload again. It is offered only
+  when no replacement safety copy (`training-restore-*`) exists, since only
+  the record could finish a replacement. Such a copy stays after a
+  replacement completes, so this answers no whenever it can't tell. A
+  normalization safety copy does not count: normalization replays from the
+  rows at every start, and every device that has opened training data keeps
+  one, so counting it would mean never offering a way out.
+- A record from a newer OpenGym (`version` above this one's) is not damaged:
+  the screen asks for the latest version and offers only the export.
 
 ## Navigation
 
