@@ -165,3 +165,28 @@ is accepted, and an upsert that loses it is a silent no-op even when the stored
 row's parent is a tombstone. Its race tests open two direct connections and take no
 advisory lock: the delete RPC row-locks the block's weeks, and every session /
 progress write holds its week `FOR SHARE`, so the in-use check cannot miss a write.
+
+## Building from the migrations alone
+
+`base_schema.sql` is a reconstruction of production, kept as a fixture. The
+migrations are also complete by themselves: `20260904000000_baseline_workout_tables.sql`
+creates `workout_plans` and `workout_sessions` as they were before the split
+migrations, so `scaffold.sql` (the roles, `auth` schema and `uuid-ossp` a
+Supabase project already provides) plus every file in `supabase/migrations`, in
+order, builds the same database. Production already has those two tables, so
+the baseline is never run there; mark it applied instead:
+
+```bash
+supabase migration repair --status applied 20260904000000 --linked
+```
+
+`test_fresh_database.py` builds both a migrations-only database and the fixture
+database, requires their tables, constraints, indexes, triggers, policies, RLS
+flags, grants (except `service_role`) and functions to match, re-runs the
+baseline on both to show it changes nothing, and checks that `authenticated`
+cannot `DELETE` plans or sessions while updates (the tombstones the app writes),
+the split cascade and account erasure still work. `test_client_delete_api.py` checks the
+same through PostgREST against `opengym_training_blocks_test`; build that
+database from `scaffold.sql` and the migrations to run the other suites on it
+too. All of them read `OPENGYM_TEST_PG_PORT`, `OPENGYM_TEST_PG_USER` and
+`PGPASSWORD`; `test_client_delete_api.py` also reads `OPENGYM_TEST_API_PORT`.
