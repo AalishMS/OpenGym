@@ -556,6 +556,56 @@ void main() {
     updates.dispose();
   });
 
+  testWidgets('an update signed by another key is discarded and refused', (
+    tester,
+  ) async {
+    final (updates, downloader) = await offered(tester);
+    await updates.startUpdate();
+    downloader.snapshot = finished;
+    await tester.pump(UpdateProvider.pollInterval);
+    await tester.pump();
+
+    downloader.onEvent!(
+      const InstallResultEvent(InstallResult(InstallOutcome.untrusted)),
+    );
+    await tester.pump();
+    expect(updates.status, UpdateStatus.failed);
+    expect(updates.error, kWrongSignerMessage);
+    expect(downloader.cancels, 1);
+    updates.dispose();
+  });
+
+  testWidgets('a release with no checksum is refused with a clear message', (
+    tester,
+  ) async {
+    final (updates, downloader) = await offered(tester);
+    downloader.startError = const UpdateRefusedException(
+      kMissingChecksumMessage,
+    );
+    await updates.startUpdate();
+    expect(updates.status, UpdateStatus.failed);
+    expect(updates.error, kMissingChecksumMessage);
+    updates.dispose();
+  });
+
+  testWidgets('a checksum the platform reports missing is refused too', (
+    tester,
+  ) async {
+    final (updates, downloader) = await offered(tester);
+    await updates.startUpdate();
+    downloader.snapshot = finished;
+    await tester.pump(UpdateProvider.pollInterval);
+    await tester.pump();
+
+    downloader.onEvent!(
+      const InstallResultEvent(InstallResult(InstallOutcome.unverified)),
+    );
+    await tester.pump();
+    expect(updates.status, UpdateStatus.failed);
+    expect(updates.error, kMissingChecksumMessage);
+    updates.dispose();
+  });
+
   testWidgets('the confirm screen is waited on, and a shade pull is ignored', (
     tester,
   ) async {
@@ -669,6 +719,7 @@ class _FakeDownloader extends UpdateDownloader {
   int installs = 0;
   int cancels = 0;
   bool? lastStartBackground;
+  Object? startError;
   final List<bool> backgroundMarks = [];
   void Function(UpdatePlatformEvent event)? onEvent;
 
@@ -685,6 +736,7 @@ class _FakeDownloader extends UpdateDownloader {
   Future<void> start(ReleaseInfo release, {bool background = false}) async {
     starts++;
     lastStartBackground = background;
+    if (startError != null) throw startError!;
     snapshot = UpdateDownloadSnapshot(
       state: UpdateDownloadState.pending,
       tag: release.tagName,

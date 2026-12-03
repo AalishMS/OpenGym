@@ -6,7 +6,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -42,9 +44,12 @@ private const val EXTRA_LEGACY_STATUS = "android.content.pm.extra.LEGACY_STATUS"
  *   later updates go straight through. When Android does want confirmation —
  *   older versions, or a rule we do not meet — it answers
  *   STATUS_PENDING_USER_ACTION and the confirm screen is shown as before.
- * - The APK is hashed while it is copied into the session, so a damaged
+ * - The APK is hashed before it is copied into the session, so a damaged
  *   download is caught here with a clear message, before Android's own
- *   "problem parsing the package".
+ *   "problem parsing the package". A release with no checksum is refused.
+ * - The APK must be signed by the same certificate as the running app. Android
+ *   would refuse a different key anyway; checking first gives a clear message
+ *   and means nothing foreign is ever staged.
  *
  * Results come back through [UpdateInstallReceiver] and are pushed to Dart via
  * [listener]; a successful self-update kills this process, so "installed" is
@@ -126,6 +131,22 @@ object UpdateInstaller {
             }
         }
 
+        // Everything is checked before a session exists, so a refused update
+        // leaves nothing staged. A missing checksum is a refusal, not a pass.
+        if (expectedSha256.isNullOrBlank()) {
+            Log.w(TAG, "Refusing an update with no checksum")
+            return result("unverified")
+        }
+        val actual = sha256Of(file)
+        if (!expectedSha256.equals(actual, ignoreCase = true)) {
+            Log.w(TAG, "Update checksum mismatch: expected $expectedSha256, got $actual")
+            return result("corrupt")
+        }
+        if (!isSignedByThisApp(context, file)) {
+            Log.w(TAG, "Refusing an update that is not signed by this app's key")
+            return result("untrusted")
+        }
+
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
@@ -158,9 +179,11 @@ object UpdateInstaller {
                     session.fsync(output)
                 }
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!expectedSha256.isNullOrBlank() && !expectedSha256.equals(actual, ignoreCase = true)) {
-                Log.w(TAG, "Update checksum mismatch: expected $expectedSha256, got $actual")
+            // What went into the session must be what was just checked: the
+            // file is re-hashed as it is copied, so a swap in between is caught.
+            val copied = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actual.equals(copied, ignoreCase = true)) {
+                Log.w(TAG, "Update file changed while it was staged")
                 return result("corrupt")
             }
 
@@ -187,6 +210,92 @@ object UpdateInstaller {
             }
             session.close()
         }
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Whether [file] is this app's package, signed by the certificate that
+     * signed the running app (or by a later key in its rotation lineage).
+     * Any doubt, including an APK PackageManager cannot read, is a no.
+     */
+    private fun isSignedByThisApp(context: Context, file: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val installed = signingCertificates(pm, installedInfo(pm, context.packageName))
+            val archiveInfo = archiveInfo(pm, file.absolutePath) ?: return false
+            if (archiveInfo.packageName != context.packageName) return false
+            val candidate = signingCertificates(pm, archiveInfo)
+            signersMatch(installed.current, candidate.current, candidate.lineage)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the update's signature", e)
+            false
+        }
+    }
+
+    /** The certificates an APK is signed with now, and every key it has been signed with. */
+    private class Certificates(val current: Set<String>, val lineage: Set<String>)
+
+    @Suppress("DEPRECATION")
+    private fun installedInfo(pm: PackageManager, packageName: String): PackageInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun archiveInfo(pm: PackageManager, path: String): PackageInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun signingCertificates(pm: PackageManager, info: PackageInfo): Certificates {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return Certificates(emptySet(), emptySet())
+            val current = fingerprints(signing.apkContentsSigners)
+            val lineage = if (signing.hasMultipleSigners()) {
+                current
+            } else {
+                fingerprints(signing.signingCertificateHistory)
+            }
+            return Certificates(current, lineage)
+        }
+        val current = fingerprints(info.signatures)
+        return Certificates(current, current)
+    }
+
+    private fun fingerprints(signatures: Array<Signature>?): Set<String> {
+        val out = HashSet<String>()
+        for (signature in signatures ?: return out) {
+            val digest = MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+            out.add(digest.joinToString("") { "%02x".format(it) })
+        }
+        return out
+    }
+
+    /**
+     * The installed app's signers must be exactly the update's, or (a single
+     * rotated key) be one the update's lineage still vouches for.
+     */
+    private fun signersMatch(installed: Set<String>, candidate: Set<String>, lineage: Set<String>): Boolean {
+        if (installed.isEmpty() || candidate.isEmpty()) return false
+        if (installed == candidate) return true
+        return installed.size == 1 && lineage.containsAll(installed)
     }
 
     /** Called by [UpdateInstallReceiver] with the session's answer. */

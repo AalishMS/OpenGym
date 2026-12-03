@@ -479,6 +479,12 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
 
     try {
       await _downloader.start(release);
+    } on UpdateRefusedException catch (e) {
+      debugPrint('UpdateProvider: update refused: $e');
+      _userStarted = false;
+      _installWhenReady = false;
+      _fail(e.message);
+      return;
     } catch (e) {
       debugPrint('UpdateProvider: could not start the download: $e');
       _fail(
@@ -591,6 +597,18 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
         unawaited(_rememberCorrupt(_corruptTag));
         unawaited(_discardDownload());
         _fail(kCorruptDownloadMessage);
+      case InstallOutcome.unverified:
+        _userStarted = false;
+        _corruptTag = _release?.tagName;
+        unawaited(_rememberCorrupt(_corruptTag));
+        unawaited(_discardDownload());
+        _fail(kMissingChecksumMessage);
+      case InstallOutcome.untrusted:
+        _userStarted = false;
+        _corruptTag = _release?.tagName;
+        unawaited(_rememberCorrupt(_corruptTag));
+        unawaited(_discardDownload());
+        _fail(kWrongSignerMessage);
       case InstallOutcome.confirming: // Handled above.
       case InstallOutcome.canceled:
       case null:
@@ -615,6 +633,12 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
     var launched = false;
     try {
       launched = await _downloader.install(release);
+    } on UpdateRefusedException catch (e) {
+      debugPrint('UpdateProvider: update refused: $e');
+      _userStarted = false;
+      unawaited(_discardDownload());
+      _fail(e.message);
+      return;
     } catch (e) {
       debugPrint('UpdateProvider: could not start the install: $e');
     }
@@ -809,8 +833,7 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
     }
   }
 
-  Future<void> _discardDownload() =>
-      _quietly(() => _downloader.cancel());
+  Future<void> _discardDownload() => _quietly(() => _downloader.cancel());
 
   void _applyProgress(UpdateDownloadSnapshot snapshot) {
     final fraction = snapshot.fraction;
