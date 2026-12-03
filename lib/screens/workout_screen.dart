@@ -33,21 +33,16 @@ import '../services/workout_timer_notification_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/motion.dart';
-import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
 import '../utils/haptics.dart';
 import '../utils/set_history.dart';
 import '../utils/workout_context.dart';
-import '../widgets/action_progress.dart';
 import '../widgets/app_header.dart';
 import '../widgets/exercise_picker_sheet.dart';
 import '../widgets/exercise_rename_dialog.dart';
 import '../widgets/motion/app_modals.dart';
-import '../widgets/motion/collapsible.dart';
-import '../widgets/motion/patient_progress.dart';
 import '../widgets/persistence_dialog.dart';
-import '../widgets/workout/exercise_card.dart';
 import '../widgets/workout/exercise_reorder.dart';
 import '../widgets/workout/plan_swipe_region.dart';
 import '../widgets/workout/plan_switch_motion.dart';
@@ -56,8 +51,10 @@ import '../widgets/workout/training_block_dialogs.dart';
 import '../widgets/workout/training_block_strip.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
 import '../widgets/workout/workout_dialogs.dart';
+import '../widgets/workout/workout_exercise_list.dart';
 import '../widgets/workout/workout_header.dart';
 import '../widgets/workout/workout_header_actions.dart';
+import '../widgets/workout/workout_save_status.dart';
 import '../widgets/workout/workout_time_dialog.dart';
 import 'workout_summary_screen.dart';
 
@@ -2216,72 +2213,22 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       ),
                 ),
 
-              // The log's progress line, for work in flight: saving,
-              // starting or pausing the clock, logging, changing blocks. It
-              // opens only for work still going after a beat, so a save
-              // done within a frame or two never shoves the log. It stays in
-              // place while the log moves, so a slow save before a plan
-              // switch still shows it.
-              Opacity(
-                opacity: _handedOver ? 0 : 1,
-                child: PatientProgress(
-                  fold: true,
-                  child:
-                      _isSaving || (_timerAction != null && !_confirmingFinish)
-                          ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(AppSpacing.sm),
-                              child: ActionProgress(
-                                _timerAction ?? 'Saving workout',
-                              ),
-                            ),
-                          )
-                          : null,
-                ),
+              WorkoutProgressLine(
+                label:
+                    _isSaving || (_timerAction != null && !_confirmingFinish)
+                        ? _timerAction ?? 'Saving workout'
+                        : null,
+                hidden: _handedOver,
               ),
-              // Folds open and closed rather than shoving the log; it keeps
-              // the last message while it folds away after a retry.
-              Opacity(
-                opacity: _handedOver ? 0 : 1,
-                child: Collapsible(
-                  open: _saveError != null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(_shownSaveError ?? ''),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _isSaving ? null : _autoSave,
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              WorkoutSaveErrorLine(
+                open: _saveError != null,
+                message: _shownSaveError ?? '',
+                onRetry: _isSaving ? null : _autoSave,
+                hidden: _handedOver,
               ),
               Expanded(
                 child: ExerciseReorderScope(
-                  items: [
-                    for (final exercise in session.exercises)
-                      ExerciseReorderItem(
-                        name: ExerciseCatalog.label(
-                          exercise.name,
-                          exercise.exerciseId,
-                        ),
-                        detail: switch (exercise.sets.length) {
-                          0 => 'No sets',
-                          1 => '1 set',
-                          final count => '$count sets',
-                        },
-                      ),
-                  ],
+                  items: WorkoutExerciseList.reorderItems(session.exercises),
                   onReorder: _dragExercise,
                   child: PlanSwipeRegion(
                     onNextPlan: onNextPlan,
@@ -2289,118 +2236,28 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     onDragProgress: _updatePlanSwipe,
                     onDragCancel: _settlePlanSwipe,
                     child: page(
-                      CustomScrollView(
-                        key: ValueKey(_currentWeek),
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        slivers: [
-                          // One gutter keeps the exercise tables aligned as a log.
-                          // No top inset, and the first exercise drops its own:
-                          // its title sits snug under the plan tabs' rule.
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.lg,
-                              0,
-                              AppSpacing.lg,
-                              AppSpacing.sm,
-                            ),
-                            // Holding an exercise's name moves it, through
-                            // the ExerciseReorderScope around the log.
-                            sliver: SliverList.builder(
-                              itemCount: session.exercises.length + 1,
-                              itemBuilder: (context, index) {
-                                if (index == session.exercises.length) {
-                                  return TextButton.icon(
-                                    key: const ValueKey('add_exercise_button'),
-                                    onPressed: _addEmptyExercise,
-                                    icon: const Icon(
-                                      LucideIcons.plus,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Add exercise'),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: accent,
-                                      minimumSize: const Size.fromHeight(48),
-                                      shape: const RoundedRectangleBorder(
-                                        borderRadius: AppRadius.button,
-                                      ),
-                                    ),
-                                  );
-                                }
-
-                                final exercise = session.exercises[index];
-
-                                return Container(
-                                  // Numeric edits replace the exercise snapshot;
-                                  // retain the row and its active keypad across them.
-                                  key: ValueKey((
-                                    _currentWeek,
-                                    index,
-                                    exercise.name,
-                                  )),
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color: hairlineColor(context),
-                                      ),
-                                    ),
-                                  ),
-                                  child: ExerciseCard(
-                                    exercise: exercise,
-                                    exerciseIndex: index,
-                                    first: index == 0,
-                                    reorderable: true,
-                                    onMoveUp:
-                                        index > 0
-                                            ? () =>
-                                                _moveExercise(index, index - 1)
-                                            : null,
-                                    onMoveDown:
-                                        index < session.exercises.length - 1
-                                            ? () =>
-                                                _moveExercise(index, index + 1)
-                                            : null,
-                                    accent: accent,
-                                    previousSets: _previousFor(
-                                      ExerciseCatalog.identity(
-                                        exercise.name,
-                                        exercise.exerciseId,
-                                      ),
-                                    ),
-                                    onSetChanged: _changeSetValues,
-                                    onSetRpeChanged: _changeSetRpe,
-                                    recordSetIndexes:
-                                        liveRecords[index] ?? const <int>{},
-                                    onEntryFinished: () {
-                                      if (!mounted) return;
-                                      _celebrateNewRecords();
-                                      _autoSave();
-                                    },
-                                    onAddSet: (i) => _addSet(i),
-                                    onDeleteSet:
-                                        (i, setIndex) =>
-                                            _deleteSet(i, setIndex),
-                                    onAddNote: _addExerciseNote,
-                                    onRename: _showExerciseRenameDialog,
-                                    onReplace:
-                                        session.isCompleted
-                                            ? null
-                                            : _replaceExercise,
-                                    onDeleteExercise: _deleteExercise,
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          ValueListenableBuilder<double>(
-                            valueListenable: SetEntryTable.keyboardHeight,
-                            builder:
-                                (context, height, _) => SliverToBoxAdapter(
-                                  child: SizedBox(height: height),
-                                ),
-                          ),
-                        ],
+                      WorkoutExerciseList(
+                        session: session,
+                        weekId: _currentWeek,
+                        accent: accent,
+                        recordSetIndexes: liveRecords,
+                        previousSetsFor: _previousFor,
+                        onAddExercise: _addEmptyExercise,
+                        onMove: _moveExercise,
+                        onSetChanged: _changeSetValues,
+                        onSetRpeChanged: _changeSetRpe,
+                        onEntryFinished: () {
+                          if (!mounted) return;
+                          _celebrateNewRecords();
+                          _autoSave();
+                        },
+                        onAddSet: _addSet,
+                        onDeleteSet: _deleteSet,
+                        onAddNote: _addExerciseNote,
+                        onRename: _showExerciseRenameDialog,
+                        onReplace:
+                            session.isCompleted ? null : _replaceExercise,
+                        onDeleteExercise: _deleteExercise,
                       ),
                     ),
                   ),
