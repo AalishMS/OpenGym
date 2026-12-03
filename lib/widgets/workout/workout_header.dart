@@ -31,9 +31,10 @@ class WorkoutPlanTitle extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          label: '${plan.name} plan marker',
+        // A colour mark beside the name it repeats: nothing to say.
+        ExcludeSemantics(
           child: Container(
+            key: const ValueKey('workout-plan-marker'),
             width: 3,
             height: 20,
             decoration: BoxDecoration(
@@ -79,11 +80,16 @@ class WorkoutSessionMeta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall;
-    final where = Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
+    final where = Semantics(
+      // "Block 1 · Week 2" is read with its dot otherwise.
+      label: label.replaceAll(' · ', ', '),
+      excludeSemantics: true,
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
     );
     final hasTime = session.hasStarted || (session.durationSeconds ?? 0) > 0;
     if (!hasTime) return where;

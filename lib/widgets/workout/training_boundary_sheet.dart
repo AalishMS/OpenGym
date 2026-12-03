@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -243,6 +245,19 @@ class _BoundaryOptionCard extends StatelessWidget {
 }
 
 /// A one-line notice above the workout log with the action that resolves it.
+/// The one-line width of [text] at the current text size.
+double _textWidth(BuildContext context, String text, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: Directionality.of(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 class TrainingProgressNotice extends StatelessWidget {
   final IconData icon;
   final String message;
@@ -278,24 +293,73 @@ class TrainingProgressNotice extends StatelessWidget {
             AppSpacing.xs,
             AppSpacing.xs,
           ),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: tone),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Semantics(
-                  liveRegion: isError,
-                  child: Text(
-                    message,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: textPrimaryColor(context),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final messageStyle = Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: textPrimaryColor(context));
+              final labelStyle = Theme.of(context).textTheme.labelLarge;
+              // Only an error is announced when it appears. That a workout
+              // was logged is said once, when Finish completes, so opening
+              // or switching to a logged workout stays quiet.
+              final text = Semantics(
+                liveRegion: isError,
+                child: Text(message, style: messageStyle),
+              );
+              final action = TextButton(
+                onPressed: onAction,
+                child: Text(actionLabel),
+              );
+              // The action drops under the message when beside it the message
+              // would get less room than it needs, up to 60% of the row. That
+              // is measured, so it follows the text size and the font.
+              const glyphWidth = 18 + AppSpacing.md;
+              final actionWidth = math.max(
+                64.0,
+                _textWidth(context, actionLabel, labelStyle) +
+                    2 * AppSpacing.md,
+              );
+              final room =
+                  constraints.maxWidth -
+                  glyphWidth -
+                  AppSpacing.sm -
+                  actionWidth;
+              final need = math.min(
+                _textWidth(context, message, messageStyle),
+                constraints.maxWidth * .6,
+              );
+              final stacked = room < need;
+              final glyph = ExcludeSemantics(
+                child: Icon(icon, size: 18, color: tone),
+              );
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          glyph,
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(child: text),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              TextButton(onPressed: onAction, child: Text(actionLabel)),
-            ],
+                    Align(alignment: Alignment.centerRight, child: action),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  glyph,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: text),
+                  const SizedBox(width: AppSpacing.sm),
+                  action,
+                ],
+              );
+            },
           ),
         ),
       ),

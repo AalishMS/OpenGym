@@ -683,6 +683,9 @@ class _ExerciseReorderHoldState extends State<ExerciseReorderHold> {
     if (scope == null || !_enabled) return widget.child;
     return Tooltip(
       message: 'Hold and drag to reorder',
+      // Screen readers reorder from the exercise menu, so the hint would only
+      // add a silent stop beside the name.
+      excludeFromSemantics: true,
       // A tap is how the gesture is found; the hold itself belongs to it.
       triggerMode: TooltipTriggerMode.tap,
       child: GestureDetector(

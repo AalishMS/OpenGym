@@ -12,12 +12,17 @@ import '../../theme/spacing.dart';
 class WorkoutTimerButton extends StatelessWidget {
   final bool running;
   final bool compact;
+
+  /// Whether the clock has run before. A fresh log's button starts the
+  /// workout even when it shrinks to an icon; only a stopped clock resumes.
+  final bool started;
   final VoidCallback? onPressed;
 
   const WorkoutTimerButton({
     super.key,
     required this.running,
     required this.compact,
+    this.started = true,
     required this.onPressed,
   });
 
@@ -51,7 +56,7 @@ class WorkoutTimerButton extends StatelessWidget {
     final label =
         running
             ? 'Pause workout'
-            : compact
+            : started
             ? 'Resume workout'
             : 'Start workout';
     if (compact) {
@@ -70,6 +75,10 @@ class WorkoutTimerButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      enabled: onPressed != null,
+      onTap: onPressed,
+      // The visible word is just "Start"; the control is named in full once.
+      excludeSemantics: true,
       child: TextButton.icon(
         onPressed: onPressed,
         style: style,

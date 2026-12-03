@@ -385,7 +385,7 @@ class _BlockButton extends StatelessWidget {
             splashColor: accent.withAlpha(36),
             highlightColor: accent.withAlpha(18),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.md,
@@ -470,6 +470,8 @@ class _WeekTab extends StatelessWidget {
       ),
     );
     return Semantics(
+      button: true,
+      enabled: onPressed != null,
       selected: selected,
       value: active ? 'Current week' : null,
       onLongPressHint: onLongPress == null ? null : 'Week actions',

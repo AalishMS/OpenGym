@@ -194,7 +194,10 @@ void main() {
       expect(find.byKey(const ValueKey('live-record-1')), findsNothing);
       expect(find.byKey(const ValueKey('live-record-2')), findsNothing);
       // Both read out as part of the set's row.
-      expect(find.bySemanticsLabel(RegExp('Personal record')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('personal record', caseSensitive: false)),
+        findsOneWidget,
+      );
       // Past Previous: arrow. Matching it, or with no reps, is not "beaten".
       expect(find.byKey(const ValueKey('beats-previous-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('beats-previous-1')), findsNothing);

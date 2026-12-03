@@ -120,6 +120,8 @@ class ExerciseCard extends StatelessWidget {
     final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
     final title = Semantics(
       header: true,
+      // Its own node: without it the set table's words merge into the name.
+      container: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         child: Text(name, style: Theme.of(context).textTheme.titleLarge),
