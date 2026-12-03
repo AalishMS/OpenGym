@@ -209,5 +209,44 @@ void main() {
         expect(line, contains('runtimeType'), reason: line);
       }
     });
+
+    // Android backs app data up by default. The key's encrypted files are left
+    // out of cloud backup and device transfer, or a restore would bring back a
+    // copy the new phone's Keystore can't decrypt.
+    test('Android backups leave out flutter_secure_storage files', () {
+      final manifest = _source('android/app/src/main/AndroidManifest.xml');
+      expect(
+        manifest,
+        contains('android:fullBackupContent="@xml/backup_rules"'),
+      );
+      expect(
+        manifest,
+        contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+      );
+      expect(manifest, isNot(contains('android:allowBackup="false"')));
+
+      const files = [
+        'FlutterSecureStorage.xml',
+        'FlutterSecureKeyStorage.xml',
+        'FlutterSecureStorageConfiguration.xml',
+        'FlutterSecureStorageConfiguration:FlutterSecureStorage.xml',
+      ];
+      String exclude(String file) =>
+          '<exclude domain="sharedpref" path="$file" />';
+      final legacy = _source('android/app/src/main/res/xml/backup_rules.xml');
+      final rules = _source(
+        'android/app/src/main/res/xml/data_extraction_rules.xml',
+      );
+      for (final file in files) {
+        expect(legacy, contains(exclude(file)), reason: file);
+        // Once under <cloud-backup> and once under <device-transfer>.
+        expect(exclude(file).allMatches(rules), hasLength(2), reason: file);
+      }
+      // The store must keep the plugin's default file names, which the rules
+      // above name.
+      final store = _source('lib/services/coach/coach_key_store.dart');
+      expect(store, isNot(contains('sharedPreferencesName')));
+      expect(store, isNot(contains('storageNamespace')));
+    });
   });
 }

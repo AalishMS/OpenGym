@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and earlier. Everything else is backed up as before; only
+     flutter_secure_storage's files (the Coach's Gemini key) are left out. The
+     key is encrypted with a Keystore key that never leaves the phone, so a
+     restored copy could not be read anyway: it would only fail to decrypt.
+     Keep in step with data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+</full-backup-content>
