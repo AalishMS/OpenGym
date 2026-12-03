@@ -676,6 +676,32 @@ void main() {
     expect(setAside.dirty, isTrue);
   });
 
+  test('a workout deleted in place mid-handover keeps its tombstone for its '
+      'account', () async {
+    final a = _uuid.v4();
+    await signIn(a);
+    final seeded = await seedAccount(a);
+    AdoptLocalData.debugAfterSetAside = () async {
+      AdoptLocalData.debugAfterSetAside = null;
+      // Edits the very object the handover read.
+      await HiveService.softDeleteSession(seeded.session);
+    };
+    await AdoptLocalData.signOut();
+    final kept = HiveService.getSessionById(seeded.session)!;
+    expect(kept.deletedAt, isNotNull);
+    expect(kept.dirty, isTrue);
+
+    await LocalOnlyMode.start();
+    await AdoptLocalData.prepareLocalOnly();
+    expect(HiveService.getSessionById(seeded.session), isNull);
+    final copy = await AccountSetAside.read(a);
+    final tombstone = copy!.graph.sessions.singleWhere(
+      (s) => s.id == seeded.session,
+    );
+    expect(tombstone.deletedAt, isNotNull);
+    expect(tombstone.dirty, isTrue);
+  });
+
   group('the Coach key', () {
     Future<String?> key(String? owner) =>
         CoachKeySlots.storage.read(key: CoachKeySlots.nameFor(owner));

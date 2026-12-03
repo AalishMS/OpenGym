@@ -166,6 +166,20 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
   }
 }
 
+/// How many splits there are against the limit: *3 of 5*, or with more than
+/// the account allows (one sync has set aside), *6 splits, 1 over the limit*.
+/// [noun] names the splits in the short form (*3 of 5 workspaces*).
+String splitCountLabel(int count, {String? noun}) {
+  const max = SplitProvider.maxSplits;
+  if (count <= max) {
+    return noun == null ? '$count of $max' : '$count of $max $noun';
+  }
+  final over = count - max;
+  return noun == null
+      ? '$count splits, $over over the limit'
+      : "$count splits, $over over your account's limit";
+}
+
 /// Why [names] didn't sync: the server keeps at most five live splits per
 /// account. Generic when the split's name isn't known.
 String splitLimitMessage(List<String> names) {
@@ -204,7 +218,7 @@ class _ManageSplitsDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    '${provider.splits.length} of ${SplitProvider.maxSplits} workspaces',
+                    splitCountLabel(provider.splits.length, noun: 'workspaces'),
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: textSecondary),

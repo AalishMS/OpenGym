@@ -757,11 +757,14 @@ account's), and the Coach from chat to review and apply.
   everything else uploads. `SyncService.splitsOverLimit` reads which splits
   that refusal hit from `rejectedRows`, and the app says so plainly: the
   account row reads *Your account allows 5 splits. Delete one to sync
-  <name>.*, and Manage splits marks that split. Deleting a split lets the next
+  <name>.*, and Manage splits marks that split. The split counts read *6
+  splits, 1 over the limit* rather than *6 of 5*, and the Coach treats a
+  count at or past the limit as no room. Deleting a split lets the next
   sync upload it with its children (the capacity refusal first sends the
   pending tombstone, `_releaseDeletedSplit`).
 - **Splits the server never had.** Splits are pulled in full on every sync, so
-  after that pull sync knows which ones the server has ever had. A dirty
+  after that pull sync knows which ones the server has ever had, and it
+  settles the following at once, before any other table downloads. A dirty
   deleted split it never had uploads nothing: it and every row under it are
   marked synced. The `My Split` a sign-in makes while the cache is empty
   (provisional: no edit stamp) stays only while the account has no other
@@ -770,10 +773,13 @@ account's), and the Coach from chat to review and apply.
   active choice moves to one of the account's splits. A split the server may
   have is never touched. Then a split made here whose name the pull brought
   too is renamed *My Split (2)*, as the server's duplicate-name refusal
-  would have it, so the cache keeps names unique. The cache may hold a sixth
-  live split meanwhile: the graph check (`TrainingBlockGraph.validate`) holds
-  the five-split limit only for backups (`enforceSplitLimit`), and creating a
-  split, installing a program and the Coach still stop at five.
+  would have it. Until then the cache may hold two live splits of one name,
+  and it may hold a sixth live split: the graph check
+  (`TrainingBlockGraph.validate`) holds the five-split limit and unique names
+  only for backups (`enforceSplitLimit`, `enforceUniqueNames`), so a sync
+  stopped between the download and the rename never leaves a cache that fails
+  its own preparation. Creating or renaming a split, installing a program and
+  the Coach still keep to five, uniquely named.
 - **Signing out.** Settings → *Sign out* asks first, then runs a last sync
   (`syncBeforeSignOut`). If anything is still unsynced (offline, a failed
   sync, or an app that must update to sync), a dialog says how much and
@@ -790,9 +796,12 @@ account's), and the Coach from chat to review and apply.
   are gone. An interrupted replacement or training operation of the account's
   is finished from its safety copy before the rows are read, and only then is
   the safety copy removed. Rows leave by ID, exactly those just set aside and
-  only while still as they were read, never by clearing whole boxes: a save
-  that lands meanwhile (a new row, or a new version of one already read)
-  stays, still the account's, and the next preparation sets it aside. `lastUserId` goes last.
+  only while still as they were read (`OwnedRows.readAs` keeps each row's
+  edit stamp, dirty flag and tombstone at read time, since the rows
+  themselves are the live Hive objects a save may edit in place), never by
+  clearing whole boxes: a save that lands meanwhile (a new row, a new version
+  of one already read, or a delete made in place) stays, still the account's,
+  and the next preparation sets it aside. `lastUserId` goes last.
   An account signing in over a cache with none of its splits runs the
   workspace check provisionally, so a synthesized `My Split` never renames
   the server's split or resets its active choice.

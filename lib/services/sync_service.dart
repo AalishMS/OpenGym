@@ -630,7 +630,15 @@ class SyncService {
   /// Does nothing without an account to sync. Call it before taking the
   /// mutation gate: the sync waits for that gate.
   Future<void> syncBeforeReplacing() async {
-    if (!_canSync) return;
+    if (!_canSync) {
+      // Signed in, but the account's cache isn't prepared here yet: what
+      // would be replaced can't be checked against the server.
+      if (SupabaseService.isConfigured &&
+          SupabaseService.currentUserId != null) {
+        throw const SyncRequiredException(SyncRequiredReason.offline);
+      }
+      return;
+    }
     final user = SupabaseService.currentUserId;
     final finished = await _sync(true);
     if (!finished || SupabaseService.currentUserId != user) {
@@ -710,8 +718,12 @@ class SyncService {
               table == 'training_weeks',
           seen: table == 'splits' ? serverSplits : null,
         );
+        // At once, before any other table: the sooner the cache's names are
+        // unique again, the less a stopped sync leaves to the next one.
+        if (table == 'splits') {
+          await _checked(_settleLocalOnlySplits(user, serverSplits), account);
+        }
       }
-      await _checked(_settleLocalOnlySplits(user, serverSplits), account);
       await _checked(HiveService.ensureSplitWorkspace(user), account);
       await _checked(
         TrainingBlockMigration().normalizeUnderGate(ownerId: user),

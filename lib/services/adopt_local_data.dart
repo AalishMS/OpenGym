@@ -51,6 +51,10 @@ class AdoptLocalData {
   @visibleForTesting
   static Future<void> Function()? debugAfterSetAside;
 
+  /// As a relaunch does: the next preparation runs in full. Tests only.
+  @visibleForTesting
+  static void debugForgetPreparation() => _preparedUserId = null;
+
   static bool get isPreparedForCurrentUser {
     final userId = SupabaseService.currentUserId;
     return userId != null && _preparedUserId == userId;
@@ -147,6 +151,7 @@ class AdoptLocalData {
         await HiveService.removeRowsRaw(
           local.graph,
           preferenceUserIds: local.preferences.map((p) => p.userId),
+          readAs: local.readAs,
         );
       }
     }
@@ -382,6 +387,7 @@ class AdoptLocalData {
       await HiveService.removeRowsRaw(
         rows.graph,
         preferenceUserIds: rows.preferences.map((p) => p.userId),
+        readAs: rows.readAs,
       );
     }
     await HiveService.clearTrainingOperations();
@@ -406,6 +412,7 @@ class AdoptLocalData {
       await HiveService.removeRowsRaw(
         rows.graph,
         preferenceUserIds: rows.preferences.map((p) => p.userId),
+        readAs: rows.readAs,
       );
       await TrainingBlockRestore().removeOwnerRecovery(owner);
     }

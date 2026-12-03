@@ -100,6 +100,11 @@ class OwnedRows {
   final List<WorkoutProgress> progress = [];
   final List<SplitPreference> preferences = [];
 
+  /// Each row's stamps as [inCache] read them, by `kind/id`. The rows above
+  /// are the live Hive objects, which a save may edit in place; these are
+  /// not, so `HiveService.removeRowsRaw` can tell a row changed since.
+  final Map<String, RowStamp> readAs = {};
+
   bool get isEmpty =>
       exerciseDefinitions.isEmpty &&
       splits.isEmpty &&
@@ -133,26 +138,45 @@ class OwnedRows {
       return groups.putIfAbsent(owner, () => OwnedRows(owner));
     }
 
+    RowStamp stamp(DateTime? updatedAt, bool? dirty, DateTime? deletedAt) => (
+      updatedAt: updatedAt,
+      dirty: dirty,
+      deletedAt: deletedAt,
+    );
     for (final r in ExerciseCatalog.stored) {
-      of(r.userId).exerciseDefinitions.add(r);
+      of(r.userId)
+        ..exerciseDefinitions.add(r)
+        ..readAs['exercise/${r.id}'] = stamp(r.updatedAt, r.dirty, null);
     }
     for (final r in HiveService.getAllSplitsRaw()) {
-      of(r.userId).splits.add(r);
+      of(r.userId)
+        ..splits.add(r)
+        ..readAs['split/${r.id}'] = stamp(r.updatedAt, r.dirty, r.deletedAt);
     }
     for (final r in HiveService.getAllPlansRaw()) {
-      of(r.userId).plans.add(r);
+      of(r.userId)
+        ..plans.add(r)
+        ..readAs['plan/${r.id}'] = stamp(r.updatedAt, r.dirty, r.deletedAt);
     }
     for (final r in HiveService.getAllSessionsRaw()) {
-      of(r.userId).sessions.add(r);
+      of(r.userId)
+        ..sessions.add(r)
+        ..readAs['session/${r.id}'] = stamp(r.updatedAt, r.dirty, r.deletedAt);
     }
     for (final r in HiveService.getAllTrainingBlocksRaw()) {
-      of(r.userId).blocks.add(r);
+      of(r.userId)
+        ..blocks.add(r)
+        ..readAs['block/${r.id}'] = stamp(r.updatedAt, r.dirty, r.deletedAt);
     }
     for (final r in HiveService.getAllTrainingWeeksRaw()) {
-      of(r.userId).weeks.add(r);
+      of(r.userId)
+        ..weeks.add(r)
+        ..readAs['week/${r.id}'] = stamp(r.updatedAt, r.dirty, r.deletedAt);
     }
     for (final r in HiveService.getAllWorkoutProgressRaw()) {
-      of(r.userId).progress.add(r);
+      of(r.userId)
+        ..progress.add(r)
+        ..readAs['progress/${r.id}'] = stamp(r.updatedAt, r.dirty, r.deletedAt);
     }
     for (final r in HiveService.getAllSplitPreferencesRaw()) {
       of(r.userId).preferences.add(r);

@@ -28,7 +28,7 @@ import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/utils/split_identity.dart';
 import 'package:gymapp/widgets/splits/split_dialogs.dart'
-    show splitLimitMessage;
+    show splitCountLabel, splitLimitMessage;
 
 import 'support/coach_keys.dart';
 import 'support/hive_test_harness.dart';
@@ -370,6 +370,105 @@ void main() {
     await AdoptLocalData.prepareLocalForUser(a);
     await SyncService.instance.syncNow();
     expect(api.requests.length, greaterThan(before));
+  });
+
+  test('replacing data while the account is not prepared asks for a sync '
+      'first', () async {
+    await signIn(_uuid.v4());
+    await expectLater(
+      SyncService.instance.syncBeforeReplacing(),
+      throwsA(isA<SyncRequiredException>()),
+    );
+  });
+
+  group('a sync stopped after the splits arrived', () {
+    /// Local-only use with workouts in its own `My Split`, signed in to an
+    /// account that has a `My Split` of its own.
+    Future<(String, String, String)> clashingMySplits() async {
+      await startLocalOnly();
+      final local = HiveService.getSplits().single;
+      expect(local.name, 'My Split');
+      final plan = await addPlan(local.id, 'Push');
+      final a = _uuid.v4();
+      serverSplits(a, 1);
+      api.tables['splits']!.single['name'] = 'My Split';
+      await signIn(a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      return (a, local.id, plan);
+    }
+
+    test('has already renamed the local split, and the next launch '
+        'prepares and syncs', () async {
+      final (a, local, plan) = await clashingMySplits();
+      // The connection drops once the splits are in: the workouts never
+      // arrive.
+      var failed = false;
+      api.intercept = (request) async {
+        if (request.method == 'GET' &&
+            request.url.path.endsWith('/workout_sessions')) {
+          failed = true;
+          return http.Response('{"message":"offline"}', 503);
+        }
+        return null;
+      };
+      await SyncService.instance.syncNow();
+      api.intercept = null;
+      expect(failed, isTrue);
+      expect(SyncService.instance.status, SyncStatus.retryableError);
+      expect(HiveService.getSplitById(local)!.name, 'My Split (2)');
+
+      AdoptLocalData.debugForgetPreparation();
+      await AdoptLocalData.prepareLocalForUser(a);
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(api.byId('splits', local)!['name'], 'My Split (2)');
+      expect(api.byId('workout_plans', plan), isNotNull);
+    });
+
+    test(
+      'before the rename still prepares, and the next sync renames',
+      () async {
+        final (a, local, plan) = await clashingMySplits();
+        // The app stopped once the account's split was written, before the
+        // rename: two live splits of one name in the cache.
+        final server = api.tables['splits']!.single;
+        await HiveService.putSplitRaw(
+          Split(
+            id: server['id'] as String,
+            name: 'My Split',
+            userId: a,
+            createdAt: _stamp,
+            updatedAt: _stamp,
+            dirty: false,
+          ),
+        );
+        expect(
+          HiveService.getSplits().where((s) => s.name == 'My Split'),
+          hasLength(2),
+        );
+
+        AdoptLocalData.debugForgetPreparation();
+        await AdoptLocalData.prepareLocalForUser(a);
+        // A plan can still be added meanwhile.
+        await addPlan(local, 'Pull', owner: a);
+
+        await SyncService.instance.syncNow();
+        expect(SyncService.instance.rejectedRows, isEmpty);
+        expect(HiveService.getSplitById(local)!.name, 'My Split (2)');
+        expect(api.byId('splits', local)!['name'], 'My Split (2)');
+        expect(api.byId('workout_plans', plan), isNotNull);
+      },
+    );
+  });
+
+  test('split counts past the limit read as such', () {
+    expect(splitCountLabel(3), '3 of 5');
+    expect(splitCountLabel(3, noun: 'workspaces'), '3 of 5 workspaces');
+    expect(splitCountLabel(6), '6 splits, 1 over the limit');
+    expect(
+      splitCountLabel(6, noun: 'workspaces'),
+      "6 splits, 1 over your account's limit",
+    );
   });
 
   group('the split limit', () {

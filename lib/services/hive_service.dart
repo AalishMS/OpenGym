@@ -31,6 +31,10 @@ import 'workout_progression_service.dart';
 /// has it, so it never reaches sync; signing in adopts it.
 const String kLocalPreferenceKey = 'local';
 
+/// A row's sync stamps as they were read, by `kind/id` (see
+/// `OwnedRows.readAs`): what tells a row edited since, in place or not.
+typedef RowStamp = ({DateTime? updatedAt, bool? dirty, DateTime? deletedAt});
+
 class HiveService {
   static const String trainingBlocksBox = 'training_blocks';
   static const String trainingWeeksBox = 'training_weeks';
@@ -1362,64 +1366,98 @@ class HiveService {
   static Future<void> removeRowsRaw(
     TrainingBlockGraph rows, {
     Iterable<String> preferenceUserIds = const [],
+    Map<String, RowStamp>? readAs,
   }) async {
     // Only rows still as they were read: a save that landed since (a
-    // closing workout screen, which takes no lock) stays for the next
-    // preparation to deal with, rather than vanishing unseen.
-    bool same(
-      Object? stored,
-      Object read,
-      DateTime? storedAt,
-      DateTime? readAt,
-      bool? storedDirty,
-      bool? readDirty,
-    ) =>
-        stored != null &&
-        (identical(stored, read) ||
-            (storedAt == readAt && storedDirty == readDirty));
+    // closing workout screen, which takes no lock, and may edit the very
+    // object that was read) stays for the next preparation to deal with,
+    // rather than vanishing unseen. [readAs] is what the caller read; without
+    // it, the rows as they are now.
+    bool unchanged(String kind, String id, RowStamp now, RowStamp current) =>
+        now == (readAs?['$kind/$id'] ?? current);
+    RowStamp stampOf(DateTime? updatedAt, bool? dirty, DateTime? deletedAt) => (
+      updatedAt: updatedAt,
+      dirty: dirty,
+      deletedAt: deletedAt,
+    );
     await ExerciseCatalog.removeRaw([
       for (final r in rows.exerciseDefinitions)
-        if (ExerciseCatalog.getById(r.id) case final d?
-            when same(d, r, d.updatedAt, r.updatedAt, d.dirty, r.dirty))
+        if (ExerciseCatalog.getById(r.id) case final v?
+            when unchanged(
+              'exercise',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, null),
+              stampOf(r.updatedAt, r.dirty, null),
+            ))
           r.id,
     ]);
     await _splitsBox.deleteAll([
       for (final r in rows.splits)
         if (_splitsBox.get(r.id) case final v?
-            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+            when unchanged(
+              'split',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
           r.id,
     ]);
     await _plansBox.deleteAll([
       for (final r in rows.plans)
         if (_plansBox.get(r.id) case final v?
-            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+            when unchanged(
+              'plan',
+              r.id!,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
           r.id,
     ]);
     await _sessionsBox.deleteAll([
       for (final r in rows.sessions)
         if (_sessionsBox.get(r.id) case final v?
-            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+            when unchanged(
+              'session',
+              r.id!,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
           r.id,
     ]);
     final blocks = Hive.box<TrainingBlock>(trainingBlocksBox);
     await blocks.deleteAll([
       for (final r in rows.blocks)
         if (blocks.get(r.id) case final v?
-            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+            when unchanged(
+              'block',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
           r.id,
     ]);
     final weeks = Hive.box<TrainingWeek>(trainingWeeksBox);
     await weeks.deleteAll([
       for (final r in rows.weeks)
         if (weeks.get(r.id) case final v?
-            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+            when unchanged(
+              'week',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
           r.id,
     ]);
     final progress = Hive.box<WorkoutProgress>(workoutProgressBox);
     await progress.deleteAll([
       for (final r in rows.progress)
         if (progress.get(r.id) case final v?
-            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+            when unchanged(
+              'progress',
+              r.id,
+              stampOf(v.updatedAt, v.dirty, v.deletedAt),
+              stampOf(r.updatedAt, r.dirty, r.deletedAt),
+            ))
           r.id,
     ]);
     await _splitPreferencesBox.deleteAll(preferenceUserIds);
