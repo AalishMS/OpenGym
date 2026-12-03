@@ -233,10 +233,10 @@ object UpdateInstaller {
     private fun isSignedByThisApp(context: Context, file: File): Boolean {
         return try {
             val pm = context.packageManager
-            val installed = signingCertificates(pm, installedInfo(pm, context.packageName))
+            val installed = signingCertificates(installedInfo(pm, context.packageName))
             val archiveInfo = archiveInfo(pm, file.absolutePath) ?: return false
             if (archiveInfo.packageName != context.packageName) return false
-            val candidate = signingCertificates(pm, archiveInfo)
+            val candidate = signingCertificates(archiveInfo)
             signersMatch(installed.current, candidate.current, candidate.lineage)
         } catch (e: Exception) {
             Log.w(TAG, "Could not read the update's signature", e)
@@ -255,28 +255,38 @@ object UpdateInstaller {
             pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
         }
 
+    // Some Android 9 and 10 builds leave signingInfo empty for an archive, so ask
+    // for the legacy signatures as well and let signingCertificates fall back.
     @Suppress("DEPRECATION")
     private fun archiveInfo(pm: PackageManager, path: String): PackageInfo? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+            pm.getPackageArchiveInfo(
+                path,
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES,
+            )
         } else {
             pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
         }
 
     @Suppress("DEPRECATION")
-    private fun signingCertificates(pm: PackageManager, info: PackageInfo): Certificates {
+    private fun signingCertificates(info: PackageInfo): Certificates {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signing = info.signingInfo ?: return Certificates(emptySet(), emptySet())
-            val current = fingerprints(signing.apkContentsSigners)
-            val lineage = if (signing.hasMultipleSigners()) {
-                current
-            } else {
-                fingerprints(signing.signingCertificateHistory)
+            val signing = info.signingInfo
+            val current = fingerprints(signing?.apkContentsSigners)
+            if (signing != null && current.isNotEmpty()) {
+                // Rotation only applies to a single signer. Several signers must
+                // match exactly, so they get no lineage to fall back on.
+                val lineage = if (signing.hasMultipleSigners()) {
+                    emptySet()
+                } else {
+                    fingerprints(signing.signingCertificateHistory)
+                }
+                return Certificates(current, lineage)
             }
-            return Certificates(current, lineage)
         }
-        val current = fingerprints(info.signatures)
-        return Certificates(current, current)
+        // Before Android 9, or when signingInfo came back empty: the legacy
+        // signatures, compared exactly. Empty still never matches.
+        return Certificates(fingerprints(info.signatures), emptySet())
     }
 
     private fun fingerprints(signatures: Array<Signature>?): Set<String> {

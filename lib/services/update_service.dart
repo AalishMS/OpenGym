@@ -285,9 +285,10 @@ const String kUntrustedSourceMessage =
 /// Shown when the downloaded APK is not signed by the key that signed the
 /// installed app.
 const String kWrongSignerMessage =
-    'This update was not signed by the same key as the OpenGym on this '
-    'phone, so it was not installed. Get the update from the GitHub '
-    'releases page instead.';
+    'This update is signed with a different key from the OpenGym on this '
+    'phone, so it was not installed. If this phone has a test build, back up '
+    'your data in Settings, uninstall OpenGym, then install the latest '
+    'release from GitHub.';
 
 /// Renders a byte count for display. Returns an empty string when the size is
 /// unknown, so the UI can omit it rather than print a confident "0 B".
