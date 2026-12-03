@@ -367,7 +367,8 @@ class _SessionBest {
     }
     return _SessionBest(
       day: day,
-      top: CoachSet(reps: top.reps, kg: top.weight),
+      // An assisted set (a negative weight) goes to the model as bodyweight.
+      top: CoachSet(reps: top.reps, kg: StatisticsAnalyticsService.loadOf(top)),
       e1rm: e1rm,
       reps: reps,
     );

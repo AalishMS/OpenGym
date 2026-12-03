@@ -126,7 +126,9 @@ exercises. The validator and the applier both work against that snapshot.
   halves. "Recent" is the last 14 days and "earlier" is the 14 days before
   that. The metric is the best estimated 1RM per session, or the best reps when
   the exercise has no 1RM (bodyweight work, or more than 20 reps). Sets of 13
-  to 20 reps are estimated as if they were 12, as in Stats.
+  to 20 reps are estimated as if they were 12, as in Stats. An assisted set
+  (stored as a negative weight; only imported data carries one today) is sent
+  as bodyweight, 0 kg, so an assisted lift's trend is measured in reps.
   `bestRecent` and `bestEarlier` are the best values in each half. The trend is
   set as follows:
   - `not_recent`: the exercise wasn't trained in the window.

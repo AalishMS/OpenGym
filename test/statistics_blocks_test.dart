@@ -70,7 +70,8 @@ WorkoutSession _session(
       name: 'Bench Press',
       sets: [for (var i = 0; i < sets; i++) gym.Set(weight: bench, reps: reps)],
     ),
-    Exercise(name: 'Curl', sets: [gym.Set(weight: 10, reps: 15)]),
+    // Over 20 reps a set counts for volume only, never as an estimated 1RM.
+    Exercise(name: 'Curl', sets: [gym.Set(weight: 10, reps: 25)]),
   ],
 );
 
@@ -289,8 +290,8 @@ void main() {
       );
       expect(tester.widget<Text>(title).data, 'Bench Press');
       expect(find.byTooltip('About Estimated 1RM'), findsOneWidget);
-      // Fifteen-rep sets have no estimated 1RM, so curls only join the list
-      // under a measure that counts them.
+      // Twenty-five-rep sets have no estimated 1RM, so curls only join the
+      // list under a measure that counts them.
       expect(curl, findsNothing);
       await tester.tap(find.byKey(const ValueKey('progress-metric-picker')));
       await tester.pumpAndSettle();

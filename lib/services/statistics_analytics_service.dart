@@ -45,7 +45,7 @@ class StatisticsAnalyticsService {
         );
         for (final set in exercise.sets.where((set) => set.reps > 0)) {
           performed = true;
-          if (!timed) volume += _load(set) * set.reps;
+          if (!timed) volume += loadOf(set) * set.reps;
         }
       }
       if (!performed) continue;
@@ -132,7 +132,7 @@ class StatisticsAnalyticsService {
 
   /// The load a set adds to volume. Assistance is not load: it adds nothing,
   /// like bodyweight, instead of taking volume away.
-  static double _load(gym.Set set) => set.weight > 0 ? set.weight : 0;
+  static double loadOf(gym.Set set) => set.weight > 0 ? set.weight : 0;
 
   List<WorkoutSession> eligibleSessions(
     Iterable<WorkoutSession> sessions, {
@@ -162,7 +162,7 @@ class StatisticsAnalyticsService {
         sets++;
         if (timed) continue;
         reps += set.reps;
-        volume += _load(set) * set.reps;
+        volume += loadOf(set) * set.reps;
       }
     }
     return SessionStatistics(
@@ -444,7 +444,7 @@ class StatisticsAnalyticsService {
           ExerciseMetric.bestSetVolume => bestSet.weight * bestSet.reps,
           ExerciseMetric.sessionVolume => sets.fold<double>(
             0,
-            (sum, set) => sum + _load(set) * set.reps,
+            (sum, set) => sum + loadOf(set) * set.reps,
           ),
           ExerciseMetric.totalReps =>
             sets.fold<int>(0, (sum, set) => sum + set.reps).toDouble(),
