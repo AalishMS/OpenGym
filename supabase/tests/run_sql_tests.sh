@@ -26,11 +26,6 @@ PSYCOPG_SPEC='psycopg[binary]==3.3.9'
 CONTAINER="${OPENGYM_TEST_CONTAINER:-opengym-sql-tests-$$}"
 # Where the downloaded PostgREST binary and the Python venv are cached.
 CACHE_DIR="${OPENGYM_TEST_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/opengym-sql-tests}"
-# Migrations are loaded from this timestamp onward, after base_schema.sql. The
-# fixture already contains the earlier split migrations. When a baseline
-# migration lets the schema be built from migrations alone, change
-# load_schema_files() below (and drop this variable).
-MIGRATIONS_FROM="${OPENGYM_TEST_MIGRATIONS_FROM:-20261028}"
 
 DB_USER="${USER:-$(id -un)}"
 DB_NAME=opengym_training_blocks_test
@@ -68,12 +63,14 @@ psql_in() {  # psql_in <database> [psql args...]; SQL on stdin
 # Prints, in load order, the SQL to apply. This is the one place that decides
 # which files make up the schema under test.
 load_schema_files() {
-  # base_schema.sql minus its `create role` lines: the image already has the
-  # Supabase roles, and ensure_roles() below covers a plain Postgres image.
-  grep -v '^create role ' "$TESTS/base_schema.sql"
+  # The schema is built the way a new project would be: scaffold.sql (the
+  # roles, auth schema and extension Supabase provides), then every migration
+  # in order. test_fresh_database.py checks this matches the production
+  # fixture, base_schema.sql.
+  cat "$TESTS/scaffold.sql"
   local f
   for f in "$ROOT"/supabase/migrations/*.sql; do
-    [ "$(basename "$f")" \> "$MIGRATIONS_FROM" ] && cat "$f" || true
+    cat "$f"
   done
 }
 
@@ -169,4 +166,6 @@ PY="$CACHE_DIR/venv/bin/python"
 "$PY" test_lazy_weeks.py
 "$PY" test_block_lifecycle.py
 "$PY" test_exercise_identity.py
+"$PY" test_fresh_database.py
+"$PY" test_client_delete_api.py
 echo "==> SQL tests passed"

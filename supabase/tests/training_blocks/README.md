@@ -27,7 +27,7 @@ No remote schema change or account activation was performed for this inventory.
 
 ## Running the SQL tests with one command
 
-`supabase/tests/run_sql_tests.sh` does the whole setup below and runs the four
+`supabase/tests/run_sql_tests.sh` does the whole setup below and runs all six
 Python suites. CI runs the same script (`.github/workflows/ci.yml`, job `sql`).
 It needs Docker, curl, xz, and Python 3 with `venv`.
 
@@ -37,15 +37,15 @@ OPENGYM_TEST_PG_PORT=55443 OPENGYM_TEST_API_PORT=55444 supabase/tests/run_sql_te
 ```
 
 It starts a disposable Supabase Postgres container (bound to `127.0.0.1`) with a
-superuser named after `$USER`, creates `opengym_training_blocks_test`, loads
-`base_schema.sql` without its `create role` lines and every migration from
-`20261028` onward, starts PostgREST connected as `authenticator` (so the
+superuser named after `$USER`, creates `opengym_training_blocks_test`, builds it
+from `scaffold.sql` and every migration in order (as a new project would be
+built, with no fixture), starts PostgREST connected as `authenticator` (so the
 `pgrst.db_pre_request` role setting applies), waits until the API answers, runs
 the suites in a cached venv with `psycopg[binary]`, and removes the container on
 exit. Overridable variables: `OPENGYM_TEST_PG_IMAGE`, `OPENGYM_TEST_PG_PORT`
 (default 55439), `OPENGYM_TEST_API_PORT` (default 55440),
 `OPENGYM_TEST_POSTGREST_VERSION` (default `v16.5`), `OPENGYM_TEST_CONTAINER`,
-`OPENGYM_TEST_CACHE_DIR`, `OPENGYM_TEST_MIGRATIONS_FROM`. The Python tests read
+`OPENGYM_TEST_CACHE_DIR`, `OPENGYM_TEST_POSTGREST_SHA256`. The Python tests read
 the same two port variables and `PGPASSWORD`. Which files make up the schema is
 decided in `load_schema_files()` inside the script (and in the loop in
 `test_exercise_identity.py`).
