@@ -2638,8 +2638,11 @@ void main() {
           final r1 = rescuedProgressRevision(v1, successor);
           // Pick the newer version's revision so that its rescue sorts BELOW the
           // older one: only recency, never revision text, can make it win.
+          // `successor` is random, so r1 is too: when it sorts very low, a match
+          // can take thousands of tries (200 failed about one run in a
+          // hundred). The bound only stops a runaway loop.
           var v2 = '';
-          for (var i = 0; i < 200; i++) {
+          for (var i = 0; i < 1 << 20; i++) {
             v2 =
                 '00000000-0000-4000-8000-${(0xb00 + i).toRadixString(16).padLeft(12, '0')}';
             if (rescuedProgressRevision(v2, successor).compareTo(r1) < 0) break;
