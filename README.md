@@ -15,7 +15,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Dart-3.7%2B-02569B?logo=flutter&logoColor=white" alt="Dart SDK 3.7 or later">
-  <img src="https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Web%20%7C%20Desktop-lightgrey" alt="Platforms">
+  <img src="https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white" alt="Platform: Android">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/state%20management-Provider-blueviolet" alt="Provider">
   <img src="https://img.shields.io/badge/database-Hive-FFA000?logo=hive&logoColor=white" alt="Hive">
@@ -257,15 +257,10 @@ Local release builds require the signing setup described below.
 
 APK output: `build/app/outputs/flutter-apk/app-release.apk`
 
-### iOS
-```bash
-flutter build ios --release
-```
-
-### Web
-```bash
-flutter build web --release
-```
+### Other platforms
+Releases are Android APKs only. Flutter can build OpenGym for iOS
+(`flutter build ios --release`) and the web (`flutter build web --release`),
+but those builds aren't published, tested, or covered by the self-updater.
 
 ---
 
