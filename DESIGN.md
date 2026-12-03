@@ -112,6 +112,24 @@ where needed. The plan and session providers take
 `SplitProvider` in their constructors and reload when the active split changes.
 See [docs/splits.md](docs/splits.md).
 
+The workout screen is the one screen with state of its own beyond these.
+Each open workout owns a `WorkoutController` (`lib/providers/`), a
+`ChangeNotifier` that is not provided app-wide. It holds the plan's training
+weeks and the one on screen, each visited week's workout as a draft, the
+autosave and its draft guard (structure and session changes from elsewhere
+wait while edits are unsaved or a save, timer or logging action is in
+flight), the session clock, and every write the screen makes; its timer and
+logging actions and its block and week actions live in two part files. It
+leans on small services: `WorkoutSessionEdits` (pure exercise and set
+edits), `LiveRecordTracker` (live PR marks and the record haptic) and
+`RunningTimerConflicts` (another workout's running timer). The screen itself
+reads the controller and sends it intents. It keeps the UI flows (dialogs,
+sheets, snackbars, navigation, the plan switch), with the exercise and the
+block-and-week flows in two State mixins (`WorkoutExerciseActions`,
+`WorkoutWeekActions`), and composes widgets from `lib/widgets/workout/`: the
+header pieces, `WorkoutExerciseList`, the save status lines,
+`TrainingBoundaryPrompt` and the plan switch motion.
+
 On Android, the activity requests the display's highest supported refresh rate
 whenever it resumes, without changing the display resolution. This is automatic
 and has no user setting; Android display settings and power-saving policies can
