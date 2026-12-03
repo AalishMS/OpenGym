@@ -116,6 +116,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               progressLabel: progressLabel,
               failureMessage:
                   'Could not complete this action. Try again or cancel.',
+              failureMessageFor:
+                  (error) =>
+                      error is SyncRequiredException ? error.message : null,
               onPersist: () async {
                 if (mounted) setState(() => _busyAction = progressLabel);
                 try {
@@ -491,9 +494,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SyncStatus.synced => 'Synced',
           SyncStatus.upgradeRequired => 'Update OpenGym to sync',
           SyncStatus.retryableError => "Couldn't sync, saved on this device",
+          SyncStatus.notAllSynced =>
+            "Some changes couldn't sync, kept on this device",
         };
         final canRetry =
-            status == SyncStatus.retryableError || status == SyncStatus.pending;
+            status == SyncStatus.retryableError ||
+            status == SyncStatus.pending ||
+            status == SyncStatus.notAllSynced;
         return ConstrainedBox(
           constraints: const BoxConstraints(minHeight: _rowMinHeight),
           child: Padding(

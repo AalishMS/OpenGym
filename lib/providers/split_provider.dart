@@ -10,6 +10,7 @@ import '../repositories/split_repository.dart';
 import '../services/coach/coach_applier.dart';
 import '../services/split_install_target.dart';
 import '../services/supabase_service.dart';
+import '../services/sync_clock.dart';
 import '../services/sync_service.dart';
 import '../services/workout_preset_installer.dart';
 
@@ -99,7 +100,7 @@ class SplitProvider with ChangeNotifier {
     if (!canCreate) throw StateError('You can have at most five splits.');
     final validationError = nameError(rawName);
     if (validationError != null) throw ArgumentError(validationError);
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final split = Split(
       id: _uuid.v4(),
       name: name,

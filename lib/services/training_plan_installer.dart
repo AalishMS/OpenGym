@@ -2,6 +2,7 @@ import '../models/split.dart';
 import '../models/training_block.dart';
 import '../models/workout_plan.dart';
 import 'hive_service.dart';
+import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_block_migration.dart';
 import 'training_block_restore.dart';
@@ -63,7 +64,7 @@ Future<void> installTrainingPlansUnderGate({
     // A block that already existed (a reused default split) is grow-only,
     // like every block length: it keeps a larger count than requested.
     if ((block.plannedWeekCount ?? 1) < initialBlockWeekCount) {
-      final raisedAt = DateTime.now();
+      final raisedAt = SyncClock.now();
       input = input.copyWith(
         blocks: [
           for (final b in input.blocks)

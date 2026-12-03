@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+
 import 'exercise.dart';
 import 'completion_transition.dart';
 
@@ -118,7 +119,9 @@ class WorkoutSession extends HiveObject {
     'startedAt': startedAt?.toIso8601String(),
     'timerStartedAt': timerStartedAt?.toIso8601String(),
     'durationSeconds': durationSeconds,
-    if (planExerciseIds != null) 'planExerciseIds': planExerciseIds,
+    // Always written, null included: the server keeps a field an upload
+    // leaves out (an older app does not know it), so null is how it clears.
+    'planExerciseIds': planExerciseIds,
   };
 
   factory WorkoutSession.fromJson(Map<String, dynamic> json) {

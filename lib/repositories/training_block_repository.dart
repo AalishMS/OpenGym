@@ -6,6 +6,7 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../services/hive_service.dart';
 import '../services/supabase_service.dart';
+import '../services/sync_clock.dart';
 import '../services/sync_service.dart';
 import '../services/training_block_lifecycle.dart';
 import '../utils/training_block_identity.dart';
@@ -133,7 +134,7 @@ class TrainingBlockRepository {
       return recovered;
     }
     final now = DateTime.fromMillisecondsSinceEpoch(
-      DateTime.now().millisecondsSinceEpoch,
+      SyncClock.now().millisecondsSinceEpoch,
     );
     final blocks = blocksForSplit(splitId);
     final block = TrainingBlock(
@@ -177,7 +178,7 @@ class TrainingBlockRepository {
         );
         final weeks = weeksForBlock(splitId, blockId);
         final now = DateTime.fromMillisecondsSinceEpoch(
-          DateTime.now().millisecondsSinceEpoch,
+          SyncClock.now().millisecondsSinceEpoch,
         );
         final week = TrainingWeek(
           id: lazyTrainingWeekId(
@@ -207,18 +208,17 @@ class TrainingBlockRepository {
         return week;
       });
 
-  Future<void> renameBlock(String splitId, String blockId, String name) =>
-      SyncService.instance.runExclusiveLocalMutation(() async {
-        final trimmed = HiveService.validateTrainingName(name);
-        final block = HiveService.validateTrainingBlock(
-          splitId,
-          blockId,
-          _owner(),
-        );
-        await HiveService.putTrainingBlockRaw(
-          block.copyWith(name: trimmed, updatedAt: DateTime.now(), dirty: true),
-        );
-      });
+  Future<void> renameBlock(
+    String splitId,
+    String blockId,
+    String name,
+  ) => SyncService.instance.runExclusiveLocalMutation(() async {
+    final trimmed = HiveService.validateTrainingName(name);
+    final block = HiveService.validateTrainingBlock(splitId, blockId, _owner());
+    await HiveService.putTrainingBlockRaw(
+      block.copyWith(name: trimmed, updatedAt: SyncClock.now(), dirty: true),
+    );
+  });
 
   /// Renames a block and/or changes its planned length. Where the server keeps
   /// shortened blocks (training schema 4, see [lifecycleAvailable]) the length
@@ -246,7 +246,7 @@ class TrainingBlockRepository {
       if (trimmed == block.name) return block;
       final renamed = block.copyWith(
         name: trimmed,
-        updatedAt: DateTime.now(),
+        updatedAt: SyncClock.now(),
         dirty: true,
       );
       await HiveService.putTrainingBlockRaw(renamed);
@@ -270,7 +270,7 @@ class TrainingBlockRepository {
     if (trimmed == block.name && weekCount == block.plannedWeekCount) {
       return block;
     }
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final updated = block.copyWith(
       name: trimmed,
       plannedWeekCount: weekCount,
@@ -331,7 +331,7 @@ class TrainingBlockRepository {
           throw ArgumentError('Supply every live block exactly once.');
         }
         final now = DateTime.fromMillisecondsSinceEpoch(
-          DateTime.now().millisecondsSinceEpoch,
+          SyncClock.now().millisecondsSinceEpoch,
         );
         final byId = {for (final block in blocks) block.id: block};
         for (var i = 0; i < orderedIds.length; i++) {

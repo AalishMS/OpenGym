@@ -9,6 +9,7 @@ import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../utils/training_block_identity.dart';
+import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_week_choices.dart';
 
@@ -70,7 +71,7 @@ class TrainingBlockGraph {
     if (blocks.any((b) => b.splitId == splitId && b.deletedAt == null)) {
       return this;
     }
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final block = TrainingBlock(
       id: _uuid.v4(),
       splitId: splitId,
@@ -129,7 +130,7 @@ class TrainingBlockGraph {
     }
     final week = selected;
     final allocated = weeks.any((w) => w.id == week.id);
-    final now = DateTime.now();
+    final now = SyncClock.now();
     return copyWith(
       weeks: [
         ...weeks,
@@ -151,7 +152,7 @@ class TrainingBlockGraph {
   }
 
   TrainingBlockGraph explicitPlanRevisions(Set<String> newPlanIds) {
-    final now = DateTime.now();
+    final now = SyncClock.now();
     return copyWith(
       progress: [
         for (final p in progress)
@@ -169,7 +170,7 @@ class TrainingBlockGraph {
       throw StateError('The split is unavailable.');
     }
     bool selected(String? id) => splitId == null || id == splitId;
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final blocks = [
       for (final b in this.blocks)
         if (selected(b.splitId) && b.deletedAt == null)

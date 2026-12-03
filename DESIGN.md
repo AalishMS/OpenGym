@@ -162,7 +162,7 @@ only `updatedAt` and `dirty`: it is keyed by `userId` and is never deleted.
 | --- | --- |
 | `id` | Stable local and remote record identity |
 | `userId` | Supabase owner when synced |
-| `updatedAt` | Last local or remote write timestamp |
+| `updatedAt` | When the row was last edited, on the server's clock (`SyncClock`) |
 | `deletedAt` | Tombstone for soft deletes |
 | `dirty` | Marks local changes that still need to be pushed |
 
@@ -561,7 +561,43 @@ metadata never blocks local preparation; definition shape and account ownership
 remain validated.
 Sessions retain duplicate slot logs under distinct IDs. Conflict resolution is
 whole-row LWW, with durable tombstone precedence and live-progress revision
-ordering on equal timestamps. Intended block length resolves on its own clock at schema 4: the newer
+ordering on equal timestamps. The newest *edit* wins, judged on the server's
+clock rather than each phone's (`20261203130000_server_clock_conflicts.sql`):
+
+- Every sync asks `public.sync_clock()` for the server's time and keeps the
+  offset (`SyncClock`, persisted per device; a sample within two seconds of
+  the offset in use, or with a round trip over five seconds, changes
+  nothing). Every stamp that takes part in a conflict comes from
+  `SyncClock.now()`, which also never steps back by less than ten seconds,
+  so this device's own edits stay in order. A phone whose clock runs fast or
+  slow is corrected once it has synced.
+- The server keeps each row's `updated_at` as its writer sent it, but judges
+  a stored row's edit time as `least(updated_at, server_seq)` and an upload's
+  as `least(updated_at, now())`: no edit counts as later than when the server
+  received it. An app that does not correct its clock (1.0.27 and older) can
+  then no longer win every conflict by running fast; at worst its edit counts
+  as made when it arrived. A slow uncorrected clock still makes that phone's
+  edits look older, which only the correction fixes. The block duration clock
+  is judged the same way, and a writer that omits it still ties.
+- Keeping the stamp as sent means an older app reads back exactly what it
+  uploaded and marks it synced. The client mirrors the server: a pulled row's
+  edit time is the same `least()` (only against a server that answers
+  `sync_clock`), and it is stored as the row's `updatedAt`.
+- Stamps decide only against a change this device has not uploaded. A
+  pulled row with no pending local change is applied as it is, because the
+  server has already resolved every conflict since this device last saw it;
+  the server's answer to one of this device's own uploads is applied the same
+  way. Tombstone and merge precedence still apply.
+- Whole-row resolution is kept on purpose: two devices editing the same
+  workout keep one version, the later edit. Per-set merging is out of scope.
+
+Newer fields survive older apps. The server keeps the keys of a plan's,
+workout's or exercise's `data` that an upload leaves out (1.0.22–1.0.25 do not
+know `planExerciseIds`), so the client writes every field, null included,
+and a field is cleared by sending null, never by leaving it out. Add new
+fields at the top level of `data`: one nested inside exercises or sets would
+still be dropped by an older app's whole-row upload and needs the training
+schema gate instead. Intended block length resolves on its own clock at schema 4: the newer
 duration change wins and a tie (including every pre-4 writer, which sends no
 clock) keeps the larger count, so a rename never undoes a shorten or an
 extension. Before schema 4 the count only grows. The client negotiates schema 4
@@ -585,17 +621,30 @@ which tombstones the live workouts in it; every such skip is logged with the
 block ID and the reason. A block-length change made offline by an app version
 older than schema 4 carries no clock, so it loses to a length another device has
 since set at schema 4 (weeks already reached are still kept by the heal step),
-and device clocks decide which length edit is newest. Once an
+and the server's clock decides which length edit is newest. Once an
 account is at schema 4, older app versions are fenced off and stop syncing
 until updated. There is no set-level merge.
 
-Pulls paginate in explicit ascending timestamp/ID order. Server timestamps are
-not commit order, so startup/manual/account recovery and periodic full sweeps
-repair late commits; absence from a partial pull never implies deletion.
+Pulls paginate in explicit ascending `server_seq`/ID order. `server_seq` is
+assigned by the server when the row is written (`clock_timestamp()`), never by
+the client, and every write holds the account's lock from before that moment
+until it commits, so per account it follows commit order: a row uploaded late
+with an old `updated_at` still gets a new `server_seq` and reaches every
+cursor. Startup/manual/account recovery and periodic full sweeps remain as a
+backstop; absence from a partial pull never implies deletion.
 New lazy slots use a block/number UUIDv5 identity, so independent offline
 allocations reuse one Week 2. Legacy random-ID append collisions preserve both
 IDs, rebasing the conflicting week and session labels, with three push attempts. Retry exhaustion leaves local
-data dirty. Errors remain visible as retryable/upgrade-required sync state,
+data dirty. One bad row never blocks the rest: a row that fails validation
+here, or that the server rejects with an error about that row (SQLSTATE class
+22 or 23, a raised exception, an ownership check), is set aside
+(`SyncRowRejected`) and stays pending locally, while every other row uploads.
+Rows whose split, block, plan or week was set aside wait without a request.
+A pulled row this device cannot apply is set aside the same way, and that
+table's cursor stops at it so the next pull reads it again. Every sync retries
+them, and the account row says *Some changes couldn't sync, kept on this
+device* with *Retry*. Anything else (the network, the account, an update being
+required) still stops the sync and shows as retryable/upgrade-required,
 while Hive remains available for local training after successful preparation.
 Concurrent sync calls share an active future; account-generation checks reject
 old-account results, and structural mutations serialize with sync.
@@ -1485,6 +1534,16 @@ copy the training graph and explicitly remap custom definitions, occurrences,
 and all redirect target IDs together, including targets whose metadata has not
 arrived. Activation state is never copied. Restores tombstone omitted records
 and use the same recoverable replacement writer as installers.
+
+A restore, clearing the current split and Clear All Data compare with what
+this device holds, so for a signed-in account they first run a full sync
+(`SyncService.syncBeforeReplacing`). Rows only the server has are then
+replaced or cleared too, and a backup row another device deleted is seen as a
+resurrection and restored under a new identity instead of being deleted again
+by the next pull. If that sync cannot finish (offline, or an update is
+required) the action refuses with `SyncRequiredException`, says why in the
+dialog, and changes nothing. Replacement stamps are later than every version
+this device holds, so a restore wins even when this device's clock is behind.
 
 Deleting a plan tombstones progress and retains history. Split deletion cascades
 the entire graph after saving the replacement preference. Clear All Data retains

@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/exercise_library.dart';
 import '../models/exercise_definition.dart';
+import 'sync_clock.dart';
 
 /// Account-wide, offline-first catalog. Only custom entries and overrides of
 /// bundled entries need storage. Names are search terms; IDs are identity.
@@ -276,7 +277,7 @@ class ExerciseCatalog {
       id: _uuid.v4(),
       name: trimmed,
       userId: userId,
-      updatedAt: DateTime.now(),
+      updatedAt: SyncClock.now(),
       dirty: true,
     );
     await put(value);
@@ -345,7 +346,7 @@ class ExerciseCatalog {
               current.name,
             }.where((a) => normalize(a) != key).toList(),
         userId: userId,
-        updatedAt: updatedAt ?? DateTime.now(),
+        updatedAt: updatedAt ?? SyncClock.now(),
         dirty: true,
       ),
     );
@@ -395,7 +396,7 @@ class ExerciseCatalog {
       source.copyWith(
         mergedIntoId: target.id,
         userId: userId,
-        updatedAt: DateTime.now(),
+        updatedAt: SyncClock.now(),
         dirty: true,
       ),
     );

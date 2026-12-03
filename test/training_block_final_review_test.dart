@@ -25,8 +25,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
+import 'support/replica_api.dart' show ReplicaApi;
 import 'support/test_fonts.dart';
-import 'training_block_sync_test.dart' show ReplicaApi;
 
 void main() {
   final storage = HiveTestHarness();

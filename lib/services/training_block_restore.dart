@@ -10,6 +10,7 @@ import 'exercise_identity_migration.dart';
 import '../models/split_preference.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
+import 'sync_clock.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
 import 'training_recovery_snapshots.dart';
@@ -242,7 +243,7 @@ class TrainingBlockRestore {
         removesLazySlot) {
       imported = imported.remap(ownerId: owner, remapExerciseIds: false);
     }
-    final now = DateTime.now();
+    final now = _stampAfter(original);
     if (stampRecords) {
       imported = imported.copyWith(
         exerciseDefinitions: [
@@ -396,6 +397,29 @@ class TrainingBlockRestore {
     await TrainingRecoverySnapshots.write(path, jsonEncode(payload));
     await checkpoint(payload, 'snapshot');
     await _apply(payload);
+  }
+
+  /// The stamp for a replacement: [SyncClock.now], but always after every
+  /// version of a row this device holds. A restore or a clear has to win over
+  /// each of those (the caller synced first, so they include the server's)
+  /// even when this device's clock is behind; otherwise the server would keep
+  /// the newer-stamped copy and the replaced row would come back.
+  static DateTime _stampAfter(TrainingBlockGraph original) {
+    var stamp = SyncClock.now();
+    for (final DateTime? value in [
+      for (final r in original.exerciseDefinitions) r.updatedAt,
+      for (final r in original.splits) r.updatedAt,
+      for (final r in original.blocks) r.updatedAt,
+      for (final r in original.weeks) r.updatedAt,
+      for (final r in original.plans) r.updatedAt,
+      for (final r in original.sessions) r.updatedAt,
+      for (final r in original.progress) r.updatedAt,
+    ]) {
+      if (value != null && !value.isBefore(stamp)) {
+        stamp = value.add(const Duration(milliseconds: 1));
+      }
+    }
+    return stamp;
   }
 
   Future<void> recover({required String? ownerId}) async {

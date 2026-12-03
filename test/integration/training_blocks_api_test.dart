@@ -23,6 +23,7 @@ void main() {
     final storage = HiveTestHarness();
     final native = http.Client();
     final headers = <String?>[];
+    final clockAnswers = <int>[];
     SharedPreferences.setMockInitialValues({});
     await storage.open(includeSplits: true);
     await Supabase.initialize(
@@ -56,6 +57,9 @@ void main() {
           final response = await http.Response.fromStream(
             await native.send(request),
           );
+          if (r.url.path.endsWith('/rpc/sync_clock')) {
+            clockAnswers.add(response.statusCode);
+          }
           return response;
         }
         return http.Response('{}', 200, request: r);
@@ -69,6 +73,10 @@ void main() {
       );
       await SyncService.instance.syncNow(fullReconciliation: true);
       expect(SyncService.instance.status, SyncStatus.synced);
+      // 20261203130000 answers the clock with a GET; an older server's 404 is
+      // accepted too.
+      expect(clockAnswers, isNotEmpty);
+      expect(clockAnswers.every((s) => s == 200 || s == 404), isTrue);
       expect(HiveService.getAllTrainingBlocksRaw(), isNotEmpty);
       expect(HiveService.getAllTrainingWeeksRaw(), isNotEmpty);
       expect(HiveService.getAllWorkoutProgressRaw(), isNotEmpty);

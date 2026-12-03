@@ -48,12 +48,18 @@ directly.
   `updatedAt`, `deletedAt` (a tombstone, never a hard delete), and `dirty`.
   A mutation marks the record dirty and schedules a debounced sync. UI reads
   hide tombstones, while raw reads include them so sync can push deletes.
+- **Stamp synced edits with `SyncClock.now()`, never `DateTime.now()`.**
+  Conflicts are decided by when each edit was made on the server's clock;
+  `SyncClock` is the device clock corrected by the offset measured each sync.
+  Timers, workout dates and anything shown to the user keep `DateTime.now()`.
 - **`SyncService`** is a last-write-wins singleton. Parents are pushed before
   children (splits → plans/sessions), and deleted splits are pushed last
   because a server trigger tombstones their descendants. It keeps a pull cursor
-  per table in SharedPreferences. Concurrent `syncNow()` calls share one
-  in-flight future, errors are swallowed and retried on the next trigger, and
-  app resume triggers a sync.
+  per table in SharedPreferences, on the server-assigned `server_seq`.
+  Concurrent `syncNow()` calls share one in-flight future, errors are
+  swallowed and retried on the next trigger, and app resume triggers a sync.
+  A row the server rejects or that fails validation is set aside
+  (`SyncRowRejected`, status `notAllSynced`) while the rest still sync.
 - Settings live in SharedPreferences (`SettingsProvider`), not Hive.
   `BackupService` exports and imports versioned JSON (currently v6: v3 added
   splits, v4 training blocks, v5 block lengths and available weeks, v6

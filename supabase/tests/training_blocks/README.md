@@ -56,8 +56,9 @@ To do it manually instead, use PostgreSQL 17.6 and PostgREST 16.5, listening onl
 `127.0.0.1:55440` (or the ports named by `OPENGYM_TEST_PG_PORT` / `OPENGYM_TEST_API_PORT`). Create the database `opengym_training_blocks_test` owned by your
 local OS user, load `base_schema.sql`, then every migration from
 `20261028072415` onward, in order (the training-block schema, lazy independent
-weeks, the exercise identity catalog, and the block lifecycle). The fixture
-already contains the earlier split migrations. Do not
+weeks, the exercise identity catalog, the block lifecycle, and the server
+clock for conflicts). The fixture already contains the earlier split
+migrations. Do not
 load this fixture into a Supabase project. The Python tests truncate **only this
 named loopback test database** before every case.
 
@@ -79,6 +80,7 @@ python3 supabase/tests/training_blocks/test_api.py
 python3 supabase/tests/training_blocks/test_lazy_weeks.py
 python3 supabase/tests/training_blocks/test_block_lifecycle.py
 python3 supabase/tests/training_blocks/test_exercise_identity.py
+python3 supabase/tests/training_blocks/test_sync_conflicts.py
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/training_blocks_api_test.dart
 flutter test test/training_block_sync_test.dart test/sync_sequence_test.dart test/sync_data_flow_test.dart
 flutter analyze
@@ -190,3 +192,18 @@ same through PostgREST against `opengym_training_blocks_test`; build that
 database from `scaffold.sql` and the migrations to run the other suites on it
 too. All of them read `OPENGYM_TEST_PG_PORT`, `OPENGYM_TEST_PG_USER` and
 `PGPASSWORD`; `test_client_delete_api.py` also reads `OPENGYM_TEST_API_PORT`.
+
+`20261203130000_server_clock_conflicts.sql` decides conflicts on the server's
+clock (`test_sync_conflicts.py`). Its `CONFLICTS` table is plain data: each
+write is stamped `skew - age` seconds from when it is sent, and the case names
+the row that must be stored. The suite checks that a fast or far-future stamp
+no longer wins once stored, that a late offline edit loses to a later one,
+tombstone precedence both ways, that an old client reads back its own stamp
+(so it does not re-upload), the duration clock, preferences and exercise
+definitions under the same rule, that `server_seq` is the write time and so a
+late row with an old stamp passes no cursor, that `data` keys an older app
+leaves out are kept (and null clears them), `public.sync_clock()` behind the
+schema fence, and the SQLSTATE class a single rejected row reports.
+`test_api.py`'s revision tie now uses a past stamp, because two future stamps
+no longer tie. The Dart side of the same cases is `test/sync_conflict_test.dart`,
+on the replica in `test/support/replica_api.dart` with `judgesEditTimes` on.
