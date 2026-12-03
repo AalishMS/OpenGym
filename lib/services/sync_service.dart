@@ -143,6 +143,28 @@ class SyncService {
   SyncService._();
   static final SyncService instance = SyncService._();
   static const _pageSize = 500;
+
+  /// The most rows one upload request carries, and about the most bytes of
+  /// JSON. A row larger than that goes on its own.
+  @visibleForTesting
+  static int uploadBatchRows = 100;
+  @visibleForTesting
+  static int uploadBatchBytes = 512 * 1024;
+
+  /// A page of pulled workouts at least this long is decoded, and its
+  /// workouts built, in a background isolate.
+  @visibleForTesting
+  static int isolatePageRows = 64;
+
+  /// How many pulled workouts are applied between two writes to Hive.
+  static const _applyBatch = 50;
+
+  /// How many rows one request fetches by id.
+  static const _byIdBatch = 100;
+
+  /// Workouts a background isolate built from pulled rows, by row.
+  final Expando<WorkoutSession> _prebuilt = Expando('pulled workouts');
+
   static const _tables = [
     'exercise_definitions',
     'splits',
@@ -190,6 +212,10 @@ class SyncService {
   /// decides conflicts the same way. Asked at the start of every sync and
   /// remembered ([_judgesKey]), so a cold start does not begin from "no".
   bool _serverJudgesEditTimes = false;
+
+  /// The server's clock as this sync cycle measured it, before any pull; null
+  /// against a server without `sync_clock`.
+  DateTime? _serverClock;
   static const _judgesKey = 'sync_server_judges_edit_times';
 
   /// Whether the server answered `sync_clock` the last time it was asked.
@@ -702,20 +728,55 @@ class SyncService {
           requestedFull ||
           lastFull == null ||
           DateTime.now().difference(lastFull) >= const Duration(hours: 24);
+      // A server that judges edit times (20261203130000) stamps server_seq
+      // when the row changes, under the account lock, so an incremental pull
+      // cannot pass a row that commits later. An older server stamps the
+      // start of the transaction, which can commit after a pull has passed
+      // it: there the small tables are read in full on every sync, and
+      // everything once a day, as a backstop.
+      final ordered = _serverJudgesEditTimes;
+      final orderedKey = _orderedFullPullKey(user);
+      // Once a full pull has run against such a server, no row can be missing
+      // from this device's copy for want of a pull. The daily backstop then
+      // compares workouts by their stamps instead of downloading every one,
+      // and every workout is downloaded again once a week, which repairs
+      // what a comparison cannot see ([_sweepSessions]).
+      final stored = prefs.get(orderedKey);
+      final lastWorkoutsFull =
+          stored is String ? DateTime.tryParse(stored) : null;
+      final sweep =
+          full &&
+          !requestedFull &&
+          lastFull != null &&
+          ordered &&
+          lastWorkoutsFull != null &&
+          DateTime.now().difference(lastWorkoutsFull) < workoutsFullPullEvery;
+      if (!ordered && prefs.containsKey(orderedKey)) {
+        await _checked(prefs.remove(orderedKey), account);
+      }
       // Every split the server has ever had for the account, deleted ones
       // included: splits are pulled in full on every sync.
       final serverSplits = <String>{};
       for (final table in _tables) {
+        if (sweep && table == 'workout_sessions') {
+          await _sweepSessions(account);
+          continue;
+        }
         await _pull(
           table,
           account,
           retryHeld: true,
           full:
               full ||
-              table == 'exercise_definitions' ||
+              // The deleted-split check and the provisional My Split need
+              // every split id the server has.
               table == 'splits' ||
+              // The lengths a block last had on the server must cover every
+              // block it has (_lengthChangedHere).
               table == 'training_blocks' ||
-              table == 'training_weeks',
+              (!ordered &&
+                  (table == 'exercise_definitions' ||
+                      table == 'training_weeks')),
           seen: table == 'splits' ? serverSplits : null,
         );
         // At once, before any other table: the sooner the cache's names are
@@ -731,13 +792,17 @@ class SyncService {
       );
       // Each row is uploaded on its own terms: one the server rejects, or
       // that fails validation here, is set aside and the rest still go.
-      for (final d in ExerciseCatalog.stored.where((d) => d.dirty)) {
-        await _unlessRejected(
-          'exercise_definitions',
-          d.id,
-          () => _push('exercise_definitions', _exerciseRow(d), account),
-        );
-      }
+      // Tables go parents first, each in batches (_uploadTable). Splits go
+      // one at a time: there are at most a few, and a refused one may free
+      // capacity or take a new name before it is sent again (_pushSplit).
+      Future<void> upload(String table, Iterable<_Upload> rows) =>
+          _uploadTable(table, rows.toList(), account);
+      Future<void> push(String table, Map<String, dynamic> row) =>
+          _push(table, row, account);
+      await upload('exercise_definitions', [
+        for (final d in ExerciseCatalog.stored.where((d) => d.dirty))
+          _Upload.of('exercise_definitions', _exerciseRow(d), push),
+      ]);
       for (final split in HiveService.getDirtySplits(deleted: false)) {
         await _unlessRejected(
           'splits',
@@ -745,47 +810,32 @@ class SyncService {
           () => _pushSplit(split, account),
         );
       }
-      for (final block in HiveService.getAllTrainingBlocksRaw().where(
-        (r) => r.dirty == true,
-      )) {
-        await _unlessRejected(
-          'training_blocks',
-          block.id,
-          () => _push('training_blocks', _blockRow(block), account),
-        );
-      }
-      for (final week in HiveService.getAllTrainingWeeksRaw().where(
-        (r) => r.dirty == true,
-      )) {
-        await _unlessRejected(
-          'training_weeks',
-          week.id,
-          () => _pushWeek(week, account),
-        );
-      }
-      for (final plan in HiveService.getDirtyPlans()) {
-        await _unlessRejected(
-          'workout_plans',
-          '${plan.id}',
-          () => _push('workout_plans', _planRow(plan), account),
-        );
-      }
-      for (final session in HiveService.getDirtySessions()) {
-        await _unlessRejected(
-          'workout_sessions',
-          '${session.id}',
-          () => _push('workout_sessions', _sessionRow(session), account),
-        );
-      }
-      for (final progress in HiveService.getAllWorkoutProgressRaw().where(
-        (r) => r.dirty == true,
-      )) {
-        await _unlessRejected(
-          'workout_progress',
-          progress.id,
-          () => _push('workout_progress', _progressRow(progress), account),
-        );
-      }
+      await upload('training_blocks', [
+        for (final block in HiveService.getAllTrainingBlocksRaw().where(
+          (r) => r.dirty == true,
+        ))
+          _Upload.of('training_blocks', _blockRow(block), push),
+      ]);
+      await upload('training_weeks', [
+        for (final week in HiveService.getAllTrainingWeeksRaw().where(
+          (r) => r.dirty == true,
+        ))
+          _Upload(week.id, _weekRow(week), () => _pushWeek(week, account)),
+      ]);
+      await upload('workout_plans', [
+        for (final plan in HiveService.getDirtyPlans())
+          _Upload.of('workout_plans', _planRow(plan), push),
+      ]);
+      await upload('workout_sessions', [
+        for (final session in HiveService.getDirtySessions())
+          _Upload.of('workout_sessions', _sessionRow(session), push),
+      ]);
+      await upload('workout_progress', [
+        for (final progress in HiveService.getAllWorkoutProgressRaw().where(
+          (r) => r.dirty == true,
+        ))
+          _Upload.of('workout_progress', _progressRow(progress), push),
+      ]);
       for (final preference in HiveService.getDirtySplitPreferences()) {
         await _unlessRejected(
           'split_preferences',
@@ -818,6 +868,15 @@ class SyncService {
           ),
           account,
         );
+        if (ordered && !sweep) {
+          await _checked(
+            prefs.setString(
+              orderedKey,
+              DateTime.now().toUtc().toIso8601String(),
+            ),
+            account,
+          );
+        }
       }
       _lastSuccessfulUserId = user;
       _lastFailedUserId = null;
@@ -874,7 +933,10 @@ class SyncService {
     // The ids a full pull returned: a held row it did not return is gone.
     final returned = <String>{};
     while (true) {
-      var query = _db.from(table).select().eq('user_id', account.id);
+      var query = _db
+          .from(table)
+          .select(table == 'workout_sessions' ? _sessionColumns : '*')
+          .eq('user_id', account.id);
       if (full) {
         if (afterId != null) query = query.gt(idColumn, afterId);
       } else {
@@ -893,16 +955,16 @@ class SyncService {
                   .order(idColumn, ascending: true)
                   .limit(_pageSize);
       final rows = await _checked(request, account);
-      for (final row in rows) {
-        account.check();
+      await _applyPage(table, idColumn, await _decoded(table, rows), account, (
+        row,
+      ) {
         if (full) returned.add('${row[idColumn]}');
         seen?.add('${row[idColumn]}');
-        await _applyPulled(table, idColumn, row, account);
         // Past a row that could not be applied too: it is kept by id and
         // fetched again on every sync, so the rest of the table never waits
         // for it.
         maxSeq = _maxSequence(maxSeq, row['server_seq']);
-      }
+      });
       if (rows.length < _pageSize) break;
       afterId = rows.last[idColumn] as String;
       afterSequence = rows.last['server_seq'] as String;
@@ -922,9 +984,229 @@ class SyncService {
     }
     // Never below where it was: a full pull reads rows older than the cursor,
     // and _maxSequence only ever moves forward from it.
-    if (maxSeq != null && maxSeq != cursor) {
-      await _checked(prefs.setString(_cursorKey(table), maxSeq), account);
+    // A full pull reads by id, so a row written while it ran can be passed
+    // over (its id was behind the page being read) while a later one is
+    // read: the cursor it saves stops at the server's clock from before it
+    // started, and the next pull reads everything since. Every row stamped
+    // before that clock had committed by then: the clock is read under the
+    // account lock every write holds until it commits.
+    var reached = maxSeq;
+    final clock = _serverClock;
+    if (full && clock != null && reached != null) {
+      final at = DateTime.tryParse(reached);
+      if (at == null || at.isAfter(clock)) {
+        reached = _maxSequence(cursor, _sequenceText(clock));
+      }
     }
+    if (reached != null && reached != cursor) {
+      await _checked(prefs.setString(_cursorKey(table), reached), account);
+    }
+  }
+
+  /// When every workout was last downloaded in full against a server that
+  /// stamps `server_seq` in commit order; removed when the server does not.
+  static String _orderedFullPullKey(String user) =>
+      'sync_full_pull_ordered_$user';
+
+  /// How often every workout is downloaded again in full, where the daily
+  /// full pull only compares stamps ([_sweepSessions]).
+  @visibleForTesting
+  static Duration workoutsFullPullEvery = const Duration(days: 7);
+
+  /// [at] as PostgREST prints a `timestamptz`, with microseconds, so it
+  /// compares with `server_seq` values as text as well as in time.
+  static String _sequenceText(DateTime at) {
+    final utc = at.toUtc();
+    final micros = utc.millisecond * 1000 + utc.microsecond;
+    return '${utc.toIso8601String().substring(0, 19)}.'
+        '${micros.toString().padLeft(6, '0')}+00:00';
+  }
+
+  /// The workout columns a pull reads: every one applying a row looks at,
+  /// with `data` as text, so the heavy part of a page is decoded off the UI
+  /// thread ([_decoded]) rather than while the response is read.
+  /// `accepted_at` exists only on a server that judges edit times.
+  String get _sessionColumns => [
+    'id',
+    'user_id',
+    'split_id',
+    'plan_id',
+    'training_week_id',
+    'week_number',
+    'updated_at',
+    'deleted_at',
+    'server_seq',
+    if (_serverJudgesEditTimes) 'accepted_at',
+    'data::text',
+  ].join(',');
+
+  /// The columns that say whether this device holds the server's version of
+  /// a workout ([_holdsServerSession]).
+  static const _sessionStampColumns =
+      'id,split_id,plan_id,training_week_id,week_number,updated_at,'
+      'accepted_at,deleted_at,server_seq';
+
+  /// [rows] of [table] as a pull applies them: a page of workouts read with
+  /// [_sessionColumns] has its `data` decoded, in a background isolate for a
+  /// long page, which also builds each workout ([_prebuilt]).
+  Future<List<Map<String, dynamic>>> _decoded(
+    String table,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (table != 'workout_sessions') return rows;
+    if (rows.length < isolatePageRows) {
+      return [for (final row in rows) _withDecodedData(row)];
+    }
+    final page = await compute(_decodeSessionPage, rows);
+    for (final (row, session) in page) {
+      if (session != null) _prebuilt[row] = session;
+    }
+    return [for (final (row, _) in page) row];
+  }
+
+  /// Applies a page of pulled rows in order, calling [each] for every row
+  /// first. Workouts are written to Hive [_applyBatch] at a time, and the
+  /// rows held or released among them are saved after that write, so a sync
+  /// stopped in between leaves the held rows as they were. Nothing else runs
+  /// between deciding a batch and writing it.
+  Future<void> _applyPage(
+    String table,
+    String idColumn,
+    List<Map<String, dynamic>> rows,
+    _SyncAccount account,
+    void Function(Map<String, dynamic> row) each,
+  ) async {
+    if (table != 'workout_sessions') {
+      for (final row in rows) {
+        account.check();
+        each(row);
+        await _applyPulled(table, idColumn, row, account);
+      }
+      return;
+    }
+    for (var start = 0; start < rows.length; start += _applyBatch) {
+      final sessions = <String, WorkoutSession>{};
+      final held = <String, String?>{};
+      for (final row in rows.skip(start).take(_applyBatch)) {
+        account.check();
+        each(row);
+        await _applyPulled(
+          table,
+          idColumn,
+          row,
+          account,
+          sessions: sessions,
+          deferred: held,
+        );
+      }
+      account.check();
+      if (sessions.isNotEmpty) {
+        await _checked(HiveService.putSessionsRaw(sessions), account);
+      }
+      await _commitHeld(account, held);
+    }
+  }
+
+  /// Records what [_applyPulled] deferred: each row as held with its reason,
+  /// or as applied (null).
+  Future<void> _commitHeld(
+    _SyncAccount account,
+    Map<String, String?> outcomes,
+  ) async {
+    final held = _pullRejected[account.id] ??= {};
+    var changed = false;
+    for (final MapEntry(:key, :value) in outcomes.entries) {
+      if (value == null) {
+        if (held.remove(key) != null) changed = true;
+      } else if (held[key] != value) {
+        held[key] = value;
+        changed = true;
+      }
+    }
+    if (changed) await _checked(_saveRejected(account.id), account);
+  }
+
+  /// The daily full pull of workouts against a server that stamps
+  /// `server_seq` in commit order. Incremental pulls miss nothing there, so
+  /// this only repairs this device's own copy: it reads every workout's ids
+  /// and stamps, and downloads in full only those this device lacks, holds in
+  /// another version, has a change to, or could not apply before. Like a full
+  /// pull it forgets a held row the server no longer has. The cursor stays
+  /// where the incremental pulls put it.
+  Future<void> _sweepSessions(_SyncAccount account) async {
+    const table = 'workout_sessions';
+    const prefix = '$table/';
+    final returned = <String>{};
+    final stale = <String>[];
+    String? afterId;
+    while (true) {
+      var query = _db
+          .from(table)
+          .select(_sessionStampColumns)
+          .eq('user_id', account.id);
+      if (afterId != null) query = query.gt('id', afterId);
+      final rows = await _checked(
+        query.order('id', ascending: true).limit(_pageSize),
+        account,
+      );
+      final held = _pullRejected[account.id] ?? const {};
+      for (final row in rows) {
+        final id = '${row['id']}';
+        returned.add(id);
+        if (held.containsKey('$prefix$id') ||
+            !_holdsServerSession(row, account.id)) {
+          stale.add(id);
+        }
+      }
+      if (rows.length < _pageSize) break;
+      afterId = rows.last['id'] as String;
+    }
+    for (var start = 0; start < stale.length; start += _byIdBatch) {
+      final ids = stale.sublist(
+        start,
+        (start + _byIdBatch).clamp(0, stale.length),
+      );
+      final rows = await _checked(
+        _db
+            .from(table)
+            .select(_sessionColumns)
+            .eq('user_id', account.id)
+            .inFilter('id', ids),
+        account,
+      );
+      await _applyPage(
+        table,
+        'id',
+        await _decoded(table, rows),
+        account,
+        (_) {},
+      );
+    }
+    final held = _pullRejected[account.id];
+    final before = held?.length ?? 0;
+    held?.removeWhere(
+      (key, _) =>
+          key.startsWith(prefix) &&
+          !returned.contains(key.substring(prefix.length)),
+    );
+    if ((held?.length ?? 0) != before) {
+      await _checked(_saveRejected(account.id), account);
+    }
+  }
+
+  /// Whether this device holds the version of a workout that [stamps] (a row
+  /// of [_sessionStampColumns]) describes, with no change of its own.
+  bool _holdsServerSession(Map<String, dynamic> stamps, String owner) {
+    final local = HiveService.getSessionById(stamps['id'] as String);
+    return local != null &&
+        local.dirty != true &&
+        local.userId == owner &&
+        local.splitId == stamps['split_id'] &&
+        local.planId == stamps['plan_id'] &&
+        local.trainingWeekId == stamps['training_week_id'] &&
+        local.weekNumber == stamps['week_number'] &&
+        _sameInstant(local.deletedAt, _parseTs(stamps['deleted_at'])) &&
+        _sameInstant(local.updatedAt, _editTime(stamps));
   }
 
   /// Splits the server has never had, once a full pull of splits says so.
@@ -1063,6 +1345,9 @@ class SyncService {
   /// [requeue] moves a row that still fails to the back of the queue, so the
   /// next retry starts with ones not tried yet. Without [save] the caller
   /// saves the held rows itself; returns whether they changed.
+  /// With [sessions] a workout is collected there instead of written, and
+  /// with [deferred] the outcome is recorded there for [_commitHeld] instead
+  /// of in the held rows.
   Future<bool> _applyPulled(
     String table,
     String idColumn,
@@ -1070,6 +1355,8 @@ class SyncService {
     _SyncAccount account, {
     bool requeue = false,
     bool save = true,
+    Map<String, WorkoutSession>? sessions,
+    Map<String, String?>? deferred,
   }) async {
     final key = '$table/${row[idColumn]}';
     // Anything about the row itself, including a value of the wrong type
@@ -1077,9 +1364,16 @@ class SyncService {
     // holds this row only. An account change has its own type and still
     // stops the sync, as do the network and local storage.
     final reason = await _rejection(
-      () => _checked(_applyRow(table, row, account.id), account),
+      () => _checked(
+        _applyRow(table, row, account.id, sessions: sessions),
+        account,
+      ),
       anyRowError: true,
     );
+    if (deferred != null) {
+      deferred[key] = reason;
+      return false;
+    }
     final held = _pullRejected[account.id] ??= {};
     var changed = false;
     if (reason == null) {
@@ -1309,12 +1603,43 @@ class SyncService {
         code == '42501';
   }
 
+  /// An error about the request rather than any row in it: the account must
+  /// update (PT426), the session or its token (PGRST3xx, 28xxx, 401, 403),
+  /// the schema (PGRST204, class 42 but an ownership check, 3D, 3F), or the
+  /// server or the connection to the database (PGRST0xx, 08, 53, 57P, 58,
+  /// XX, or an HTTP 5xx with no PostgREST code). Splitting a batch that
+  /// failed this way would fail every part the same way.
+  @visibleForTesting
+  static bool failsWholeRequest(PostgrestException error) {
+    final code = error.code;
+    if (code == null || code.isEmpty) return true;
+    if (RegExp(r'^\d{3}$').hasMatch(code)) {
+      return code == '401' || code == '403' || code.startsWith('5');
+    }
+    return code == 'PT426' ||
+        code.startsWith('PGRST0') ||
+        code.startsWith('PGRST3') ||
+        code == 'PGRST204' ||
+        (code.startsWith('42') && code != '42501') ||
+        const [
+          '08',
+          '28',
+          '3D',
+          '3F',
+          '53',
+          '57P',
+          '58',
+          'XX',
+        ].any(code.startsWith);
+  }
+
   /// Asks the server for its clock and corrects [SyncClock] by it. Only an
   /// answer that the function does not exist (a server before 20261203130000,
   /// which judges conflicts by the raw stamps) turns judging off; any other
   /// failure stops this sync like every other request, so a passing outage
   /// cannot make this device compare raw stamps.
   Future<void> _measureServerClock(_SyncAccount account) async {
+    _serverClock = null;
     final sentAt = SyncClock.deviceNow();
     Object? value;
     try {
@@ -1331,6 +1656,7 @@ class SyncService {
     final server = value is String ? DateTime.tryParse(value) : null;
     await _checked(_rememberJudges(server != null), account);
     if (server == null) return;
+    _serverClock = server.toUtc();
     await _checked(
       SyncClock.observe(server: server, sentAt: sentAt, receivedAt: receivedAt),
       account,
@@ -1397,11 +1723,121 @@ class SyncService {
     return false;
   }
 
-  Future<void> _push(
+  /// Uploads [uploads], this device's changes to [table], in as few requests
+  /// as [uploadBatchRows] and [uploadBatchBytes] allow, with each row treated
+  /// as it is on its own ([_push]). A row that fails the checks here is set
+  /// aside without a request. The server refuses a batch as a whole when one
+  /// row is refused (one statement), and stores none of it, so a refused
+  /// batch is halved until each part goes through or a row is alone; alone,
+  /// it goes through its own upload, which sets it aside or resolves it
+  /// exactly as before, and everything else uploads. Only an error about the
+  /// request itself ([failsWholeRequest]: the network, the account, an update
+  /// being required) stops the sync without halving.
+  Future<void> _uploadTable(
+    String table,
+    List<_Upload> uploads,
+    _SyncAccount account,
+  ) async {
+    final groups = <String, List<_Upload>>{};
+    for (final upload in uploads) {
+      final reason = await _rejection(
+        () async => _checkUpload(table, upload.row, account),
+      );
+      if (reason != null) {
+        _uploadRejected['$table/${upload.id}'] = reason;
+        continue;
+      }
+      if (_isBootstrap(table, upload.id) && upload.row['deleted_at'] == null) {
+        // Inserted only when absent, which takes a request of its own.
+        await _unlessRejected(table, upload.id, upload.step);
+        continue;
+      }
+      // A batch is sent with the union of its rows' columns, a missing one
+      // as null. A block that leaves its length out (to keep the server's)
+      // must not share a batch with one that sends it.
+      final columns = (upload.row.keys.toList()..sort()).join(',');
+      groups.putIfAbsent(columns, () => []).add(upload);
+    }
+    for (final group in groups.values) {
+      var start = 0;
+      while (start < group.length) {
+        var end = start;
+        var bytes = 0;
+        while (end < group.length && end - start < uploadBatchRows) {
+          final size = utf8.encode(jsonEncode(group[end].row)).length;
+          if (end > start && bytes + size > uploadBatchBytes) break;
+          bytes += size;
+          end++;
+        }
+        await _uploadBatch(table, group.sublist(start, end), account);
+        start = end;
+      }
+    }
+  }
+
+  /// Sends one batch of [_uploadTable] and applies what the server answered
+  /// for each row, matched by id.
+  Future<void> _uploadBatch(
+    String table,
+    List<_Upload> batch,
+    _SyncAccount account,
+  ) async {
+    if (batch.length == 1) {
+      await _unlessRejected(table, batch.single.id, batch.single.step);
+      return;
+    }
+    final List<Map<String, dynamic>> rows;
+    try {
+      account.check();
+      rows = await _checked(
+        _db.from(table).upsert([for (final u in batch) u.row]).select(),
+        account,
+      );
+    } on PostgrestException catch (error) {
+      // A batch can fail where its rows alone would not (two of them
+      // touching one row through a trigger, 21000; a statement timeout,
+      // 57014), so it is split unless the error is about the request
+      // itself. Alone, a row decides as it always has: a real outage still
+      // stops the sync there.
+      if (failsWholeRequest(error)) rethrow;
+      final half = batch.length ~/ 2;
+      await _uploadBatch(table, batch.sublist(0, half), account);
+      await _uploadBatch(table, batch.sublist(half), account);
+      return;
+    }
+    final idColumn = table == 'split_preferences' ? 'user_id' : 'id';
+    final stored = {for (final row in rows) '${row[idColumn]}': row};
+    final clean = <String, Map<String, dynamic>>{};
+    for (final upload in batch) {
+      final acknowledged = stored[upload.id];
+      if (acknowledged == null) {
+        // Sent again on its own, which sets it aside if the server still
+        // does not acknowledge it.
+        await _unlessRejected(table, upload.id, upload.step);
+        continue;
+      }
+      final reason = await _rejection(
+        () => _acknowledge(
+          table,
+          upload.id,
+          upload.row,
+          acknowledged,
+          account,
+          clean: clean,
+        ),
+      );
+      if (reason != null) _uploadRejected['$table/${upload.id}'] = reason;
+    }
+    await _checked(_markCleanBatch(table, clean), account);
+  }
+
+  /// What [_push] checks before it sends [row]. Throws [SyncRowRejected] for
+  /// a row that waits here without a request.
+  void _checkUpload(
     String table,
     Map<String, dynamic> row,
     _SyncAccount account,
-  ) async {
+  ) {
     account.check();
     if (row['user_id'] != account.id) {
       throw SyncRowRejected('A pending row belongs to a different account.');
@@ -1412,6 +1848,14 @@ class SyncService {
       throw SyncRowRejected('Waits for $parent, which was set aside.');
     }
     _validateRow(table, row, account.id);
+  }
+
+  Future<void> _push(
+    String table,
+    Map<String, dynamic> row,
+    _SyncAccount account,
+  ) async {
+    _checkUpload(table, row, account);
     final id = (row['id'] ?? row['user_id']) as String;
     final bootstrap = _isBootstrap(table, id) && row['deleted_at'] == null;
     var rows = await _checked(
@@ -1432,7 +1876,27 @@ class SyncService {
     if (rows.length != 1) {
       throw SyncRowRejected('The server did not acknowledge this write.');
     }
-    final acknowledged = rows.single;
+    await _acknowledge(table, id, row, rows.single, account);
+  }
+
+  /// Applies the server's answer to this device's upload of [row].
+  /// With [clean], a row the server stored as sent is collected there and
+  /// marked synced with the rest of its batch ([_markCleanBatch]).
+  Future<void> _acknowledge(
+    String table,
+    String id,
+    Map<String, dynamic> row,
+    Map<String, dynamic> acknowledged,
+    _SyncAccount account, {
+    Map<String, Map<String, dynamic>>? clean,
+  }) async {
+    final matches = _rowMatches(row, acknowledged);
+    if (clean != null && matches && table != 'training_blocks') {
+      // Checked against this device's copy when the batch is marked, which
+      // is later and so no less strict than checking it now.
+      clean[id] = row;
+      return;
+    }
     // Read before the length record below, which _blockRow consults.
     final latest = _localRow(table, id);
     if (table == 'training_blocks' && row.containsKey('planned_week_count')) {
@@ -1444,7 +1908,7 @@ class SyncService {
       await _checked(_sawLength(account.id, acknowledged), account);
     }
     if (latest == null || !_same(latest, row)) return;
-    if (!_rowMatches(row, acknowledged)) {
+    if (!matches) {
       // The server's answer to this very row is the outcome of the conflict,
       // whatever the stamps say: the stored row won, or the server completed
       // the row (links, kept fields, a merged duration).
@@ -1455,6 +1919,43 @@ class SyncService {
       return;
     }
     await _checked(_markClean(table, id), account);
+  }
+
+  /// Marks synced the rows of one batch that the server stored as [sent],
+  /// unless they changed here since. Each row is checked and marked with
+  /// nothing in between, as [_markClean] does; workouts are written to Hive
+  /// in one batch.
+  Future<void> _markCleanBatch(
+    String table,
+    Map<String, Map<String, dynamic>> sent,
+  ) async {
+    if (table == 'workout_sessions') {
+      final clean = <String, WorkoutSession>{};
+      for (final MapEntry(:key, :value) in sent.entries) {
+        final local = HiveService.getSessionById(key);
+        if (local == null || !_same(_sessionRow(local), value)) continue;
+        local.dirty = false;
+        clean[key] = local;
+      }
+      if (clean.isNotEmpty) await HiveService.putSessionsRaw(clean);
+      return;
+    }
+    // The catalog is read once for the batch, not once per row.
+    final definitions =
+        table == 'exercise_definitions'
+            ? {for (final d in ExerciseCatalog.stored) d.id: d}
+            : null;
+    for (final MapEntry(:key, :value) in sent.entries) {
+      final latest =
+          definitions == null
+              ? _localRow(table, key)
+              : switch (definitions[key]) {
+                final d? => _exerciseRow(d),
+                null => null,
+              };
+      if (latest == null || !_same(latest, value)) continue;
+      await _markClean(table, key);
+    }
   }
 
   Future<void> _pushSplit(Split split, _SyncAccount account) async {
@@ -1775,6 +2276,7 @@ class SyncService {
     Map<String, dynamic> row,
     String owner, {
     bool acknowledged = false,
+    Map<String, WorkoutSession>? sessions,
   }) async {
     // A durable parent deletion already represents the outcome for stale live
     // descendants. Do not resurrect them or block uploading the pending delete.
@@ -2001,18 +2503,16 @@ class SyncService {
         value.dirty = false;
         await HiveService.putPlanRaw(value);
       case 'workout_sessions':
-        final data = _canonicalData(row, [
-          'id',
-          'splitId',
-          'planId',
-          'trainingWeekId',
-        ]);
-        final value = WorkoutSession.fromJson(data);
+        final value = _prebuilt[row] ?? _sessionFromRow(row);
         value.userId = owner;
         value.updatedAt = remoteTime;
         value.deletedAt = _parseTs(row['deleted_at']);
         value.dirty = false;
-        await HiveService.putSessionRaw(value);
+        if (sessions != null) {
+          sessions[id] = value;
+        } else {
+          await HiveService.putSessionRaw(value);
+        }
       case 'workout_progress':
         await HiveService.putWorkoutProgressRaw(
           WorkoutProgress(
@@ -2079,7 +2579,18 @@ class SyncService {
     }
   }
 
-  Map<String, dynamic> _canonicalData(
+  /// The workout in a pulled row, its links taken from the row's columns.
+  static WorkoutSession _sessionFromRow(Map<String, dynamic> row) =>
+      WorkoutSession.fromJson(
+        _canonicalData(row, const [
+          'id',
+          'splitId',
+          'planId',
+          'trainingWeekId',
+        ]),
+      );
+
+  static Map<String, dynamic> _canonicalData(
     Map<String, dynamic> row,
     List<String> links,
   ) {
@@ -2324,3 +2835,53 @@ class SyncService {
     return value.compareTo(current) > 0 ? value : current;
   }
 }
+
+/// One of this device's changes waiting to upload: its row, and [step], its
+/// upload on its own, which a batch falls back to for this row.
+class _Upload {
+  const _Upload(this.id, this.row, this.step);
+
+  /// A row whose own upload is [SyncService._push].
+  factory _Upload.of(
+    String table,
+    Map<String, dynamic> row,
+    Future<void> Function(String table, Map<String, dynamic> row) push,
+  ) => _Upload('${row['id'] ?? row['user_id']}', row, () => push(table, row));
+
+  final String id;
+  final Map<String, dynamic> row;
+  final Future<void> Function() step;
+}
+
+/// A pulled workout row with its `data`, read as text, decoded. A value that
+/// does not decode is left as it is, and applying the row fails on it as it
+/// would have failed on any malformed row.
+Map<String, dynamic> _withDecodedData(Map<String, dynamic> raw) {
+  final data = raw['data'];
+  if (data is! String) return raw;
+  final row = Map<String, dynamic>.from(raw);
+  try {
+    row['data'] = jsonDecode(data);
+  } on FormatException {
+    // Left as text; see above.
+  }
+  return row;
+}
+
+/// Runs in a background isolate: decodes a page of pulled workout rows and
+/// builds the workout each holds. A row that does not make a workout has
+/// none, so applying it meets the same failure on the UI isolate and is
+/// handled there as before.
+List<(Map<String, dynamic>, WorkoutSession?)> _decodeSessionPage(
+  List<Map<String, dynamic>> rows,
+) => [
+  for (final raw in rows)
+    () {
+      final row = _withDecodedData(raw);
+      try {
+        return (row, SyncService._sessionFromRow(row));
+      } on Object {
+        return (row, null);
+      }
+    }(),
+];

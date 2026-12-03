@@ -80,13 +80,19 @@ python3 supabase/tests/training_blocks/test_api.py
 python3 supabase/tests/training_blocks/test_lazy_weeks.py
 python3 supabase/tests/training_blocks/test_block_lifecycle.py
 python3 supabase/tests/training_blocks/test_exercise_identity.py
+python3 supabase/tests/training_blocks/test_batch_upsert.py
 python3 supabase/tests/training_blocks/test_sync_conflicts.py
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/training_blocks_api_test.dart
+flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/sync_batch_api_test.dart
 flutter test test/training_block_sync_test.dart test/sync_sequence_test.dart test/sync_data_flow_test.dart
 flutter analyze
 ```
 
-Run the Python suite before the SDK trial to seed its accounts and workouts.
+Run the Python suite before the SDK trial to seed its accounts and workouts;
+`test_api.py` must run last, since the later files leave that account without
+workouts. `test_batch_upsert.py` checks the array upserts batched sync sends,
+and `sync_batch_api_test.dart` uploads 250 workouts through the SDK in
+batches with one the server refuses in the middle.
 The SDK trial is skipped by the ordinary Flutter suite because it requires this
 local API. It verifies actual SDK header transport, pulls more than two pages of
 equal-timestamp rows, retains duplicate-slot sessions, and uploads a session edit.

@@ -12,6 +12,9 @@ final stamp = DateTime.utc(2026, 1, 1);
 
 class ReplicaApi {
   final requests = <http.Request>[];
+
+  /// How many rows each table's GETs have returned, by table.
+  final served = <String, int>{};
   final tables = <String, List<Map<String, dynamic>>>{};
   Future<http.Response?> Function(http.Request)? intercept;
   String userId = owner;
@@ -57,11 +60,28 @@ class ReplicaApi {
     if (name == 'delete_training_block') return deleteBlock(request);
     if (name == 'sync_clock') {
       return judgesEditTimes
-          ? http.Response(jsonEncode(serverNow().toIso8601String()), 200)
+          ? http.Response(
+            jsonEncode(
+              (clockAfterWrites
+                      ? serverNow().toUtc().add(
+                        Duration(microseconds: _writes + 1),
+                      )
+                      : serverNow())
+                  .toIso8601String(),
+            ),
+            200,
+          )
           : failure(404, 'PGRST202', 'Could not find public.sync_clock');
     }
     return http.Response('null', 200);
   }
+
+  /// Whether `sync_clock` reads later than every `server_seq` stamped so far,
+  /// as the real one does: it is read under the account lock every write
+  /// holds until it commits. Off, it answers [serverNow] exactly, which the
+  /// clock-offset tests measure against; every `server_seq` is then a little
+  /// later, so a full pull's cursor (capped at the clock) is read again.
+  bool clockAfterWrites = false;
 
   /// What `now()` is inside the server's procedures.
   DateTime Function() serverNow = () => DateTime.utc(2026, 11, 16, 12);
@@ -598,6 +618,11 @@ class ReplicaApi {
     final rows = tables.putIfAbsent(table, () => []);
     if (request.method == 'GET') {
       final q = request.url.queryParameters;
+      // The column arrives with 20261203130000.
+      if (!judgesEditTimes &&
+          (q['select'] ?? '').split(',').contains('accepted_at')) {
+        return failure(400, '42703', 'column accepted_at does not exist');
+      }
       var result = rows.where((r) => r['user_id'] == userId).toList();
       for (final key in ['id', 'user_id', 'block_id', 'server_seq']) {
         final filter = q[key];
@@ -655,14 +680,86 @@ class ReplicaApi {
             : cmp;
       });
       final count = int.tryParse(q['limit'] ?? '') ?? 1000;
-      return http.Response(jsonEncode(result.take(count).toList()), 200);
+      served.update(
+        table,
+        (n) => n + result.take(count).length,
+        ifAbsent: () => result.take(count).length,
+      );
+      return http.Response(
+        jsonEncode([
+          for (final row in result.take(count)) project(row, q['select']),
+        ]),
+        200,
+      );
     }
     if (request.method == 'POST') {
       final value = jsonDecode(request.body);
       final incoming = value is List ? value : [value];
+      // One statement: a row refused anywhere in an array stores none of it.
+      final before = List.of(rows);
+      final response = upsert(request, table, rows, incoming);
+      if (response.statusCode >= 300) {
+        rows
+          ..clear()
+          ..addAll(before);
+      }
+      return response;
+    }
+    return http.Response('[]', 200);
+  }
+
+  /// PostgREST's `select`: the columns named, `*` for all, and `col::text`
+  /// for a column cast to text (JSON as its text, under the column's name).
+  Map<String, dynamic> project(Map<String, dynamic> row, String? select) {
+    if (select == null || select == '*') return row;
+    return {
+      for (final column in select.split(','))
+        if (column.endsWith('::text'))
+          column.substring(0, column.length - 6): switch (row[column.substring(
+            0,
+            column.length - 6,
+          )]) {
+            null => null,
+            final String text => text,
+            final other => jsonEncode(other),
+          }
+        else
+          column: row[column],
+    };
+  }
+
+  /// The upsert of [incoming] into [rows], row by row as the triggers run.
+  /// An array is sent with the `columns` PostgREST's client adds: the union
+  /// of its rows' keys, a key a row lacks taken as null. Without it, rows
+  /// must all have the same keys.
+  http.Response upsert(
+    http.Request request,
+    String table,
+    List<Map<String, dynamic>> rows,
+    List<dynamic> incoming,
+  ) {
+    final columns =
+        request.url.queryParameters['columns']
+            ?.split(',')
+            .map((c) => c.replaceAll('"', ''))
+            .toList();
+    if (incoming.length > 1 && columns == null) {
+      final keys = (incoming.first as Map).keys.toSet();
+      if (incoming.any(
+        (r) =>
+            (r as Map).keys.toSet().length != keys.length ||
+            !r.keys.toSet().containsAll(keys),
+      )) {
+        return failure(400, 'PGRST102', 'All object keys must match');
+      }
+    }
+    {
       final saved = <Map<String, dynamic>>[];
       for (final item in incoming) {
-        final row = Map<String, dynamic>.from(item as Map);
+        final row = {
+          for (final column in columns ?? const <String>[]) column: null,
+          ...Map<String, dynamic>.from(item as Map),
+        };
         final key = table == 'split_preferences' ? 'user_id' : 'id';
         if (table == 'training_blocks' &&
             serverSchema < 4 &&
@@ -790,6 +887,5 @@ class ReplicaApi {
       }
       return http.Response(jsonEncode(saved), 201);
     }
-    return http.Response('[]', 200);
   }
 }
