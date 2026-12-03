@@ -401,6 +401,10 @@ class _UnderlineTab extends StatelessWidget {
       label: data.label,
       selected: selected,
       button: data.onTap != null,
+      // The ink below is dropped from semantics with the rest of the tab, so
+      // the actions are named here or a screen reader cannot activate it.
+      onTap: data.onTap,
+      onLongPress: data.onLongPress,
       excludeSemantics: true,
       child: InkWell(
         onTap: data.onTap,

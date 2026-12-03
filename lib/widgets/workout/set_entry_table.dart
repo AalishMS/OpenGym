@@ -198,7 +198,10 @@ class SetEntryHeading extends StatelessWidget {
       return Row(
         children: [
           Expanded(child: title),
-          SizedBox(width: rpeWidth, height: 48, child: Center(child: action)),
+          ConstrainedBox(
+            constraints: BoxConstraints(minWidth: rpeWidth, minHeight: 48),
+            child: Center(child: action),
+          ),
         ],
       );
     },
@@ -800,6 +803,20 @@ class _SetEntryTableState extends State<SetEntryTable> {
     );
   }
 
+  /// What a screen reader says for a whole row: `Set 2, 80 kilograms, 8 reps,
+  /// RPE 8, personal record`. Effort and the record are left out when unset.
+  String _rowSummary(int index, String weightUnit) {
+    final entry = sets[index];
+    return [
+      'Set ${index + 1}',
+      '${formatEntryWeight(entry.weight, weightUnit)} '
+          '${weightUnitSpoken(weightUnit)}',
+      '${entry.reps} ${widget.isTimed ? 'seconds' : 'reps'}',
+      if (onRpeChanged != null && entry.rpe != null) 'RPE ${entry.rpe}',
+      if (entry.isPrMarker) 'Personal record',
+    ].join(', ');
+  }
+
   Widget _buildTable(BuildContext context, String weightUnit) => LayoutBuilder(
     builder: (context, constraints) {
       final numberIsAction = onDetails != null && onDelete != null;
@@ -863,11 +880,11 @@ class _SetEntryTableState extends State<SetEntryTable> {
                   Builder(
                     builder:
                         (rowContext) => Semantics(
-                          container: continuousLog && onDelete != null,
-                          label:
-                              continuousLog && onDelete != null
-                                  ? 'Set ${index + 1} actions'
-                                  : null,
+                          // The row reads as one unit, then its cells are the
+                          // controls. Its summary is what a screen reader
+                          // says on arriving at the row.
+                          container: true,
+                          label: _rowSummary(index, weightUnit),
                           customSemanticsActions:
                               continuousLog && onDelete != null
                                   ? {
@@ -1123,34 +1140,38 @@ class _EntryHeader extends StatelessWidget {
   // No rules here: the host already divides exercises, and rows are
   // separated by space alone, so a header rule would stack with that divider.
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: _columns(
-      [
-        for (final label in [
-          'Set',
-          continuousLog ? 'Previous' : 'Prev',
-          weightColumnLabel(weightUnit),
-          isTimed ? 'Seconds' : 'Reps',
-          if (showRpe) 'RPE',
-        ])
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: (continuousLog
-                    ? Theme.of(context).textTheme.labelMedium!
-                    : Theme.of(context).textTheme.titleSmall!)
-                .copyWith(
-                  fontWeight: continuousLog ? FontWeight.w400 : null,
-                  color: textSecondaryColor(context),
-                ),
-          ),
-      ],
-      trailing: trailing ? const SizedBox() : null,
-      showHistoryColumns: showHistoryColumns,
-      showRpe: showRpe,
-      numberIsAction: numberIsAction,
-      showPrevious: showPrevious,
+  Widget build(BuildContext context) => ExcludeSemantics(
+    // Each cell below names its own column ("Set 2 Kg"), so the header row
+    // would only be read again as loose words.
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _columns(
+        [
+          for (final label in [
+            'Set',
+            continuousLog ? 'Previous' : 'Prev',
+            weightColumnLabel(weightUnit),
+            isTimed ? 'Seconds' : 'Reps',
+            if (showRpe) 'RPE',
+          ])
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: (continuousLog
+                      ? Theme.of(context).textTheme.labelMedium!
+                      : Theme.of(context).textTheme.titleSmall!)
+                  .copyWith(
+                    fontWeight: continuousLog ? FontWeight.w400 : null,
+                    color: textSecondaryColor(context),
+                  ),
+            ),
+        ],
+        trailing: trailing ? const SizedBox() : null,
+        showHistoryColumns: showHistoryColumns,
+        showRpe: showRpe,
+        numberIsAction: numberIsAction,
+        showPrevious: showPrevious,
+      ),
     ),
   );
 }
@@ -1245,8 +1266,12 @@ class _EntryRow extends StatelessWidget {
       ),
     );
     final improved = beatsPrevious && previous != null;
-    final label = 'Previous set ${index + 1}: ${previous ?? 'no history'}';
-    if (!improved) return Semantics(label: label, child: text);
+    // Nothing earlier is nothing to say: the dash would only read as noise.
+    if (previous == null) return ExcludeSemantics(child: text);
+    final label = 'Previous set ${index + 1}: $previous';
+    if (!improved) {
+      return Semantics(label: label, excludeSemantics: true, child: text);
+    }
     // An accent arrow beside the old set says this one went past it.
     return Semantics(
       label: '$label, beaten',
@@ -1312,9 +1337,13 @@ class _EntryRow extends StatelessWidget {
         ],
       ],
     );
-    if (onDetails == null) return Center(child: number);
+    // The row's summary already says the number and the record.
+    if (onDetails == null) {
+      return Center(child: ExcludeSemantics(child: number));
+    }
     return Semantics(
-      label: 'Set ${index + 1} details${isPrMarker ? ', personal record' : ''}',
+      // The row's summary already says when the set is a record.
+      label: 'Set ${index + 1} details',
       button: true,
       excludeSemantics: true,
       onTap: onDetails,
@@ -1408,7 +1437,8 @@ class _EntryRow extends StatelessWidget {
             ? (rpe == null ? 'Not set' : '$rpe out of 10')
             : field == _SetField.reps
             ? '$value ${isTimed ? 'seconds' : 'repetitions'}'
-            : value,
+            : '$value ${weightUnitSpoken(weightUnit)}',
+    hint: _active(field) ? null : 'Opens the keypad',
     selected: _active(field),
     liveRegion: _active(field),
     button: true,
@@ -1948,6 +1978,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                         ? _KeyTone.selected
                         : _KeyTone.action,
                 onPressed: () => _select(_index, _SetField.rpe),
+                selected: _field == _SetField.rpe,
                 child: const _KeyLabel('RPE'),
               ),
             ),
@@ -1957,6 +1988,13 @@ class _SetKeyboardState extends State<_SetKeyboard> {
               context,
               tone: _KeyTone.primary,
               onPressed: _hasNext ? _next : widget.onClose,
+              semanticLabel: _hasNext ? 'Next' : 'Done',
+              semanticHint:
+                  _hasNext
+                      ? (_field == _SetField.weight
+                          ? 'Moves to reps'
+                          : 'Moves to the next set')
+                      : 'Closes the keypad',
               child: _KeyLabel(_hasNext ? 'Next' : 'Done'),
             ),
           ),
@@ -2016,33 +2054,32 @@ class _SetKeyboardState extends State<_SetKeyboard> {
         _field == _SetField.reps
             ? (widget.isTimed ? 'seconds' : 'reps')
             : weightUnitSpoken(_unit);
-    return Semantics(
-      label: '$label $unit',
-      child: _key(
-        context,
-        tone: emphasized ? _KeyTone.emphasized : _KeyTone.action,
-        onPressed: enabled ? () => _adjust(delta) : null,
-        child: Text(label),
-      ),
+    return _key(
+      context,
+      tone: emphasized ? _KeyTone.emphasized : _KeyTone.action,
+      onPressed: enabled ? () => _adjust(delta) : null,
+      semanticLabel: '$label $unit',
+      child: Text(label),
     );
   }
 
   Widget _digitKey(BuildContext context, String key) {
     final isDelete = key == 'delete';
     final enabled = key != '.' || _field == _SetField.weight;
-    return Semantics(
-      label: isDelete ? 'Delete digit' : null,
-      hint: isDelete ? 'Long press to clear' : null,
-      child: _key(
-        context,
-        tone: _KeyTone.digit,
-        onPressed: enabled ? () => _type(key) : null,
-        onLongPress: isDelete ? _clear : null,
-        child:
-            isDelete
-                ? const Icon(Icons.backspace_outlined, size: 22)
-                : Text(key),
-      ),
+    return _key(
+      context,
+      tone: _KeyTone.digit,
+      onPressed: enabled ? () => _type(key) : null,
+      onLongPress: isDelete ? _clear : null,
+      semanticLabel:
+          isDelete
+              ? 'Delete digit'
+              : key == '.'
+              ? 'Decimal point'
+              : null,
+      semanticHint: isDelete ? 'Long press to clear' : null,
+      child:
+          isDelete ? const Icon(Icons.backspace_outlined, size: 22) : Text(key),
     );
   }
 
@@ -2060,6 +2097,9 @@ class _SetKeyboardState extends State<_SetKeyboard> {
     required VoidCallback? onPressed,
     VoidCallback? onLongPress,
     required Widget child,
+    String? semanticLabel,
+    String? semanticHint,
+    bool? selected,
   }) {
     final textTheme = Theme.of(context).textTheme;
     final (ground, ink) = switch (tone) {
@@ -2104,7 +2144,18 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                 )
                 : textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w600),
       ),
-      child: child,
+      // The name goes on the key's own node, in place of its glyphs, so a key
+      // is read once as one button.
+      child:
+          semanticLabel == null && selected == null
+              ? child
+              : Semantics(
+                label: semanticLabel,
+                hint: semanticHint,
+                selected: selected,
+                excludeSemantics: semanticLabel != null,
+                child: child,
+              ),
     );
   }
 }

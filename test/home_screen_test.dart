@@ -509,15 +509,10 @@ void main() {
     final context = tester.element(find.byType(WorkoutScreen));
     expect(title.style?.color, textPrimaryColor(context));
 
-    final workoutMarker = find.byWidgetPredicate(
-      (widget) =>
-          widget is Semantics &&
-          widget.properties.label == 'Push Day plan marker',
-    );
+    // A colour mark beside the plan's name, so screen readers skip it.
+    final workoutMarker = find.byKey(const ValueKey('workout-plan-marker'));
     expect(workoutMarker, findsOneWidget);
-    final workoutMarkerContainer = tester.widget<Container>(
-      find.descendant(of: workoutMarker, matching: find.byType(Container)),
-    );
+    final workoutMarkerContainer = tester.widget<Container>(workoutMarker);
     expect(
       (workoutMarkerContainer.decoration! as BoxDecoration).color,
       planColorOf(plan.planColor, context),

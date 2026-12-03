@@ -1455,6 +1455,75 @@ cards and dialogs are the roundest, while badges use a smaller radius, so the
 same roundness reads correctly on a 148px card and a 20px badge. Retuning the
 whole app means editing the six scale constants in that one file.
 
+## Accessibility
+
+The workout flow, Home, History and Stats are meant to be usable with a screen
+reader and at the largest text size. `test/accessibility_guidelines_test.dart`,
+`accessibility_semantics_test.dart` and `accessibility_text_scale_test.dart`
+hold the rules below; the shared fixtures are in
+`test/support/accessibility_harness.dart`.
+
+**Screen readers**
+
+- One control, one node, one reading. A button's name goes on the button's own
+  node: put the label in the child (`Semantics(label:, excludeSemantics: true)`
+  inside the `TextButton`), or give an outer `Semantics` its `onTap`. A
+  `Semantics(label:)` *around* a button makes a second, inert node beside it and
+  the control is read twice. `excludeSemantics` drops the ink's actions with the
+  rest, so name `onTap`/`onLongPress` there too (plan tabs once could not be
+  activated for this reason).
+- Decorative marks and words a neighbour already says are excluded: the plan's
+  colour mark, the set table's column header, the bare set number, the record
+  badge, an empty Previous cell.
+- A set row is one node whose label is its summary, such as *Set 2, 80
+  kilograms, 8 reps, RPE 8, Personal record*, followed by what it did last
+  time. Its cells stay separate controls (*Set 2 Kg*, with the value *80
+  kilograms* and the hint *Opens the keypad*), so a value can be edited
+  without opening an actions menu. The row carries the *Delete set* custom
+  action. Effort and the record are left out of the summary when unset.
+- Weights always carry their spoken unit (`weightUnitSpoken`). Figures that
+  change under a screen reader's finger belong to one live region (the cell the
+  keypad is editing) and nowhere else: the keypad header's copy of the value is
+  excluded, and the running clock is not live.
+- Keypad keys name what they do (*+2.5 kilograms*, *Decimal point*, *Delete
+  digit* with the hint *Long press to clear*). A key that picks a field says
+  whether it is `selected`; a key that cannot act is disabled, not silent.
+- A control's state is in its label or flags, not its looks: *Start workout*,
+  *Pause workout*, *Resume workout* (only after the clock has run), *Elapsed
+  time*, *Paused at*. Plan and week tabs are buttons that report `selected`;
+  the current week is its `value`.
+- Work in flight, a failed save, and the notice that a workout was logged are
+  live regions.
+- Tooltips on icon-only controls are their names. A hint that only repeats a
+  gesture screen readers cannot use (drag to reorder) is excluded.
+- Menu and header copy uses the visible wording: separators such as `·` are
+  replaced by commas in the spoken label.
+
+**Large text**
+
+- Fixed heights are minimums. A row, key or header that holds text grows with
+  `MediaQuery.textScaler`; a fixed `SizedBox(height:)` around text is a bug.
+- A row of label plus action stacks at 1.3x text (`TrainingProgressNotice`)
+  rather than squeezing its message to a letter per line.
+- Only figures that must stay on one line scale down (`FittedBox` with
+  `scaleDown` on a keypad label); nothing in the set table or keypad may turn
+  into an ellipsis.
+- Look at it before shipping: the text-scale test renders 360×640 and 393×852
+  at 1.3x, 1.6x and 2.0x, and its test glyphs are square and wider than
+  Manrope, so a pass is the harder case. Layout at 1.0x does not change.
+
+**Tap targets and contrast**
+
+- Every tappable is 48dp square at least on Android and 44pt on iOS. A smaller
+  painted shape (a 40px week plus, a header icon) takes its target from
+  `MaterialTapTargetSize.padded` or a minimum size, never from the paint.
+- The workout log at rest, with the keypad open and with the clock running,
+  Home, History and Stats pass `androidTapTargetGuideline`,
+  `iOSTapTargetGuideline`, `labeledTapTargetGuideline` and
+  `textContrastGuideline` in both themes. No guideline needed an exemption; if
+  one produces a false positive, say why in the test beside the call rather
+  than loosening it.
+
 ## Motion
 
 Motion in OpenGym has four jobs, and nothing moves for any other reason:

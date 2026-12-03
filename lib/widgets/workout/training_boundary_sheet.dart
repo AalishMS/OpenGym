@@ -278,24 +278,59 @@ class TrainingProgressNotice extends StatelessWidget {
             AppSpacing.xs,
             AppSpacing.xs,
           ),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: tone),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Semantics(
-                  liveRegion: isError,
-                  child: Text(
-                    message,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: textPrimaryColor(context),
-                    ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Logged, block done, or an error: all are news worth saying.
+              final text = Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: textPrimaryColor(context),
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              TextButton(onPressed: onAction, child: Text(actionLabel)),
-            ],
+              );
+              final action = TextButton(
+                onPressed: onAction,
+                child: Text(actionLabel),
+              );
+              // Large text leaves the message no room beside its action, so
+              // the action drops under it instead of squeezing the message.
+              final stacked =
+                  MediaQuery.textScalerOf(context).scale(1) >= 1.3 &&
+                  constraints.maxWidth < 520;
+              final glyph = ExcludeSemantics(
+                child: Icon(icon, size: 18, color: tone),
+              );
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          glyph,
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(child: text),
+                        ],
+                      ),
+                    ),
+                    Align(alignment: Alignment.centerRight, child: action),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  glyph,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: text),
+                  const SizedBox(width: AppSpacing.sm),
+                  action,
+                ],
+              );
+            },
           ),
         ),
       ),

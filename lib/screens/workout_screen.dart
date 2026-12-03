@@ -514,6 +514,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               if (!session.isCompleted) ...[
                 WorkoutTimerButton(
                   running: session.isTimerRunning,
+                  started: session.hasStarted,
                   // Once the clock has run, the header drops to icons so the
                   // clock, Finish and the title can share one row; large text
                   // on a narrow phone needs the room before that.
