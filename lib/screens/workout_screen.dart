@@ -9,7 +9,6 @@ import 'package:provider/provider.dart';
 import '../services/exercise_catalog.dart';
 import '../data/plan_colors.dart';
 import '../models/exercise.dart';
-import '../models/statistics.dart';
 import '../models/set.dart' as gym;
 import '../models/training_block.dart';
 import '../models/training_week.dart';
@@ -24,7 +23,7 @@ import '../providers/workout_session_provider.dart';
 import '../repositories/training_block_repository.dart';
 import '../services/hive_service.dart';
 import '../services/plan_exercise_swap.dart';
-import '../services/statistics_analytics_service.dart';
+import '../services/live_record_tracker.dart';
 import '../services/sync_service.dart';
 import '../services/tutorial_preferences.dart';
 import '../services/workout_progression_service.dart';
@@ -120,11 +119,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   final ValueNotifier<DateTime> _now = ValueNotifier(DateTime.now());
   List<WorkoutSession> _previousRows = [];
   final Map<String, List<gym.Set>> _previousSets = {};
-  RecordJudge? _recordCache;
-
-  /// Record sets already felt, so each new one buzzes once. Null until the
-  /// week's log is first shown, so records it opened with stay quiet.
-  Set<String>? _celebratedRecords;
+  late final LiveRecordTracker _records = LiveRecordTracker(
+    splitId: () => widget.plan.splitId,
+  );
   int _currentWeekIndex = 0;
   final Map<String, WorkoutSession> _weekSessions = {};
   bool _hasUnsavedChanges = false;
@@ -290,67 +287,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               excludingSessionId: saved?.id,
             );
     _previousSets.clear();
-    _recordCache = null;
-    _celebratedRecords = null;
-  }
-
-  Set<String> _recordSetsIn(WorkoutSession session) {
-    if (session.isCompleted) return {};
-    return {
-      for (final MapEntry(key: exercise, value: sets)
-          in _liveRecords(session).entries)
-        for (final set in sets) '$exercise#$set',
-    };
+    _records.reset();
   }
 
   /// Runs when a value entry closes: a set that has just become a record
   /// gets the record haptic along with its PR mark.
   void _celebrateNewRecords() {
-    final current = _recordSetsIn(_getOrCreateSession());
-    final before = _celebratedRecords ?? current;
-    if (current.difference(before).isNotEmpty) Haptics.celebrate();
-    _celebratedRecords = current;
-  }
-
-  /// Bests from the workouts this one is judged against: the split's other
-  /// logs ordered before it, exactly the window Finish judges it in - by
-  /// date, then by ID for logs at the same time. A logged workout being
-  /// edited therefore never has a record hidden by a later session.
-  RecordJudge get _recordJudge =>
-      _recordCache ??= () {
-        final current = _weekSessions[_currentWeek];
-        final currentId = current?.id;
-        return const StatisticsAnalyticsService().recordJudge(
-          HiveService.getCompletedSessions(splitId: widget.plan.splitId).where(
-            (session) =>
-                session.deletedAt == null &&
-                session.id != currentId &&
-                (current == null ||
-                    StatisticsAnalyticsService.isLoggedBefore(
-                      session,
-                      current,
-                    )),
-          ),
-        );
-      }();
-
-  /// Set indexes, by exercise index, that would be heaviest-weight records if
-  /// [session] were logged as entered. Judged by the app's one record
-  /// definition, so a live mark is exactly a record the summary, History and
-  /// Stats will show: none on a lift's first workout, one per lift, and none
-  /// for timed holds.
-  Map<int, Set<int>> _liveRecords(WorkoutSession session) {
-    final marks = <int, Set<int>>{};
-    for (final event in _recordJudge.recordsFor(session)) {
-      for (final achievement in event.achievements) {
-        if (achievement.type != RecordType.heaviestWeight) continue;
-        final exercise = achievement.exerciseIndex;
-        final set = achievement.setIndex;
-        if (exercise == null || set == null) continue;
-        marks.putIfAbsent(exercise, () => {}).add(set);
-      }
-    }
-    return marks;
+    if (_records.celebrate(_getOrCreateSession())) Haptics.celebrate();
   }
 
   WorkoutSession? _savedSessionForWeek(String week) {
@@ -987,8 +930,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (outcome == null || !mounted) return;
     // A merge changes which history Previous values and records come from.
     _previousSets.clear();
-    _recordCache = null;
-    _celebratedRecords = null;
+    _records.reset();
     setState(() {});
     if (outcome case ExerciseMerged(:final into)) {
       ScaffoldMessenger.of(
@@ -1866,7 +1808,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       ),
     );
     // Records compare against workouts logged before this one.
-    _recordCache = null;
+    _records.rejudge();
     await _autoSave();
   }
 
@@ -1933,8 +1875,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
     final session = _getOrCreateSession();
     if (_saveError != null) _shownSaveError = _saveError;
-    _celebratedRecords ??= _recordSetsIn(session);
-    final liveRecords = _liveRecords(session);
+    _records.noteShown(session);
+    final liveRecords = _records.marksFor(session);
     final accent = accentColor(context);
 
     final planProvider = context.watch<WorkoutPlanProvider>();
