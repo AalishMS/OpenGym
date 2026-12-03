@@ -130,7 +130,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         if (plan.id != null) plan.id!: plan.planColor,
     };
     final journal = _journal(
-      [sessions, _query, splitId],
+      [sessions, _query, splitId, ExerciseCatalog.revision],
       () => buildHistoryJournalData(sessions, query: _query, splitId: splitId),
     );
     final entries = <Object>[

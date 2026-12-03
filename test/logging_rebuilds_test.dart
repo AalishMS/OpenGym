@@ -28,6 +28,7 @@ import 'package:gymapp/widgets/dashboard/stat_tile.dart';
 import 'package:gymapp/widgets/history/history_journal_widgets.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/statistics/training_overview.dart';
+import 'package:gymapp/widgets/tab_gate.dart';
 
 import 'support/hive_test_harness.dart';
 
@@ -128,6 +129,9 @@ void main() {
     HistoryWorkoutRow,
     TrainingOverview,
     StatTile,
+    // What reruns when a selected value changes: the gate rebuilds, and its
+    // builder only runs when the tab can be seen.
+    TabGate,
   };
   late Map<Type, int> rebuilds;
   RebuildDirtyWidgetCallback? previousHook;

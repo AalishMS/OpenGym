@@ -71,13 +71,18 @@ typedef LiveRef = ({String id, String? planId});
 /// notifies only when the live workout itself changes, for a reader that
 /// cares which workout it is rather than its timer.
 class LiveSessionIndex extends ChangeNotifier {
-  LiveSessionIndex(this._box) {
+  /// [now] is the clock, replaceable so a test can move past the pause window.
+  LiveSessionIndex(this._box, {DateTime Function() now = DateTime.now})
+    : _now = now {
     _scan();
     _subscription = _box.watch().listen(_onEvent);
     ref = ValueNotifier<LiveRef?>(_refOf(live));
+    _scheduleExpiry();
   }
 
   final Box<WorkoutSession> _box;
+  final DateTime Function() _now;
+  Timer? _expiry;
   final Map<String, WorkoutSession> _open = {};
   StreamSubscription<BoxEvent>? _subscription;
   late final ValueNotifier<LiveRef?> ref;
@@ -89,7 +94,7 @@ class LiveSessionIndex extends ChangeNotifier {
   Box<WorkoutSession> get box => _box;
 
   /// The workout in progress, or null.
-  WorkoutSession? get live => LiveSessions.live(_open.values);
+  WorkoutSession? get live => LiveSessions.live(_open.values, now: _now());
 
   /// The workout whose timer is running, optionally other than [excludingId].
   WorkoutSession? running({String? excludingId}) =>
@@ -113,8 +118,28 @@ class LiveSessionIndex extends ChangeNotifier {
       _open.remove(key);
     }
     if (!wasOpen && !isOpen) return;
+    _publish();
+  }
+
+  void _publish() {
     ref.value = _refOf(live);
+    _scheduleExpiry();
     notifyListeners();
+  }
+
+  /// A paused workout stops being live once [LiveSessions.pauseWindow] has
+  /// passed, with no write to say so, so the index wakes itself then.
+  void _scheduleExpiry() {
+    _expiry?.cancel();
+    _expiry = null;
+    final current = live;
+    final startedAt = current?.startedAt;
+    if (current == null || current.isTimerRunning || startedAt == null) return;
+    final left = startedAt.add(LiveSessions.pauseWindow).difference(_now());
+    _expiry = Timer(
+      left.isNegative ? Duration.zero : left + const Duration(milliseconds: 1),
+      _publish,
+    );
   }
 
   static LiveRef? _refOf(WorkoutSession? session) =>
@@ -125,6 +150,8 @@ class LiveSessionIndex extends ChangeNotifier {
   void stop() {
     _subscription?.cancel();
     _subscription = null;
+    _expiry?.cancel();
+    _expiry = null;
   }
 
   @override

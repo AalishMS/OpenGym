@@ -419,9 +419,13 @@ class _HomeScreenState extends State<HomeScreen> {
     // the card offers to resume is the one the list marks, and no other plan
     // claims to be next. It rebuilds when the live workout changes, not for
     // each set logged in it.
+    final index = HiveService.liveSessionIndex();
     return ValueListenableBuilder<LiveRef?>(
-      valueListenable: HiveService.liveSessionIndex().ref,
-      builder: (context, live, _) {
+      valueListenable: index.ref,
+      builder: (context, _, _) {
+        // `ref` only says when to rebuild; the workout is read here, against
+        // the clock, so one past the pause window is not shown as live.
+        final live = index.live;
         final liveIndex =
             live?.planId == null
                 ? -1
@@ -433,7 +437,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // now. Resume and the row marked *In progress* both open it.
         void resume() => openWorkoutDestination(
           context,
-          WorkoutDestination.session(live!.id),
+          WorkoutDestination.session(live!.id!),
           requireIncomplete: true,
           heroTag: UpNextCard.heroTagFor(plans[liveIndex]),
         );

@@ -169,6 +169,43 @@ void main() {
     expect(shown(provider), order);
   });
 
+  test('rows sharing a date land where a full reload puts them', () async {
+    final day = start.add(const Duration(days: 40));
+    WorkoutSession tied(String id, {DateTime? startedAt}) => WorkoutSession(
+      id: id,
+      planName: 'Push',
+      date: day,
+      startedAt: startedAt,
+      exercises: const [],
+    );
+    final rows = [
+      tied('b'),
+      tied('d', startedAt: day.add(const Duration(hours: 1))),
+      tied('a', startedAt: day.add(const Duration(hours: 1))),
+      tied('c', startedAt: day.add(const Duration(hours: 3))),
+      tied('e'),
+    ];
+    await seed(30);
+    // Every order of arrival ends in the one order a reload gives.
+    for (final order in [
+      rows,
+      rows.reversed.toList(),
+      [rows[2], rows[4], rows[0], rows[3], rows[1]],
+    ]) {
+      await Hive.box<WorkoutSession>(HiveService.sessionsBox).clear();
+      await seed(30);
+      final provider = WorkoutSessionProvider();
+      for (final row in order) {
+        await provider.upsertSession(row);
+      }
+      expect(shown(provider), reloaded());
+      // Editing one of them keeps its place.
+      await provider.upsertSession(tied('d', startedAt: rows[1].startedAt));
+      expect(shown(provider), reloaded());
+      provider.dispose();
+    }
+  });
+
   test('a tombstone is hidden and a draft never shows', () async {
     await seed(5);
     final provider = WorkoutSessionProvider();

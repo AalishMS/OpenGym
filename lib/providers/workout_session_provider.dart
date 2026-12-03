@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../models/workout_session.dart';
 import '../services/hive_service.dart';
 import '../services/sync_service.dart';
+import '../utils/session_order.dart';
 import 'split_provider.dart';
 
 /// The active split's completed workouts, newest first.
@@ -79,20 +80,19 @@ class WorkoutSessionProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// A replaced row whose neighbours still bracket its date keeps its slot,
-  /// so rows with the same date do not trade places on an edit.
+  /// A replaced row whose neighbours still bracket it keeps its slot.
   bool _staysInPlace(List<WorkoutSession> list, int at, WorkoutSession next) =>
-      (at == 0 || !list[at - 1].date.isBefore(next.date)) &&
-      (at == list.length - 1 || !next.date.isBefore(list[at + 1].date));
+      (at == 0 || compareNewestFirst(list[at - 1], next) <= 0) &&
+      (at == list.length - 1 || compareNewestFirst(next, list[at + 1]) <= 0);
 
-  /// Where [next] goes in [list], which is sorted newest first: after any
-  /// rows with the same date.
+  /// Where [next] goes in [list], which is sorted by [compareNewestFirst]:
+  /// the slot a full sort would give it.
   int _insertionIndex(List<WorkoutSession> list, WorkoutSession next) {
     var low = 0;
     var high = list.length;
     while (low < high) {
       final mid = (low + high) >> 1;
-      if (list[mid].date.isBefore(next.date)) {
+      if (compareNewestFirst(list[mid], next) > 0) {
         high = mid;
       } else {
         low = mid + 1;

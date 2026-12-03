@@ -21,6 +21,7 @@ import '../models/exercise.dart';
 import '../models/set.dart';
 import '../models/set_template.dart';
 import '../utils/format.dart';
+import '../utils/session_order.dart';
 import '../utils/split_identity.dart';
 import 'training_block_graph.dart';
 import 'training_week_choices.dart';
@@ -975,7 +976,7 @@ class HiveService {
               s.deletedAt == null && (splitId == null || s.splitId == splitId),
         )
         .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+      ..sort(compareNewestFirst);
   }
 
   /// User-facing history. Drafts remain available through [getSessions] for
@@ -1021,7 +1022,7 @@ class HiveService {
     final box = _sessionsBox;
     final index = _liveIndex;
     if (index != null && identical(index.box, box) && box.isOpen) return index;
-    index?.stop();
+    index?.dispose();
     return _liveIndex = LiveSessionIndex(box);
   }
 
