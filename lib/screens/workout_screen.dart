@@ -47,8 +47,6 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/persistence_dialog.dart';
-import '../widgets/plan_title_hero.dart';
-import '../widgets/underline_tab_strip.dart';
 import '../widgets/workout/exercise_card.dart';
 import '../widgets/workout/exercise_reorder.dart';
 import '../widgets/workout/plan_swipe_region.dart';
@@ -58,6 +56,8 @@ import '../widgets/workout/training_block_dialogs.dart';
 import '../widgets/workout/training_block_strip.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
 import '../widgets/workout/workout_dialogs.dart';
+import '../widgets/workout/workout_header.dart';
+import '../widgets/workout/workout_header_actions.dart';
 import '../widgets/workout/workout_time_dialog.dart';
 import 'workout_summary_screen.dart';
 
@@ -2112,7 +2112,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   onPreviousPlan: onPreviousPlan,
                   onDragProgress: _updatePlanSwipe,
                   onDragCancel: _settlePlanSwipe,
-                  child: _PlanHeader(
+                  child: WorkoutPlanTitle(
                     plan: activePlan,
                     color: planColor,
                     heroTag:
@@ -2120,7 +2120,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                _SessionMeta(
+                WorkoutSessionMeta(
                   label: _contextLabel,
                   session: session,
                   now: _now,
@@ -2130,7 +2130,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             ),
             actions: [
               if (!session.isCompleted) ...[
-                _TimerButton(
+                WorkoutTimerButton(
                   running: session.isTimerRunning,
                   // Once the clock has run, the header drops to icons so the
                   // clock, Finish and the title can share one row; large text
@@ -2148,7 +2148,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
                 // Nothing to finish before Start, so Finish waits for it.
                 if (session.hasStarted)
-                  _FinishButton(
+                  FinishWorkoutButton(
                     // Large text on a narrow phone needs the label's room
                     // for the title, so Finish falls back to its icon.
                     compact:
@@ -2163,63 +2163,26 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   )
                 else
                   const SizedBox(width: AppSpacing.xs),
-                PopupMenuButton<String>(
-                  tooltip: 'Workout actions',
-                  icon: Icon(
-                    LucideIcons.ellipsisVertical,
-                    color: textSecondaryColor(context),
-                  ),
-                  onSelected: (value) {
-                    if (value == 'discard') _discardCurrentWorkout();
-                  },
-                  itemBuilder:
-                      (context) => [
-                        PopupMenuItem(
-                          value: 'discard',
-                          height: 48,
-                          child: Text(
-                            'Discard workout',
-                            style: TextStyle(color: errorColor(context)),
-                          ),
-                        ),
-                      ],
-                ),
-              ] else
-                PopupMenuButton<String>(
-                  tooltip: 'Workout actions',
-                  icon: Icon(
-                    LucideIcons.ellipsisVertical,
-                    color: textSecondaryColor(context),
-                  ),
-                  onSelected: (value) {
-                    if (value == 'time') _editWorkoutTime();
-                    if (value == 'delete') _deleteLoggedWorkout();
-                  },
-                  itemBuilder:
-                      (context) => [
-                        const PopupMenuItem(
-                          value: 'time',
-                          height: 48,
-                          child: Text('Edit date and duration'),
-                        ),
-                        if (session.id != null)
-                          PopupMenuItem(
-                            value: 'delete',
-                            height: 48,
-                            child: Text(
-                              'Delete workout',
-                              style: TextStyle(color: errorColor(context)),
-                            ),
-                          ),
-                      ],
-                ),
+              ],
+              WorkoutActionsMenu(
+                logged: session.isCompleted,
+                canDelete: session.id != null,
+                onDiscard: _discardCurrentWorkout,
+                onEditTime: _editWorkoutTime,
+                onDelete: _deleteLoggedWorkout,
+              ),
             ],
-            bottom: _buildPlanTabBar(
-              accent,
-              plans,
-              currentPlanIndex,
-              previousIndex: arriving ? arrival!.fromIndex : null,
-            ),
+            bottom:
+                plans.isEmpty
+                    ? null
+                    : WorkoutPlanTabs(
+                      accent: accent,
+                      plans: plans,
+                      selectedIndex: currentPlanIndex,
+                      controller: _planTabs,
+                      previousIndex: arriving ? arrival!.fromIndex : null,
+                      onSelect: _switchPlan,
+                    ),
           ),
           bottomNavigationBar: _buildWeekNavBar(accent),
           body: Column(
@@ -2450,56 +2413,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     );
   }
 
-  /// The plan switcher under the app bar.
-  ///
-  /// Every tab used to carry a 2px bottom border, which made the "active"
-  /// indicator indistinguishable from a baseline rule that stopped mid-screen.
-  /// Now the bar owns one continuous hairline, and the only mark is a 2px
-  /// underline sized to the active tab's label.
-  ///
-  /// The mark is the global accent, not the plan's own colour. A plan's colour
-  /// identifies it in a *set* — the home grid, the dashboard's plan list — where
-  /// several plans are on screen at once and hue is what tells them apart. In
-  /// here you are inside one plan, so that job is already done by the title, and
-  /// colouring every tab its own hue only fights the accent everywhere else on
-  /// the screen.
-  PreferredSizeWidget? _buildPlanTabBar(
-    Color accent,
-    List<WorkoutPlan> plans,
-    int selectedIndex, {
-    int? previousIndex,
-  }) {
-    if (plans.isEmpty) {
-      return null;
-    }
-
-    const double barHeight = 48;
-
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(barHeight),
-      child: UnderlineTabStrip(
-        rule: StripRule.bottom,
-        height: barHeight,
-        color: accent,
-        selectedIndex: selectedIndex,
-        controller: _planTabs,
-        // Arriving by a switch, the underline slides over from the plan
-        // switched away from, where the replaced strip had it.
-        previousIndex: previousIndex,
-        tabs: [
-          for (var index = 0; index < plans.length; index++)
-            UnderlineTabData(
-              label: plans[index].name,
-              onTap:
-                  index == selectedIndex
-                      ? null
-                      : () => _switchPlan(plans[index], index),
-            ),
-        ],
-      ),
-    );
-  }
-
   /// Fixed block and Add week controls frame the scrolling week tabs.
   Widget _buildWeekNavBar(Color accent) => SafeArea(
     top: false,
@@ -2519,299 +2432,4 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       onCreateBlock: _createBlock,
     ),
   );
-}
-
-class _PlanHeader extends StatelessWidget {
-  final WorkoutPlan plan;
-
-  /// The active plan's resolved identity-marker colour.
-  final Color color;
-  final String? heroTag;
-
-  const _PlanHeader({required this.plan, required this.color, this.heroTag});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          label: '${plan.name} plan marker',
-          child: Container(
-            width: 3,
-            height: 20,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: AppRadius.micro,
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Flexible(
-          child: PlanTitleHero(
-            tag: heroTag,
-            text: plan.name,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-            style: Theme.of(context).textTheme.headlineSmall!.copyWith(
-              color: textPrimaryColor(context),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Logs the workout. Labelled, because a bare check in a header reads as
-/// "save" as often as "finish".
-class _FinishButton extends StatelessWidget {
-  final bool compact;
-  final VoidCallback? onPressed;
-
-  const _FinishButton({required this.compact, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextButton.styleFrom(
-      foregroundColor: accentColor(context),
-      disabledForegroundColor: textSecondaryColor(context),
-      minimumSize: const Size(48, 48),
-      tapTargetSize: MaterialTapTargetSize.padded,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 0 : AppSpacing.md),
-      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-    );
-    const icon = Icon(LucideIcons.check, size: 18);
-    return Tooltip(
-      message: 'Finish workout',
-      child: Semantics(
-        button: true,
-        label: 'Finish workout',
-        enabled: onPressed != null,
-        onTap: onPressed,
-        excludeSemantics: true,
-        child:
-            compact
-                ? TextButton(
-                  key: const ValueKey('finish-workout'),
-                  onPressed: onPressed,
-                  style: style,
-                  child: icon,
-                )
-                : TextButton.icon(
-                  key: const ValueKey('finish-workout'),
-                  onPressed: onPressed,
-                  style: style,
-                  icon: icon,
-                  label: const Text('Finish'),
-                ),
-      ),
-    );
-  }
-}
-
-/// Start, pause or resume the session clock. A fresh log gets the one
-/// labelled, filled action in the header, since Start is what it is waiting
-/// for. Once the clock has run the control shrinks to a square: filled to
-/// resume, outlined to pause, so Finish reads as the next move.
-class _TimerButton extends StatelessWidget {
-  final bool running;
-  final bool compact;
-  final VoidCallback? onPressed;
-
-  const _TimerButton({
-    required this.running,
-    required this.compact,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final filled = !running;
-    final style = TextButton.styleFrom(
-      foregroundColor: filled ? onAccentColor(context) : accentColor(context),
-      // The quiet header action is a neutral fill, not an outline.
-      backgroundColor:
-          filled ? accentFillColor(context) : controlFillColor(context),
-      disabledForegroundColor: textSecondaryColor(context),
-      disabledBackgroundColor: controlFillColor(context),
-      side: BorderSide.none,
-      minimumSize: compact ? const Size.square(40) : const Size(64, 36),
-      tapTargetSize: MaterialTapTargetSize.padded,
-      visualDensity: VisualDensity.standard,
-      padding:
-          compact
-              ? EdgeInsets.zero
-              : const EdgeInsets.only(
-                left: AppSpacing.md - AppSpacing.xxs,
-                right: AppSpacing.md + AppSpacing.xxs,
-              ),
-      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-    );
-    final icon = Icon(
-      running ? LucideIcons.pause : LucideIcons.play,
-      size: compact ? 18 : 16,
-    );
-    final label =
-        running
-            ? 'Pause workout'
-            : compact
-            ? 'Resume workout'
-            : 'Start workout';
-    if (compact) {
-      return Tooltip(
-        message: label,
-        child: Semantics(
-          button: true,
-          label: label,
-          enabled: onPressed != null,
-          onTap: onPressed,
-          excludeSemantics: true,
-          child: TextButton(onPressed: onPressed, style: style, child: icon),
-        ),
-      );
-    }
-    return Semantics(
-      button: true,
-      label: label,
-      child: TextButton.icon(
-        onPressed: onPressed,
-        style: style,
-        icon: icon,
-        label: const Text('Start'),
-      ),
-    );
-  }
-}
-
-/// The header's second line: where this log sits in the training block, then
-/// the session clock. Before Start there is nothing to time, so the clock is
-/// left out rather than reading 00:00 next to an untouched log.
-class _SessionMeta extends StatelessWidget {
-  final String label;
-  final WorkoutSession session;
-  final ValueListenable<DateTime> now;
-  final TextStyle timerStyle;
-
-  const _SessionMeta({
-    required this.label,
-    required this.session,
-    required this.now,
-    required this.timerStyle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall;
-    final where = Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-    final hasTime = session.hasStarted || (session.durationSeconds ?? 0) > 0;
-    if (!hasTime) return where;
-    const gap = AppSpacing.sm;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // The block and week come first: on a narrow phone the clock scales
-        // down a touch rather than cutting the week number off.
-        final painter = TextPainter(
-          text: TextSpan(text: label, style: style),
-          textScaler: MediaQuery.textScalerOf(context),
-          textDirection: Directionality.of(context),
-          maxLines: 1,
-        )..layout();
-        final labelWidth = painter.width;
-        painter.dispose();
-        final clockWidth = (constraints.maxWidth - labelWidth - gap).clamp(
-          constraints.maxWidth * .25,
-          constraints.maxWidth,
-        );
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Flexible(child: where),
-            const SizedBox(width: gap),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: clockWidth),
-              child: ValueListenableBuilder<DateTime>(
-                valueListenable: now,
-                builder:
-                    (context, now, _) => _SessionClock(
-                      elapsed: formatDuration(session.elapsedSeconds(now)),
-                      session: session,
-                      style: timerStyle,
-                    ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// The session clock, set inline after the block and week. It is read-only, so
-/// it gets no ground: a running clock leads with an accent dot in primary ink,
-/// a paused one with the pause glyph and a finished log with a timer, both in
-/// secondary ink.
-class _SessionClock extends StatelessWidget {
-  final String elapsed;
-  final WorkoutSession session;
-  final TextStyle style;
-
-  const _SessionClock({
-    required this.elapsed,
-    required this.session,
-    required this.style,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final running = session.isTimerRunning;
-    final accent = accentColor(context);
-    final ink =
-        running ? textPrimaryColor(context) : textSecondaryColor(context);
-    final glyphSize = MediaQuery.textScalerOf(context).scale(12);
-    final Widget glyph =
-        running
-            ? Container(
-              width: glyphSize / 2,
-              height: glyphSize / 2,
-              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-            )
-            : Icon(
-              session.isCompleted ? LucideIcons.timer : LucideIcons.pause,
-              size: glyphSize,
-              color: ink,
-            );
-    return Semantics(
-      label:
-          session.isCompleted
-              ? 'Recorded duration $elapsed'
-              : running
-              ? 'Elapsed time $elapsed'
-              : 'Paused at $elapsed',
-      // One text run, so the time sits on the subtitle's baseline.
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              WidgetSpan(alignment: PlaceholderAlignment.middle, child: glyph),
-              const WidgetSpan(
-                child: SizedBox(width: AppSpacing.xs + AppSpacing.xxs),
-              ),
-              TextSpan(text: elapsed),
-            ],
-          ),
-          key: const ValueKey('workout_elapsed_time'),
-          maxLines: 1,
-          style: style.copyWith(color: ink),
-        ),
-      ),
-    );
-  }
 }
