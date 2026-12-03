@@ -36,7 +36,8 @@ def definitions():
     order they apply: (file, (schema, name), body)."""
     found = []
     for file in sorted(f for f in os.listdir(MIGRATIONS) if f.endswith('.sql')):
-        with open(os.path.join(MIGRATIONS, file), encoding='utf-8') as source:
+        # newline='' keeps the file's line endings, as psql sends them.
+        with open(os.path.join(MIGRATIONS, file), encoding='utf-8', newline='') as source:
             text = source.read()
         for match in DEFINITION.finditer(text):
             key = (match['schema'].lower(), match['name'].lower())
