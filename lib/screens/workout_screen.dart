@@ -37,7 +37,6 @@ import '../theme/spacing.dart';
 import '../utils/format.dart';
 import '../utils/haptics.dart';
 import '../utils/set_history.dart';
-import '../utils/workout_context.dart';
 import '../widgets/app_header.dart';
 import '../widgets/exercise_picker_sheet.dart';
 import '../widgets/exercise_rename_dialog.dart';
@@ -50,6 +49,7 @@ import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/training_block_dialogs.dart';
 import '../widgets/workout/training_block_strip.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
+import '../widgets/workout/workout_confirm_dialogs.dart';
 import '../widgets/workout/workout_dialogs.dart';
 import '../widgets/workout/workout_exercise_list.dart';
 import '../widgets/workout/workout_header.dart';
@@ -705,29 +705,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (!mounted) return;
     while (other != null) {
       final conflict = other;
-      final switchWorkout = await showAppDialog<bool>(
-        context: context,
-        builder:
-            (dialogContext) => AlertDialog(
-              title: const Text('Start this workout?'),
-              content: Text(
-                '${conflict.planName}, ${workoutContext(conflict)} still has a saved '
-                'running timer. Pause it and start this workout? '
-                'Its sets will be kept.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  child: const Text('Pause and start'),
-                ),
-              ],
-            ),
+      final switchWorkout = await WorkoutConfirmDialogs.pauseOtherAndStart(
+        context,
+        conflict,
       );
-      if (switchWorkout != true || !mounted) return;
+      if (!switchWorkout || !mounted) return;
       // Read again after the dialog so a notification action or sync cannot
       // make us write an older copy of the other workout's sets.
       final latest = HiveService.getSessionById(conflict.id!);
@@ -855,27 +837,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       _confirmingFinish = true;
     });
     try {
-      final confirmed = await showAppDialog<bool>(
-        context: context,
-        builder:
-            (dialogContext) => AlertDialog(
-              title: const Text('Log workout?'),
-              content: Text(
-                'Record this workout with a duration of $duration?',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  child: const Text('Log workout'),
-                ),
-              ],
-            ),
+      final confirmed = await WorkoutConfirmDialogs.logWorkout(
+        context,
+        duration: duration,
       );
-      if (confirmed != true || !mounted) {
+      if (!confirmed || !mounted) {
         await WorkoutTimerNotificationService.instance.acknowledgeStop();
         return;
       }
@@ -928,40 +894,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
   }
 
-  Future<bool> _confirmDiscard(WorkoutSession draft) async {
-    final duration = formatDuration(draft.elapsedSeconds());
-    return await showAppDialog<bool>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                title: const Text('Discard workout?'),
-                content: Text(
-                  'Entered sets and $duration of elapsed time will be removed. '
-                  'This workout will not affect history or personal records.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: errorColor(context),
-                      foregroundColor: onColor(errorColor(context)),
-                    ),
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                    child: const Text('Discard'),
-                  ),
-                ],
-              ),
-        ) ??
-        false;
-  }
-
   Future<void> _discardCurrentWorkout() async {
     if (_timerAction != null || _isNavigating || _isSaving) return;
     final draft = _getOrCreateSession();
-    if (draft.isCompleted || !await _confirmDiscard(draft) || !mounted) return;
+    if (draft.isCompleted) return;
+    if (!await WorkoutConfirmDialogs.discard(context, draft) || !mounted) {
+      return;
+    }
     _ticker?.cancel();
     _ticker = null;
     if (draft.id != null) {
@@ -1661,27 +1600,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final session = _getOrCreateSession();
     final revision = _progress?.revision;
     if (revision == null) return;
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder:
-          (dialog) => AlertDialog(
-            title: const Text('Continue from this workout?'),
-            content: const Text(
-              'Keep this completed log and choose the next supplied week.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Continue'),
-              ),
-            ],
-          ),
-    );
-    if (confirmed != true || !mounted) return;
+    final confirmed = await WorkoutConfirmDialogs.continueCompleted(context);
+    if (!confirmed || !mounted) return;
     try {
       await _progression.continueCompleted(
         sessionId: session.id!,
