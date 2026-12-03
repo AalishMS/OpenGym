@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import '../services/exercise_catalog.dart';
 import '../data/plan_colors.dart';
 import '../models/exercise.dart';
-import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../navigation/app_navigation_observer.dart';
@@ -34,9 +33,6 @@ import '../widgets/workout/exercise_reorder.dart';
 import '../widgets/workout/plan_swipe_region.dart';
 import '../widgets/workout/plan_switch_motion.dart';
 import '../widgets/workout/set_entry_table.dart';
-import '../widgets/workout/training_block_dialogs.dart';
-import '../widgets/workout/training_block_strip.dart';
-import '../widgets/workout/training_boundary_prompt.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
 import '../widgets/workout/workout_confirm_dialogs.dart';
 import '../widgets/workout/workout_dialogs.dart';
@@ -44,6 +40,7 @@ import '../widgets/workout/workout_exercise_list.dart';
 import '../widgets/workout/workout_header.dart';
 import '../widgets/workout/workout_header_actions.dart';
 import '../widgets/workout/workout_save_status.dart';
+import '../widgets/workout/workout_week_actions.dart';
 import '../widgets/workout/workout_time_dialog.dart';
 import 'workout_summary_screen.dart';
 
@@ -70,7 +67,10 @@ class WorkoutScreen extends StatefulWidget {
 }
 
 class _WorkoutScreenState extends State<WorkoutScreen>
-    with TickerProviderStateMixin, AppRouteParticipant<WorkoutScreen>
+    with
+        TickerProviderStateMixin,
+        AppRouteParticipant<WorkoutScreen>,
+        WorkoutWeekActions<WorkoutScreen>
     implements WorkoutNavigationTarget {
   @override
   Future<void> leaveRoute() => _handleBack();
@@ -98,7 +98,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   /// The workout's state and the writes that change it.
   late final WorkoutController _c;
-  bool _boundaryShowing = false;
+
+  @override
+  WorkoutController get workout => _c;
 
   /// The last save error shown, kept while its line folds away.
   String? _shownSaveError;
@@ -508,201 +510,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       if (!await _c.replayProgress()) return;
       if (!widget.showLogConfirmationOnOpen &&
           (widget.destination?.isActive ?? true)) {
-        await _maybeBoundaryPrompt();
+        await maybeBoundaryPrompt();
       }
     } catch (_) {
       if (mounted) _c.progressFailed();
-    }
-  }
-
-  Future<void> _createBlock() async {
-    final result = await TrainingBlockDialogs.create(
-      context,
-      onSave: _c.createBlock,
-    );
-    if (result == null || !mounted) return;
-    final first = _c.weeksByBlock[result.id]?.firstOrNull;
-    if (first != null) await _c.selectWeek(first.id);
-  }
-
-  /// The plus always answers. At a finished block it opens the boundary
-  /// choices, going to the finished week first if another one is on screen;
-  /// before that it says which log unlocks the next week.
-  Future<void> _addWeek(String blockId) async {
-    final progress = _c.progress;
-    final active = progress == null ? null : _c.weekById[progress.activeWeekId];
-    if (progress == null || active == null || !_c.weeks.contains(active.id)) {
-      _showWeekMessage('Weeks unlock as you log workouts.');
-      return;
-    }
-    if (progress.state != WorkoutProgressState.awaitingBoundary) {
-      _explainLockedWeeks(active);
-      return;
-    }
-    if (active.id != _c.currentWeek) {
-      await _c.selectWeek(active.id);
-      if (!mounted || active.id != _c.currentWeek) return;
-    } else if (!await _c.autoSave() || !mounted) {
-      return;
-    }
-    await _maybeBoundaryPrompt();
-  }
-
-  void _explainLockedWeeks(TrainingWeek active) {
-    final number = active.number;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(_c.lockedWeeksMessage(active)),
-          action:
-              active.id == _c.currentWeek
-                  ? null
-                  : SnackBarAction(
-                    label: 'Go to Week $number',
-                    textColor: accentColor(context),
-                    onPressed: () => _c.selectWeek(active.id),
-                  ),
-        ),
-      );
-  }
-
-  Future<void> _editBlock(String blockId) async {
-    final block = _c.blocks.where((b) => b.id == blockId).firstOrNull;
-    if (block == null) return;
-    final splitId = widget.plan.splitId!;
-    final lifecycle = TrainingBlockLifecycle.of(
-      _c.structure,
-      splitId: splitId,
-      delete: (block) => _c.deleteBlock(block.id),
-    );
-    final lifecycleOn = lifecycle.available();
-    final blocker = lifecycleOn ? lifecycle.deleteBlocker(block) : null;
-    final viewed = _c.weeks.isEmpty ? null : _c.currentWeek;
-    final result = await TrainingBlockDialogs.edit(
-      context,
-      block,
-      currentWeekCount: trainingBlockLength(
-        block,
-        _c.training.weeksByBlock[blockId] ?? const <TrainingWeek>[],
-      ),
-      minimumWeekCount: lifecycleOn ? lifecycle.minimumWeekCount(block) : null,
-      onSave: (name, count) => _c.updateBlock(blockId, name, count),
-      onDelete: lifecycleOn ? () => lifecycle.delete(block) : null,
-      deleteUnavailableReason:
-          blocker == null ? null : TrainingBlockDialogs.blockerMessage(blocker),
-    );
-    if (!mounted || result is! TrainingBlockDeleted) return;
-    _c.forgetViewedWeek(blockId);
-    // A workout can view a block other than the one its progress is in. When
-    // that block is deleted, return to the workout's active week.
-    if (viewed != null && !_c.weeks.contains(viewed)) _c.selectProgress();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('${result.name} deleted')));
-  }
-
-  Future<void> _reorderBlocks() => TrainingBlockDialogs.reorder(
-    context,
-    _c.blocks,
-    onSave: _c.reorderBlocks,
-  );
-
-  void _showWeekActions(String weekId) {
-    final week = _c.weekById[weekId];
-    if (week == null) return;
-    WorkoutDialogs.showWeekActions(
-      context,
-      week: week.number,
-      blockName: _c.blocks.firstWhere((b) => b.id == week.blockId).name,
-      onDelete: () => _deleteWeek(weekId),
-    );
-  }
-
-  void _showWeekMessage(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
-
-  /// Deletes this workout's logs in a week and hides its tab. The week itself
-  /// is shared across the split, so other workouts keep theirs.
-  Future<void> _deleteWeek(String weekId) async {
-    final planId = widget.plan.id;
-    if (planId == null || _c.timerAction != null || _c.isNavigating) return;
-    // An autosave still in flight would write the week back after the delete.
-    final pendingSave = _c.pendingSave;
-    if (pendingSave != null) await pendingSave;
-    if (!mounted) return;
-    final deletion = _c.checkWeekDeletion(planId, weekId);
-    if (deletion == null) return;
-    if (deletion.blocked case final reason?) {
-      _showWeekMessage(reason);
-      return;
-    }
-    if (deletion.needsConfirmation) {
-      final confirmed = await WorkoutDialogs.showDeleteWeekDialog(
-        context,
-        week: deletion.week.number,
-        logged: deletion.sessions.any((s) => s.isCompleted),
-      );
-      if (!confirmed || !mounted) return;
-    }
-    // Drop the deleted draft's edits so they can't be saved back.
-    if (deletion.selected) _c.dropDraftEdits();
-    try {
-      await _c.removeWeek(planId, weekId);
-    } catch (_) {
-      if (mounted) _showWeekMessage("Couldn't delete the week. Try again.");
-      return;
-    }
-    if (!mounted) return;
-    // A block left with no reached weeks still offers its first week as a
-    // browsing entry, so the deleted tab can survive the reload. Follow
-    // progress instead of leaving the deleted week on screen.
-    if (deletion.selected) _c.selectProgress();
-    await _c.settleRemovedWeek(deletion);
-  }
-
-  Future<void> _continueCompleted() async {
-    final session = _c.currentSession();
-    final revision = _c.progress?.revision;
-    if (revision == null) return;
-    final confirmed = await WorkoutConfirmDialogs.continueCompleted(context);
-    if (!confirmed || !mounted) return;
-    try {
-      await _c.continueCompleted(session, revision);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Training progress changed. Open the workout again.'),
-          ),
-        );
-      }
-    }
-  }
-
-  /// Offers where the plan goes next once its block's last week is logged.
-  Future<void> _maybeBoundaryPrompt() async {
-    if (!mounted ||
-        _c.weeks.isEmpty ||
-        _boundaryShowing ||
-        _c.progress?.state != WorkoutProgressState.awaitingBoundary ||
-        _c.progress?.activeWeekId != _c.currentWeek) {
-      return;
-    }
-    _boundaryShowing = true;
-    final revision = _c.progress!.revision;
-    try {
-      await showAppSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder:
-            (sheet) =>
-                TrainingBoundaryPrompt(controller: _c, revision: revision),
-      );
-    } finally {
-      _boundaryShowing = false;
     }
   }
 
@@ -928,7 +739,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       onSelect: _switchPlan,
                     ),
           ),
-          bottomNavigationBar: _buildWeekNavBar(accent),
+          bottomNavigationBar: buildWeekBar(),
           body: Column(
             children: [
               if (_c.progressError)
@@ -950,13 +761,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         icon: LucideIcons.flagTriangleRight,
                         message: 'Block complete.',
                         actionLabel: 'Choose next week',
-                        onAction: _maybeBoundaryPrompt,
+                        onAction: maybeBoundaryPrompt,
                       )
                       : TrainingProgressNotice(
                         icon: LucideIcons.circleCheck,
                         message: 'Workout logged.',
                         actionLabel: 'Continue',
-                        onAction: _continueCompleted,
+                        onAction: continueCompleted,
                       ),
                 ),
 
@@ -1017,24 +828,4 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       ),
     );
   }
-
-  /// Fixed block and Add week controls frame the scrolling week tabs.
-  Widget _buildWeekNavBar(Color accent) => SafeArea(
-    top: false,
-    child: TrainingBlockStrip(
-      blocks: _c.blocks,
-      weeksByBlock: _c.weeksByBlock,
-      selectedWeekId: _c.currentWeek,
-      enabled: !_c.isSaving && !_c.isNavigating && _c.timerAction == null,
-      canAddWeek: _c.canAddWeek,
-      activeWeekId: _c.progress?.activeWeekId,
-      onSelectWeek: _c.selectWeek,
-      onSelectBlock: _c.selectBlock,
-      onEditBlock: _editBlock,
-      onReorderBlocks: _reorderBlocks,
-      onAddWeek: _addWeek,
-      onDeleteWeek: widget.plan.id == null ? null : _showWeekActions,
-      onCreateBlock: _createBlock,
-    ),
-  );
 }
