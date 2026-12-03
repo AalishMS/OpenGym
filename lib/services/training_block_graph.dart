@@ -238,10 +238,16 @@ class TrainingBlockGraph {
     );
   }
 
+  /// Checks the graph is whole. [enforceSplitLimit] also refuses more than
+  /// five live splits, as a backup must: the cache itself may hold one more
+  /// for a while (local splits adopted beside an account's own, or splits
+  /// made offline on two devices), since the server is what keeps an account
+  /// to five, and sync sets the extra one aside until a split is deleted.
   void validate({
     bool allowLegacyLinks = false,
     bool allowLiveChildrenOfDeletedParents = false,
     bool allowUnowned = false,
+    bool enforceSplitLimit = false,
   }) {
     void unique(Iterable<String?> ids, String label) {
       final values = ids.toList();
@@ -273,7 +279,7 @@ class TrainingBlockGraph {
     final blockMap = {for (final r in blocks) r.id: r};
     final weekMap = {for (final r in weeks) r.id: r};
     final liveSplits = splits.where((r) => r.deletedAt == null).toList();
-    if (liveSplits.length > 5 ||
+    if ((enforceSplitLimit && liveSplits.length > 5) ||
         liveSplits.map((s) => s.name.toLowerCase()).toSet().length !=
             liveSplits.length ||
         splits.any(

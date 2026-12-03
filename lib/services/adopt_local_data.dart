@@ -1,9 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/split.dart';
 import '../models/split_preference.dart';
 import 'account_set_aside.dart';
 import 'coach/coach_key_store.dart';
@@ -12,7 +9,6 @@ import 'exercise_name_adoption.dart';
 import 'hive_service.dart';
 import 'local_only_mode.dart';
 import 'supabase_service.dart';
-import 'split_install_target.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
 import 'training_block_migration.dart';
@@ -50,47 +46,10 @@ class AdoptLocalData {
   static String? _syncingUserId;
   static Future<void>? _backgroundSync;
 
-  /// The names of the current account's splits that wait on this device for
-  /// room (see [WaitingSplits]). Empty with nothing waiting.
-  static final ValueNotifier<List<String>> waitingSplits =
-      ValueNotifier<List<String>>(const []);
-
-  static String? _adoptionNotice;
-
   /// Runs in a handover between setting rows aside and removing them, where
   /// a save from a closing screen can land. Tests only.
   @visibleForTesting
   static Future<void> Function()? debugAfterSetAside;
-
-  /// A line for the person about the adoption the last preparation did, once:
-  /// splits from this device that wait for room in the account. Null when
-  /// everything was adopted.
-  static String? takeAdoptionNotice() {
-    final notice = _adoptionNotice;
-    _adoptionNotice = null;
-    return notice;
-  }
-
-  /// The account's live split ids on the server, or null when the server
-  /// can't be asked. Replaced in tests.
-  @visibleForTesting
-  static Future<Set<String>?> Function(String userId) accountSplitIds =
-      _serverSplitIds;
-
-  static Future<Set<String>?> _serverSplitIds(String userId) async {
-    try {
-      final rows = await SupabaseService.client
-          .from('splits')
-          .select('id')
-          .eq('user_id', userId)
-          .isFilter('deleted_at', null)
-          .timeout(const Duration(seconds: 10));
-      return {for (final row in rows) row['id'] as String};
-    } catch (error) {
-      debugPrint('Split count not read: ${error.runtimeType}');
-      return null;
-    }
-  }
 
   static bool get isPreparedForCurrentUser {
     final userId = SupabaseService.currentUserId;
@@ -124,7 +83,6 @@ class AdoptLocalData {
   /// over first, so local-only use never sees it.
   static Future<void> prepareLocalOnly() async {
     _preparedUserId = null;
-    waitingSplits.value = const [];
     await SyncService.instance.runExclusiveLocalMutation(() async {
       final prefs = await SharedPreferences.getInstance();
       final lastUser = prefs.getString(_lastUserKey);
@@ -191,7 +149,6 @@ class AdoptLocalData {
           preferenceUserIds: local.preferences.map((p) => p.userId),
         );
       }
-      await _moveCoachKey(userId);
     }
     await TrainingBlockRestore().recover(ownerId: userId);
     await prefs.setString(_lastUserKey, userId);
@@ -202,9 +159,12 @@ class AdoptLocalData {
     final adoptedKey = 'adopted_$userId';
     final isFirstAdoption = prefs.getBool(adoptedKey) != true;
     final adopting = isFirstAdoption || unowned;
-    // Before the local active split is adopted, so a split that has to wait
-    // isn't made the account's active one.
-    if (adopting) await _fitLocalSplits(userId);
+    if (adopting) {
+      // On a sign-in resumed after the app stopped, too: moving is
+      // idempotent.
+      await _moveCoachKey(userId);
+      await _dropDeletedLocalSplits();
+    }
     await _adoptLocalPreference(userId);
 
     await HiveService.ensureSplitWorkspace(
@@ -230,7 +190,56 @@ class AdoptLocalData {
     if (adopting) await TrainingBlockRestore().removeOwnerRecovery(null);
     await ExerciseNameAdoption.run(userId: userId);
     await LocalOnlyMode.end();
-    await _publishWaiting(userId);
+  }
+
+  /// Splits deleted in local-only use never reached any server, so neither
+  /// did anything in them. Adopted, their tombstones would upload children of
+  /// a split the server has never had, which it refuses. They leave the
+  /// device instead, with every row under them.
+  static Future<void> _dropDeletedLocalSplits() async {
+    final ids = {
+      for (final s in HiveService.getAllSplitsRaw())
+        if (s.userId == null && s.deletedAt != null) s.id,
+    };
+    if (ids.isEmpty) return;
+    bool under(String? splitId) => ids.contains(splitId);
+    await HiveService.removeRowsRaw(
+      TrainingBlockGraph(
+        ownerId: null,
+        splits: [
+          for (final r in HiveService.getAllSplitsRaw())
+            if (ids.contains(r.id)) r,
+        ],
+        plans: [
+          for (final r in HiveService.getAllPlansRaw())
+            if (under(r.splitId)) r,
+        ],
+        sessions: [
+          for (final r in HiveService.getAllSessionsRaw())
+            if (under(r.splitId)) r,
+        ],
+        blocks: [
+          for (final r in HiveService.getAllTrainingBlocksRaw())
+            if (under(r.splitId)) r,
+        ],
+        weeks: [
+          for (final r in HiveService.getAllTrainingWeeksRaw())
+            if (under(r.splitId)) r,
+        ],
+        progress: [
+          for (final r in HiveService.getAllWorkoutProgressRaw())
+            if (under(r.splitId)) r,
+        ],
+      ),
+    );
+  }
+
+  static Future<void> _deleteCoachKey(String userId) async {
+    try {
+      await CoachKeySlots.deleteFor(userId);
+    } catch (error) {
+      debugPrint('Coach key not removed: ${error.runtimeType}');
+    }
   }
 
   /// Signing in from local-only use brings the Coach key along, so it isn't
@@ -242,287 +251,6 @@ class AdoptLocalData {
     } catch (error) {
       debugPrint('Coach key not moved: ${error.runtimeType}');
     }
-  }
-
-  /// An account holds at most [kMaxSplits] live splits, and the server
-  /// refuses one more, which would leave it and everything in it unsynced.
-  /// So the device's own splits are adopted only as far as the account has
-  /// room: the active one first, then those with plans or workouts, then the
-  /// oldest. The rest wait on this device, whole and still unsynced, owned by
-  /// the account ([WaitingSplits]), and come back once there is room
-  /// ([bringBackWaitingSplits]).
-  ///
-  /// The room is the server's count, asked here, inside the mutation gate, so
-  /// no sync can upload an adopted split first. When the server can't be
-  /// asked, every split waits: nothing is adopted blind, and the first sync
-  /// that pulls the account's splits brings back what fits.
-  static Future<void> _fitLocalSplits(String userId) async {
-    final local = [
-      for (final s in HiveService.getSplits())
-        if (s.userId == null) s,
-    ];
-    if (local.isEmpty) return;
-    final server = await accountSplitIds(userId);
-    final List<Split> waiting;
-    if (server == null) {
-      waiting = local;
-      _adoptionNotice =
-          'Your splits from this device are added to your account at the '
-          'next sync.';
-    } else {
-      final taken = {
-        ...server,
-        for (final s in HiveService.getSplits())
-          if (s.userId == userId) s.id,
-      };
-      final room = math.max(0, kMaxSplits - taken.length);
-      waiting = _adoptionOrder(local).skip(room).toList();
-      if (waiting.isNotEmpty) {
-        final count = waiting.length;
-        _adoptionNotice =
-            '$count ${count == 1 ? 'split is' : 'splits are'} kept on this '
-            'device: your account holds at most $kMaxSplits. Delete a split '
-            'to make room.';
-      }
-    }
-    if (waiting.isEmpty) return;
-    final ids = {for (final s in waiting) s.id};
-    final rows = TrainingBlockGraph(
-      ownerId: null,
-      splits: [
-        for (final s in HiveService.getAllSplitsRaw())
-          if (ids.contains(s.id)) s,
-      ],
-      plans: [
-        for (final r in HiveService.getAllPlansRaw())
-          if (ids.contains(r.splitId)) r,
-      ],
-      sessions: [
-        for (final r in HiveService.getAllSessionsRaw())
-          if (ids.contains(r.splitId)) r,
-      ],
-      blocks: [
-        for (final r in HiveService.getAllTrainingBlocksRaw())
-          if (ids.contains(r.splitId)) r,
-      ],
-      weeks: [
-        for (final r in HiveService.getAllTrainingWeeksRaw())
-          if (ids.contains(r.splitId)) r,
-      ],
-      progress: [
-        for (final r in HiveService.getAllWorkoutProgressRaw())
-          if (ids.contains(r.splitId)) r,
-      ],
-    );
-    // Saved before the rows leave the cache: stopped in between, the next
-    // preparation finds them in both places and this runs again.
-    await WaitingSplits.save(
-      SetAsideCopy(graph: _unsynced(rows.ownedBy(userId)), preferences: []),
-    );
-    await HiveService.removeRowsRaw(rows);
-  }
-
-  /// Every row of [graph] marked for upload: none of it is on the server.
-  static TrainingBlockGraph _unsynced(TrainingBlockGraph graph) =>
-      graph.copyWith(
-        splits: [for (final r in graph.splits) r.copyWith(dirty: true)],
-        plans: [for (final r in graph.plans) r.copyWith(dirty: true)],
-        sessions: [for (final r in graph.sessions) r.copyWith(dirty: true)],
-        blocks: [for (final r in graph.blocks) r.copyWith(dirty: true)],
-        weeks: [for (final r in graph.weeks) r.copyWith(dirty: true)],
-        progress: [for (final r in graph.progress) r.copyWith(dirty: true)],
-      );
-
-  /// The order local splits are adopted in when not all of them fit.
-  static List<Split> _adoptionOrder(List<Split> splits) {
-    final active =
-        HiveService.getSplitPreference(kLocalPreferenceKey)?.activeSplitId;
-    bool holdsWork(Split split) =>
-        HiveService.getPlans(splitId: split.id).isNotEmpty ||
-        HiveService.getSessions(splitId: split.id).isNotEmpty;
-    int rank(Split split) =>
-        split.id == active
-            ? 0
-            : holdsWork(split)
-            ? 1
-            : 2;
-    return [...splits]..sort((a, b) {
-      final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : a.createdAt.compareTo(b.createdAt);
-    });
-  }
-
-  /// Puts back the current account's waiting splits, as many as it has room
-  /// for now. The room is counted in the cache, which holds the account's
-  /// splits once a sync has pulled them here (the splits pull cursor says
-  /// so, even when that sync failed later on); until then nothing comes
-  /// back. An untouched `My Split` of the account's gives up its place: one
-  /// synthesized while the cache was empty must not take a slot from the
-  /// person's own splits, or be a sixth the server refuses.
-  ///
-  /// Runs after each background sync and after a split is deleted. Never
-  /// throws: what doesn't come back keeps waiting.
-  static Future<void> bringBackWaitingSplits() async {
-    try {
-      final userId = SupabaseService.currentUserId;
-      if (userId == null) return;
-      var changed = false;
-      if (await WaitingSplits.exists(userId)) {
-        await SyncService.instance.runExclusiveLocalMutation(() async {
-          if (SupabaseService.currentUserId != userId) return;
-          changed = await _bringBack(userId);
-        });
-      }
-      await _publishWaiting(userId);
-      if (changed) SyncService.instance.notifyLocalChange();
-    } catch (error) {
-      debugPrint('Waiting splits not brought back: ${error.runtimeType}');
-    }
-  }
-
-  static Future<bool> _bringBack(String userId) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getString(_lastUserKey) != userId ||
-        prefs.getString('splits_last_pulled') == null) {
-      return false;
-    }
-    final copy = await WaitingSplits.read(userId);
-    if (copy == null) return false;
-    final graph = copy.graph;
-    final live = HiveService.getSplits();
-    final candidates =
-        graph.splits
-            .where(
-              (s) =>
-                  s.deletedAt == null && HiveService.getSplitById(s.id) == null,
-            )
-            .toList()
-          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    final placeholder =
-        live
-            .where((s) => SplitInstallTarget.isUntouchedDefault(s, userId))
-            .firstOrNull;
-    final room = kMaxSplits - live.length + (placeholder == null ? 0 : 1);
-    final coming = candidates.take(math.max(0, room)).toList();
-    final surplus = live.length > kMaxSplits;
-    if (coming.isEmpty && !(surplus && placeholder != null)) {
-      // Only what is still away keeps waiting.
-      await WaitingSplits.replace(userId, _remaining(copy));
-      return false;
-    }
-    // Splits deleted before they ever reached the account come along with
-    // the first that does, so nothing of theirs is left waiting.
-    final ids = {
-      for (final s in coming) s.id,
-      if (coming.isNotEmpty)
-        for (final s in graph.splits)
-          if (s.deletedAt != null) s.id,
-    };
-    for (final r in graph.splits.where((r) => ids.contains(r.id))) {
-      if (HiveService.getSplitById(r.id) == null) {
-        await HiveService.putSplitRaw(r.copyWith(dirty: true));
-      }
-    }
-    for (final r in graph.blocks.where((r) => ids.contains(r.splitId))) {
-      if (HiveService.getTrainingBlockById(r.id) == null) {
-        await HiveService.putTrainingBlockRaw(r.copyWith(dirty: true));
-      }
-    }
-    for (final r in graph.weeks.where((r) => ids.contains(r.splitId))) {
-      if (HiveService.getTrainingWeekById(r.id) == null) {
-        await HiveService.putTrainingWeekRaw(r.copyWith(dirty: true));
-      }
-    }
-    for (final r in graph.plans.where((r) => ids.contains(r.splitId))) {
-      if (HiveService.getPlanById(r.id!) == null) {
-        await HiveService.putPlanRaw(r.copyWith(dirty: true));
-      }
-    }
-    for (final r in graph.sessions.where((r) => ids.contains(r.splitId))) {
-      if (HiveService.getSessionById(r.id!) == null) {
-        await HiveService.putSessionRaw(r.copyWith(dirty: true));
-      }
-    }
-    for (final r in graph.progress.where((r) => ids.contains(r.splitId))) {
-      if (HiveService.getWorkoutProgressById(r.id) == null) {
-        await HiveService.putWorkoutProgressRaw(r.copyWith(dirty: true));
-      }
-    }
-    if (placeholder != null) {
-      await HiveService.softDeleteSplitUnderGate(
-        userId: userId,
-        splitId: placeholder.id,
-        replacementSplitId:
-            coming.firstOrNull?.id ??
-            live.firstWhere((s) => s.id != placeholder.id).id,
-      );
-    }
-    await HiveService.flushAllWorkoutData();
-    await TrainingBlockMigration().normalizeUnderGate(ownerId: userId);
-    await WaitingSplits.replace(userId, _remaining(copy));
-    return true;
-  }
-
-  /// [copy] without the splits now in the cache, and their rows.
-  static SetAsideCopy? _remaining(SetAsideCopy copy) {
-    final away = {
-      for (final s in copy.graph.splits)
-        if (HiveService.getSplitById(s.id) == null) s.id,
-    };
-    if (!copy.graph.splits.any(
-      (s) => s.deletedAt == null && away.contains(s.id),
-    )) {
-      return null;
-    }
-    final g = copy.graph;
-    return SetAsideCopy(
-      graph: g.copyWith(
-        splits: [
-          for (final r in g.splits)
-            if (away.contains(r.id)) r,
-        ],
-        plans: [
-          for (final r in g.plans)
-            if (away.contains(r.splitId)) r,
-        ],
-        sessions: [
-          for (final r in g.sessions)
-            if (away.contains(r.splitId)) r,
-        ],
-        blocks: [
-          for (final r in g.blocks)
-            if (away.contains(r.splitId)) r,
-        ],
-        weeks: [
-          for (final r in g.weeks)
-            if (away.contains(r.splitId)) r,
-        ],
-        progress: [
-          for (final r in g.progress)
-            if (away.contains(r.splitId)) r,
-        ],
-      ),
-      preferences: const [],
-    );
-  }
-
-  static Future<void> _publishWaiting(String userId) async {
-    final names = await _waitingNames(userId);
-    if (!listEquals(names, waitingSplits.value)) waitingSplits.value = names;
-  }
-
-  static Future<List<String>> _waitingNames(String userId) async {
-    final copy = await WaitingSplits.read(userId);
-    if (copy == null) return const [];
-    final splits =
-        copy.graph.splits
-            .where(
-              (s) =>
-                  s.deletedAt == null && HiveService.getSplitById(s.id) == null,
-            )
-            .toList()
-          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    return [for (final s in splits) s.name];
   }
 
   /// Gives unowned rows to [userId], and marks them for upload. The first
@@ -538,7 +266,7 @@ class AdoptLocalData {
       return everything || owner == null;
     }
 
-    final now = DateTime.now();
+    final now = SyncClock.now();
     for (final d in ExerciseCatalog.stored) {
       if (!adopts(d.userId)) continue;
       await ExerciseCatalog.put(d.copyWith(userId: userId, dirty: true));
@@ -657,6 +385,11 @@ class AdoptLocalData {
       );
     }
     await HiveService.clearTrainingOperations();
+    // The Coach key goes with the account's data, whether that was removed
+    // or set aside, on a sign-out or when another account or local-only use
+    // takes the device: it is a credential, and pasting it again is the way
+    // back.
+    await _deleteCoachKey(owner);
     // Last, so an interrupted handover runs again at the next preparation.
     await prefs.remove(_lastUserKey);
     _preparedUserId = null;
@@ -783,20 +516,8 @@ class AdoptLocalData {
       final prefs = await SharedPreferences.getInstance();
       final owner = prefs.getString(_lastUserKey) ?? userId;
       if (owner != null) await _handOver(owner, prefs);
-      waitingSplits.value = const [];
-      // The Coach key goes with the account's data, whether that was
-      // removed or set aside: it is a credential, and pasting it again is
-      // the way back.
-      for (final account in {
-        if (userId != null) userId,
-        if (owner != null) owner,
-      }) {
-        try {
-          await CoachKeySlots.deleteFor(account);
-        } catch (error) {
-          debugPrint('Coach key not removed: ${error.runtimeType}');
-        }
-      }
+      // The session's account, should the cache have been someone else's.
+      if (userId != null && userId != owner) await _deleteCoachKey(userId);
     });
   }
 
@@ -830,6 +551,5 @@ class AdoptLocalData {
         _backgroundSync = null;
       }
     }
-    await bringBackWaitingSplits();
   }
 }

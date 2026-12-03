@@ -24,11 +24,15 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/local_only_mode.dart';
 import 'package:gymapp/services/supabase_service.dart';
+import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/utils/split_identity.dart';
+import 'package:gymapp/widgets/splits/split_dialogs.dart'
+    show splitLimitMessage;
 
 import 'support/coach_keys.dart';
 import 'support/hive_test_harness.dart';
+import 'support/replica_api.dart' show ReplicaApi;
 
 const _uuid = Uuid();
 final _stamp = DateTime.utc(2026, 3, 1);
@@ -87,7 +91,8 @@ final String _proposal = jsonEncode({
 
 void main() {
   final storage = HiveTestHarness();
-  var account = '';
+  // The server: a replica of the REST API that answers every sync call.
+  late ReplicaApi api;
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -95,39 +100,27 @@ void main() {
       url: 'https://example.supabase.co',
       publishableKey: 'test-key',
       httpClient: MockClient((request) async {
-        if (request.url.path.endsWith('/user')) {
-          return http.Response(
-            jsonEncode({
-              'id': account,
-              'aud': 'authenticated',
-              'role': 'authenticated',
-              'email': 'person@example.com',
-              'created_at': '2026-01-01T00:00:00Z',
-              'app_metadata': <String, dynamic>{},
-              'user_metadata': <String, dynamic>{},
-            }),
-            200,
-          );
+        if (!request.url.path.startsWith('/rest/') &&
+            !request.url.path.endsWith('/user')) {
+          return http.Response('{}', 200, request: request);
         }
-        // The database is out of reach, so a sync leaves its work queued.
-        if (request.url.path.startsWith('/rest/')) {
-          return http.Response(
-            '{"message":"offline","code":"OFFLINE"}',
-            503,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        return http.Response('{}', 200);
+        final response = await api.handle(request);
+        return http.Response(
+          response.body,
+          response.statusCode,
+          headers: {'content-type': 'application/json', ...response.headers},
+          request: request,
+        );
       }),
     );
   });
   tearDownAll(() => Supabase.instance.dispose());
 
   setUp(() async {
+    api = ReplicaApi()..enforceSplitForeignKey = true;
+    SyncService.instance.forgetNegotiatedSchemas();
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    AdoptLocalData.accountSplitIds = (_) async => <String>{};
-    AdoptLocalData.takeAdoptionNotice();
     LocalOnlyMode.active.value = false;
     await storage.open(includeSplits: true);
   });
@@ -139,7 +132,7 @@ void main() {
   });
 
   Future<void> signIn(String userId) async {
-    account = userId;
+    api.userId = userId;
     await SupabaseService.auth.getSessionFromUrl(Uri.parse(_signInLink));
     expect(SupabaseService.currentUserId, userId);
   }
@@ -184,7 +177,7 @@ void main() {
       'Coach proposal; signing in adopts all of it, the active split and '
       'the Coach key', () async {
     await startLocalOnly();
-    final splits = SplitProvider(onSplitDeleted: () async {});
+    final splits = SplitProvider();
     addTearDown(splits.dispose);
     expect(splits.splits.single.userId, isNull);
 
@@ -203,7 +196,9 @@ void main() {
 
     await splits.createSplit('Temporary');
     final temporary = splits.activeSplitId!;
+    final temporaryPlan = await addPlan(temporary, 'Gone');
     await splits.deleteSplit(temporary, upper.id);
+    expect(HiveService.getPlanById(temporaryPlan)!.deletedAt, isNotNull);
     expect(splits.splits.map((s) => s.id), [installed.splitId, upper.id]);
     expect(splits.activeSplitId, upper.id);
     expect(HiveService.getSplitById(temporary)!.deletedAt, isNotNull);
@@ -261,8 +256,8 @@ void main() {
     await signIn(a);
     await AdoptLocalData.prepareLocalForUser(a);
 
-    // Every split, live or deleted, with everything in it, is the account's
-    // and waits to upload.
+    // Every live split, with everything in it, is the account's and waits to
+    // upload.
     expect(owners(), {a});
     expect(HiveService.getSplits().map((s) => s.id), [
       installed.splitId,
@@ -286,7 +281,16 @@ void main() {
       isTrue,
     );
     expect(ExerciseCatalog.getById(exerciseId)!.dirty, isTrue);
-    expect(HiveService.getSplitById(temporary)!.deletedAt, isNotNull);
+    // The split deleted on this device never reached a server, so it and
+    // everything in it leave rather than upload under a missing parent.
+    expect(HiveService.getSplitById(temporary), isNull);
+    expect(HiveService.getPlanById(temporaryPlan), isNull);
+    expect(
+      HiveService.getAllTrainingBlocksRaw().where(
+        (b) => b.splitId == temporary,
+      ),
+      isEmpty,
+    );
     // The active split carries over, and the local entry goes.
     expect(HiveService.getSplitPreference(a)!.activeSplitId, installed.splitId);
     expect(HiveService.getSplitPreference(kLocalPreferenceKey), isNull);
@@ -295,8 +299,17 @@ void main() {
     // The key moved to the account.
     expect(await storedKey(a), kTestCoachKey);
     expect(await storedKey(null), isNull);
-    expect(AdoptLocalData.takeAdoptionNotice(), isNull);
-    expect(await WaitingSplits.exists(a), isFalse);
+
+    // All of it uploads, with every parent before its children.
+    await SyncService.instance.syncNow();
+    expect(SyncService.instance.rejectedRows, isEmpty);
+    expect(SyncService.instance.status, SyncStatus.synced);
+    expect(api.tables['splits']!.map((r) => r['id']).toSet(), {
+      installed.splitId,
+      upper.id,
+    });
+    expect(api.byId('workout_sessions', sessionId), isNotNull);
+    expect(api.byId('workout_plans', temporaryPlan), isNull);
   });
 
   test('a key the account already has is kept over the device key', () async {
@@ -316,154 +329,182 @@ void main() {
     expect(await storedKey(null), isNull);
   });
 
+  /// Three local splits with a plan each, as local-only use makes them.
+  Future<List<Split>> threeLocalSplits() async {
+    await startLocalOnly();
+    final splits = SplitProvider();
+    addTearDown(splits.dispose);
+    await splits.renameSplit(splits.splits.single.id, 'Alpha');
+    await splits.createSplit('Bravo');
+    await splits.createSplit('Charlie');
+    for (final split in splits.splits) {
+      await addPlan(split.id, '${split.name} day');
+    }
+    return splits.splits;
+  }
+
+  /// [count] live splits of [a]'s on the server.
+  List<String> serverSplits(String a, int count) {
+    final ids = [for (var i = 0; i < count; i++) _uuid.v4()];
+    api.tables['splits'] = [
+      for (final (index, id) in ids.indexed)
+        {
+          'id': id,
+          'user_id': a,
+          'name': 'Server $index',
+          'created_at': _stamp.toIso8601String(),
+          'updated_at': _stamp.toIso8601String(),
+          'deleted_at': null,
+          'server_seq': _stamp.toIso8601String(),
+        },
+    ];
+    return ids;
+  }
+
+  test('nothing syncs between a sign-in and its preparation', () async {
+    final a = _uuid.v4();
+    await signIn(a);
+    final before = api.requests.length;
+    await SyncService.instance.syncNow();
+    expect(api.requests.length, before);
+    await AdoptLocalData.prepareLocalForUser(a);
+    await SyncService.instance.syncNow();
+    expect(api.requests.length, greaterThan(before));
+  });
+
   group('the split limit', () {
-    /// Three local splits with a plan each; the third is active.
-    Future<List<Split>> threeLocalSplits() async {
+    test('adopts every split; sync sets aside the one over the limit with '
+        'its children and says why, and uploads it once a split is '
+        'deleted', () async {
+      final local = await threeLocalSplits();
+      final a = _uuid.v4();
+      final server = serverSplits(a, 3);
+
+      await signIn(a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      // All three are adopted, with no question to the server.
+      expect(
+        HiveService.getSplits().map((s) => s.id).toSet(),
+        local.map((s) => s.id).toSet(),
+      );
+      expect(owners(), {a});
+
+      await SyncService.instance.syncNow();
+      final over = SyncService.instance.splitsOverLimit;
+      expect(over, hasLength(1));
+      final refused = over.single;
+      final name = HiveService.getSplitById(refused)!.name;
+      expect(
+        api.tables['splits']!.where((r) => r['deleted_at'] == null),
+        hasLength(5),
+      );
+      expect(api.byId('splits', refused), isNull);
+      // Its plan waits for it, without a request.
+      final plan = HiveService.getPlans(splitId: refused).single;
+      expect(
+        SyncService.instance.rejectedRows['workout_plans/${plan.id}'],
+        contains('Waits for splits/$refused'),
+      );
+      expect(api.byId('workout_plans', plan.id), isNull);
+      expect(SyncService.instance.status, SyncStatus.notAllSynced);
+      expect(
+        splitLimitMessage([name]),
+        'Your account allows 5 splits. Delete one to sync $name.',
+      );
+      final splits = SplitProvider();
+      addTearDown(splits.dispose);
+      expect(splits.isOverSplitLimit(refused), isTrue);
+      expect(splits.isOverSplitLimit(server.first), isFalse);
+      // Everything else of the account's uploaded.
+      for (final id in local.map((s) => s.id).where((id) => id != refused)) {
+        expect(api.byId('splits', id), isNotNull);
+      }
+
+      await splits.deleteSplit(server.first, local.first.id);
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(splits.isOverSplitLimit(refused), isFalse);
+      expect(api.byId('splits', refused)!['deleted_at'], isNull);
+      expect(api.byId('splits', server.first)!['deleted_at'], isNotNull);
+      expect(api.byId('workout_plans', plan.id), isNotNull);
+      expect(
+        (api.tables['training_blocks'] ?? []).where(
+          (b) => b['split_id'] == refused,
+        ),
+        isNotEmpty,
+      );
+      expect(SyncService.instance.status, SyncStatus.synced);
+    });
+
+    test('the My Split made while the cache was empty never uploads beside '
+        "the account's own splits", () async {
+      final a = _uuid.v4();
+      final server = serverSplits(a, 5);
       await startLocalOnly();
-      final splits = SplitProvider(onSplitDeleted: () async {});
-      addTearDown(splits.dispose);
-      await splits.renameSplit(splits.splits.single.id, 'Alpha');
-      await splits.createSplit('Bravo');
-      await splits.createSplit('Charlie');
-      for (final split in splits.splits) {
-        await addPlan(split.id, '${split.name} day');
-      }
-      return splits.splits;
-    }
-
-    /// What the first sync does to the cache: the account's own splits
-    /// arrive, and the splits pull cursor is set.
-    Future<void> pullAccountSplits(String a, Iterable<String> ids) async {
-      for (final (index, id) in ids.indexed) {
-        await HiveService.putSplitRaw(
-          Split(
-            id: id,
-            name: 'Server $index',
-            userId: a,
-            createdAt: _stamp,
-            updatedAt: _stamp,
-            dirty: false,
-          ),
-        );
-      }
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('splits_last_pulled', '1');
-    }
-
-    test('adopts what fits, keeps the rest whole on the device, and brings '
-        'it back once a split is deleted', () async {
-      final local = await threeLocalSplits();
-      final alpha = local[0], bravo = local[1], charlie = local[2];
-      final bravoPlan = HiveService.getPlans(splitId: bravo.id).single.id!;
-      final a = _uuid.v4();
-      final server = [for (var i = 0; i < 3; i++) _uuid.v4()];
-      AdoptLocalData.accountSplitIds = (_) async => server.toSet();
-
       await signIn(a);
       await AdoptLocalData.prepareLocalForUser(a);
+      final placeholder = HiveService.getSplits().single;
+      expect(placeholder.id, defaultSplitIdForUser(a));
+      expect(placeholder.updatedAt, isNull);
 
-      // Room for two: the active split, then the oldest.
-      expect(HiveService.getSplits().map((s) => s.id).toSet(), {
-        charlie.id,
-        alpha.id,
-      });
-      expect(owners(), {a});
-      expect(HiveService.getSplitById(bravo.id), isNull);
-      expect(HiveService.getPlanById(bravoPlan), isNull);
-      expect(HiveService.getSplitPreference(a)!.activeSplitId, charlie.id);
-      final waiting = (await WaitingSplits.read(a))!.graph;
-      expect(waiting.splits.map((s) => s.id), [bravo.id]);
-      expect(waiting.plans.single.id, bravoPlan);
-      expect(waiting.blocks, isNotEmpty);
-      expect(waiting.weeks, isNotEmpty);
-      for (final row in waiting.splits) {
-        expect(row.userId, a);
-        expect(row.dirty, isTrue);
-      }
-      for (final row in waiting.plans) {
-        expect(row.userId, a);
-        expect(row.dirty, isTrue);
-      }
-      expect(AdoptLocalData.waitingSplits.value, ['Bravo']);
-      expect(
-        AdoptLocalData.takeAdoptionNotice(),
-        '1 split is kept on this device: your account holds at most 5. '
-        'Delete a split to make room.',
-      );
-
-      // Nothing comes back before a sync has pulled the account's splits.
-      await AdoptLocalData.bringBackWaitingSplits();
-      expect(HiveService.getSplitById(bravo.id), isNull);
-
-      await pullAccountSplits(a, server);
-      await AdoptLocalData.bringBackWaitingSplits();
-      expect(HiveService.getSplits(), hasLength(5));
-      expect(HiveService.getSplitById(bravo.id), isNull);
-
-      final splits = SplitProvider(onSplitDeleted: () async {});
-      addTearDown(splits.dispose);
-      expect(splits.waitingSplitNames, ['Bravo']);
-      await splits.deleteSplit(server.first, charlie.id);
-      await AdoptLocalData.bringBackWaitingSplits();
-
-      final back = HiveService.getSplitById(bravo.id)!;
-      expect(back.userId, a);
-      expect(back.dirty, isTrue);
-      expect(HiveService.getPlanById(bravoPlan)!.dirty, isTrue);
-      expect(HiveService.getPlanById(bravoPlan)!.userId, a);
-      expect(HiveService.getSplits(), hasLength(5));
-      expect(await WaitingSplits.exists(a), isFalse);
-      expect(splits.waitingSplitNames, isEmpty);
-    });
-
-    test('when the server cannot be asked, adopts nothing blind and brings '
-        'everything back after the first pull, in place of the empty '
-        'default', () async {
-      final local = await threeLocalSplits();
-      final a = _uuid.v4();
-      AdoptLocalData.accountSplitIds = (_) async => null;
-
-      await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a);
-      expect(HiveService.getSplits().single.id, defaultSplitIdForUser(a));
-      expect(HiveService.getSplits().single.updatedAt, isNull);
-      expect(AdoptLocalData.waitingSplits.value, ['Alpha', 'Bravo', 'Charlie']);
-      expect(AdoptLocalData.takeAdoptionNotice(), isNotNull);
-
-      // The account had nothing: only its provisional default is here.
-      await pullAccountSplits(a, const []);
-      await AdoptLocalData.bringBackWaitingSplits();
-      expect(HiveService.getSplits().map((s) => s.id), local.map((s) => s.id));
-      expect(
-        HiveService.getSplitById(defaultSplitIdForUser(a))!.deletedAt,
-        isNotNull,
-      );
-      expect(owners(), {a});
-      expect(HiveService.getActiveSplitId(a), isIn(local.map((s) => s.id)));
-      expect(await WaitingSplits.exists(a), isFalse);
-      expect(AdoptLocalData.waitingSplits.value, isEmpty);
-    });
-
-    test('a full account keeps every local split waiting, and the empty '
-        'default made meanwhile gives up its place', () async {
-      await threeLocalSplits();
-      final a = _uuid.v4();
-      final server = [for (var i = 0; i < 5; i++) _uuid.v4()];
-      AdoptLocalData.accountSplitIds = (_) async => server.toSet();
-
-      await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a);
-      expect(HiveService.getSplits().single.id, defaultSplitIdForUser(a));
-      expect(AdoptLocalData.waitingSplits.value, hasLength(3));
-      expect(AdoptLocalData.takeAdoptionNotice(), contains('3 splits are'));
-
-      // The first sync pulls five splits beside the provisional default.
-      await pullAccountSplits(a, server);
-      expect(HiveService.getSplits(), hasLength(6));
-      await AdoptLocalData.bringBackWaitingSplits();
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(HiveService.getSplitById(placeholder.id), isNull);
       expect(HiveService.getSplits().map((s) => s.id).toSet(), server.toSet());
-      expect(AdoptLocalData.waitingSplits.value, hasLength(3));
+      expect(api.byId('splits', placeholder.id), isNull);
+      expect(server, contains(HiveService.getActiveSplitId(a)));
+      expect(SyncService.instance.status, SyncStatus.synced);
     });
+
+    test("a local split named like one of the account's is renamed, and "
+        'both sync', () async {
+      final local = await threeLocalSplits();
+      final a = _uuid.v4();
+      serverSplits(a, 1);
+      api.tables['splits']!.single['name'] = 'Bravo';
+      await signIn(a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(HiveService.getSplitById(local[1].id)!.name, 'Bravo (2)');
+      expect(api.byId('splits', local[1].id)!['name'], 'Bravo (2)');
+      expect(SyncService.instance.status, SyncStatus.synced);
+    });
+
+    test('an account with no splits keeps and uploads that My Split', () async {
+      final a = _uuid.v4();
+      await startLocalOnly();
+      await signIn(a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.rejectedRows, isEmpty);
+      expect(api.byId('splits', defaultSplitIdForUser(a)), isNotNull);
+    });
+  });
+
+  test('a split made and deleted before it ever uploaded sends nothing, and '
+      'blocks nothing', () async {
+    final a = _uuid.v4();
+    await signIn(a);
+    await AdoptLocalData.prepareLocalForUser(a);
+    await SyncService.instance.syncNow();
+    final splits = SplitProvider();
+    addTearDown(splits.dispose);
+    final kept = splits.activeSplitId!;
+
+    // Between two syncs: a new split with a plan, then deleted.
+    await splits.createSplit('Short lived');
+    final gone = splits.activeSplitId!;
+    final plan = await addPlan(gone, 'Gone day', owner: a);
+    await splits.deleteSplit(gone, kept);
+
+    await SyncService.instance.syncNow();
+    expect(SyncService.instance.rejectedRows, isEmpty);
+    expect(api.byId('splits', gone), isNull);
+    expect(api.byId('workout_plans', plan), isNull);
+    expect(HiveService.getPlanById(plan)!.dirty, isFalse);
+    expect(HiveService.getSplitById(gone)!.dirty, isFalse);
+    expect(SyncService.instance.status, SyncStatus.synced);
   });
 
   group('signing out', () {

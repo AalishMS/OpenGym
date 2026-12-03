@@ -316,14 +316,8 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
     context.read<SplitProvider>().loadSplits();
     context.read<WorkoutPlanProvider>().loadPlans();
     context.read<WorkoutSessionProvider>().loadSessions();
-    final notice = AdoptLocalData.takeAdoptionNotice();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(AdoptLocalData.syncInBackground());
-      if (notice != null && mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(notice)));
-      }
     });
   }
 

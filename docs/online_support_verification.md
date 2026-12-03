@@ -49,9 +49,12 @@ database. On a real installation and test accounts, check:
   device's data are present, the local active split is active, and the Coach
   key saved without an account works without pasting it again; a local split
   named like an existing one is renamed *My Split (2)*. With local splits that
-  don't fit (an account at four splits, three local ones): the snackbar says
-  how many are kept on the device, Manage splits names them, everything else
-  syncs, and deleting a split brings one back and uploads it.
+  don't fit (an account at four splits, three local ones): all three appear on
+  the device, the account row says *Your account allows 5 splits. Delete one
+  to sync <name>.*, Manage splits marks that split, everything else syncs, and
+  deleting a split lets the next sync upload it with its plans and workouts.
+  A split deleted in local-only use before signing in never reaches the
+  server.
 - Open a password-reset link while in local-only use, then cancel the reset:
   the app returns to local-only use and no local plan reached the account.
 - Sign out with everything synced: the device's Hive boxes and

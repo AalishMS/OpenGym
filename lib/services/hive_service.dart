@@ -1357,25 +1357,71 @@ class HiveService {
   }
 
   /// Takes [rows] off the device without leaving tombstones or scheduling a
-  /// sync. Only for account handover, where the rows belong to an account
+  /// sync. A row whose stored copy changed since [rows] were read stays. Only for account handover, where the rows belong to an account
   /// that no longer has the device.
   static Future<void> removeRowsRaw(
     TrainingBlockGraph rows, {
     Iterable<String> preferenceUserIds = const [],
   }) async {
-    await ExerciseCatalog.removeRaw(rows.exerciseDefinitions.map((r) => r.id));
-    await _splitsBox.deleteAll(rows.splits.map((r) => r.id));
-    await _plansBox.deleteAll(rows.plans.map((r) => r.id));
-    await _sessionsBox.deleteAll(rows.sessions.map((r) => r.id));
-    await Hive.box<TrainingBlock>(
-      trainingBlocksBox,
-    ).deleteAll(rows.blocks.map((r) => r.id));
-    await Hive.box<TrainingWeek>(
-      trainingWeeksBox,
-    ).deleteAll(rows.weeks.map((r) => r.id));
-    await Hive.box<WorkoutProgress>(
-      workoutProgressBox,
-    ).deleteAll(rows.progress.map((r) => r.id));
+    // Only rows still as they were read: a save that landed since (a
+    // closing workout screen, which takes no lock) stays for the next
+    // preparation to deal with, rather than vanishing unseen.
+    bool same(
+      Object? stored,
+      Object read,
+      DateTime? storedAt,
+      DateTime? readAt,
+      bool? storedDirty,
+      bool? readDirty,
+    ) =>
+        stored != null &&
+        (identical(stored, read) ||
+            (storedAt == readAt && storedDirty == readDirty));
+    await ExerciseCatalog.removeRaw([
+      for (final r in rows.exerciseDefinitions)
+        if (ExerciseCatalog.getById(r.id) case final d?
+            when same(d, r, d.updatedAt, r.updatedAt, d.dirty, r.dirty))
+          r.id,
+    ]);
+    await _splitsBox.deleteAll([
+      for (final r in rows.splits)
+        if (_splitsBox.get(r.id) case final v?
+            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+          r.id,
+    ]);
+    await _plansBox.deleteAll([
+      for (final r in rows.plans)
+        if (_plansBox.get(r.id) case final v?
+            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+          r.id,
+    ]);
+    await _sessionsBox.deleteAll([
+      for (final r in rows.sessions)
+        if (_sessionsBox.get(r.id) case final v?
+            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+          r.id,
+    ]);
+    final blocks = Hive.box<TrainingBlock>(trainingBlocksBox);
+    await blocks.deleteAll([
+      for (final r in rows.blocks)
+        if (blocks.get(r.id) case final v?
+            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+          r.id,
+    ]);
+    final weeks = Hive.box<TrainingWeek>(trainingWeeksBox);
+    await weeks.deleteAll([
+      for (final r in rows.weeks)
+        if (weeks.get(r.id) case final v?
+            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+          r.id,
+    ]);
+    final progress = Hive.box<WorkoutProgress>(workoutProgressBox);
+    await progress.deleteAll([
+      for (final r in rows.progress)
+        if (progress.get(r.id) case final v?
+            when same(v, r, v.updatedAt, r.updatedAt, v.dirty, r.dirty))
+          r.id,
+    ]);
     await _splitPreferencesBox.deleteAll(preferenceUserIds);
     await flushAllWorkoutData();
     // A delete is appended to the box file; compaction rewrites the file

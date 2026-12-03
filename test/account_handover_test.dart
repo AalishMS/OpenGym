@@ -17,6 +17,7 @@ import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/account_set_aside.dart';
 import 'package:gymapp/services/adopt_local_data.dart';
+import 'package:gymapp/services/coach/coach_key_store.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/local_only_mode.dart';
@@ -83,8 +84,6 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    // The account has no splits on the server unless a test says otherwise.
-    AdoptLocalData.accountSplitIds = (_) async => <String>{};
     LocalOnlyMode.active.value = false;
     await storage.open(includeSplits: true);
   });
@@ -644,6 +643,83 @@ void main() {
         await TrainingRecoverySnapshots.read(AccountSetAside.path(a)),
         'not a copy',
       );
+    });
+  });
+
+  test('a save of a row already in the cache that lands mid-handover is kept '
+      'for its account, never deleted unseen', () async {
+    final a = _uuid.v4();
+    await signIn(a);
+    final seeded = await seedAccount(a);
+    final edited = HiveService.getSessionById(
+      seeded.session,
+    )!.copyWith(dirty: true, updatedAt: _stamp.add(const Duration(days: 2)));
+    AdoptLocalData.debugAfterSetAside = () async {
+      AdoptLocalData.debugAfterSetAside = null;
+      await HiveService.putSessionRaw(edited);
+    };
+    await AdoptLocalData.signOut();
+    // The rest left; the edited workout stayed, still the account's.
+    expect(HiveService.getPlanById(seeded.plan), isNull);
+    final kept = HiveService.getSessionById(seeded.session)!;
+    expect(kept.userId, a);
+    expect(kept.updatedAt, edited.updatedAt);
+
+    await LocalOnlyMode.start();
+    await AdoptLocalData.prepareLocalOnly();
+    expect(HiveService.getSessionById(seeded.session), isNull);
+    final copy = await AccountSetAside.read(a);
+    final setAside = copy!.graph.sessions.singleWhere(
+      (s) => s.id == seeded.session,
+    );
+    expect(setAside.updatedAt, edited.updatedAt);
+    expect(setAside.dirty, isTrue);
+  });
+
+  group('the Coach key', () {
+    Future<String?> key(String? owner) =>
+        CoachKeySlots.storage.read(key: CoachKeySlots.nameFor(owner));
+
+    test('leaves with an account handed over without signing out', () async {
+      final a = _uuid.v4();
+      final b = _uuid.v4();
+      await seedAccount(a);
+      await CoachKeySlots.storage.write(
+        key: CoachKeySlots.nameFor(a),
+        value: 'key-a',
+      );
+      // A's session ended; B signs in on the device.
+      await AdoptLocalData.prepareLocalForUser(b);
+      expect(await key(a), isNull);
+
+      await CoachKeySlots.storage.write(
+        key: CoachKeySlots.nameFor(b),
+        value: 'key-b',
+      );
+      // B's session ended; local-only use takes the device.
+      await LocalOnlyMode.start();
+      await AdoptLocalData.prepareLocalOnly();
+      expect(await key(b), isNull);
+    });
+
+    test('moves on a sign-in resumed after the app stopped', () async {
+      final a = _uuid.v4();
+      await LocalOnlyMode.start();
+      await AdoptLocalData.prepareLocalOnly();
+      await CoachKeySlots.storage.write(
+        key: CoachKeySlots.nameFor(null),
+        value: 'device-key',
+      );
+      // The sign-in stopped once the cache was the account's, before the
+      // key moved.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('lastUserId', a);
+      await AdoptLocalData.prepareLocalForUser(a);
+      expect(await key(a), 'device-key');
+      expect(await key(null), isNull);
+      // And again changes nothing.
+      await AdoptLocalData.prepareLocalForUser(a);
+      expect(await key(a), 'device-key');
     });
   });
 }

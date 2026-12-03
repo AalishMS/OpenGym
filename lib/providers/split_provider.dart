@@ -7,7 +7,6 @@ import '../data/workout_presets.dart';
 import '../models/coach_proposal.dart';
 import '../models/split.dart';
 import '../repositories/split_repository.dart';
-import '../services/adopt_local_data.dart';
 import '../services/coach/coach_applier.dart';
 import '../services/split_install_target.dart';
 import '../services/supabase_service.dart';
@@ -26,7 +25,6 @@ class SplitProvider with ChangeNotifier {
   final String? Function() _userIdProvider;
   final WorkoutPresetInstaller _presetInstaller;
   final CoachApplier _coachApplier;
-  final Future<void> Function() _onSplitDeleted;
   List<Split> _splits = [];
   String? _activeSplitId;
   late final StreamSubscription<void> _syncSubscription;
@@ -36,10 +34,7 @@ class SplitProvider with ChangeNotifier {
     String? Function()? userIdProvider,
     WorkoutPresetInstaller? presetInstaller,
     CoachApplier? coachApplier,
-    Future<void> Function()? onSplitDeleted,
   }) : _repository = repository ?? SplitRepository(),
-       _onSplitDeleted =
-           onSplitDeleted ?? AdoptLocalData.bringBackWaitingSplits,
        _presetInstaller = presetInstaller ?? const WorkoutPresetInstaller(),
        _coachApplier = coachApplier ?? const CoachApplier(),
        _userIdProvider =
@@ -47,13 +42,14 @@ class SplitProvider with ChangeNotifier {
     _syncSubscription = SyncService.instance.changes.listen(
       (_) => loadSplits(),
     );
-    AdoptLocalData.waitingSplits.addListener(notifyListeners);
     loadSplits();
   }
 
-  /// Splits from local-only use that didn't fit in the account and wait on
-  /// this device for room, by name.
-  List<String> get waitingSplitNames => AdoptLocalData.waitingSplits.value;
+  /// Whether the server refused [splitId] because the account already has
+  /// [maxSplits] splits. It stays on this device, unsynced, with everything
+  /// in it, and uploads once a split is deleted.
+  bool isOverSplitLimit(String splitId) =>
+      SyncService.instance.splitsOverLimit.contains(splitId);
 
   List<Split> get splits => List.unmodifiable(_splits);
   String? get activeSplitId => _activeSplitId;
@@ -153,8 +149,6 @@ class SplitProvider with ChangeNotifier {
     );
     loadSplits();
     SyncService.instance.scheduleSync();
-    // The room may be what a split from this device was waiting for.
-    unawaited(_onSplitDeleted());
   }
 
   Future<PresetInstallResult> installPreset(WorkoutPreset preset) async {
@@ -189,7 +183,6 @@ class SplitProvider with ChangeNotifier {
   @override
   void dispose() {
     _syncSubscription.cancel();
-    AdoptLocalData.waitingSplits.removeListener(notifyListeners);
     super.dispose();
   }
 }

@@ -702,8 +702,10 @@ offline-only: it skips auth and opens the app shell directly.
 The cache holds one owner at a time: the account in `lastUserId`, or nobody.
 Nobody owns it in local-only use, in an offline-only build, or with data from
 before accounts. `AdoptLocalData` hands the cache from one owner to the next,
-under the exclusive mutation gate and without network calls, except the one
-split count an adoption asks for (below).
+under the exclusive mutation gate and without network calls. An account
+syncs only once its cache is prepared on this device (`_canSync` checks
+`AdoptLocalData.isPreparedForCurrentUser`): not between a sign-in and its
+preparation, and not under the password-reset screen.
 
 With no account the owner is null throughout: unowned splits, plans,
 workouts, blocks, weeks and progress, and an active split filed under the
@@ -741,25 +743,37 @@ account's), and the Coach from chat to review and apply.
   local workspace (no plans, workouts, custom exercises or splits of its own)
   is dropped rather than adopted, so signing in adds no empty split. The
   local active split becomes the account's when it has none on this device.
-  A successful preparation ends local-only use. A Coach key saved without an
-  account moves to the account's slot unless the account has one; either way
-  the device slot is emptied.
-- **The split limit.** The server takes at most five live splits per account
-  and refuses a sixth, which would leave it and everything in it unsynced. So
-  adoption asks the server, inside the mutation gate (no sync can upload
-  first), for the account's live split IDs, and adopts local splits only as
-  far as there is room: the local active split first, then splits holding
-  plans or workouts, then the oldest. The rest wait on the device, whole
-  (plans, workouts, blocks, weeks, progress), owned by the account and dirty,
-  in a per-account `WaitingSplits` copy stored like the set-aside copies, and
-  the app says how many and why (a snackbar once, and Manage splits by name).
-  If the server can't be asked, every local split waits rather than being
-  adopted blind. `bringBackWaitingSplits` runs after each background sync and
-  after a split is deleted: once a pull has brought the account's splits here
-  (the splits pull cursor is set), it puts back as many as the cache has room
-  for. An untouched `My Split` of the account's gives up its place to them,
-  including a provisional one synthesized while the cache was empty that
-  would otherwise be a sixth split the server refuses.
+  A successful preparation ends local-only use. Splits deleted in local-only
+  use, and every row under them, leave the device instead: they never reached
+  a server, and their tombstones would upload children of a parent the server
+  has never had. A Coach key saved without an account moves to the account's
+  slot unless the account has one; either way the device slot is emptied. The
+  move is idempotent and runs again on a sign-in resumed after the app
+  stopped.
+- **The split limit.** Adoption takes every local split, with no question to
+  the server. The server keeps at most five live splits per account
+  (`enforce_split_limit`) and refuses one more; sync sets that split aside
+  like any refused row, its children wait for it without a request, and
+  everything else uploads. `SyncService.splitsOverLimit` reads which splits
+  that refusal hit from `rejectedRows`, and the app says so plainly: the
+  account row reads *Your account allows 5 splits. Delete one to sync
+  <name>.*, and Manage splits marks that split. Deleting a split lets the next
+  sync upload it with its children (the capacity refusal first sends the
+  pending tombstone, `_releaseDeletedSplit`).
+- **Splits the server never had.** Splits are pulled in full on every sync, so
+  after that pull sync knows which ones the server has ever had. A dirty
+  deleted split it never had uploads nothing: it and every row under it are
+  marked synced. The `My Split` a sign-in makes while the cache is empty
+  (provisional: no edit stamp) stays only while the account has no other
+  split; once a pull has brought the account's own, an untouched one that
+  never uploaded leaves the device without anything being sent, and the
+  active choice moves to one of the account's splits. A split the server may
+  have is never touched. Then a split made here whose name the pull brought
+  too is renamed *My Split (2)*, as the server's duplicate-name refusal
+  would have it, so the cache keeps names unique. The cache may hold a sixth
+  live split meanwhile: the graph check (`TrainingBlockGraph.validate`) holds
+  the five-split limit only for backups (`enforceSplitLimit`), and creating a
+  split, installing a program and the Coach still stop at five.
 - **Signing out.** Settings → *Sign out* asks first, then runs a last sync
   (`syncBeforeSignOut`). If anything is still unsynced (offline, a failed
   sync, or an app that must update to sync), a dialog says how much and
@@ -767,16 +781,18 @@ account's), and the Coach from chat to review and apply.
   session and hands the cache over: the account's Hive rows, pull cursors,
   full-sync stamp, split-migration backups and recovery snapshots leave the
   device, and so does its Coach key, whether its data was removed or set
-  aside (a credential, pasted again after signing in). Splits waiting for
-  room stay, for that account. The login screen follows, and *Continue
-  without account* starts an empty local workspace.
+  aside (a credential, pasted again after signing in); the same happens when
+  another account or local-only use takes the device after a session ended.
+  The login screen follows, and *Continue without account* starts an empty
+  local workspace.
 - **Handover order.** The pull cursors, full-sync stamp and migration backups
   go first, so a handover the app stops in leaves no cursor trusting rows that
   are gone. An interrupted replacement or training operation of the account's
   is finished from its safety copy before the rows are read, and only then is
-  the safety copy removed. Rows leave by ID, exactly those just set aside,
-  never by clearing whole boxes: a save that lands meanwhile stays, still the
-  account's, and the next preparation sets it aside. `lastUserId` goes last.
+  the safety copy removed. Rows leave by ID, exactly those just set aside and
+  only while still as they were read, never by clearing whole boxes: a save
+  that lands meanwhile (a new row, or a new version of one already read)
+  stays, still the account's, and the next preparation sets it aside. `lastUserId` goes last.
   An account signing in over a cache with none of its splits runs the
   workspace check provisionally, so a synthesized `My Split` never renames
   the server's split or resets its active choice.

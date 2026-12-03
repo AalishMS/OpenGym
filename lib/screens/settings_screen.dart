@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../widgets/account/sign_out_dialogs.dart';
+import '../widgets/splits/split_dialogs.dart' show splitLimitMessage;
 import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/state_switcher.dart';
@@ -531,6 +532,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   /// The account's sync state, with *Retry* while there is work left to send.
+  /// The split limit, said plainly when it is why something didn't sync.
+  String? _splitLimitDetail(BuildContext context) {
+    final over = SyncService.instance.splitsOverLimit;
+    if (over.isEmpty) return null;
+    final names = [
+      for (final id in over)
+        if (HiveService.getSplitById(id) case final split?) split.name,
+    ];
+    return splitLimitMessage(names);
+  }
+
   Widget _buildSyncRow(BuildContext context) {
     final email = _signedInEmail();
     return StreamBuilder<void>(
@@ -543,13 +555,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SyncStatus.synced => 'Synced',
           SyncStatus.upgradeRequired => 'Update OpenGym to sync',
           SyncStatus.retryableError => "Couldn't sync, saved on this device",
-          SyncStatus.notAllSynced => switch (SyncService
-              .instance
-              .rejectedCount) {
-            1 => "1 change couldn't sync. Retry, or update OpenGym",
-            final count =>
-              "$count changes couldn't sync. Retry, or update OpenGym",
-          },
+          SyncStatus.notAllSynced =>
+            _splitLimitDetail(context) ??
+                switch (SyncService.instance.rejectedCount) {
+                  1 => "1 change couldn't sync. Retry, or update OpenGym",
+                  final count =>
+                    "$count changes couldn't sync. Retry, or update OpenGym",
+                },
         };
         final canRetry =
             status == SyncStatus.retryableError ||

@@ -289,28 +289,6 @@ abstract final class AccountSetAside {
   static Future<void> remove(String ownerId) => _store.remove(ownerId);
 }
 
-/// Splits that came from local-only use but didn't fit in the account: an
-/// account holds at most five live splits, and the server refuses a sixth.
-/// They wait here, owned by the account and still unsynced, and are put back
-/// once the account has room (see `AdoptLocalData.bringBackWaitingSplits`).
-/// Each is a whole split: its plans, workouts, blocks, weeks and progress.
-abstract final class WaitingSplits {
-  static const SetAsideStore _store = SetAsideStore('waiting-splits');
-
-  static Future<bool> exists(String ownerId) => _store.exists(ownerId);
-
-  static Future<SetAsideCopy?> read(String ownerId) => _store.read(ownerId);
-
-  static Future<void> save(SetAsideCopy copy) => _store.save(copy);
-
-  /// Replaces what waits for [ownerId] with [copy], or removes it when
-  /// [copy] holds no split.
-  static Future<void> replace(String ownerId, SetAsideCopy? copy) async {
-    await _store.remove(ownerId, onlyReadable: true);
-    if (copy != null && copy.graph.splits.isNotEmpty) await _store.save(copy);
-  }
-}
-
 /// Copies of an account's rows kept off the live cache, a few per owner.
 class SetAsideStore {
   const SetAsideStore(this.kind);

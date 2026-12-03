@@ -118,6 +118,8 @@ void main() {
   late DateTime serverClock;
 
   setUpAll(() async {
+    // These tests sync an account without preparing its cache first.
+    SyncService.requirePreparedAccount = false;
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://example.supabase.co',
