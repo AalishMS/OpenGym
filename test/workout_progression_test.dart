@@ -1,17 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:gymapp/models/completion_transition.dart';
-import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
 

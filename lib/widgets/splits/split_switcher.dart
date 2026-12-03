@@ -8,12 +8,12 @@ import 'package:provider/provider.dart';
 import '../../models/split.dart' as gym;
 import '../../providers/split_provider.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/radii.dart';
 import '../../theme/motion.dart';
+import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../motion/state_switcher.dart';
-import 'split_dialogs.dart';
 import 'preset_browser_dialog.dart';
+import 'split_dialogs.dart';
 
 class SplitSwitcher extends StatefulWidget {
   final ValueChanged<bool>? onMenuChanged;

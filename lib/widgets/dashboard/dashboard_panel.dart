@@ -73,7 +73,7 @@ class DashboardPanel extends StatelessWidget {
                                 )
                               else
                                 const SizedBox.shrink(),
-                              if (action != null) action!,
+                              ?action,
                             ],
                           ),
                         ],

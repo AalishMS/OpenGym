@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gymapp/main.dart' show loadIntroPending;
 import 'package:gymapp/screens/intro_screen.dart';
 import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('new installs keep the intro pending until completion', () async {

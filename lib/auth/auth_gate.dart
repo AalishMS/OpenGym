@@ -5,21 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../services/supabase_service.dart';
-import 'auth_error_message.dart';
-import 'data_preparation_failure.dart';
-import '../services/training_block_migration.dart';
-import '../services/adopt_local_data.dart';
-import '../services/local_only_mode.dart';
+
+import '../app_shell.dart';
+import '../providers/split_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
-import '../providers/split_provider.dart';
 import '../screens/login_screen.dart';
-import '../app_shell.dart';
+import '../services/adopt_local_data.dart';
+import '../services/local_only_mode.dart';
+import '../services/supabase_service.dart';
+import '../services/training_block_migration.dart';
 import '../theme/app_theme.dart';
 import '../widgets/floating_notice.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/surface_fade.dart';
+import 'auth_error_message.dart';
+import 'data_preparation_failure.dart';
 
 const String _kOfflineTitle = "You're offline";
 const String _kOfflineDetail =

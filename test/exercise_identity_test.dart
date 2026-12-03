@@ -1,12 +1,6 @@
 import 'dart:convert';
 
-import 'package:gymapp/services/adopt_local_data.dart';
-import 'package:gymapp/services/hive_service.dart';
-import 'package:gymapp/services/training_block_migration.dart';
-import 'package:gymapp/services/training_block_restore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gymapp/data/exercise_library.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_definition.dart';
@@ -17,15 +11,21 @@ import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/services/adopt_local_data.dart';
 import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/exercise_identity_migration.dart';
+import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/pr_tracking_service.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/services/training_block_graph.dart';
+import 'package:gymapp/services/training_block_migration.dart';
+import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/workout_session_initializer.dart';
 import 'package:gymapp/utils/set_history.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
 

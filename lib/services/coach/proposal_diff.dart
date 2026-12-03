@@ -1,7 +1,7 @@
-import '../exercise_catalog.dart';
 import '../../models/coach_proposal.dart';
 import '../../models/exercise_template.dart';
 import '../../models/workout_plan.dart';
+import '../exercise_catalog.dart';
 
 enum DiffKind { added, removed, changed, unchanged }
 

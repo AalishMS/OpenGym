@@ -1,5 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Allows real filesystem futures to finish between frames. Widget tests use
 /// fake time, so pumpAndSettle alone cannot drain Hive's underlying I/O.
@@ -23,12 +25,14 @@ Future<void> closeStorageWithFrames(
   await tester.pumpWidget(const SizedBox.shrink());
   var closed = false;
   Object? failure;
-  close().then(
-    (_) => closed = true,
-    onError: (Object error) {
-      failure = error;
-      closed = true;
-    },
+  unawaited(
+    close().then(
+      (_) => closed = true,
+      onError: (Object error) {
+        failure = error;
+        closed = true;
+      },
+    ),
   );
   for (var attempt = 0; attempt < 100 && !closed; attempt++) {
     await tester.runAsync(

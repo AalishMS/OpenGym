@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/coach_proposal.dart';
@@ -14,6 +13,7 @@ import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/coach/coach_applier.dart';
+import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';

@@ -48,7 +48,7 @@ class PageSwitcher extends StatelessWidget {
       layoutBuilder:
           (current, previous) => Stack(
             fit: StackFit.expand,
-            children: [...previous, if (current != null) current],
+            children: [...previous, ?current],
           ),
       // A new closure each build, so a page already leaving picks up the
       // latest direction too.

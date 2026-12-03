@@ -236,7 +236,7 @@ void _writeTurn(StringBuffer out, Map turn, Map? grade) {
   }
 }
 
-/// A grade for one run ("<run>|<case>|<rep>") wins over one for every run of
+/// A grade for one run (`<run>|<case>|<rep>`) wins over one for every run of
 /// that model and prompt.
 Map? _grade(Map grades, Map turn) =>
     (grades['${turn['run']}|${turn['case']}|${turn['rep']}'] ??

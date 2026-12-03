@@ -1,7 +1,7 @@
 import 'package:hive_ce/hive_ce.dart';
 
-import 'exercise.dart';
 import 'completion_transition.dart';
+import 'exercise.dart';
 
 part 'workout_session.g.dart';
 

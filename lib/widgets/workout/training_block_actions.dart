@@ -31,13 +31,12 @@ class TrainingBlockActions {
   final bool Function(String? owner)? _lifecycleAvailable;
 
   TrainingBlockActions({
-    required BuildContext Function() context,
+    required this._context,
     required this.splitId,
     required this.ownerId,
     this.onChanged,
-    bool Function(String? owner)? lifecycleAvailable,
-  }) : _context = context,
-       _lifecycleAvailable = lifecycleAvailable;
+    this._lifecycleAvailable,
+  });
 
   /// The split's own owner, unless the caller knows a plan's.
   static String? splitOwner(String splitId) =>

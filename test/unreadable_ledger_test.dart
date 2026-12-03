@@ -3,9 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/auth/unreadable_ledger_screen.dart';
 import 'package:gymapp/main.dart' show loadIntroPending, unreadableLedgerIn;
 import 'package:gymapp/models/split.dart';
@@ -17,6 +14,8 @@ import 'package:gymapp/services/recovery_ledger.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/training_recovery_snapshots.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/test_fonts.dart';

@@ -72,7 +72,7 @@ class _RollingFigureState extends State<RollingFigure> {
             alignment: widget.alignment,
             children: [
               ...previousChildren,
-              if (currentChild != null) currentChild,
+              ?currentChild,
             ],
           ),
       transitionBuilder: (child, animation) {

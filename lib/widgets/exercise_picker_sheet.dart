@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../services/supabase_service.dart';
 import '../data/exercise_library.dart';
 import '../models/exercise_definition.dart';
 import '../services/exercise_catalog.dart';
+import '../services/supabase_service.dart';
 import '../services/sync_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';

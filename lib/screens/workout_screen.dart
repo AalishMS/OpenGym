@@ -11,8 +11,8 @@ import '../models/workout_progress.dart';
 import '../navigation/app_navigation_observer.dart';
 import '../navigation/workout_destination.dart';
 import '../providers/training_block_provider.dart';
-import '../providers/workout_plan_provider.dart';
 import '../providers/workout_controller.dart';
+import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/workout_timer_notification_service.dart';
 import '../theme/app_theme.dart';
@@ -34,8 +34,8 @@ import '../widgets/workout/workout_exercise_list.dart';
 import '../widgets/workout/workout_header.dart';
 import '../widgets/workout/workout_header_actions.dart';
 import '../widgets/workout/workout_save_status.dart';
-import '../widgets/workout/workout_week_actions.dart';
 import '../widgets/workout/workout_time_dialog.dart';
+import '../widgets/workout/workout_week_actions.dart';
 import 'workout_summary_screen.dart';
 
 class WorkoutScreen extends StatefulWidget {
@@ -141,7 +141,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       if (!mounted) return;
       if (widget.showLogConfirmationOnOpen && !_didShowInitialLogConfirmation) {
         _didShowInitialLogConfirmation = true;
-        _stopWorkout();
+        // _stopWorkout handles its own failures and resets the logging state.
+        unawaited(_stopWorkout());
       }
     });
   }

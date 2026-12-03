@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/workout_dialogs.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 void main() {
@@ -35,8 +35,8 @@ void main() {
           accent: const Color(0xFF7C5CFF),
 
           onAddSet: onAddSet ?? (_) {},
-          onSetRpeChanged: (_, __, ___) {},
-          onDeleteSet: onDeleteSet ?? (_, __) {},
+          onSetRpeChanged: (_, _, _) {},
+          onDeleteSet: onDeleteSet ?? (_, _) {},
           onAddNote: onAddNote ?? (_) {},
           onRename: (_) {},
           onDeleteExercise: onDeleteExercise ?? (_) {},

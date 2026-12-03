@@ -2,11 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/split.dart' as gym;
@@ -14,8 +9,8 @@ import 'package:gymapp/models/split_preference.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/coach_provider.dart';
-import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/settings_provider.dart';
+import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/repositories/split_repository.dart';
@@ -23,11 +18,15 @@ import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/screens/home_screen.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/splits/split_switcher.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 import 'support/test_fonts.dart';
-import 'package:gymapp/theme/app_theme.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();

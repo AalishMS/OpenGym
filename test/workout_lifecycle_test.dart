@@ -1,11 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
-import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/set_template.dart';
+import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -444,9 +446,11 @@ void main() {
     // hang tearDownAll, so close it here and let setUp reopen it.
     Future<void> releaseSessions(WidgetTester tester) async {
       var closed = false;
-      Hive.box<WorkoutSession>(
-        HiveService.sessionsBox,
-      ).close().then((_) => closed = true);
+      unawaited(
+        Hive.box<WorkoutSession>(
+          HiveService.sessionsBox,
+        ).close().then((_) => closed = true),
+      );
       for (var attempt = 0; attempt < 50 && !closed; attempt++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),

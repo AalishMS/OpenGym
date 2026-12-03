@@ -1,10 +1,10 @@
 import 'package:uuid/uuid.dart';
 
-import '../exercise_catalog.dart';
 import '../../data/plan_colors.dart';
 import '../../models/coach_proposal.dart';
 import '../../models/exercise_template.dart';
 import '../../models/workout_plan.dart';
+import '../exercise_catalog.dart';
 import '../hive_service.dart';
 import '../split_install_target.dart';
 import '../sync_service.dart';

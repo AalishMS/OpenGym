@@ -1,8 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_definition.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -17,6 +13,9 @@ import 'package:gymapp/services/exercise_rename_service.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/utils/set_history.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 

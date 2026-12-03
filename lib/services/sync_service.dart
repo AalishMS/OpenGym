@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/exercise_definition.dart';
-import 'exercise_catalog.dart';
 import '../models/split.dart';
 import '../models/split_preference.dart';
 import '../models/training_block.dart';
@@ -17,13 +16,14 @@ import '../models/workout_session.dart';
 import '../utils/split_identity.dart';
 import '../utils/training_block_identity.dart';
 import 'adopt_local_data.dart';
+import 'exercise_catalog.dart';
 import 'hive_service.dart';
 import 'split_install_target.dart';
 import 'supabase_service.dart';
 import 'sync_clock.dart';
+import 'training_block_graph.dart';
 import 'training_block_lifecycle.dart';
 import 'training_block_migration.dart';
-import 'training_block_graph.dart';
 import 'training_block_restore.dart';
 import 'workout_progression_service.dart';
 

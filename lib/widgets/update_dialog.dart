@@ -59,7 +59,7 @@ final RegExp _listItem = RegExp(r'^([-*+]|\d+[.)])\s+');
 /// When the body has list items, only those count: prose around them is
 /// install instructions or boilerplate, not a change. Everything after a `---`
 /// rule is a footer and is ignored, as are GitHub's "Full Changelog" links and
-/// "by @user in <PR>" attributions.
+/// `by @user in <PR>` attributions.
 List<String> releaseHighlights(String markdown, {int limit = 4}) {
   if (limit <= 0) return const [];
 

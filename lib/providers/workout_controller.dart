@@ -65,10 +65,10 @@ class WorkoutController extends ChangeNotifier {
     required this.plan,
     this.destination,
     TrainingBlockProvider? provided,
-    required WorkoutSessionProvider Function() sessions,
+    required this._sessions,
     required this.showMessage,
     required this.confirmPauseOther,
-  }) : _sessions = sessions {
+  }) {
     _ownsTraining = provided == null || provided.splitId != plan.splitId;
     training =
         !_ownsTraining

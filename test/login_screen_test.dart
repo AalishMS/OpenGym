@@ -3,13 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:gymapp/screens/login_screen.dart';
+import 'package:gymapp/theme/app_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import 'package:gymapp/screens/login_screen.dart';
-import 'package:gymapp/theme/app_theme.dart';
 
 void main() {
   Completer<http.Response>? pendingAuth;

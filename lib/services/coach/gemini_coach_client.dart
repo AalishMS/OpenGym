@@ -89,20 +89,15 @@ class GeminiCoachClient implements CoachClient {
   final String _systemPrompt;
 
   GeminiCoachClient({
-    required CoachKeyStore keys,
+    required this._keys,
     http.Client? httpClient,
     String baseUrl = kGeminiBaseUrl,
-    String model = kCoachModel,
-    String? fallbackModel = kCoachFallbackModel,
-    Duration timeout = kCoachAttemptTimeout,
-    String systemPrompt = kCoachSystemPrompt,
-  }) : _keys = keys,
-       _http = httpClient ?? http.Client(),
-       _baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
-       _model = model,
-       _fallbackModel = fallbackModel,
-       _timeout = timeout,
-       _systemPrompt = systemPrompt;
+    this._model = kCoachModel,
+    this._fallbackModel = kCoachFallbackModel,
+    this._timeout = kCoachAttemptTimeout,
+    this._systemPrompt = kCoachSystemPrompt,
+  }) : _http = httpClient ?? http.Client(),
+       _baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
 
   @override
   Future<CoachClientResult> send(CoachRequest request) async {

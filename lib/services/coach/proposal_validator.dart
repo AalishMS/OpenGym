@@ -1,9 +1,9 @@
 import 'dart:convert';
 
-import '../exercise_catalog.dart';
 import '../../data/exercise_library.dart';
 import '../../models/coach_proposal.dart';
 import '../../models/workout_plan.dart';
+import '../exercise_catalog.dart';
 
 /// The validator's verdict: a [reply] when the output is usable, otherwise
 /// [errors] written for the model to fix on its one retry.

@@ -2,14 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/update_provider.dart';
 import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/action_progress.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_fonts.dart';
 

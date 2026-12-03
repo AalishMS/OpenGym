@@ -2,12 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
-
 import 'package:gymapp/data/workout_presets.dart';
 import 'package:gymapp/models/exercise_definition.dart';
 import 'package:gymapp/models/split.dart';
@@ -29,6 +23,11 @@ import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/utils/split_identity.dart';
 import 'package:gymapp/widgets/splits/split_dialogs.dart'
     show splitCountLabel, splitLimitMessage;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import 'support/coach_keys.dart';
 import 'support/hive_test_harness.dart';

@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:gymapp/auth/auth_error_message.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   test('a failed request with no response reads as offline', () {

@@ -1,7 +1,7 @@
-import '../../services/exercise_catalog.dart';
 import '../../models/exercise.dart';
 import '../../models/statistics.dart';
 import '../../models/workout_session.dart';
+import '../../services/exercise_catalog.dart';
 import '../../services/statistics_analytics_service.dart';
 
 class HistoryJournalData {

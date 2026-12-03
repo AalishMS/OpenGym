@@ -1,20 +1,20 @@
 import 'dart:convert';
 
-import 'package:hive_ce/hive_ce.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'exercise_catalog.dart';
-import 'exercise_identity_migration.dart';
 import '../models/split_preference.dart';
 import '../utils/training_block_identity.dart';
+import 'exercise_catalog.dart';
+import 'exercise_identity_migration.dart';
 import 'hive_service.dart';
 import 'recovery_ledger.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
-import 'training_recovery_snapshots.dart';
 import 'training_block_migration.dart';
+import 'training_recovery_snapshots.dart';
 import 'workout_progression_service.dart';
 
 /// Fixed, validated replacement plus its original safety copy. Replaying a

@@ -3,18 +3,21 @@ import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../services/exercise_catalog.dart';
 import '../data/plan_colors.dart';
 import '../data/plan_starters.dart';
 import '../models/exercise_set_data.dart';
 import '../models/exercise_template.dart';
 import '../models/set.dart' as gym;
 import '../models/set_template.dart';
+import '../models/training_block.dart';
+import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../navigation/app_navigation_observer.dart';
 import '../providers/settings_provider.dart';
-import '../providers/workout_plan_provider.dart';
 import '../providers/split_provider.dart';
+import '../providers/training_block_provider.dart';
+import '../providers/workout_plan_provider.dart';
+import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -22,6 +25,8 @@ import '../theme/breakpoints.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
+import '../utils/set_history.dart';
+import '../utils/weight_units.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
@@ -33,15 +38,10 @@ import '../widgets/plan_color_picker.dart';
 import '../widgets/raised_card.dart';
 import '../widgets/rolling_figure.dart';
 import '../widgets/workout/set_entry_table.dart';
-import '../utils/set_history.dart';
-import '../utils/weight_units.dart';
-import '../widgets/workout/workout_dialogs.dart';
 import '../widgets/workout/training_block_actions.dart';
 import '../widgets/workout/training_block_dialogs.dart';
-import '../models/training_block.dart';
-import '../models/training_week.dart';
-import '../providers/training_block_provider.dart';
 import '../widgets/workout/training_block_strip.dart';
+import '../widgets/workout/workout_dialogs.dart';
 
 /// How many sets an exercise added to a plan starts with.
 const int kNewExerciseSets = 3;
@@ -1208,7 +1208,7 @@ class _SectionHeading extends StatelessWidget {
             ),
           ],
           const Spacer(),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );

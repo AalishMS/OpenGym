@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:provider/provider.dart';
-
 import 'package:gymapp/providers/update_provider.dart';
 import 'package:gymapp/services/update_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
@@ -10,6 +7,8 @@ import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/widgets/floating_notice.dart';
 import 'package:gymapp/widgets/motion/collapsible.dart';
 import 'package:gymapp/widgets/update_dialog.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
 
 Finder _ignoring(Finder finder) => find.ancestor(
   of: finder,

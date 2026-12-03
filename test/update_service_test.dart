@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/services/update_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:gymapp/services/update_service.dart';
 
 /// A trimmed but structurally faithful copy of what
 /// GET /repos/AalishMS/OpenGym/releases/latest returns.

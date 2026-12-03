@@ -31,7 +31,7 @@ Map<String, dynamic> exercise(
         {'reps': 10, 'kg': 20},
       ],
   'note': note,
-  if (custom != null) 'custom': custom,
+  'custom': ?custom,
 };
 
 Map<String, dynamic> planJson(

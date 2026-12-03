@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../services/exercise_catalog.dart';
 import '../../models/exercise.dart';
 import '../../models/set.dart' as gym;
 import '../../providers/settings_provider.dart';
+import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';

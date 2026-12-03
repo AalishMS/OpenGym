@@ -1,10 +1,9 @@
-import 'package:uuid/uuid.dart';
 import 'package:hive_ce/hive_ce.dart';
-
-import '../models/training_block.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/completion_transition.dart';
 import '../models/statistics.dart';
+import '../models/training_block.dart';
 import '../models/training_week.dart';
 import '../models/workout_progress.dart';
 import '../models/workout_session.dart';

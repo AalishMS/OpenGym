@@ -1,8 +1,8 @@
-import '../services/exercise_catalog.dart';
 import '../models/set.dart' as gym;
 import '../models/training_block.dart';
 import '../models/training_week.dart';
 import '../models/workout_session.dart';
+import '../services/exercise_catalog.dart';
 import '../services/training_week_session_resolver.dart';
 
 /// Workout Previous follows structural slots; plan-editor Last stays date-based.

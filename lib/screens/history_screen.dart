@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../services/exercise_catalog.dart';
 import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/workout_plan.dart';
@@ -14,6 +13,7 @@ import '../navigation/open_workout.dart';
 import '../providers/settings_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
+import '../services/exercise_catalog.dart';
 import '../theme/app_theme.dart';
 import '../theme/spacing.dart';
 import '../utils/memo.dart';
@@ -30,10 +30,10 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/own_scroll_controller.dart';
+import '../widgets/raised_card.dart';
 import '../widgets/tab_gate.dart';
 import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/workout_dialogs.dart';
-import '../widgets/raised_card.dart';
 
 class HistoryScreen extends StatefulWidget {
   /// Bumped when the History tab is tapped while showing.

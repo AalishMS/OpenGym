@@ -50,10 +50,9 @@ class SecureCoachKeyStore implements CoachKeyStore {
   final FlutterSecureStorage _storage;
 
   SecureCoachKeyStore({
-    required String? Function() ownerId,
-    FlutterSecureStorage storage = const FlutterSecureStorage(),
-  }) : _ownerId = ownerId,
-       _storage = storage;
+    required this._ownerId,
+    this._storage = const FlutterSecureStorage(),
+  });
 
   String get _name => CoachKeySlots.nameFor(_ownerId());
 

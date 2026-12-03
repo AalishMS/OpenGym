@@ -1,11 +1,11 @@
+import 'package:hive_ce/hive_ce.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/split.dart';
 import '../models/split_preference.dart';
 import '../utils/split_identity.dart';
-import 'hive_service.dart';
 import '../utils/training_block_identity.dart';
-import 'package:hive_ce/hive_ce.dart';
+import 'hive_service.dart';
 
 /// The split a batch of generated plans is installed into, shared by the
 /// preset installer and the Coach: the user's untouched default split, reused
@@ -34,12 +34,10 @@ class SplitInstallTarget {
     required this.splitName,
     required this.reusedDefaultSplit,
     required this.now,
-    required Split split,
-    required Split? originalSplit,
-    required SplitPreference? originalPreference,
-  }) : _split = split,
-       _originalSplit = originalSplit,
-       _originalPreference = originalPreference;
+    required this._split,
+    required this._originalSplit,
+    required this._originalPreference,
+  });
 
   /// Reads the current splits and preference, and throws a [StateError] when
   /// the user is at [maxSplits] and the active split can't be reused. Writes

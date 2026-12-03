@@ -3,8 +3,6 @@
 // It does not initialize Hive, auth, or sync, and never writes training data.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/training_block.dart';
@@ -15,6 +13,7 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
+import 'package:provider/provider.dart';
 
 const _split = 'statistics-preview';
 final _blocks = [

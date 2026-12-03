@@ -24,13 +24,13 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/page_switcher.dart';
 import '../widgets/own_scroll_controller.dart';
-import '../widgets/tab_gate.dart';
 import '../widgets/statistics/block_statistics.dart';
 import '../widgets/statistics/lift_list.dart';
 import '../widgets/statistics/statistics_controls.dart';
 import '../widgets/statistics/statistics_widgets.dart';
 import '../widgets/statistics/strength_trend.dart';
 import '../widgets/statistics/training_overview.dart';
+import '../widgets/tab_gate.dart';
 
 enum _StatisticsView { overview, strength, blocks, records }
 

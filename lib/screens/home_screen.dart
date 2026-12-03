@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -803,18 +805,21 @@ class _HomeScreenState extends State<HomeScreen> {
                         planColor: plan.planColor,
                       );
                       final provider = context.read<WorkoutPlanProvider>();
-                      _persistPlanAction(
-                        title: 'Duplicate plan',
-                        action: 'Duplicate',
-                        progress: 'Duplicating plan',
-                        message: 'Creating a copy of “${plan.name}”.',
-                        success: 'Plan duplicated',
-                        startImmediately: true,
-                        persist:
-                            () => provider.addPlan(
-                              copyPlan,
-                              startingWeekId: selected,
-                            ),
+                      // The dialog reports a failed save itself.
+                      unawaited(
+                        _persistPlanAction(
+                          title: 'Duplicate plan',
+                          action: 'Duplicate',
+                          progress: 'Duplicating plan',
+                          message: 'Creating a copy of “${plan.name}”.',
+                          success: 'Plan duplicated',
+                          startImmediately: true,
+                          persist:
+                              () => provider.addPlan(
+                                copyPlan,
+                                startingWeekId: selected,
+                              ),
+                        ),
                       );
                     },
                   ),
@@ -1121,7 +1126,7 @@ class _PlanActionRow extends StatelessWidget {
                   ).textTheme.bodyMedium?.copyWith(color: color),
                 ),
               ),
-              if (trailing != null) trailing!,
+              ?trailing,
             ],
           ),
         ),

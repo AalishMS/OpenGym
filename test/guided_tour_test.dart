@@ -6,10 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_ce/hive_ce.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:gymapp/app_shell.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
@@ -26,6 +22,9 @@ import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:gymapp/widgets/app_button.dart';
 import 'package:gymapp/widgets/app_nav_rail.dart';
 import 'package:gymapp/widgets/guided_tour.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
 

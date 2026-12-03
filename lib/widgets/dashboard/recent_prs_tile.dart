@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../services/exercise_catalog.dart';
 import '../../models/workout_session.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';

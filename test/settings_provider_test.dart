@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/services/tutorial_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   Future<void> waitForSettingsLoad(SettingsProvider settings) async {

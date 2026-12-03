@@ -5,8 +5,8 @@ import '../theme/app_typography.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
-import '../widgets/app_wordmark.dart';
 import '../widgets/action_progress.dart';
+import '../widgets/app_wordmark.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/raised_card.dart';
 

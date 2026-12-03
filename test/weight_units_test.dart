@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gymapp/models/coach_proposal.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/providers/settings_provider.dart';
@@ -11,6 +9,8 @@ import 'package:gymapp/utils/weight_units.dart';
 import 'package:gymapp/widgets/coach/coach_diff_card.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:gymapp/widgets/workout/workout_dialogs.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_unit_settings.dart';
 
@@ -320,7 +320,7 @@ void main() {
       await tester.pumpWidget(
         host(
           [SetEntry(weight: unitToKilograms(225, 'lbs'), reps: 5)],
-          (_, __, ___) {},
+          (_, _, _) {},
           settings: FixedUnitSettings('lbs'),
         ),
       );
@@ -389,7 +389,7 @@ void main() {
     ) async {
       final changes = <double>[];
       await tester.pumpWidget(
-        host([const SetEntry(weight: 60, reps: 8)], (_, weight, __) {
+        host([const SetEntry(weight: 60, reps: 8)], (_, weight, _) {
           changes.add(weight);
         }),
       );

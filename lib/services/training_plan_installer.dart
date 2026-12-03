@@ -34,10 +34,8 @@ Future<void> installTrainingPlansUnderGate({
     throw StateError('Only an unused split can set its initial block length.');
   }
   final planMap = {for (final p in current.plans) p.id!: p, ...plans};
-  final splitMap = {
-    for (final s in current.splits) s.id: s,
-    if (split != null) split.id: split,
-  };
+  final splitMap = {for (final s in current.splits) s.id: s};
+  if (split != null) splitMap[split.id] = split;
   var input = current
       .copyWith(
         plans: planMap.values.toList(),

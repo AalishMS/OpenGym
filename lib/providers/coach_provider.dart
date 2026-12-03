@@ -9,9 +9,9 @@ import '../services/coach/coach_client.dart';
 import '../services/coach/coach_connection.dart';
 import '../services/coach/coach_context_builder.dart';
 import '../services/coach/coach_key_store.dart';
+import '../services/coach/gemini_coach_client.dart';
 import '../services/coach/proposal_diff.dart';
 import '../services/coach/proposal_selection.dart';
-import '../services/coach/gemini_coach_client.dart';
 import '../services/coach/proposal_validator.dart';
 import '../services/hive_service.dart';
 import '../services/supabase_service.dart';
@@ -134,15 +134,13 @@ class CoachProvider with ChangeNotifier {
     CoachKeyStore? keyStore,
     String? Function()? userIdProvider,
     CoachContextSource? contextSource,
-    ProposalValidator validator = const ProposalValidator(),
+    this._validator = const ProposalValidator(),
     Future<bool> Function()? probeConnection,
-    bool enabled = true,
-  }) : _enabled = enabled,
-       _splits = splitProvider,
+    this._enabled = true,
+  }) : _splits = splitProvider,
        _userIdProvider =
            userIdProvider ?? (() => SupabaseService.currentUserId),
        _contextSource = contextSource ?? _hiveContext(splitProvider),
-       _validator = validator,
        _probeConnection = probeConnection ?? probeCoachConnection {
     _keys = keyStore ?? SecureCoachKeyStore(ownerId: _userIdProvider);
     _client = client ?? GeminiCoachClient(keys: _keys);

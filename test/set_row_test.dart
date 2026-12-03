@@ -59,7 +59,7 @@ void main() {
         await tester.pumpWidget(
           host(
             const [SetEntry(weight: 137.5, reps: 12, previous: '135 × 10')],
-            (_, __, ___) {},
+            (_, _, _) {},
             scale: scale,
           ),
         );
@@ -126,7 +126,7 @@ void main() {
         await tester.pumpWidget(
           host(
             const [SetEntry(weight: 100, reps: 10, rpe: 10)],
-            (_, __, ___) {},
+            (_, _, _) {},
             scale: scale,
             showDetails: true,
           ),
@@ -166,10 +166,10 @@ void main() {
             await tester.pumpWidget(
               host(
                 [SetEntry(weight: 137.5, reps: 12, rpe: rpe)],
-                (_, __, ___) {},
+                (_, _, _) {},
                 brightness: brightness,
                 accentSeed: accent.seed,
-                onRpeChanged: (_, __) {},
+                onRpeChanged: (_, _) {},
               ),
             );
             await tester.pumpAndSettle();
@@ -319,7 +319,7 @@ void main() {
   ) async {
     final changes = <double>[];
     await tester.pumpWidget(
-      host(const [SetEntry(weight: 1, reps: 0)], (_, w, __) => changes.add(w)),
+      host(const [SetEntry(weight: 1, reps: 0)], (_, w, _) => changes.add(w)),
     );
     await tester.tap(find.bySemanticsLabel('Set 1 Kg'));
     await tester.pumpAndSettle();
@@ -353,7 +353,7 @@ void main() {
     await tester.pumpWidget(
       host(
         entries,
-        (_, __, ___) {},
+        (_, _, _) {},
         onRpeChanged: (index, rpe) {
           entries[index] = SetEntry(
             weight: entries[index].weight,

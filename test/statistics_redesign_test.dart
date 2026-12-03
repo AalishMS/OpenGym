@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:provider/provider.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/statistics.dart';
@@ -11,9 +10,10 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/utils/statistics_format.dart';
 import 'package:gymapp/widgets/statistics/statistics_widgets.dart';
 import 'package:gymapp/widgets/statistics/training_charts.dart';
-import 'package:gymapp/utils/statistics_format.dart';
+import 'package:provider/provider.dart';
 
 class _Sessions extends WorkoutSessionProvider {
   List<WorkoutSession> data;
