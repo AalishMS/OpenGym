@@ -214,7 +214,7 @@ class _ExerciseTrendChartState extends State<ExerciseTrendChart> {
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Text(
           widget.metric == ExerciseMetric.estimatedOneRepMax
-              ? 'No weighted sets with 1–12 reps in this period. Choose another metric or a longer period.'
+              ? 'No weighted sets with 1–20 reps in this period. Choose another metric or a longer period.'
               : 'No performed sets in this period. Choose a longer period to see earlier workouts.',
           style: Theme.of(
             context,

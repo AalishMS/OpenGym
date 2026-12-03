@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'exercise_catalog.dart';
 import '../models/set.dart' as gym;
 import '../models/statistics.dart';
@@ -24,8 +26,9 @@ class StatisticsAnalyticsService {
     );
     final end = DateTime(current.year, current.month, current.day + 7);
     final totals = <DateTime, double>{};
-    final wanted =
-        exerciseName == null ? null : ExerciseCatalog.identity(exerciseName);
+    final wanted = exerciseName == null
+        ? null
+        : ExerciseCatalog.identity(exerciseName);
     for (final session in eligibleSessions(sessions, splitId: splitId)) {
       if (!session.date.isBefore(end)) continue;
       var performed = false;
@@ -42,7 +45,7 @@ class StatisticsAnalyticsService {
         );
         for (final set in exercise.sets.where((set) => set.reps > 0)) {
           performed = true;
-          if (!timed) volume += set.weight * set.reps;
+          if (!timed) volume += _load(set) * set.reps;
         }
       }
       if (!performed) continue;
@@ -76,24 +79,60 @@ class StatisticsAnalyticsService {
       }
     }
     final directory = exerciseDirectory(sessions);
-    final ids =
-        latest.keys.toList()..sort((a, b) {
-          final date = latest[b]!.compareTo(latest[a]!);
-          if (date != 0) return date;
-          final name = directory[a]!.compareTo(directory[b]!);
-          return name == 0 ? a.compareTo(b) : name;
-        });
+    final ids = latest.keys.toList()
+      ..sort((a, b) {
+        final date = latest[b]!.compareTo(latest[a]!);
+        if (date != 0) return date;
+        final name = directory[a]!.compareTo(directory[b]!);
+        return name == 0 ? a.compareTo(b) : name;
+      });
     return ids.isEmpty ? null : directory[ids.first];
   }
 
+  /// The most reps Epley is trusted for. Up to here the estimate is the plain
+  /// Epley formula, exactly as it has always been.
+  static const int kEpleyMaxReps = 12;
+
+  /// The longest set that still gives a strength estimate. Epley (and every
+  /// formula like it) overestimates as reps climb, because a long set is
+  /// limited by endurance as much as by strength. From 13 to this many reps a
+  /// set is read as if it were [kEpleyMaxReps] reps: the estimate stops rising
+  /// instead of inflating. Past it the set counts for volume only.
+  static const int kEstimateMaxReps = 20;
+
+  /// The estimated 1RM a set gives a **trend**: Epley for 1–12 reps, capped at
+  /// the 12-rep estimate for 13–20 reps, and none for longer sets. Needs added
+  /// load: bodyweight and assisted sets (weight 0 or below) have none.
   static double estimatedOneRepMax(gym.Set set) {
-    if (set.weight <= 0 || set.reps < 1 || set.reps > 12) return 0;
-    return set.weight * (1 + set.reps / 30);
+    if (set.weight <= 0 || set.reps < 1 || set.reps > kEstimateMaxReps) {
+      return 0;
+    }
+    return set.weight * (1 + math.min(set.reps, kEpleyMaxReps) / 30);
   }
 
-  /// A performed set with no added load. Decided by the data, for library
-  /// and custom exercises alike.
-  static bool isBodyweightSet(gym.Set set) => set.weight <= 0 && set.reps > 0;
+  /// The estimated 1RM a set gives a **record**: the trend estimate, but only
+  /// for 1–12 reps. A set of 13 or more reps never sets or raises an
+  /// estimated-1RM record. Records stay exactly as they were before long
+  /// sets counted toward trends, so a high-rep set in old history can't
+  /// become a new record, or raise the bar for the workouts after it.
+  static double recordOneRepMax(gym.Set set) =>
+      set.reps > kEpleyMaxReps ? 0 : estimatedOneRepMax(set);
+
+  /// A performed set with no added load and no help. Decided by the data, for
+  /// library and custom exercises alike.
+  static bool isBodyweightSet(gym.Set set) => set.weight == 0 && set.reps > 0;
+
+  /// A performed set with help: assisted exercises (an assisted pull-up on a
+  /// counterweight) store the assistance as a **negative weight in kg**, so
+  /// -20 is 20 kg of assistance. Less assistance is progress.
+  static bool isAssistedSet(gym.Set set) => set.weight < 0 && set.reps > 0;
+
+  /// The kilograms of assistance in [set]: 20 for a weight of -20, else 0.
+  static double assistanceOf(gym.Set set) => set.weight < 0 ? -set.weight : 0;
+
+  /// The load a set adds to volume. Assistance is not load: it adds nothing,
+  /// like bodyweight, instead of taking volume away.
+  static double _load(gym.Set set) => set.weight > 0 ? set.weight : 0;
 
   List<WorkoutSession> eligibleSessions(
     Iterable<WorkoutSession> sessions, {
@@ -123,7 +162,7 @@ class StatisticsAnalyticsService {
         sets++;
         if (timed) continue;
         reps += set.reps;
-        volume += set.weight * set.reps;
+        volume += _load(set) * set.reps;
       }
     }
     return SessionStatistics(
@@ -186,8 +225,11 @@ class StatisticsAnalyticsService {
   ///     go to the workout's best weighted set when it beats the previous
   ///     best. Set volume and estimated 1RM need an earlier weighted set
   ///     (weight above 0), so the first loaded set after bodyweight-only
-  ///     workouts sets their baseline; an estimated 1RM likewise needs an
-  ///     earlier one (a lift trained only above 12 reps has none yet).
+  ///     workouts sets their baseline. The estimated 1RM uses sets of 1–12
+  ///     reps only ([recordOneRepMax]), and needs an earlier one to beat, so
+  ///     a lift trained only above 12 reps has none. Trends estimate from
+  ///     longer sets too; records never do, so they can't change when the
+  ///     trend rules do.
   ///     Heaviest weight also accepts earlier bodyweight sets as a baseline
   ///     of 0, so the first added load after them is a record;
   ///   - a weighted set of N reps at weight W is a rep best when W beats the
@@ -196,7 +238,12 @@ class StatisticsAnalyticsService {
   ///     and as much weight. With no earlier weighted set of N or more reps
   ///     there is nothing to beat;
   ///   - most reps goes to the workout's best bodyweight set (weight 0) when
-  ///     it beats the most reps in an earlier bodyweight set.
+  ///     it beats the most reps in an earlier bodyweight set;
+  ///   - an assisted set (a negative weight, the assistance in kg) is a rep
+  ///     best, valued as the signed weight, when it used less assistance than
+  ///     any earlier assisted set of its reps or more. Bodyweight sets join
+  ///     once the lift has assisted history, since no help is the least help.
+  ///     Assisted sets never earn the loaded records above.
   /// - A timed lift (`ExerciseCatalog.isTimed`) stores seconds in `reps`. It
   ///   only earns *longest hold*, against its earlier longest hold, and never
   ///   a weight, rep or estimated-1RM record.
@@ -279,9 +326,8 @@ class StatisticsAnalyticsService {
     Iterable<WorkoutSession> sessions,
     WorkoutSession session,
   ) => List.unmodifiable(
-    recordEvents(
-      sessions,
-    ).where((event) => _sameSession(event.session, session)),
+    recordEvents(sessions)
+        .where((event) => _sameSession(event.session, session)),
   );
 
   static bool _sameSession(WorkoutSession a, WorkoutSession b) =>
@@ -334,40 +380,51 @@ class StatisticsAnalyticsService {
     final key = ExerciseCatalog.identity(exerciseName);
     final performed = <(WorkoutSession, List<gym.Set>)>[];
     for (final session in eligibleSessions(sessions).reversed) {
-      final sets =
-          session.exercises
-              .where(
-                (exercise) =>
-                    ExerciseCatalog.identity(
-                      exercise.name,
-                      exercise.exerciseId,
-                    ) ==
-                    key,
-              )
-              .expand((exercise) => exercise.sets)
-              .where((set) => set.reps > 0)
-              .toList();
+      final sets = session.exercises
+          .where(
+            (exercise) =>
+                ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
+                key,
+          )
+          .expand((exercise) => exercise.sets)
+          .where((set) => set.reps > 0)
+          .toList();
       if (sets.isNotEmpty) performed.add((session, sets));
     }
+    final allSets = [for (final entry in performed) ...entry.$2];
+    final hasAssisted = allSets.any(isAssistedSet);
+    // Assisted history with nothing loaded over bodyweight reads as
+    // assistance. Assisted sets mixed with loaded ones are different lifts
+    // (a lighter counterweight and a weight belt can't share a line), so the
+    // weight-based measures keep the loaded sets and leave the assisted ones
+    // out; reps and sets still count every set.
+    final assistedLift = hasAssisted && allSets.every((set) => set.weight <= 0);
+    final dropAssisted = hasAssisted && !assistedLift;
     final fallback = progressFallback(
       metric,
       timed: ExerciseCatalog.isTimed(key, key),
-      bodyweight: performed.every(
-        (entry) => entry.$2.every((set) => set.weight <= 0),
-      ),
+      bodyweight: allSets.every((set) => set.weight <= 0),
+      assisted: assistedLift,
     );
+    final weightBased = _isWeightBased(metric);
     // The set a point stands for: the biggest by weight × reps, or the most
-    // reps (seconds for a hold) when the lift falls back.
-    double size(gym.Set set) =>
-        fallback == ProgressFallback.none
-            ? set.weight * set.reps
-            : set.reps.toDouble();
+    // reps (seconds for a hold) when the lift falls back, or the least
+    // assistance (then the most reps) for an assisted lift.
+    double size(gym.Set set) => fallback == ProgressFallback.none
+        ? set.weight * set.reps
+        : set.reps.toDouble();
+    bool beats(gym.Set a, gym.Set b) => fallback == ProgressFallback.assistance
+        ? assistanceOf(a) < assistanceOf(b) ||
+              (assistanceOf(a) == assistanceOf(b) && a.reps > b.reps)
+        : size(a) > size(b);
     final points = <ExerciseProgressPoint>[];
-    double? overallBestWeight;
-    int? overallBestReps;
-    var overallBest = -1.0;
-    for (final (session, sets) in performed) {
-      final bestSet = sets.reduce((a, b) => size(a) >= size(b) ? a : b);
+    gym.Set? overallBest;
+    for (final (session, performedSets) in performed) {
+      final sets = dropAssisted && weightBased
+          ? performedSets.where((set) => set.weight >= 0).toList()
+          : performedSets;
+      if (sets.isEmpty) continue;
+      final bestSet = sets.reduce((a, b) => beats(b, a) ? b : a);
       final bestE1rm = sets
           .map(estimatedOneRepMax)
           .reduce((a, b) => a > b ? a : b);
@@ -379,15 +436,15 @@ class StatisticsAnalyticsService {
       final value = switch (fallback) {
         ProgressFallback.bestReps ||
         ProgressFallback.bestTime => bestSet.reps.toDouble(),
+        ProgressFallback.assistance => assistanceOf(bestSet),
         ProgressFallback.none => switch (metric) {
           ExerciseMetric.estimatedOneRepMax => bestE1rm,
-          ExerciseMetric.bestWeight => sets
-              .map((set) => set.weight)
-              .reduce((a, b) => a > b ? a : b),
+          ExerciseMetric.bestWeight =>
+            sets.map((set) => set.weight).reduce((a, b) => a > b ? a : b),
           ExerciseMetric.bestSetVolume => bestSet.weight * bestSet.reps,
           ExerciseMetric.sessionVolume => sets.fold<double>(
             0,
-            (sum, set) => sum + set.weight * set.reps,
+            (sum, set) => sum + _load(set) * set.reps,
           ),
           ExerciseMetric.totalReps =>
             sets.fold<int>(0, (sum, set) => sum + set.reps).toDouble(),
@@ -402,40 +459,44 @@ class StatisticsAnalyticsService {
           bestSetReps: bestSet.reps,
         ),
       );
-      if (size(bestSet) > overallBest) {
-        overallBest = size(bestSet);
-        overallBestWeight = bestSet.weight;
-        overallBestReps = bestSet.reps;
+      if (overallBest == null || beats(bestSet, overallBest)) {
+        overallBest = bestSet;
       }
     }
     return ExerciseProgress(
       points: List.unmodifiable(points),
       currentValue: points.isEmpty ? null : points.last.value,
       change: points.length < 2 ? null : points.last.value - points.first.value,
-      bestSetWeight: overallBestWeight,
-      bestSetReps: overallBestReps,
+      bestSetWeight: overallBest?.weight,
+      bestSetReps: overallBest?.reps,
       sessionCount: points.length,
       fallback: points.isEmpty ? ProgressFallback.none : fallback,
     );
   }
 
+  static bool _isWeightBased(ExerciseMetric metric) => switch (metric) {
+    ExerciseMetric.estimatedOneRepMax ||
+    ExerciseMetric.bestWeight ||
+    ExerciseMetric.bestSetVolume ||
+    ExerciseMetric.sessionVolume => true,
+    ExerciseMetric.totalReps || ExerciseMetric.totalSets => false,
+  };
+
   /// What a lift shows under [metric]: a [timed] lift its longest hold under
-  /// every measure but sets, and a [bodyweight] lift (every set at weight 0)
-  /// its best reps in one set under the weight-based measures.
+  /// every measure but sets, an [assisted] lift (assisted sets and nothing
+  /// loaded) its least assistance in one workout under the weight-based
+  /// measures, and a [bodyweight] lift (every set at weight 0) its best reps
+  /// in one set under the weight-based measures.
   static ProgressFallback progressFallback(
     ExerciseMetric metric, {
     required bool timed,
     required bool bodyweight,
+    bool assisted = false,
   }) {
-    final weightBased = switch (metric) {
-      ExerciseMetric.estimatedOneRepMax ||
-      ExerciseMetric.bestWeight ||
-      ExerciseMetric.bestSetVolume ||
-      ExerciseMetric.sessionVolume => true,
-      ExerciseMetric.totalReps || ExerciseMetric.totalSets => false,
-    };
+    final weightBased = _isWeightBased(metric);
     if (metric == ExerciseMetric.totalSets) return ProgressFallback.none;
     if (timed) return ProgressFallback.bestTime;
+    if (assisted && weightBased) return ProgressFallback.assistance;
     return bodyweight && weightBased
         ? ProgressFallback.bestReps
         : ProgressFallback.none;
@@ -527,7 +588,7 @@ class StatisticsAnalyticsService {
     );
   }
 
-  /// Lifts whose best estimated 1RM rose from their first to their latest
+  /// Lifts whose best estimated 1RM (the trend estimate, 1–20 reps) rose from their first to their latest
   /// workout in [ordered] (oldest first), biggest relative gain first. Timed
   /// lifts have no estimate.
   List<LiftGain> _gains(List<WorkoutSession> ordered) {
@@ -590,8 +651,8 @@ class StatisticsAnalyticsService {
             return date != 0
                 ? date
                 : a.exerciseName.toLowerCase().compareTo(
-                  b.exerciseName.toLowerCase(),
-                );
+                    b.exerciseName.toLowerCase(),
+                  );
           });
     return List.unmodifiable(summaries);
   }
@@ -635,7 +696,11 @@ class _PerformedLift {
 
   /// Sets at weight 0.
   List<_PerformedSet> get bodyweight =>
-      sets.where((set) => set.weight <= 0).toList();
+      sets.where((set) => set.weight == 0).toList();
+
+  /// Sets with assistance (weight below 0, the assistance in kg negated).
+  List<_PerformedSet> get assisted =>
+      sets.where((set) => set.weight < 0).toList();
 }
 
 class _PerformedSet {
@@ -648,8 +713,11 @@ class _PerformedSet {
   double get weight => set.weight;
   int get reps => set.reps;
   double get volume => set.weight * set.reps;
+
+  /// The record estimate: 1–12 reps only. See
+  /// [StatisticsAnalyticsService.recordOneRepMax].
   double get estimatedOneRepMax =>
-      StatisticsAnalyticsService.estimatedOneRepMax(set);
+      StatisticsAnalyticsService.recordOneRepMax(set);
 
   RecordAchievement achievement(
     RecordType type,
@@ -675,12 +743,19 @@ class _RecordState {
   double? heaviestWeight;
   double? bestSetVolume;
 
-  /// Null until a set of 1–12 reps with weight gives an estimate.
+  /// Null until a set of 1–12 reps with weight gives an estimate. Longer sets
+  /// never count here, whatever they estimate for a trend.
   double? estimatedOneRepMax;
 
   /// The heaviest weight lifted for exactly each rep count, from weighted
   /// sets only.
   final Map<int, double> repBests = {};
+
+  /// The least assisted weight (a negative weight, or 0 for no help) lifted
+  /// for exactly each rep count. Filled from assisted sets, and from
+  /// bodyweight sets once the lift has assisted history, so going unassisted
+  /// beats any assistance.
+  final Map<int, double> assistedRepBests = {};
 
   /// The most reps in one bodyweight set (weight 0).
   int? mostReps;
@@ -695,6 +770,43 @@ class _RecordState {
       if (count >= reps && (best == null || weight > best)) best = weight;
     }
     return best;
+  }
+
+  /// The least assisted weight for [reps] or more reps, if any.
+  double? assistedBestForAtLeast(int reps) {
+    double? best;
+    for (final MapEntry(key: count, value: weight)
+        in assistedRepBests.entries) {
+      if (count >= reps && (best == null || weight > best)) best = weight;
+    }
+    return best;
+  }
+
+  /// The sets of [sets] that are a rep best against [bestFor]: a set beats the
+  /// best weight for its reps or more, and no other set in the workout
+  /// matched it with at least as many reps and at least as much weight.
+  /// Weights compare as stored, so for assisted sets -10 beats -20.
+  static List<_PerformedSet> _repBestSets(
+    List<_PerformedSet> sets,
+    double? Function(int reps) bestFor,
+  ) {
+    final result = <_PerformedSet>[];
+    for (final (index, set) in sets.indexed) {
+      final matched = sets.indexed.any(
+        (other) =>
+            other.$1 != index &&
+            other.$2.reps >= set.reps &&
+            other.$2.weight >= set.weight &&
+            (other.$2.reps > set.reps ||
+                other.$2.weight > set.weight ||
+                other.$1 < index),
+      );
+      if (matched) continue;
+      final previous = bestFor(set.reps);
+      if (previous != null && set.weight > previous) result.add(set);
+    }
+    result.sort((a, b) => a.reps.compareTo(b.reps));
+    return result;
   }
 
   /// The first set wins a tie, so a repeated best set is reported once.
@@ -744,23 +856,7 @@ class _RecordState {
         );
       }
 
-      final repBestSets = <_PerformedSet>[];
-      for (final (index, set) in sets.indexed) {
-        final matched = sets.indexed.any(
-          (other) =>
-              other.$1 != index &&
-              other.$2.reps >= set.reps &&
-              other.$2.weight >= set.weight &&
-              (other.$2.reps > set.reps ||
-                  other.$2.weight > set.weight ||
-                  other.$1 < index),
-        );
-        if (matched) continue;
-        final previous = bestForAtLeast(set.reps);
-        if (previous != null && set.weight > previous) repBestSets.add(set);
-      }
-      repBestSets.sort((a, b) => a.reps.compareTo(b.reps));
-      for (final set in repBestSets) {
+      for (final set in _repBestSets(sets, bestForAtLeast)) {
         result.add(
           set.achievement(
             RecordType.repBest,
@@ -782,6 +878,24 @@ class _RecordState {
           ),
         );
       }
+    }
+
+    // Assisted lifts: less help for the same reps is a rep best, valued as the
+    // signed weight (-10 beats -20, and no help at all beats both). Needs an
+    // earlier assisted set to beat.
+    final assistedSets = [
+      ...lift.assisted,
+      if (assistedRepBests.isNotEmpty) ...lift.bodyweight,
+    ];
+    for (final set in _repBestSets(assistedSets, assistedBestForAtLeast)) {
+      result.add(
+        set.achievement(
+          RecordType.repBest,
+          set.weight,
+          assistedBestForAtLeast(set.reps)!,
+          reps: set.reps,
+        ),
+      );
     }
 
     final bodyweight = lift.bodyweight;
@@ -819,7 +933,22 @@ class _RecordState {
         repBests[set.reps] = set.weight;
       }
     }
+    final assisted = lift.assisted;
+    // Judged before the assisted sets below are added, so a lift's first
+    // assisted workout doesn't pull its own bodyweight sets in.
+    final seesAssistance = assistedRepBests.isNotEmpty || assisted.isNotEmpty;
+    for (final set in assisted) {
+      if (set.weight >
+          (assistedRepBests[set.reps] ?? double.negativeInfinity)) {
+        assistedRepBests[set.reps] = set.weight;
+      }
+      heaviestWeight ??= 0;
+    }
     for (final set in lift.bodyweight) {
+      if (seesAssistance &&
+          0 > (assistedRepBests[set.reps] ?? double.negativeInfinity)) {
+        assistedRepBests[set.reps] = 0;
+      }
       if (set.reps > (mostReps ?? 0)) mostReps = set.reps;
       // Performed bodyweight sets are a heaviest-weight baseline of zero, so
       // the first added load after them is a record (weighted dips after

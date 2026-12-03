@@ -130,8 +130,12 @@ class _LiftRow extends StatelessWidget {
             ? null
             : '${change > 0 ? '+' : '−'}'
                 '${formatProgressValue(change.abs(), metric, fallback, unit)}';
+    // Less assistance is progress, so an assisted lift's drop is the good one.
+    final improved =
+        change != null &&
+        (lift.progress.lowerIsBetter ? change < 0 : change > 0);
     final changeColor =
-        change != null && change > 0
+        improved
             ? successColor(context)
             : textSecondaryColor(context);
     final changeLabel = Row(

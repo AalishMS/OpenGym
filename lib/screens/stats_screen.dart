@@ -550,7 +550,7 @@ class StatsScreenState extends State<StatsScreen> {
               const _ViewEmpty(
                 title: 'No lifts in this period',
                 message:
-                    'Try a longer time range or another measure. Estimated 1RM uses weighted sets of 1–12 reps.',
+                    'Try a longer time range or another measure. Estimated 1RM uses weighted sets of 1–20 reps.',
                 icon: LucideIcons.chartNoAxesCombined,
               )
             else
