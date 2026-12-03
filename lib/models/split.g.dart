@@ -8,7 +8,7 @@ part of 'split.dart';
 
 class SplitAdapter extends TypeAdapter<Split> {
   @override
-  final int typeId = 6;
+  final typeId = 6;
 
   @override
   Split read(BinaryReader reader) {

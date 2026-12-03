@@ -8,7 +8,7 @@ part of 'set.dart';
 
 class SetAdapter extends TypeAdapter<Set> {
   @override
-  final int typeId = 0;
+  final typeId = 0;
 
   @override
   Set read(BinaryReader reader) {

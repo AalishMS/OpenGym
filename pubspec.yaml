@@ -12,13 +12,13 @@ dependencies:
   flutter:
     sdk: flutter
   provider: ^6.1.1
-  shared_preferences: ^2.2.2
+  shared_preferences: ^2.5.6
   google_fonts: ^6.0.0
-  lucide_icons_flutter: ^3.1.17
+  lucide_icons_flutter: ^3.1.25
   file_picker: ^8.1.6
   share_plus: ^10.1.4
-  uuid: ^4.3.0
-  supabase_flutter: ^2.5.0
+  uuid: ^4.6.0
+  supabase_flutter: ^2.18.3
   # In-app updater: query the GitHub Releases API, read the installed version,
   # then download and hand off to the installer.
   #
@@ -32,7 +32,7 @@ dependencies:
   # change to the working export flow, and 9.x reads version/buildNumber the
   # same way, so there is nothing to gain by forcing it.
   package_info_plus: ^9.0.1
-  url_launcher: ^6.3.2
+  url_launcher: ^6.3.3
   # The Coach's Gemini key, which each user supplies. It lives in the platform's
   # secure storage (Android Keystore, Keychain, ...), never in SharedPreferences,
   # Hive, a backup, or sync. 10.x needs Android minSdk 23; the app uses 24.
@@ -43,9 +43,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  build_runner: ^2.4.7
+  build_runner: ^2.17.1
   flutter_lints: ^6.0.0
-  hive_ce_generator: ^1.4.0
+  hive_ce_generator: ^1.12.1
 
 flutter:
   uses-material-design: true

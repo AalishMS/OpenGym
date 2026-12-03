@@ -8,7 +8,7 @@ part of 'workout_progress.dart';
 
 class WorkoutProgressAdapter extends TypeAdapter<WorkoutProgress> {
   @override
-  final int typeId = 10;
+  final typeId = 10;
 
   @override
   WorkoutProgress read(BinaryReader reader) {

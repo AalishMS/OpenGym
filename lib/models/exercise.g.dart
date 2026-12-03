@@ -8,7 +8,7 @@ part of 'exercise.dart';
 
 class ExerciseAdapter extends TypeAdapter<Exercise> {
   @override
-  final int typeId = 1;
+  final typeId = 1;
 
   @override
   Exercise read(BinaryReader reader) {

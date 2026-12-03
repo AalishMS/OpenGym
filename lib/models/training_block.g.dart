@@ -8,7 +8,7 @@ part of 'training_block.dart';
 
 class TrainingBlockAdapter extends TypeAdapter<TrainingBlock> {
   @override
-  final int typeId = 8;
+  final typeId = 8;
 
   @override
   TrainingBlock read(BinaryReader reader) {

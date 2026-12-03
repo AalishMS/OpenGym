@@ -8,7 +8,7 @@ part of 'set_template.dart';
 
 class SetTemplateAdapter extends TypeAdapter<SetTemplate> {
   @override
-  final int typeId = 5;
+  final typeId = 5;
 
   @override
   SetTemplate read(BinaryReader reader) {
