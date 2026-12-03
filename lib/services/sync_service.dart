@@ -883,13 +883,15 @@ class SyncService {
   /// that cannot be applied is remembered with its reason, and one that
   /// applies is forgotten, wherever it failed before.
   /// [requeue] moves a row that still fails to the back of the queue, so the
-  /// next retry starts with ones not tried yet.
-  Future<void> _applyPulled(
+  /// next retry starts with ones not tried yet. Without [save] the caller
+  /// saves the held rows itself; returns whether they changed.
+  Future<bool> _applyPulled(
     String table,
     String idColumn,
     Map<String, dynamic> row,
     _SyncAccount account, {
     bool requeue = false,
+    bool save = true,
   }) async {
     final key = '$table/${row[idColumn]}';
     // Anything about the row itself, including a value of the wrong type
@@ -909,7 +911,8 @@ class SyncService {
       if (requeue) held.remove(key);
       held[key] = reason;
     }
-    if (changed) await _checked(_saveRejected(account.id), account);
+    if (changed && save) await _checked(_saveRejected(account.id), account);
+    return changed;
   }
 
   /// How many held rows of one table a sync fetches again by id.
@@ -937,6 +940,7 @@ class SyncService {
     if (idColumn != 'user_id') query = query.inFilter(idColumn, batch);
     final rows = await _checked(query, account);
     final found = {for (final row in rows) '${row[idColumn]}'};
+    var changed = false;
     if (batch.any((id) => !found.contains(id))) {
       held!.removeWhere(
         (key, _) =>
@@ -944,12 +948,23 @@ class SyncService {
             batch.contains(key.substring(prefix.length)) &&
             !found.contains(key.substring(prefix.length)),
       );
-      await _checked(_saveRejected(account.id), account);
+      changed = true;
     }
+    // Reordered in memory row by row, saved once.
     for (final row in rows) {
       account.check();
-      await _applyPulled(table, idColumn, row, account, requeue: true);
+      if (await _applyPulled(
+        table,
+        idColumn,
+        row,
+        account,
+        requeue: true,
+        save: false,
+      )) {
+        changed = true;
+      }
     }
+    if (changed) await _checked(_saveRejected(account.id), account);
   }
 
   /// Runs [step] for one row and returns null, or the reason the row was
@@ -1240,13 +1255,17 @@ class SyncService {
       throw SyncRowRejected('The server did not acknowledge this write.');
     }
     final acknowledged = rows.single;
+    // Read before the length record below, which _blockRow consults.
     final latest = _localRow(table, id);
-    if (latest == null || !_same(latest, row)) return;
     if (table == 'training_blocks' && row.containsKey('planned_week_count')) {
       // The server now has this device's length (or kept a newer one, which
-      // the acknowledged row below brings here).
+      // the acknowledged row below brings here). Recorded before anything
+      // else: it is the server's length even if the block changed here while
+      // the upload was in flight, and that change must then count as made
+      // here rather than lose to this device's own earlier upload.
       await _checked(_sawLength(account.id, acknowledged), account);
     }
+    if (latest == null || !_same(latest, row)) return;
     if (!_rowMatches(row, acknowledged)) {
       // The server's answer to this very row is the outcome of the conflict,
       // whatever the stamps say: the stored row won, or the server completed

@@ -1305,4 +1305,45 @@ void main() {
       },
     );
   });
+
+  test('a length changed while the block\'s first upload is in flight is '
+      'kept', () async {
+    SyncClock.deviceNow = () => serverClock;
+    await SyncService.instance.syncNow();
+    serverClock = firstSync.add(_minute * 10);
+    final repo = TrainingBlockRepository(ownerId: () => owner);
+    final block = await repo.createBlock(
+      splitId: splitId,
+      name: 'New',
+      weekCount: 4,
+    );
+    var edited = false;
+    api.intercept = (r) async {
+      if (!edited &&
+          r.method == 'POST' &&
+          r.url.path.endsWith('/training_blocks') &&
+          r.body.contains(block.id)) {
+        edited = true;
+        // The user sets six weeks while the four-week upload is on its way.
+        serverClock = firstSync.add(_minute * 20);
+        await HiveService.putTrainingBlockRaw(
+          HiveService.getTrainingBlockById(block.id)!.copyWith(
+            plannedWeekCount: 6,
+            plannedWeekCountUpdatedAt: SyncClock.now(),
+            updatedAt: SyncClock.now(),
+            dirty: true,
+          ),
+        );
+      }
+      return null;
+    };
+    await SyncService.instance.syncNow();
+    expect(edited, isTrue);
+    expect(HiveService.getTrainingBlockById(block.id)!.plannedWeekCount, 6);
+    serverClock = firstSync.add(_minute * 30);
+    await SyncService.instance.syncNow();
+    expect(serverRow('training_blocks', block.id)['planned_week_count'], 6);
+    expect(HiveService.getTrainingBlockById(block.id)!.plannedWeekCount, 6);
+    expect(HiveService.getTrainingBlockById(block.id)!.dirty, isFalse);
+  });
 }
