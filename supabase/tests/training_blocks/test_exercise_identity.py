@@ -10,7 +10,7 @@ from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[3]
 DB = f'opengym_exercise_identity_test_{os.getpid()}'
-CONNECTION = dict(host='127.0.0.1', port=55439, user='aalish')
+CONNECTION = dict(host='127.0.0.1', port=int(os.environ.get('OPENGYM_TEST_PG_PORT', '55439')), user=os.environ.get('USER', 'aalish'))
 OWNER = '11111111-1111-4111-8111-111111111111'
 OTHER = '22222222-2222-4222-8222-222222222222'
 
@@ -47,13 +47,11 @@ try:
         fixture = (ROOT / 'supabase/tests/training_blocks/base_schema.sql').read_text()
         fixture = '\n'.join(line for line in fixture.splitlines() if not line.startswith('create role '))
         c.execute(fixture, prepare=False)
-        for filename in [
-            '20261028072415_add_training_blocks_and_compatibility_gate.sql',
-            '20261029135002_lazy_independent_block_weeks.sql',
-            '20261105120000_exercise_identity_catalog.sql',
-            '20261116120000_block_lifecycle.sql',
-        ]:
-            c.execute((ROOT / 'supabase/migrations' / filename).read_text(), prepare=False)
+        # Every migration after the fixture's own cut-off, same as run_sql_tests.sh.
+        for path in sorted((ROOT / 'supabase/migrations').glob('*.sql')):
+            if path.name < '20261028':
+                continue
+            c.execute(path.read_text(), prepare=False)
         c.execute('insert into auth.users values(%s),(%s)', (OWNER, OTHER))
         actor(c)
         assert c.execute('select public.activate_training_schema()').fetchone()[0] == 3

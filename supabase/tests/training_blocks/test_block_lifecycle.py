@@ -477,7 +477,7 @@ class BlockLifecycleTest(unittest.TestCase):
         self.activate()
         block_id, (week,) = self.new_block(count=2, clock=T1, weeks=[1])
         session = self.session_in(week, 1)
-        with psycopg.connect(host='127.0.0.1', port=55439, dbname='opengym_training_blocks_test',
+        with psycopg.connect(host='127.0.0.1', port=int(os.environ.get('OPENGYM_TEST_PG_PORT', '55439')), dbname='opengym_training_blocks_test',
                              user=os.environ.get('USER', 'aalish'), autocommit=False) as writer:
             writer.execute("select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('training-account:' || %s,0))", (OWNER,))
             writer.execute('''insert into public.workout_sessions(id,user_id,split_id,plan_id,plan_name,week_number,date,data,training_week_id)
@@ -499,7 +499,7 @@ class BlockLifecycleTest(unittest.TestCase):
     def test_progress_pushed_while_the_rpc_waits_makes_it_in_use(self):
         self.activate()
         block_id, (week,) = self.new_block(count=2, clock=T1, weeks=[1])
-        with psycopg.connect(host='127.0.0.1', port=55439, dbname='opengym_training_blocks_test',
+        with psycopg.connect(host='127.0.0.1', port=int(os.environ.get('OPENGYM_TEST_PG_PORT', '55439')), dbname='opengym_training_blocks_test',
                              user=os.environ.get('USER', 'aalish'), autocommit=False) as writer:
             writer.execute("select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('training-account:' || %s,0))", (OWNER,))
             writer.execute("update public.workout_progress set active_week_id=%s, available_week_ids=array[%s]::uuid[], revision=%s, updated_at=%s where plan_id=%s",
@@ -523,7 +523,7 @@ def strip_seq(row):
 def owner_connection():
     """A direct connection acting as the owner through RLS, like PostgREST does,
     but with NO pre-request guard: nothing here takes the account advisory lock."""
-    connection = psycopg.connect(host='127.0.0.1', port=55439, dbname='opengym_training_blocks_test',
+    connection = psycopg.connect(host='127.0.0.1', port=int(os.environ.get('OPENGYM_TEST_PG_PORT', '55439')), dbname='opengym_training_blocks_test',
                                  user=os.environ.get('USER', 'aalish'), autocommit=False)
     connection.execute('set role authenticated')
     connection.execute("select set_config('request.jwt.claims', %s, false)",

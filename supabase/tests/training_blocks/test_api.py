@@ -20,11 +20,11 @@ FOREIGN = '00000000-0000-4000-8000-000000000023'
 PLAN = '00000000-0000-4000-8000-000000000001'
 BLOCK = str(uuid.uuid5(uuid.NAMESPACE_URL, f'https://opengym.app/splits/{SPLIT}/training-blocks/legacy-v1'))
 SECRET = 'opengym-training-blocks-isolated-test-secret-32-characters'
-BASE = 'http://127.0.0.1:55440'
+BASE = 'http://127.0.0.1:' + os.environ.get('OPENGYM_TEST_API_PORT', '55440')
 
 
 def sql(query):
-    with psycopg.connect(host='127.0.0.1', port=55439, dbname='opengym_training_blocks_test', user=os.environ.get('USER', 'aalish'), autocommit=True) as connection:
+    with psycopg.connect(host='127.0.0.1', port=int(os.environ.get('OPENGYM_TEST_PG_PORT', '55439')), dbname='opengym_training_blocks_test', user=os.environ.get('USER', 'aalish'), autocommit=True) as connection:
         cursor = connection.execute(query, prepare=False)
         while cursor.nextset():
             pass
@@ -215,7 +215,7 @@ class TrainingBlocksApiTest(unittest.TestCase):
         old_row = session_row(3)
         old_row['plan_name'] = old_row['data']['planName'] = 'Queued'
         try:
-            with psycopg.connect(host='127.0.0.1',port=55439,dbname='opengym_training_blocks_test',user=os.environ.get('USER','aalish'),autocommit=True) as locker:
+            with psycopg.connect(host='127.0.0.1',port=int(os.environ.get('OPENGYM_TEST_PG_PORT', '55439')),dbname='opengym_training_blocks_test',user=os.environ.get('USER','aalish'),autocommit=True) as locker:
                 locker.execute(f'select pg_advisory_lock({barrier})')
                 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as workers:
                     old = workers.submit(api,'workout_sessions','POST',old_row,OWNER,False)

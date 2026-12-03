@@ -1,0 +1,51 @@
+# Continuous checks: analyzer + Flutter tests, and the SQL tests against a
+# disposable Postgres + PostgREST. Release builds stay in release.yml.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same PR/branch supersedes the run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Keep in step with release.yml.
+      - name: Set up Flutter 3.47.8
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Starts Postgres + PostgREST in Docker and runs supabase/tests/training_blocks.
+      # See supabase/tests/training_blocks/README.md.
+      - name: Run the SQL tests
+        run: supabase/tests/run_sql_tests.sh
