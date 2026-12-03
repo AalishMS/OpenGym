@@ -24,7 +24,10 @@ void main() {
   final states = <String, Future<void> Function(WidgetTester)>{
     'workout': (tester) async {},
     'workout with the keypad open': (tester) async {
-      await tester.tap(find.bySemanticsLabel('Set 1 Kg').first);
+      final cell = find.bySemanticsLabel('Set 1 Kg').first;
+      await tester.ensureVisible(cell);
+      await tester.pump();
+      await tester.tap(cell);
       await pumpWithStorage(tester);
     },
     'workout with the clock running': (tester) async {
@@ -62,8 +65,26 @@ void main() {
             expect(tester.takeException(), isNull);
 
             // Figures in the set table and keypad stay whole: nothing there
-            // may be cut to an ellipsis.
-            for (final table in find.byType(SetEntryTable).evaluate()) {
+            // may be cut to an ellipsis. The keypad lives in an overlay, away
+            // from the table's render subtree, so it is walked on its own.
+            final keypads =
+                find
+                    .byWidgetPredicate(
+                      (widget) =>
+                          widget.runtimeType.toString() == '_SetKeyboard',
+                    )
+                    .evaluate()
+                    .toList();
+            expect(
+              keypads,
+              entry.key.contains('keypad') ? hasLength(1) : isEmpty,
+              reason: 'the keypad is walked when it is up',
+            );
+            final roots = [
+              ...find.byType(SetEntryTable).evaluate(),
+              ...keypads,
+            ];
+            for (final root in roots) {
               void visit(RenderObject object) {
                 if (object is RenderParagraph) {
                   expect(
@@ -75,7 +96,7 @@ void main() {
                 object.visitChildren(visit);
               }
 
-              visit(table.renderObject!);
+              visit(root.renderObject!);
             }
             semantics.dispose();
           },
@@ -193,5 +214,49 @@ void main() {
         );
       }
     }
+  }
+
+  // Between normal and large text the action only drops under the message when
+  // the message would be squeezed, so a long action on the narrowest phone
+  // still leaves it readable.
+  for (final scale in [1.0, 1.1, 1.2]) {
+    testWidgets('progress notice stays readable at 320px and ${scale}x text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
+          builder:
+              (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+          home: Scaffold(
+            body: Column(
+              children: [
+                TrainingProgressNotice(
+                  icon: Icons.flag,
+                  message: 'Block complete.',
+                  actionLabel: 'Choose next week',
+                  onAction: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final message = tester.getSize(find.text('Block complete.'));
+      final action = tester.getSize(find.text('Choose next week'));
+      // On one line, the message is as wide as it needs to be; otherwise it
+      // sits above its action rather than beside a squeeze of it.
+      final oneLine = message.height < action.height * 1.5;
+      expect(oneLine, isTrue, reason: 'the message never wraps');
+    });
   }
 }

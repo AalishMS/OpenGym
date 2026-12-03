@@ -1476,8 +1476,13 @@ hold the rules below; the shared fixtures are in
   colour mark, the set table's column header, the bare set number, the record
   badge, an empty Previous cell.
 - A set row is one node whose label is its summary, such as *Set 2, 80
-  kilograms, 8 reps, RPE 8, Personal record*, followed by what it did last
-  time. Its cells stay separate controls (*Set 2 Kg*, with the value *80
+  kilograms, 8 reps, RPE 8, personal record*, followed by what it did last
+  time. A set with nothing entered is *empty*, no weight is *bodyweight*, one
+  rep is *1 rep*, and assistance (stored negative) is *20 kilograms assist*,
+  never a minus. Anything inside the row that is its own control (the set
+  number in History's editor) is a `container: true` node of its own, or it
+  merges into the summary and the whole row reads, and activates, as that
+  button. Its cells stay separate controls (*Set 2 Kg*, with the value *80
   kilograms* and the hint *Opens the keypad*), so a value can be edited
   without opening an actions menu. The row carries the *Delete set* custom
   action. Effort and the record are left out of the summary when unset.
@@ -1492,8 +1497,10 @@ hold the rules below; the shared fixtures are in
   *Pause workout*, *Resume workout* (only after the clock has run), *Elapsed
   time*, *Paused at*. Plan and week tabs are buttons that report `selected`;
   the current week is its `value`.
-- Work in flight, a failed save, and the notice that a workout was logged are
-  live regions.
+- Work in flight and a failed save are live regions. That a workout was logged
+  is announced once, when Finish completes (`SemanticsService.sendAnnouncement`),
+  and the notice left on the log is not live, so opening or switching to a
+  logged workout is quiet.
 - Tooltips on icon-only controls are their names. A hint that only repeats a
   gesture screen readers cannot use (drag to reorder) is excluded.
 - Menu and header copy uses the visible wording: separators such as `·` are
@@ -1503,8 +1510,11 @@ hold the rules below; the shared fixtures are in
 
 - Fixed heights are minimums. A row, key or header that holds text grows with
   `MediaQuery.textScaler`; a fixed `SizedBox(height:)` around text is a bug.
-- A row of label plus action stacks at 1.3x text (`TrainingProgressNotice`)
-  rather than squeezing its message to a letter per line.
+- A row of label plus action stacks when the message would get less room beside
+  the action than it needs, up to 60% of the row (`TrainingProgressNotice`,
+  measured with the real font and text size), rather than squeezing it. At
+  1.3x the keypad's field name may take two lines and Copy to the next set
+  keeps only its glyph.
 - Only figures that must stay on one line scale down (`FittedBox` with
   `scaleDown` on a keypad label); nothing in the set table or keypad may turn
   into an ellipsis.

@@ -208,7 +208,10 @@ void main() {
       await tester.pump();
       // In the tree and announced with its row from the first frame, growing
       // from nothing.
-      expect(find.bySemanticsLabel(RegExp('Personal record')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('personal record', caseSensitive: false)),
+        findsOneWidget,
+      );
       expect(scale(tester, 1), lessThan(0.1));
       await tester.pump(AppMotion.enter ~/ 2);
       expect(scale(tester, 1), greaterThan(0.5));

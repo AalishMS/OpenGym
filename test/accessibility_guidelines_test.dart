@@ -21,7 +21,10 @@ void main() {
   final screens = <String, Future<void> Function(WidgetTester, dynamic)>{
     'workout': (tester, plan) async {},
     'workout with the keypad open': (tester, plan) async {
-      await tester.tap(find.bySemanticsLabel('Set 1 Kg').first);
+      final cell = find.bySemanticsLabel('Set 1 Kg').first;
+      await tester.ensureVisible(cell);
+      await tester.pump();
+      await tester.tap(cell);
       await pumpWithStorage(tester);
     },
     'workout with the clock running': (tester, plan) async {

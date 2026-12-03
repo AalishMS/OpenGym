@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -243,6 +245,19 @@ class _BoundaryOptionCard extends StatelessWidget {
 }
 
 /// A one-line notice above the workout log with the action that resolves it.
+/// The one-line width of [text] at the current text size.
+double _textWidth(BuildContext context, String text, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: Directionality.of(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 class TrainingProgressNotice extends StatelessWidget {
   final IconData icon;
   final String message;
@@ -280,25 +295,39 @@ class TrainingProgressNotice extends StatelessWidget {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              // Logged, block done, or an error: all are news worth saying.
+              final messageStyle = Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: textPrimaryColor(context));
+              final labelStyle = Theme.of(context).textTheme.labelLarge;
+              // Only an error is announced when it appears. That a workout
+              // was logged is said once, when Finish completes, so opening
+              // or switching to a logged workout stays quiet.
               final text = Semantics(
-                liveRegion: true,
-                child: Text(
-                  message,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: textPrimaryColor(context),
-                  ),
-                ),
+                liveRegion: isError,
+                child: Text(message, style: messageStyle),
               );
               final action = TextButton(
                 onPressed: onAction,
                 child: Text(actionLabel),
               );
-              // Large text leaves the message no room beside its action, so
-              // the action drops under it instead of squeezing the message.
-              final stacked =
-                  MediaQuery.textScalerOf(context).scale(1) >= 1.3 &&
-                  constraints.maxWidth < 520;
+              // The action drops under the message when beside it the message
+              // would get less room than it needs, up to 60% of the row. That
+              // is measured, so it follows the text size and the font.
+              const glyphWidth = 18 + AppSpacing.md;
+              final actionWidth = math.max(
+                64.0,
+                _textWidth(context, actionLabel, labelStyle) +
+                    2 * AppSpacing.md,
+              );
+              final room =
+                  constraints.maxWidth -
+                  glyphWidth -
+                  AppSpacing.sm -
+                  actionWidth;
+              final need = math.min(
+                _textWidth(context, message, messageStyle),
+                constraints.maxWidth * .6,
+              );
+              final stacked = room < need;
               final glyph = ExcludeSemantics(
                 child: Icon(icon, size: 18, color: tone),
               );

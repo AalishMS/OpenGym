@@ -2,10 +2,16 @@ import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/training_block.dart';
+import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/screens/workout_screen.dart';
+import 'package:gymapp/widgets/underline_tab_strip.dart';
+import 'package:gymapp/widgets/workout/set_entry_table.dart';
+import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/workout_save_status.dart';
@@ -114,10 +120,10 @@ void main() {
     );
     expect(
       dataOf(tester, find.byKey(const ValueKey('set_entry_row_0'))).label,
-      'Set 1, 100 kilograms, 5 reps, RPE 8, Personal record',
+      'Set 1, 100 kilograms, 5 reps, RPE 8, personal record',
     );
     expect(
-      named(tester, RegExp('^(PR|Personal record)')),
+      named(tester, RegExp('^(PR|[Pp]ersonal record)')),
       isEmpty,
       reason: 'the record is part of the row, not a stop of its own',
     );
@@ -308,4 +314,275 @@ void main() {
     expect(retried, 1);
     semantics.dispose();
   });
+
+  Widget tableHost(Widget table, {double width = 500}) => MaterialApp(
+    theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
+    home: Scaffold(
+      body: SingleChildScrollView(child: SizedBox(width: width, child: table)),
+    ),
+  );
+
+  String rowLabel(WidgetTester tester, int index) =>
+      dataOf(tester, find.byKey(ValueKey('set_entry_row_$index'))).label;
+
+  testWidgets('row summaries speak units, assistance, bodyweight and gaps', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    Future<void> pumpTable({
+      String unit = 'kg',
+      bool timed = false,
+      required List<SetEntry> sets,
+    }) async {
+      await tester.pumpWidget(
+        tableHost(
+          SetEntryTable(
+            continuousLog: true,
+            weightUnit: unit,
+            isTimed: timed,
+            sets: sets,
+            onChanged: (_, _, _) {},
+            onRpeChanged: (_, _) {},
+            onDelete: (_) {},
+          ),
+        ),
+      );
+    }
+
+    // Pounds: storage is kilograms; the row speaks the unit it shows.
+    await pumpTable(
+      unit: 'lbs',
+      sets: const [SetEntry(weight: 45.359237, reps: 8, rpe: 7)],
+    );
+    expect(rowLabel(tester, 0), 'Set 1, 100 pounds, 8 reps, RPE 7');
+    expect(
+      dataOf(tester, find.bySemanticsLabel('Set 1 Lbs')).value,
+      '100 pounds',
+    );
+
+    // Timed sets count seconds, and one is singular.
+    await pumpTable(
+      timed: true,
+      sets: const [SetEntry(weight: 0, reps: 45), SetEntry(weight: 0, reps: 1)],
+    );
+    expect(rowLabel(tester, 0), 'Set 1, bodyweight, 45 seconds');
+    expect(rowLabel(tester, 1), 'Set 2, bodyweight, 1 second');
+
+    // Bodyweight, one rep, and a set with nothing entered.
+    await pumpTable(
+      sets: const [
+        SetEntry(weight: 0, reps: 12),
+        SetEntry(weight: 20, reps: 1),
+        SetEntry(weight: 0, reps: 0),
+      ],
+    );
+    expect(rowLabel(tester, 0), 'Set 1, bodyweight, 12 reps');
+    expect(rowLabel(tester, 1), 'Set 2, 20 kilograms, 1 rep');
+    expect(rowLabel(tester, 2), 'Set 3, empty');
+
+    // Assistance is stored negative and never spoken with a minus.
+    await pumpTable(sets: const [SetEntry(weight: -20, reps: 6, record: true)]);
+    expect(
+      rowLabel(tester, 0),
+      'Set 1, 20 kilograms assist, 6 reps, personal record',
+    );
+    expect(
+      dataOf(tester, find.bySemanticsLabel('Set 1 Kg')).value,
+      '20 kilograms assist',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets(
+    'in History, the set number is its own button, apart from the row',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        tableHost(
+          SetEntryTable(
+            weightUnit: 'kg',
+            sets: const [
+              SetEntry(weight: 75, reps: 10, previous: '75 × 9'),
+              SetEntry(weight: 80, reps: 8, previous: '77.5 × 8'),
+            ],
+            onChanged: (_, _, _) {},
+            onRpeChanged: (_, _) {},
+            onDelete: (_) {},
+            onDetails: (_) {},
+          ),
+        ),
+      );
+      // The row is its summary and the previous set, and is not a button.
+      final row = dataOf(tester, find.byKey(const ValueKey('set_entry_row_1')));
+      expect(
+        row.label,
+        'Set 2, 80 kilograms, 8 reps\nPrevious set 2: 77.5 × 8',
+      );
+      expect(row.flagsCollection.isButton, isFalse);
+      // The details control is a separate button node.
+      final details = named(tester, 'Set 2 details');
+      expect(details, hasLength(1));
+      final data = details.single.getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      expect(details.single.parent, isNot(same(null)));
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('tabs expose tap and long press, and a disabled tab says so', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
+        home: Scaffold(
+          body: UnderlineTabStrip(
+            rule: StripRule.bottom,
+            height: 48,
+            color: const Color(0xFF00A8FF),
+            selectedIndex: 0,
+            tabs: [
+              const UnderlineTabData(label: 'Push day'),
+              UnderlineTabData(
+                label: 'Pull day',
+                onTap: () {},
+                onLongPress: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final pull = named(tester, 'Pull day').single.getSemanticsData();
+    expect(pull.hasAction(SemanticsAction.tap), isTrue);
+    expect(pull.hasAction(SemanticsAction.longPress), isTrue);
+    expect(pull.flagsCollection.isButton, isTrue);
+    // The tab already chosen has nothing to do.
+    final push = named(tester, 'Push day').single.getSemanticsData();
+    expect(push.hasAction(SemanticsAction.tap), isFalse);
+    semantics.dispose();
+  });
+
+  testWidgets('a week tab reads as disabled while the bar is', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final block = TrainingBlock(
+      id: 'b',
+      splitId: 's',
+      name: 'Block 1',
+      position: 0,
+      createdAt: DateTime(2026),
+    );
+    final weeks = {
+      'b': [
+        for (final n in [1, 2])
+          TrainingWeek(
+            id: 'w$n',
+            splitId: 's',
+            blockId: 'b',
+            number: n,
+            createdAt: DateTime(2026),
+          ),
+      ],
+    };
+    Future<void> pumpBar({required bool enabled}) => tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
+        home: Scaffold(
+          bottomNavigationBar: TrainingBlockStrip(
+            blocks: [block],
+            weeksByBlock: weeks,
+            selectedWeekId: 'w1',
+            enabled: enabled,
+            onSelectWeek: (_) {},
+            onSelectBlock: (_) {},
+            onEditBlock: (_) {},
+            onReorderBlocks: () {},
+            onCreateBlock: () {},
+            onAddWeek: (_) {},
+          ),
+        ),
+      ),
+    );
+    await pumpBar(enabled: true);
+    expect(
+      named(
+        tester,
+        'Week 2',
+      ).single.getSemanticsData().flagsCollection.isEnabled,
+      Tristate.isTrue,
+    );
+    await pumpBar(enabled: false);
+    final week = named(tester, 'Week 2').single.getSemanticsData();
+    expect(week.flagsCollection.isEnabled, Tristate.isFalse);
+    expect(week.flagsCollection.isButton, isTrue);
+    semantics.dispose();
+  });
+
+  /// Everything the app tells a screen reader to say aloud, recorded from the
+  /// platform channel.
+  List<String> recordAnnouncements(WidgetTester tester) {
+    final said = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+      SystemChannels.accessibility,
+      (message) async {
+        final map = message as Map;
+        if (map['type'] == 'announce') {
+          said.add((map['data'] as Map)['message'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          ),
+    );
+    return said;
+  }
+
+  a11yTest(
+    harness,
+    'finishing announces the logged workout once; reopening it is quiet',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final said = recordAnnouncements(tester);
+      final plan = await seedAccessibilityData(tester, harness);
+      await pumpAccessibleScreen(
+        tester,
+        WorkoutScreen(plan: plan, planIndex: 0),
+      );
+      await tester.tap(find.bySemanticsLabel('Start workout'));
+      await pumpWithStorage(tester);
+      expect(said, isEmpty, reason: 'starting says nothing extra');
+
+      await tester.tap(find.bySemanticsLabel('Finish workout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log workout'));
+      await pumpWithStorage(tester);
+      // The seeded block's last week: the one announcement says both.
+      expect(said, ['Workout logged. Block complete.']);
+
+      // Back on the log, the notice is on screen but is not a live region.
+      await tester.tap(find.byKey(const ValueKey('summary-done')));
+      await pumpWithStorage(tester);
+      final notice = named(tester, RegExp('^Workout logged|^Block complete'));
+      expect(notice, isNotEmpty);
+      for (final node in notice) {
+        expect(node.getSemanticsData().flagsCollection.isLiveRegion, isFalse);
+      }
+
+      // Opening the logged workout again announces nothing.
+      said.clear();
+      await pumpAccessibleScreen(
+        tester,
+        WorkoutScreen(plan: plan, planIndex: 0),
+      );
+      expect(said, isEmpty);
+      semantics.dispose();
+    },
+  );
 }

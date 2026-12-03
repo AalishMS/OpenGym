@@ -804,16 +804,21 @@ class _SetEntryTableState extends State<SetEntryTable> {
   }
 
   /// What a screen reader says for a whole row: `Set 2, 80 kilograms, 8 reps,
-  /// RPE 8, personal record`. Effort and the record are left out when unset.
+  /// RPE 8, personal record`. Effort and the record are left out when unset,
+  /// and a set with nothing entered says so.
   String _rowSummary(int index, String weightUnit) {
     final entry = sets[index];
+    final weight = formatEntryWeight(entry.weight, weightUnit);
+    if (entry.weight == 0 && entry.reps == 0 && entry.rpe == null) {
+      return 'Set ${index + 1}, empty';
+    }
+    final unit = widget.isTimed ? 'second' : 'rep';
     return [
       'Set ${index + 1}',
-      '${formatEntryWeight(entry.weight, weightUnit)} '
-          '${weightUnitSpoken(weightUnit)}',
-      '${entry.reps} ${widget.isTimed ? 'seconds' : 'reps'}',
+      _spokenWeight(weight, weightUnit),
+      '${entry.reps} $unit${entry.reps == 1 ? '' : 's'}',
       if (onRpeChanged != null && entry.rpe != null) 'RPE ${entry.rpe}',
-      if (entry.isPrMarker) 'Personal record',
+      if (entry.isPrMarker) 'personal record',
     ].join(', ');
   }
 
@@ -1054,6 +1059,16 @@ TextStyle _quiet(BuildContext context) =>
       color: textSecondaryColor(context),
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+
+/// A weight as a screen reader says it. Assistance is stored as a negative
+/// weight and is never spoken with a minus, as on screen elsewhere: `20
+/// kilograms assist`. No weight at all is bodyweight.
+String _spokenWeight(String shown, String weightUnit) {
+  final unit = weightUnitSpoken(weightUnit);
+  if (shown.startsWith('-')) return '${shown.substring(1)} $unit assist';
+  if (shown == '0') return 'bodyweight';
+  return '$shown $unit';
+}
 
 Widget _effort(BuildContext context, int rpe, {double? fontSize}) => Semantics(
   label: 'RPE $rpe',
@@ -1344,6 +1359,9 @@ class _EntryRow extends StatelessWidget {
     return Semantics(
       // The row's summary already says when the set is a record.
       label: 'Set ${index + 1} details',
+      // Its own node: otherwise it merges into the row's summary and the
+      // whole row reads, and activates, as this button.
+      container: true,
       button: true,
       excludeSemantics: true,
       onTap: onDetails,
@@ -1436,8 +1454,8 @@ class _EntryRow extends StatelessWidget {
             : field == _SetField.rpe
             ? (rpe == null ? 'Not set' : '$rpe out of 10')
             : field == _SetField.reps
-            ? '$value ${isTimed ? 'seconds' : 'repetitions'}'
-            : '$value ${weightUnitSpoken(weightUnit)}',
+            ? '$value ${isTimed ? 'second' : 'repetition'}${value == '1' ? '' : 's'}'
+            : _spokenWeight(value, weightUnit),
     hint: _active(field) ? null : 'Opens the keypad',
     selected: _active(field),
     liveRegion: _active(field),
@@ -1862,7 +1880,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                         TextSpan(text: '  ·  $_fieldLabel'),
                       ],
                     ),
-                    maxLines: 1,
+                    maxLines: _headerLabelLines(context),
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium!.copyWith(
                       fontWeight: FontWeight.w500,
@@ -1880,7 +1898,30 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                 ],
               ),
             ),
-            if (hasNextSet)
+            if (hasNextSet && _compactCopy(context))
+              // Large text leaves the label no room beside a worded button,
+              // so Copy keeps its glyph and its name.
+              Tooltip(
+                message: 'Copy to set ${_index + 2}',
+                excludeFromSemantics: true,
+                child: TextButton(
+                  onPressed: _withHaptic(_copy),
+                  style: TextButton.styleFrom(
+                    foregroundColor: accentColor(context),
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.button,
+                    ),
+                  ),
+                  child: Semantics(
+                    label: 'Copy to set ${_index + 2}',
+                    excludeSemantics: true,
+                    child: const Icon(Icons.content_copy_outlined, size: 18),
+                  ),
+                ),
+              )
+            else if (hasNextSet)
               TextButton.icon(
                 onPressed: _withHaptic(_copy),
                 style: TextButton.styleFrom(
@@ -2201,12 +2242,24 @@ double _keyHeight(BuildContext context) => math.max(
   MediaQuery.textScalerOf(context).scale(24) + 24,
 );
 
+/// The keypad header's name for the field in edit may take two lines once the
+/// text is large, instead of being cut off at one.
+int _headerLabelLines(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(1) >= 1.3 ? 2 : 1;
+
+/// Whether Copy to the next set shows as its glyph alone, to leave the
+/// header's label the room it needs.
+bool _compactCopy(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(1) >= 1.3;
+
 /// A 12px label over the 28px value, with room for the replace underline.
 double _headerHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
   return math.max(
     64.0,
-    scaler.scale(12) * 1.25 + scaler.scale(_kHeaderValueSize) * 1.2 + 14,
+    _headerLabelLines(context) * scaler.scale(12) * 1.25 +
+        scaler.scale(_kHeaderValueSize) * 1.2 +
+        14,
   );
 }
 

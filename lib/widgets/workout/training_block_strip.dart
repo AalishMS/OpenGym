@@ -471,6 +471,7 @@ class _WeekTab extends StatelessWidget {
     );
     return Semantics(
       button: true,
+      enabled: onPressed != null,
       selected: selected,
       value: active ? 'Current week' : null,
       onLongPressHint: onLongPress == null ? null : 'Week actions',

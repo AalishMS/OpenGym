@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -295,6 +296,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         final result = await _c.complete(draft);
         if (result == null || !mounted) return;
         Haptics.celebrate();
+        // Said once, here. The notice left on the log is not a live region,
+        // so opening or switching to a logged workout stays quiet.
+        unawaited(
+          SemanticsService.sendAnnouncement(
+            View.of(context),
+            _c.progress?.state == WorkoutProgressState.awaitingBoundary
+                ? 'Workout logged. Block complete.'
+                : 'Workout logged.',
+            Directionality.of(context),
+          ),
+        );
         unawaited(
           Navigator.of(context).push(
             WorkoutSummaryScreen.route(
