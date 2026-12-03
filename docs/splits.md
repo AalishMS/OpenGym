@@ -34,7 +34,10 @@ allocated weeks, per-plan available/active weeks, linked logs, owner provenance
 and the active selection. Versions 1–5 are normalized on import;
 foreign/unknown-provenance copies receive new IDs. Global settings remain account-wide;
 sample data affects only the active split, while Clear All Data removes workout
-data across every split without deleting the split profiles.
+data across every split without deleting the split profiles. Restoring a
+backup, clearing the current split and Clear All Data first sync with the
+server, so they also replace rows only the server has; signed in and offline,
+they refuse with a message and change nothing.
 
 ## Blocks and workout progress
 

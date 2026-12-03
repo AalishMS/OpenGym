@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import 'package:hive/hive.dart';
+
 import '../models/training_block.dart';
 
 import '../models/completion_transition.dart';
@@ -29,7 +30,7 @@ class WorkoutProgressionService {
     Future<void> Function(WorkoutSession)? writeSession,
     Future<void> Function(WorkoutProgress)? writeProgress,
   }) : _owner = ownerId ?? (() => SupabaseService.currentUserId),
-       _clock = clock ?? DateTime.now,
+       _clock = clock ?? SyncClock.now,
        _writeSession = writeSession ?? HiveService.putSessionRaw,
        _writeProgress = writeProgress ?? HiveService.putWorkoutProgressRaw;
 

@@ -242,7 +242,7 @@ class TrainingBlockRestore {
         removesLazySlot) {
       imported = imported.remap(ownerId: owner, remapExerciseIds: false);
     }
-    final now = DateTime.now();
+    final now = _stampAfter(original);
     if (stampRecords) {
       imported = imported.copyWith(
         exerciseDefinitions: [
@@ -396,6 +396,44 @@ class TrainingBlockRestore {
     await TrainingRecoverySnapshots.write(path, jsonEncode(payload));
     await checkpoint(payload, 'snapshot');
     await _apply(payload);
+  }
+
+  /// The stamp for a replacement: [SyncClock.now], but always after every
+  /// version of a row this device holds. A restore or a clear has to win over
+  /// each of those (the caller synced first, so they include the server's)
+  /// even when this device's clock is behind; otherwise the server would keep
+  /// the newer-stamped copy and the replaced row would come back.
+  ///
+  /// A server that judges edit times counts no stamp as later than when it
+  /// arrives, so there the bump stops at [SyncClock.now] plus the clock's
+  /// tolerance: one stamp from a wrong clock (2030, say) must not stamp every
+  /// restored row 2030, which an older app would then rank above every later
+  /// edit made elsewhere.
+  @visibleForTesting
+  static DateTime stampAfter(TrainingBlockGraph original) =>
+      _stampAfter(original);
+
+  static DateTime _stampAfter(TrainingBlockGraph original) {
+    final now = SyncClock.now();
+    final limit =
+        SyncService.instance.serverJudgesEditTimes
+            ? now.add(SyncClock.tolerance)
+            : null;
+    var stamp = now;
+    for (final DateTime? value in [
+      for (final r in original.exerciseDefinitions) r.updatedAt,
+      for (final r in original.splits) r.updatedAt,
+      for (final r in original.blocks) r.updatedAt,
+      for (final r in original.weeks) r.updatedAt,
+      for (final r in original.plans) r.updatedAt,
+      for (final r in original.sessions) r.updatedAt,
+      for (final r in original.progress) r.updatedAt,
+    ]) {
+      if (value != null && !value.isBefore(stamp)) {
+        stamp = value.add(const Duration(milliseconds: 1));
+      }
+    }
+    return limit != null && stamp.isAfter(limit) ? limit : stamp;
   }
 
   Future<void> recover({required String? ownerId}) async {

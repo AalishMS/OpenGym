@@ -63,7 +63,7 @@ Future<void> installTrainingPlansUnderGate({
     // A block that already existed (a reused default split) is grow-only,
     // like every block length: it keeps a larger count than requested.
     if ((block.plannedWeekCount ?? 1) < initialBlockWeekCount) {
-      final raisedAt = DateTime.now();
+      final raisedAt = SyncClock.now();
       input = input.copyWith(
         blocks: [
           for (final b in input.blocks)

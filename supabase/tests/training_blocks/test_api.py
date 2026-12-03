@@ -122,7 +122,9 @@ class TrainingBlocksApiTest(unittest.TestCase):
         self.assertLess(api('workout_plans', 'POST', plan)[0], 300)
         self.assertEqual(api(f'workout_plans?id=eq.{PLAN}')[1][0]['name'], 'Newer')
         progress = api(f'workout_progress?plan_id=eq.{PLAN}')[1][0]
-        high = {**progress, 'revision':'ffffffff-ffff-4fff-8fff-ffffffffffff','updated_at':'2030-01-01T00:00:00Z','state':'awaitingBoundary'}
+        # A stamp in the past: one in the future counts as the moment it is
+        # stored, so two of them never tie and the revision rule cannot apply.
+        high = {**progress, 'revision':'ffffffff-ffff-4fff-8fff-ffffffffffff','updated_at':'2026-01-02T00:00:00Z','state':'awaitingBoundary'}
         low = {**high, 'revision':'00000000-0000-4000-8000-000000000099','state':'ready'}
         self.assertLess(api('workout_progress', 'POST', high)[0],300)
         self.assertLess(api('workout_progress', 'POST', low)[0],300)

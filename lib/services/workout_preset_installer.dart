@@ -45,7 +45,7 @@ class WorkoutPresetInstaller {
           requestedName: preset.installName,
           userId: userId,
           maxSplits: maxSplits,
-          now: DateTime.now(),
+          now: SyncClock.now(),
         );
         final splitId = target.splitId;
 

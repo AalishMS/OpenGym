@@ -482,7 +482,7 @@ class HiveService {
   static Future<void> ensureOfflineSplitWorkspace() async {
     final splits = getSplits();
     if (splits.isEmpty) {
-      final now = DateTime.now();
+      final now = SyncClock.now();
       final id = _uuid.v4();
       await putSplitRaw(
         Split(
@@ -512,7 +512,7 @@ class HiveService {
     String userId, {
     bool provisional = false,
   }) async {
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final prefs = await SharedPreferences.getInstance();
     final migrationKey = 'split_scope_migration_$userId';
     final needsMigration = prefs.getBool(migrationKey) != true;
@@ -583,7 +583,7 @@ class HiveService {
   }
 
   static Future<void> upsertSplit(Split split) async {
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final value = split.copyWith(updatedAt: now, dirty: true);
     await _splitsBox.put(value.id, value);
   }
@@ -628,7 +628,7 @@ class HiveService {
       SplitPreference(
         userId: userId,
         activeSplitId: splitId,
-        updatedAt: DateTime.now(),
+        updatedAt: SyncClock.now(),
         dirty: true,
       ),
     );
@@ -652,7 +652,7 @@ class HiveService {
     }
     // The parent is the durable deletion intent. Startup can finish every
     // descendant after any individual write, without reviving old identities.
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final split = getSplitById(splitId);
     if (split != null) {
       split.deletedAt = now;
@@ -812,7 +812,7 @@ class HiveService {
           throw StateError('The plan already exists.');
         }
         plan.userId = split.userId;
-        plan.updatedAt = DateTime.now();
+        plan.updatedAt = SyncClock.now();
         plan.dirty = true;
         await recoverTrainingOperations(ownerId: split.userId);
         var graph = TrainingBlockMigration.prepareGraph(
@@ -867,14 +867,14 @@ class HiveService {
       }
       plan.userId = split.userId;
     }
-    plan.updatedAt = DateTime.now();
+    plan.updatedAt = SyncClock.now();
     plan.dirty = true;
     await _plansBox.put(plan.id, plan);
   }
 
   /// Save a split's display order as one Hive batch.
   static Future<void> savePlanOrder(List<WorkoutPlan> plans) async {
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final updates = <String, WorkoutPlan>{};
     for (var index = 0; index < plans.length; index++) {
       final plan = plans[index];
@@ -906,7 +906,7 @@ class HiveService {
       SyncService.instance.runExclusiveLocalMutation(() async {
         final plan = getPlanById(id);
         if (plan == null) return;
-        final now = plan.deletedAt ?? DateTime.now();
+        final now = plan.deletedAt ?? SyncClock.now();
         if (plan.deletedAt == null) {
           await putPlanRaw(
             plan.copyWith(deletedAt: now, updatedAt: now, dirty: true),
@@ -1048,7 +1048,7 @@ class HiveService {
       }
       canonicalWeekNumber = week.number;
     }
-    session.updatedAt = DateTime.now();
+    session.updatedAt = SyncClock.now();
     session.dirty = true;
     // Read the canonical label and enqueue this write without an intervening
     // await. The relabel writer likewise re-reads each row before its put, so
@@ -1064,7 +1064,7 @@ class HiveService {
   static Future<void> softDeleteSession(String id) async {
     final s = _sessionsBox.get(id);
     if (s == null) return;
-    final now = DateTime.now();
+    final now = SyncClock.now();
     s.deletedAt = now;
     s.updatedAt = now;
     s.dirty = true;
@@ -1341,12 +1341,23 @@ class HiveService {
     return owners.firstOrNull;
   }
 
-  static Future<void> softDeleteAllWorkoutData() => SyncService.instance
-      .runExclusiveLocalMutation(() => clearWorkoutGraphUnderGate());
-  static Future<void> softDeleteWorkoutDataForSplit(String splitId) =>
-      SyncService.instance.runExclusiveLocalMutation(
-        () => clearWorkoutGraphUnderGate(splitId: splitId),
-      );
+  /// Clear All Data. Like a split clear and a restore, it first brings this
+  /// device up to date with the server ([SyncService.syncBeforeReplacing]),
+  /// so it also clears rows only the server has, and it throws
+  /// [SyncRequiredException] without changing anything when it cannot.
+  static Future<void> softDeleteAllWorkoutData() async {
+    await SyncService.instance.syncBeforeReplacing();
+    await SyncService.instance.runExclusiveLocalMutation(
+      () => clearWorkoutGraphUnderGate(),
+    );
+  }
+
+  static Future<void> softDeleteWorkoutDataForSplit(String splitId) async {
+    await SyncService.instance.syncBeforeReplacing();
+    await SyncService.instance.runExclusiveLocalMutation(
+      () => clearWorkoutGraphUnderGate(splitId: splitId),
+    );
+  }
 
   static Future<void> clearWorkoutGraphUnderGate({String? splitId}) async {
     final owner = trainingCacheOwner();
@@ -1374,19 +1385,26 @@ class HiveService {
     List<WorkoutProgress> progress = const [],
     String? operationId,
     Map<String, dynamic> settings = const {},
-  }) => TrainingBlockRestore().replace(
-    graph: TrainingBlockGraph(
-      ownerId: userId,
-      exerciseDefinitions: exerciseDefinitions,
-      activeSplitId: activeSplitId,
-      splits: splits,
-      plans: plans,
-      sessions: sessions,
-      blocks: blocks,
-      weeks: weeks,
-      progress: progress,
-    ),
-    settings: settings,
-    operationId: operationId,
-  );
+  }) async {
+    // A restore compares the backup with what this device holds, so it first
+    // takes in the server's rows: the ones only the server has are then
+    // replaced too, and rows another device deleted are restored under new
+    // identities instead of being deleted again by the next pull.
+    await SyncService.instance.syncBeforeReplacing();
+    await TrainingBlockRestore().replace(
+      graph: TrainingBlockGraph(
+        ownerId: userId,
+        exerciseDefinitions: exerciseDefinitions,
+        activeSplitId: activeSplitId,
+        splits: splits,
+        plans: plans,
+        sessions: sessions,
+        blocks: blocks,
+        weeks: weeks,
+        progress: progress,
+      ),
+      settings: settings,
+      operationId: operationId,
+    );
+  }
 }

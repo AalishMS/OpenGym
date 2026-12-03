@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,10 +17,14 @@ import '../models/workout_session.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
 import 'supabase_service.dart';
+import 'sync_clock.dart';
 import 'training_block_lifecycle.dart';
 import 'training_block_migration.dart';
 import 'training_block_restore.dart';
 import 'workout_progression_service.dart';
+
+// Every file that syncs stamps edits with SyncClock, so it comes with SyncService.
+export 'sync_clock.dart' show SyncClock;
 
 /// Why deleting a training block was refused.
 enum TrainingBlockDeletionReason {
@@ -57,6 +62,63 @@ enum SyncStatus {
   synced,
   upgradeRequired,
   retryableError,
+
+  /// The last sync finished, but set aside at least one change the server
+  /// rejected or this device could not apply. It stays on this device and is
+  /// tried again on every sync.
+  notAllSynced,
+}
+
+/// One row that could not be uploaded or applied. The sync sets it aside,
+/// keeps it on this device (still pending when it is a local change), and
+/// carries on with the rest.
+class SyncRowRejected extends StateError {
+  SyncRowRejected(super.message);
+}
+
+enum SyncRequiredReason {
+  /// The sync could not finish: no connection, or the server failed.
+  offline,
+
+  /// The server asks for a newer app before this account can sync.
+  updateRequired,
+
+  /// The sync finished, but rows pulled from the server could not be applied
+  /// here, so this device's copy is incomplete.
+  unappliedServerRows,
+}
+
+/// An action that changes data on every device (restoring a backup, clearing
+/// a split) needs this device to be up to date with the server first, and it
+/// could not be.
+class SyncRequiredException implements Exception {
+  final SyncRequiredReason reason;
+  const SyncRequiredException(this.reason);
+
+  String get message => switch (reason) {
+    SyncRequiredReason.offline =>
+      "Couldn't reach the server. Connect to the internet and try again, so "
+          'this reaches your other devices too.',
+    SyncRequiredReason.updateRequired =>
+      'Update OpenGym first, so this reaches your other devices too.',
+    SyncRequiredReason.unappliedServerRows =>
+      "Some changes from your other devices couldn't be applied here yet, so "
+          'this could undo them. Tap Retry in Settings, or update OpenGym, '
+          'then try again.',
+  };
+
+  @override
+  String toString() => 'SyncRequiredException($message)';
+}
+
+/// The account changed while a sync was running. Its own type, so that a
+/// row's own failure (a StateError, say) can be set aside without ever
+/// mistaking an account change for one.
+class _SyncAccountChanged implements Exception {
+  const _SyncAccountChanged();
+
+  @override
+  String toString() => 'The sync account changed.';
 }
 
 class _SyncAccount {
@@ -67,7 +129,7 @@ class _SyncAccount {
       SupabaseService.currentUserId == id &&
       SupabaseService.accountGeneration == generation;
   void check() {
-    if (!current) throw StateError('The sync account changed.');
+    if (!current) throw const _SyncAccountChanged();
   }
 }
 
@@ -87,7 +149,7 @@ class SyncService {
     'workout_progress',
     'split_preferences',
   ];
-  Future<void>? _activeSync;
+  Future<bool>? _activeSync;
   Future<void>? _exclusiveMutation;
   Timer? _debounce;
   final StreamController<void> _changes = StreamController<void>.broadcast();
@@ -96,6 +158,61 @@ class SyncService {
   String? _lastSuccessfulUserId;
   String? _lastFailedUserId;
   String? _upgradeRequiredUserId;
+
+  /// This device's changes the last sync of [_uploadRejectedUserId] set aside,
+  /// by `table/id`, with the reason. They stay pending, so the next sync tries
+  /// them again; it clears this when it starts.
+  final Map<String, String> _uploadRejected = {};
+  String? _uploadRejectedUserId;
+
+  /// Rows pulled from the server that this device could not apply, per
+  /// account, by `table/id`, with the reason. The pull cursor moves past them,
+  /// so they are kept (in SharedPreferences, [_pullRejectedKey]) and fetched
+  /// again by id on every sync until they apply.
+  final Map<String, Map<String, String>> _pullRejected = {};
+  static String _pullRejectedKey(String user) => 'sync_pull_rejected_$user';
+
+  /// Each block's length as the server last had it, per account, by block id
+  /// ([_seenLengthsKey]). A block whose count and clock still match was not
+  /// resized here, so its length is not this device's to contend for: it takes
+  /// the server's, and an upload leaves the length out.
+  final Map<String, Map<String, ({int? count, DateTime? clock})>> _seenLengths =
+      {};
+  static String _seenLengthsKey(String user) => 'sync_block_lengths_$user';
+
+  /// Whether the server judges each edit on its own clock
+  /// (`20261203130000_server_clock_conflicts.sql`): a row's edit time is then
+  /// the earlier of its stamp and when the server accepted it, and this device
+  /// decides conflicts the same way. Asked at the start of every sync and
+  /// remembered ([_judgesKey]), so a cold start does not begin from "no".
+  bool _serverJudgesEditTimes = false;
+  static const _judgesKey = 'sync_server_judges_edit_times';
+
+  /// Whether the server answered `sync_clock` the last time it was asked.
+  bool get serverJudgesEditTimes => _serverJudgesEditTimes;
+
+  /// The rows the current account could not sync, by `table/id`, with the
+  /// reason: this device's changes the last sync set aside, and rows from the
+  /// server that could not be applied here.
+  Map<String, String> get rejectedRows {
+    final user = SupabaseService.currentUserId;
+    if (user == null) return const {};
+    return Map.unmodifiable({
+      ...?_pullRejected[user],
+      if (_uploadRejectedUserId == user) ..._uploadRejected,
+    });
+  }
+
+  /// How many rows of the current account could not sync ([rejectedRows]).
+  int get rejectedCount => rejectedRows.length;
+
+  /// Whether rows pulled from the server for the current account could not
+  /// be applied here. Restoring or clearing would then work from an incomplete
+  /// copy, so they wait until these apply.
+  bool get hasUnappliedServerRows {
+    final user = SupabaseService.currentUserId;
+    return user != null && (_pullRejected[user]?.isNotEmpty ?? false);
+  }
 
   /// The training schema each account last negotiated with the server: 4 once
   /// the migration is live, 3 against an older server. Absent until known.
@@ -113,6 +230,7 @@ class SyncService {
     if (user == null) return SyncStatus.savedOnDevice;
     if (_upgradeRequiredUserId == user) return SyncStatus.upgradeRequired;
     if (_lastFailedUserId == user) return SyncStatus.retryableError;
+    if (rejectedRows.isNotEmpty) return SyncStatus.notAllSynced;
     if (ExerciseCatalog.stored.any((d) => d.dirty) ||
         HiveService.getDirtySplits(deleted: false).isNotEmpty ||
         HiveService.getDirtySplits(deleted: true).isNotEmpty ||
@@ -176,13 +294,27 @@ class SyncService {
   void forgetNegotiatedSchemas() {
     _schemaByUser.clear();
     _upgradeRequiredUserId = null;
+    _serverJudgesEditTimes = false;
+    _uploadRejected.clear();
+    _uploadRejectedUserId = null;
+    _pullRejected.clear();
+    _seenLengths.clear();
   }
 
   /// Loads the levels remembered from earlier runs so the answer is right
-  /// before the first sync of a session.
+  /// before the first sync of a session, and the clock offset measured last,
+  /// so edits made before that sync are stamped on the server's clock.
   Future<void> restoreNegotiatedSchemas() async {
+    await SyncClock.restore();
     final prefs = await SharedPreferences.getInstance();
+    _serverJudgesEditTimes = prefs.getBool(_judgesKey) ?? false;
     for (final key in prefs.getKeys()) {
+      if (key.startsWith('sync_pull_rejected_')) {
+        _pullRejected[key.substring(
+          'sync_pull_rejected_'.length,
+        )] = _decodeRejected(prefs.getString(key));
+        continue;
+      }
       if (!key.startsWith('training_schema_')) continue;
       final level = prefs.getInt(key);
       if (level != null) {
@@ -386,7 +518,7 @@ class SyncService {
     DateTime? at,
     bool onlyLiveWeeks = false,
   }) async {
-    final now = at ?? DateTime.now();
+    final now = at ?? SyncClock.now();
     final block = HiveService.getTrainingBlockById(blockId);
     if (block == null) return;
     if (!onlyLiveWeeks && block.deletedAt == null) {
@@ -434,20 +566,54 @@ class SyncService {
     }
   }
 
-  Future<void> syncNow({bool fullReconciliation = false}) async {
-    if (!_canSync) return;
+  Future<void> syncNow({bool fullReconciliation = false}) =>
+      _sync(fullReconciliation);
+
+  /// Runs a sync, or joins the one running, and says whether it finished.
+  /// A sync that set rows aside still finished.
+  Future<bool> _sync(bool fullReconciliation) async {
+    if (!_canSync) return false;
     final mutation = _exclusiveMutation;
     if (mutation != null) await mutation;
     final active = _activeSync;
     if (active != null) {
-      await active;
-      if (fullReconciliation) return syncNow(fullReconciliation: true);
-      return;
+      final finished = await active;
+      if (fullReconciliation) return _sync(true);
+      return finished;
     }
     final sync = _runSyncCycle(fullReconciliation);
     _activeSync = sync;
     _statusChanges.add(null);
     return sync;
+  }
+
+  /// Brings this device up to date with the server before an action that
+  /// replaces data on every device: restoring a backup or clearing a split.
+  /// Those read what this device holds, so a row only the server has would
+  /// otherwise come back on the next pull, and a row another device deleted
+  /// would be restored under an identity the server keeps deleted. Throws
+  /// [SyncRequiredException] when it cannot, so the action changes nothing.
+  /// That includes a sync that finished with rows from the server it could not
+  /// apply: a restore would keep the identity of a row another device deleted
+  /// (the deletion is the row that failed), and a clear would miss rows only
+  /// the server has. This device's own changes that were set aside do not
+  /// stop it: the action replaces or tombstones them like any other row.
+  /// Does nothing without an account to sync. Call it before taking the
+  /// mutation gate: the sync waits for that gate.
+  Future<void> syncBeforeReplacing() async {
+    if (!_canSync) return;
+    final user = SupabaseService.currentUserId;
+    final finished = await _sync(true);
+    if (!finished || SupabaseService.currentUserId != user) {
+      throw SyncRequiredException(
+        user != null && _upgradeRequiredUserId == user
+            ? SyncRequiredReason.updateRequired
+            : SyncRequiredReason.offline,
+      );
+    }
+    if (hasUnappliedServerRows) {
+      throw const SyncRequiredException(SyncRequiredReason.unappliedServerRows);
+    }
   }
 
   Future<T> _checked<T>(Future<T> future, _SyncAccount account) async {
@@ -456,11 +622,20 @@ class SyncService {
     return result;
   }
 
-  Future<void> _runSyncCycle(bool requestedFull) async {
+  Future<bool> _runSyncCycle(bool requestedFull) async {
     final user = SupabaseService.currentUserId;
-    if (user == null) return;
+    if (user == null) return false;
     final account = _SyncAccount(user);
+    _uploadRejected.clear();
+    _uploadRejectedUserId = user;
     try {
+      final prefs0 = await _checked(SharedPreferences.getInstance(), account);
+      _pullRejected[user] ??= _decodeRejected(
+        prefs0.getString(_pullRejectedKey(user)),
+      );
+      _seenLengths[user] ??= _decodeLengths(
+        prefs0.getString(_seenLengthsKey(user)),
+      );
       await _checked(TrainingBlockRestore().recover(ownerId: user), account);
       await _checked(
         HiveService.recoverTrainingWeekRebase(ownerId: user),
@@ -482,6 +657,7 @@ class SyncService {
         await _checked(_dropDurationClocks(user, account), account);
       }
       if (schema != previous) _changes.add(null);
+      await _measureServerClock(account);
       final lastFull = DateTime.tryParse(
         prefs.getString('training_full_pull_$user') ?? '',
       );
@@ -493,6 +669,7 @@ class SyncService {
         await _pull(
           table,
           account,
+          retryHeld: true,
           full:
               full ||
               table == 'exercise_definitions' ||
@@ -506,38 +683,76 @@ class SyncService {
         TrainingBlockMigration().normalizeUnderGate(ownerId: user),
         account,
       );
+      // Each row is uploaded on its own terms: one the server rejects, or
+      // that fails validation here, is set aside and the rest still go.
       for (final d in ExerciseCatalog.stored.where((d) => d.dirty)) {
-        await _push('exercise_definitions', _exerciseRow(d), account);
+        await _unlessRejected(
+          'exercise_definitions',
+          d.id,
+          () => _push('exercise_definitions', _exerciseRow(d), account),
+        );
       }
       for (final split in HiveService.getDirtySplits(deleted: false)) {
-        await _pushSplit(split, account);
+        await _unlessRejected(
+          'splits',
+          split.id,
+          () => _pushSplit(split, account),
+        );
       }
       for (final block in HiveService.getAllTrainingBlocksRaw().where(
         (r) => r.dirty == true,
       )) {
-        await _push('training_blocks', _blockRow(block), account);
+        await _unlessRejected(
+          'training_blocks',
+          block.id,
+          () => _push('training_blocks', _blockRow(block), account),
+        );
       }
       for (final week in HiveService.getAllTrainingWeeksRaw().where(
         (r) => r.dirty == true,
       )) {
-        await _pushWeek(week, account);
+        await _unlessRejected(
+          'training_weeks',
+          week.id,
+          () => _pushWeek(week, account),
+        );
       }
       for (final plan in HiveService.getDirtyPlans()) {
-        await _push('workout_plans', _planRow(plan), account);
+        await _unlessRejected(
+          'workout_plans',
+          '${plan.id}',
+          () => _push('workout_plans', _planRow(plan), account),
+        );
       }
       for (final session in HiveService.getDirtySessions()) {
-        await _push('workout_sessions', _sessionRow(session), account);
+        await _unlessRejected(
+          'workout_sessions',
+          '${session.id}',
+          () => _push('workout_sessions', _sessionRow(session), account),
+        );
       }
       for (final progress in HiveService.getAllWorkoutProgressRaw().where(
         (r) => r.dirty == true,
       )) {
-        await _push('workout_progress', _progressRow(progress), account);
+        await _unlessRejected(
+          'workout_progress',
+          progress.id,
+          () => _push('workout_progress', _progressRow(progress), account),
+        );
       }
       for (final preference in HiveService.getDirtySplitPreferences()) {
-        await _push('split_preferences', _preferenceRow(preference), account);
+        await _unlessRejected(
+          'split_preferences',
+          preference.userId,
+          () => _push('split_preferences', _preferenceRow(preference), account),
+        );
       }
       for (final split in HiveService.getDirtySplits(deleted: true)) {
-        await _push('splits', _splitRow(split), account);
+        await _unlessRejected(
+          'splits',
+          split.id,
+          () => _push('splits', _splitRow(split), account),
+        );
       }
       for (final table in _tables) {
         await _pull(table, account, full: false);
@@ -561,6 +776,13 @@ class SyncService {
       _lastSuccessfulUserId = user;
       _lastFailedUserId = null;
       _upgradeRequiredUserId = null;
+      if (rejectedRows.isNotEmpty) {
+        debugPrint(
+          'Sync could not sync ${rejectedRows.length} rows: '
+          '$rejectedRows',
+        );
+      }
+      return true;
     } catch (error) {
       if (account.current) {
         _lastFailedUserId = user;
@@ -569,6 +791,7 @@ class SyncService {
         }
         debugPrint('Sync deferred: $error');
       }
+      return false;
     } finally {
       _activeSync = null;
       if (account.current) {
@@ -584,10 +807,14 @@ class SyncService {
     _ => '${table}_last_pulled',
   };
 
+  /// Pulls [table]. With [retryHeld] (the first pass of a sync, and only it)
+  /// an incremental pull first retries up to [heldRetryBatch] rows that could
+  /// not be applied before; a full pull reads them anyway.
   Future<void> _pull(
     String table,
     _SyncAccount account, {
     required bool full,
+    bool retryHeld = false,
   }) async {
     final prefs = await _checked(SharedPreferences.getInstance(), account);
     final cursor = prefs.getString(_cursorKey(table));
@@ -595,6 +822,10 @@ class SyncService {
     String? afterId;
     String? afterSequence;
     final idColumn = table == 'split_preferences' ? 'user_id' : 'id';
+    // A full pull reads every row, the held ones included.
+    if (!full && retryHeld) await _retryHeldRows(table, idColumn, account);
+    // The ids a full pull returned: a held row it did not return is gone.
+    final returned = <String>{};
     while (true) {
       var query = _db.from(table).select().eq('user_id', account.id);
       if (full) {
@@ -617,18 +848,354 @@ class SyncService {
       final rows = await _checked(request, account);
       for (final row in rows) {
         account.check();
-        await _checked(_applyRow(table, row, account.id), account);
+        if (full) returned.add('${row[idColumn]}');
+        await _applyPulled(table, idColumn, row, account);
+        // Past a row that could not be applied too: it is kept by id and
+        // fetched again on every sync, so the rest of the table never waits
+        // for it.
         maxSeq = _maxSequence(maxSeq, row['server_seq']);
       }
       if (rows.length < _pageSize) break;
       afterId = rows.last[idColumn] as String;
       afterSequence = rows.last['server_seq'] as String;
     }
-    // No cursor passes a row that failed graph validation or local persistence.
-    if (maxSeq != null) {
+    if (full) {
+      final held = _pullRejected[account.id];
+      final prefix = '$table/';
+      final before = held?.length ?? 0;
+      held?.removeWhere(
+        (key, _) =>
+            key.startsWith(prefix) &&
+            !returned.contains(key.substring(prefix.length)),
+      );
+      if ((held?.length ?? 0) != before) {
+        await _checked(_saveRejected(account.id), account);
+      }
+    }
+    // Never below where it was: a full pull reads rows older than the cursor,
+    // and _maxSequence only ever moves forward from it.
+    if (maxSeq != null && maxSeq != cursor) {
       await _checked(prefs.setString(_cursorKey(table), maxSeq), account);
     }
   }
+
+  /// Applies one pulled row and keeps [_pullRejected] in step with it: a row
+  /// that cannot be applied is remembered with its reason, and one that
+  /// applies is forgotten, wherever it failed before.
+  /// [requeue] moves a row that still fails to the back of the queue, so the
+  /// next retry starts with ones not tried yet. Without [save] the caller
+  /// saves the held rows itself; returns whether they changed.
+  Future<bool> _applyPulled(
+    String table,
+    String idColumn,
+    Map<String, dynamic> row,
+    _SyncAccount account, {
+    bool requeue = false,
+    bool save = true,
+  }) async {
+    final key = '$table/${row[idColumn]}';
+    // Anything about the row itself, including a value of the wrong type
+    // (TypeError, ArgumentError) or a state its helpers refuse (StateError),
+    // holds this row only. An account change has its own type and still
+    // stops the sync, as do the network and local storage.
+    final reason = await _rejection(
+      () => _checked(_applyRow(table, row, account.id), account),
+      anyRowError: true,
+    );
+    final held = _pullRejected[account.id] ??= {};
+    var changed = false;
+    if (reason == null) {
+      changed = held.remove(key) != null;
+    } else {
+      changed = held[key] != reason || requeue;
+      if (requeue) held.remove(key);
+      held[key] = reason;
+    }
+    if (changed && save) await _checked(_saveRejected(account.id), account);
+    return changed;
+  }
+
+  /// How many held rows of one table a sync fetches again by id.
+  @visibleForTesting
+  static int heldRetryBatch = 100;
+
+  /// Fetches up to [heldRetryBatch] rows of [table] that could not be applied
+  /// before, by id, oldest first, and tries them again. One that still fails
+  /// goes to the back, so every held row comes round; one the server no
+  /// longer returns is forgotten. A sync runs this once per table.
+  Future<void> _retryHeldRows(
+    String table,
+    String idColumn,
+    _SyncAccount account,
+  ) async {
+    final held = _pullRejected[account.id];
+    final prefix = '$table/';
+    final batch =
+        [
+          for (final key in held?.keys ?? const <String>[])
+            if (key.startsWith(prefix)) key.substring(prefix.length),
+        ].take(heldRetryBatch).toList();
+    if (batch.isEmpty) return;
+    var query = _db.from(table).select().eq('user_id', account.id);
+    if (idColumn != 'user_id') query = query.inFilter(idColumn, batch);
+    final rows = await _checked(query, account);
+    final found = {for (final row in rows) '${row[idColumn]}'};
+    var changed = false;
+    if (batch.any((id) => !found.contains(id))) {
+      held!.removeWhere(
+        (key, _) =>
+            key.startsWith(prefix) &&
+            batch.contains(key.substring(prefix.length)) &&
+            !found.contains(key.substring(prefix.length)),
+      );
+      changed = true;
+    }
+    // Reordered in memory row by row, saved once.
+    for (final row in rows) {
+      account.check();
+      if (await _applyPulled(
+        table,
+        idColumn,
+        row,
+        account,
+        requeue: true,
+        save: false,
+      )) {
+        changed = true;
+      }
+    }
+    if (changed) await _checked(_saveRejected(account.id), account);
+  }
+
+  /// Runs [step] for one row and returns null, or the reason the row was
+  /// rejected: validation here, a server error that concerns that row only,
+  /// or a row this app cannot read. Anything else (the network, the account,
+  /// an update being required) is rethrown and stops the whole sync.
+  ///
+  /// [anyRowError] also counts the errors a malformed row throws on the way
+  /// in (a cast, an argument, a refused state). Only applying a pulled row
+  /// asks for that; an upload of this device's own data that throws one is a
+  /// bug to surface, not a row to hide.
+  Future<String?> _rejection(
+    Future<void> Function() step, {
+    bool anyRowError = false,
+  }) async {
+    try {
+      await step();
+      return null;
+    } on _SyncAccountChanged {
+      rethrow;
+    } on SyncRowRejected catch (error) {
+      return error.message;
+    } on FormatException catch (error) {
+      return error.message;
+    } on PostgrestException catch (error) {
+      if (!rejectsOnlyThisRow(error)) rethrow;
+      return '${error.code}: ${error.message}';
+    } on TypeError catch (error) {
+      if (!anyRowError) rethrow;
+      return 'Unreadable row: $error';
+    } on ArgumentError catch (error) {
+      if (!anyRowError) rethrow;
+      return 'Unreadable row: ${error.message}';
+    } on StateError catch (error) {
+      if (!anyRowError) rethrow;
+      return error.message;
+    }
+  }
+
+  /// Uploads one row. When it is rejected it is set aside (it stays pending
+  /// here) and false is returned, so the sync carries on with the rest.
+  Future<bool> _unlessRejected(
+    String table,
+    String id,
+    Future<void> Function() step,
+  ) async {
+    final reason = await _rejection(step);
+    if (reason == null) return true;
+    _uploadRejected['$table/$id'] = reason;
+    return false;
+  }
+
+  /// The parent of [row] whose own upload this sync set aside, if any. Only
+  /// uploads count: a parent pulled from the server that could not be applied
+  /// here says nothing about whether this device's copy of it is fine.
+  String? _setAsideParent(Map<String, dynamic> row) {
+    for (final (table, column) in const [
+      ('splits', 'split_id'),
+      ('training_blocks', 'block_id'),
+      ('workout_plans', 'plan_id'),
+      ('training_weeks', 'training_week_id'),
+      ('training_weeks', 'active_week_id'),
+    ]) {
+      final key = '$table/${row[column]}';
+      if (row[column] != null && _uploadRejected.containsKey(key)) return key;
+    }
+    return null;
+  }
+
+  static Map<String, String> _decodeRejected(String? stored) {
+    if (stored == null) return {};
+    try {
+      return Map<String, String>.from(jsonDecode(stored) as Map);
+    } on Object {
+      return {};
+    }
+  }
+
+  Future<void> _saveRejected(String user) async {
+    final prefs = await SharedPreferences.getInstance();
+    final held = _pullRejected[user] ?? const {};
+    if (held.isEmpty) {
+      await prefs.remove(_pullRejectedKey(user));
+    } else {
+      await prefs.setString(_pullRejectedKey(user), jsonEncode(held));
+    }
+  }
+
+  static Map<String, ({int? count, DateTime? clock})> _decodeLengths(
+    String? stored,
+  ) {
+    if (stored == null) return {};
+    try {
+      return {
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(stored) as Map).entries)
+          key as String: (
+            count: (value as Map)['count'] as int?,
+            clock:
+                value['clock'] == null
+                    ? null
+                    : DateTime.parse(value['clock'] as String).toUtc(),
+          ),
+      };
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Records [row] as the server's current length of its block.
+  Future<void> _sawLength(String owner, Map<String, dynamic> row) async {
+    final seen = _seenLengths[owner] ??= {};
+    final id = row['id'] as String;
+    final value = (
+      count: row['planned_week_count'] as int?,
+      clock: _parseTs(row['planned_week_count_updated_at']),
+    );
+    final before = seen[id];
+    if (before != null &&
+        before.count == value.count &&
+        _sameInstant(before.clock, value.clock)) {
+      return;
+    }
+    seen[id] = value;
+    await (await SharedPreferences.getInstance()).setString(
+      _seenLengthsKey(owner),
+      jsonEncode({
+        for (final MapEntry(:key, :value) in seen.entries)
+          key: {
+            'count': value.count,
+            'clock': value.clock?.toUtc().toIso8601String(),
+          },
+      }),
+    );
+  }
+
+  /// Whether [block]'s length differs from the server's as this device last
+  /// saw it. Null when the server has never sent this device the block: a
+  /// block an older app synced, or one the server does not have yet.
+  bool? _lengthChangedSinceSeen(TrainingBlock block) {
+    final seen =
+        block.userId == null ? null : _seenLengths[block.userId!]?[block.id];
+    if (seen == null) return null;
+    return seen.count != block.plannedWeekCount ||
+        !_sameInstant(seen.clock, block.plannedWeekCountUpdatedAt);
+  }
+
+  /// Whether this device sends [block]'s length: when it changed here since
+  /// the server's was last seen, or when the server has never sent the block
+  /// (every pull records the blocks the server has, so after one this means
+  /// the server does not have it yet).
+  bool _lengthChangedHere(TrainingBlock block) =>
+      _lengthChangedSinceSeen(block) ?? true;
+
+  /// A refusal about the row itself: invalid data (SQLSTATE class 22), a
+  /// broken constraint or link (class 23, which the triggers raise for an
+  /// unavailable parent), a raised exception, or an ownership check.
+  @visibleForTesting
+  static bool rejectsOnlyThisRow(PostgrestException error) {
+    final code = error.code ?? '';
+    return code.startsWith('22') ||
+        code.startsWith('23') ||
+        code == 'P0001' ||
+        code == '42501';
+  }
+
+  /// Asks the server for its clock and corrects [SyncClock] by it. Only an
+  /// answer that the function does not exist (a server before 20261203130000,
+  /// which judges conflicts by the raw stamps) turns judging off; any other
+  /// failure stops this sync like every other request, so a passing outage
+  /// cannot make this device compare raw stamps.
+  Future<void> _measureServerClock(_SyncAccount account) async {
+    final sentAt = SyncClock.deviceNow();
+    Object? value;
+    try {
+      value = await _checked(
+        _db.rpc<dynamic>('sync_clock', params: const {}, get: true),
+        account,
+      );
+    } on PostgrestException catch (error) {
+      if (error.code != 'PGRST202' && error.code != '404') rethrow;
+      await _checked(_rememberJudges(false), account);
+      return;
+    }
+    final receivedAt = SyncClock.deviceNow();
+    final server = value is String ? DateTime.tryParse(value) : null;
+    await _checked(_rememberJudges(server != null), account);
+    if (server == null) return;
+    await _checked(
+      SyncClock.observe(server: server, sentAt: sentAt, receivedAt: receivedAt),
+      account,
+    );
+  }
+
+  Future<void> _rememberJudges(bool judges) async {
+    if (judges == _serverJudgesEditTimes) return;
+    _serverJudgesEditTimes = judges;
+    await (await SharedPreferences.getInstance()).setBool(_judgesKey, judges);
+  }
+
+  /// When the edit in [row] was made, as the server judges it: the stamp its
+  /// writer sent, but never later than when the server accepted it
+  /// ([accepted], or `server_seq` on a row stored before that column). A
+  /// phone whose clock runs fast cannot make an edit look newer than it is.
+  DateTime? _editTime(
+    Map<String, dynamic> row, {
+    String column = 'updated_at',
+    String accepted = 'accepted_at',
+  }) {
+    final stamp = _parseTs(row[column]);
+    if (!_serverJudgesEditTimes || stamp == null) return stamp;
+    DateTime? at(Object? value) =>
+        value is String ? DateTime.tryParse(value)?.toUtc() : null;
+    final stored = at(row[accepted]) ?? at(row['server_seq']);
+    return stored != null && stored.isBefore(stamp) ? stored : stamp;
+  }
+
+  /// Whether this device holds a change to the row that is not uploaded yet.
+  bool _pendingLocally(String table, String id) => switch (table) {
+    'exercise_definitions' =>
+      ExerciseCatalog.stored.where((d) => d.id == id).firstOrNull?.dirty ==
+          true,
+    'splits' => HiveService.getSplitById(id)?.dirty == true,
+    'training_blocks' => HiveService.getTrainingBlockById(id)?.dirty == true,
+    'training_weeks' => HiveService.getTrainingWeekById(id)?.dirty == true,
+    'workout_plans' => HiveService.getPlanById(id)?.dirty == true,
+    'workout_sessions' => HiveService.getSessionById(id)?.dirty == true,
+    'workout_progress' => HiveService.getWorkoutProgressById(id)?.dirty == true,
+    'split_preferences' => HiveService.getSplitPreference(id)?.dirty == true,
+    _ => throw StateError('Unknown sync table.'),
+  };
 
   bool _isBootstrap(String table, String id) {
     if (table == 'training_blocks') {
@@ -659,7 +1226,12 @@ class SyncService {
   ) async {
     account.check();
     if (row['user_id'] != account.id) {
-      throw StateError('A pending row belongs to a different account.');
+      throw SyncRowRejected('A pending row belongs to a different account.');
+    }
+    final parent = _setAsideParent(row);
+    if (parent != null) {
+      // The server would refuse it too, so it waits without a request.
+      throw SyncRowRejected('Waits for $parent, which was set aside.');
     }
     _validateRow(table, row, account.id);
     final id = (row['id'] ?? row['user_id']) as String;
@@ -680,13 +1252,28 @@ class SyncService {
       );
     }
     if (rows.length != 1) {
-      throw StateError('The server did not acknowledge this write.');
+      throw SyncRowRejected('The server did not acknowledge this write.');
     }
     final acknowledged = rows.single;
+    // Read before the length record below, which _blockRow consults.
     final latest = _localRow(table, id);
+    if (table == 'training_blocks' && row.containsKey('planned_week_count')) {
+      // The server now has this device's length (or kept a newer one, which
+      // the acknowledged row below brings here). Recorded before anything
+      // else: it is the server's length even if the block changed here while
+      // the upload was in flight, and that change must then count as made
+      // here rather than lose to this device's own earlier upload.
+      await _checked(_sawLength(account.id, acknowledged), account);
+    }
     if (latest == null || !_same(latest, row)) return;
     if (!_rowMatches(row, acknowledged)) {
-      await _checked(_applyRow(table, acknowledged, account.id), account);
+      // The server's answer to this very row is the outcome of the conflict,
+      // whatever the stamps say: the stored row won, or the server completed
+      // the row (links, kept fields, a merged duration).
+      await _checked(
+        _applyRow(table, acknowledged, account.id, acknowledged: true),
+        account,
+      );
       return;
     }
     await _checked(_markClean(table, id), account);
@@ -729,7 +1316,7 @@ class SyncService {
         } while (names.contains(candidate.toLowerCase()));
         final renamed = split.copyWith(
           name: candidate,
-          updatedAt: DateTime.now(),
+          updatedAt: SyncClock.now(),
           dirty: true,
         );
         await _checked(HiveService.putSplitRaw(renamed), account);
@@ -737,7 +1324,7 @@ class SyncService {
         return;
       }
     }
-    throw StateError('Split replacement could not free capacity.');
+    throw SyncRowRejected('Split replacement could not free capacity.');
   }
 
   /// Restores may replace all five profile identities. Release one pending
@@ -812,7 +1399,7 @@ class SyncService {
         final next = numbers.fold<int>(0, (max, n) => n > max ? n : max) + 1;
         week = week.copyWith(
           number: next,
-          updatedAt: DateTime.now(),
+          updatedAt: SyncClock.now(),
           dirty: true,
         );
         await _checked(
@@ -832,7 +1419,7 @@ class SyncService {
     bool allowDeletedWeek = false,
   }) {
     if (row['user_id'] != owner) {
-      throw StateError('Remote row has the wrong owner.');
+      throw SyncRowRejected('Remote row has the wrong owner.');
     }
     if (table == 'exercise_definitions') {
       ExerciseDefinition.fromJson({
@@ -852,7 +1439,7 @@ class SyncService {
     if (split == null ||
         split.userId != owner ||
         (row['deleted_at'] == null && split.deletedAt != null)) {
-      throw StateError('The owning split is unavailable. Retry sync.');
+      throw SyncRowRejected('The owning split is unavailable. Retry sync.');
     }
     if (table == 'training_weeks') {
       final parent = HiveService.getTrainingBlockById(
@@ -862,7 +1449,7 @@ class SyncService {
           parent.splitId != splitId ||
           parent.userId != owner ||
           (row['deleted_at'] == null && parent.deletedAt != null)) {
-        throw StateError('The owning block is unavailable. Retry sync.');
+        throw SyncRowRejected('The owning block is unavailable. Retry sync.');
       }
     }
     if (table == 'workout_progress' ||
@@ -879,25 +1466,27 @@ class SyncService {
           (row['deleted_at'] == null &&
               week.deletedAt != null &&
               !allowDeletedWeek)) {
-        throw StateError(
+        throw SyncRowRejected(
           'The linked training week is unavailable. Retry sync.',
         );
       }
       if (table == 'workout_sessions' && week.number != row['week_number']) {
-        throw StateError('The session week label conflicts with its link.');
+        throw SyncRowRejected(
+          'The session week label conflicts with its link.',
+        );
       }
     }
     if (table == 'training_blocks' &&
         row['planned_week_count'] != null &&
         (row['planned_week_count'] is! int ||
             (row['planned_week_count'] as int) < 1)) {
-      throw StateError('Invalid intended block length.');
+      throw SyncRowRejected('Invalid intended block length.');
     }
     if (table == 'workout_progress') {
       for (final id in (row['available_week_ids'] as List?) ?? []) {
         final week = HiveService.getTrainingWeekById(id as String);
         if (week == null || week.splitId != splitId || week.userId != owner) {
-          throw StateError(
+          throw SyncRowRejected(
             'An available training week is unavailable. Retry sync.',
           );
         }
@@ -907,7 +1496,7 @@ class SyncService {
           plan.splitId != splitId ||
           plan.userId != owner ||
           (row['deleted_at'] == null && plan.deletedAt != null)) {
-        throw StateError('The progress plan is unavailable. Retry sync.');
+        throw SyncRowRejected('The progress plan is unavailable. Retry sync.');
       }
     }
   }
@@ -1000,11 +1589,15 @@ class SyncService {
         plan.deletedAt == null;
   }
 
+  /// Applies a row the server sent: pulled, returned by a procedure, or (with
+  /// [acknowledged]) the stored row the server answered one of this device's
+  /// uploads with.
   Future<void> _applyRow(
     String table,
     Map<String, dynamic> row,
-    String owner,
-  ) async {
+    String owner, {
+    bool acknowledged = false,
+  }) async {
     // A durable parent deletion already represents the outcome for stale live
     // descendants. Do not resurrect them or block uploading the pending delete.
     if (_dominatedByParentDeletion(table, row, owner)) return;
@@ -1019,12 +1612,19 @@ class SyncService {
     );
     final id = (row['id'] ?? row['user_id']) as String;
     final local = _localRow(table, id);
-    final remoteTime = _parseTs(row['updated_at']);
     final localTime = _parseTs(local?['updated_at']);
+    final remoteTime = _editTime(row);
+    // Stamps only decide against a change this device has not uploaded yet.
+    // A row with no pending change is the server's version as of an earlier
+    // sync, and the server has resolved every conflict since, so its current
+    // version is the answer (the rules below still keep tombstones and
+    // merges).
     var wins =
+        acknowledged ||
         row['deleted_at'] != null ||
         local == null ||
         localTime == null ||
+        !_pendingLocally(table, id) ||
         (remoteTime != null && !localTime.isAfter(remoteTime));
     if (table == 'exercise_definitions' &&
         (row['data'] as Map)['mergedIntoId'] != null &&
@@ -1056,52 +1656,91 @@ class SyncService {
       wins = row['deleted_at'] != null || local['deleted_at'] == null;
     }
     if (_isBootstrap(table, id) && local?['deleted_at'] == null) wins = true;
-    // A block's duration resolves on its own clock (see mergeBlockDuration)
-    // rather than by the row's last-write-wins: a rename must not undo an
-    // extension, nor an extension a rename. Against a server which has not
-    // reached schema 4 there is no clock to compare, so the count only grows,
-    // as it always has.
+    // A block's length resolves on its own clock rather than by the row's
+    // last-write-wins: a rename must not undo an extension, nor an extension a
+    // rename. Only a block whose length was changed here and not uploaded yet
+    // weighs its length against the server's; every other block takes the
+    // server's length and clock as they are, because the server has resolved
+    // every length change since. A stale clock (a fast phone's, kept by an
+    // older app) therefore never wins here or gets uploaded again. Against a
+    // server below schema 4 there is no clock, so a tie keeps the larger count:
+    // the count only grows, as it always has.
     final clockAware = _schemaFor(owner) >= 4;
-    BlockDuration? merged;
-    if (table == 'training_blocks' &&
-        local != null &&
-        local['user_id'] == owner &&
-        local['split_id'] == row['split_id'] &&
-        local['deleted_at'] == null &&
-        row['deleted_at'] == null) {
-      final block = HiveService.getTrainingBlockById(id)!;
-      final localCount =
-          block.plannedWeekCount ??
-          HiveService.weeksForBlock(row['split_id'] as String, id).fold<int>(
-            1,
-            (highest, w) => w.number > highest ? w.number : highest,
-          );
+    ({int? count, DateTime? clock})? length;
+    var uploadLength = false;
+    if (table == 'training_blocks' && row['deleted_at'] == null) {
       final remoteCount = row['planned_week_count'] as int?;
-      final remoteClock = _parseTs(row['planned_week_count_updated_at']);
-      merged = mergeBlockDuration(
-        (
-          count: localCount,
-          changedAt: clockAware ? block.plannedWeekCountUpdatedAt : null,
-        ),
-        (count: remoteCount, changedAt: clockAware ? remoteClock : null),
-      );
-      final differsFromRemote =
-          merged.count != remoteCount ||
-          (clockAware && !_sameInstant(merged.changedAt, remoteClock));
-      if (!wins) {
-        final differsFromLocal =
-            merged.count != localCount ||
-            !_sameInstant(merged.changedAt, block.plannedWeekCountUpdatedAt);
-        if (differsFromLocal) {
-          await HiveService.putTrainingBlockRaw(
-            block.copyWith(
-              plannedWeekCount: merged.count,
-              plannedWeekCountUpdatedAt: merged.changedAt,
-              dirty:
-                  block.dirty == true || differsFromRemote ? true : block.dirty,
-            ),
-          );
-        }
+      final remoteClock =
+          clockAware ? _parseTs(row['planned_week_count_updated_at']) : null;
+      length = (count: remoteCount, clock: remoteClock);
+      final block = HiveService.getTrainingBlockById(id);
+      // A server without a length (a row a pre-length writer created) never
+      // replaces one, as the server's own rule says.
+      if (!acknowledged &&
+          block != null &&
+          block.userId == owner &&
+          block.splitId == row['split_id'] &&
+          block.deletedAt == null &&
+          // Without a record the server's length wins: a block an older app
+          // synced cannot tell a pending length change from a stale stamp.
+          ((block.dirty == true && _lengthChangedSinceSeen(block) == true) ||
+              (remoteCount == null && block.plannedWeekCount != null))) {
+        final localCount =
+            block.plannedWeekCount ??
+            HiveService.weeksForBlock(row['split_id'] as String, id).fold<int>(
+              1,
+              (highest, w) => w.number > highest ? w.number : highest,
+            );
+        final localClock = clockAware ? block.plannedWeekCountUpdatedAt : null;
+        // Each side's clock as the server judges it; the stamps kept are the
+        // ones written, so an upload echoes the server's clock on a tie.
+        final now = SyncClock.now();
+        final judgedLocal =
+            localClock != null && localClock.isAfter(now) ? now : localClock;
+        final judgedRemote =
+            clockAware
+                ? _editTime(
+                  row,
+                  column: 'planned_week_count_updated_at',
+                  accepted: 'planned_week_count_accepted_at',
+                )
+                : null;
+        // The newer clock wins; a tie (every pre-4 writer) keeps the larger
+        // count, as mergeBlockDuration and the server do.
+        final order =
+            remoteCount == null
+                ? 1
+                : judgedLocal == null
+                ? (judgedRemote == null ? 0 : -1)
+                : judgedRemote == null
+                ? 1
+                : judgedLocal.compareTo(judgedRemote);
+        length =
+            order > 0
+                ? (count: localCount, clock: localClock)
+                : order < 0
+                ? (count: remoteCount, clock: remoteClock)
+                : (
+                  count: localCount > remoteCount! ? localCount : remoteCount,
+                  clock: remoteClock,
+                );
+        uploadLength =
+            length.count != remoteCount ||
+            !_sameInstant(length.clock, remoteClock);
+      }
+      await _sawLength(owner, row);
+      if (!wins &&
+          block != null &&
+          (block.plannedWeekCount != length.count ||
+              !_sameInstant(block.plannedWeekCountUpdatedAt, length.clock))) {
+        // This device's own edit to the row stays pending; only its length
+        // follows the outcome above.
+        await HiveService.putTrainingBlockRaw(
+          block.copyWith(
+            plannedWeekCount: length.count,
+            plannedWeekCountUpdatedAt: length.clock,
+          ),
+        );
       }
     }
     if (!wins) return;
@@ -1129,37 +1768,30 @@ class SyncService {
         await HiveService.putSplitRaw(value);
         if (value.deletedAt != null) await _tombstoneSplitChildren(value);
       case 'training_blocks':
-        final duration = merged?.count ?? row['planned_week_count'] as int?;
-        final clock =
-            merged != null
-                ? merged.changedAt
-                : (clockAware
-                    ? _parseTs(row['planned_week_count_updated_at'])
-                    : null);
-        final repairDuration =
-            merged != null &&
-            (duration != row['planned_week_count'] ||
-                (clockAware &&
-                    !_sameInstant(
-                      clock,
-                      _parseTs(row['planned_week_count_updated_at']),
-                    )));
         await HiveService.putTrainingBlockRaw(
           TrainingBlock(
             id: id,
             splitId: row['split_id'] as String,
             name: row['name'] as String,
-            plannedWeekCount: duration,
-            plannedWeekCountUpdatedAt: clock,
+            plannedWeekCount:
+                length?.count ?? row['planned_week_count'] as int?,
+            plannedWeekCountUpdatedAt:
+                length != null
+                    ? length.clock
+                    : (clockAware
+                        ? _parseTs(row['planned_week_count_updated_at'])
+                        : null),
             position: row['position'] as int,
             createdAt: _parseTs(row['created_at'])!,
             updatedAt:
-                repairDuration && remoteTime == null
+                uploadLength && remoteTime == null
                     ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
                     : remoteTime,
             deletedAt: _parseTs(row['deleted_at']),
             userId: owner,
-            dirty: repairDuration,
+            // A length changed here that the server does not have yet still
+            // has to be uploaded.
+            dirty: uploadLength,
           ),
         );
       case 'training_weeks':
@@ -1283,7 +1915,7 @@ class SyncService {
     for (final link in links) {
       final canonical = row[columns[link]];
       if (data[link] != null && data[link] != canonical) {
-        throw StateError('Conflicting remote $link.');
+        throw SyncRowRejected('Conflicting remote $link.');
       }
       data[link] = canonical;
     }
@@ -1315,24 +1947,33 @@ class SyncService {
     'updated_at': _ts(r.updatedAt ?? r.createdAt),
     'deleted_at': r.deletedAt == null ? null : _ts(r.deletedAt),
   };
-  Map<String, dynamic> _blockRow(TrainingBlock r) => {
-    'id': r.id,
-    'user_id': r.userId,
-    'split_id': r.splitId,
-    'name': r.name,
-    'position': r.position,
-    'planned_week_count': r.plannedWeekCount,
-    // An older server has no such column, so sending it fails every block
-    // upsert. It is sent only once schema 4 was negotiated for the owner.
-    if (_schemaFor(r.userId) >= 4)
-      'planned_week_count_updated_at':
-          r.plannedWeekCountUpdatedAt == null
-              ? null
-              : _ts(r.plannedWeekCountUpdatedAt),
-    'created_at': _ts(r.createdAt),
-    'updated_at': _ts(r.updatedAt),
-    'deleted_at': r.deletedAt == null ? null : _ts(r.deletedAt),
-  };
+
+  /// A block's length is sent only when it was changed here
+  /// ([_lengthChangedHere]). Otherwise it is the server's, and leaving it out
+  /// keeps the stored length and clock: an upload of a rename can neither undo
+  /// a newer length set elsewhere nor revive a stale clock.
+  Map<String, dynamic> _blockRow(TrainingBlock r) {
+    final length = _lengthChangedHere(r);
+    return {
+      'id': r.id,
+      'user_id': r.userId,
+      'split_id': r.splitId,
+      'name': r.name,
+      'position': r.position,
+      if (length) 'planned_week_count': r.plannedWeekCount,
+      // An older server has no such column, so sending it fails every block
+      // upsert. It is sent only once schema 4 was negotiated for the owner.
+      if (length && _schemaFor(r.userId) >= 4)
+        'planned_week_count_updated_at':
+            r.plannedWeekCountUpdatedAt == null
+                ? null
+                : _ts(r.plannedWeekCountUpdatedAt),
+      'created_at': _ts(r.createdAt),
+      'updated_at': _ts(r.updatedAt),
+      'deleted_at': r.deletedAt == null ? null : _ts(r.deletedAt),
+    };
+  }
+
   Map<String, dynamic> _weekRow(TrainingWeek r) => {
     'id': r.id,
     'user_id': r.userId,

@@ -99,7 +99,7 @@ class SplitProvider with ChangeNotifier {
     if (!canCreate) throw StateError('You can have at most five splits.');
     final validationError = nameError(rawName);
     if (validationError != null) throw ArgumentError(validationError);
-    final now = DateTime.now();
+    final now = SyncClock.now();
     final split = Split(
       id: _uuid.v4(),
       name: name,
