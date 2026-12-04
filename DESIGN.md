@@ -1732,9 +1732,9 @@ signature:
   into a second card. Each leads with its marker (`PlanMarker`): the plan's
   own resolved colour holding its number in `figures`, the same mark Manage's
   cards and the colour picker show, so the colour picked is the colour seen.
-  In light mode the marker is a solid tile of that colour. In dark mode the
-  colour moves into the number, on the control fill: a row of solid tiles was
-  the loudest thing on the black page and outweighed the names beside them.
+  The colour is in the number, on the control fill, in both modes: a row of
+  solid tiles was the loudest thing on the page and outweighed the names
+  beside them.
   The details line starts with where the plan stands: *Next* in accent ink,
   *In progress* while its workout is under way (the launcher then offers to
   resume that plan, and no other row claims to be next), or a success check

@@ -428,7 +428,7 @@ void main() {
     expect(find.byType(BottomSheet), findsOneWidget);
   });
 
-  testWidgets('light mode markers are solid tiles of the plan colour', (
+  testWidgets('light mode markers put the plan colour in the number', (
     tester,
   ) async {
     final plan = populatedPlan();
@@ -436,21 +436,23 @@ void main() {
 
     final context = tester.element(find.byType(HomeScreen));
     final color = planColorOf(plan.planColor, context);
-    final marker =
-        find
-            .descendant(
-              of: find.byType(HomePlanRow),
-              matching: find.byType(PlanMarker),
-            )
-            .first;
+    final marker = find
+        .descendant(
+          of: find.byType(HomePlanRow),
+          matching: find.byType(PlanMarker),
+        )
+        .first;
     final container = tester.widget<Container>(
       find.descendant(of: marker, matching: find.byType(Container)),
     );
-    expect((container.decoration! as BoxDecoration).color, color);
+    expect(
+      (container.decoration! as BoxDecoration).color,
+      controlFillColor(context),
+    );
     final number = tester.widget<Text>(
       find.descendant(of: marker, matching: find.byType(Text)),
     );
-    expect(number.style?.color, onColor(color));
+    expect(number.style?.color, color);
   });
 
   testWidgets('plan color is limited to identity markers', (tester) async {
@@ -463,7 +465,7 @@ void main() {
     final expectedHomeColor = planColorOf(plan.planColor, homeContext);
     final homeMarker = find.byType(PlanMarker);
     expect(homeMarker, findsOneWidget);
-    // Dark mode puts the plan colour in the number, on the control fill.
+    // The plan colour is in the number, on the control fill.
     void expectDarkMarker(Finder marker, {String? reason}) {
       final container = tester.widget<Container>(
         find.descendant(of: marker, matching: find.byType(Container)),
@@ -688,9 +690,8 @@ void main() {
       ];
       await tester.runAsync(() async {
         for (final session in sessions) {
-          await Hive.box<WorkoutSession>(
-            HiveService.sessionsBox,
-          ).put(session.id, session);
+          await Hive.box<WorkoutSession>(HiveService.sessionsBox)
+              .put(session.id, session);
         }
       });
 
@@ -766,9 +767,8 @@ void main() {
     ];
     await tester.runAsync(() async {
       for (final session in sessions) {
-        await Hive.box<WorkoutSession>(
-          HiveService.sessionsBox,
-        ).put(session.id, session);
+        await Hive.box<WorkoutSession>(HiveService.sessionsBox)
+            .put(session.id, session);
       }
     });
 

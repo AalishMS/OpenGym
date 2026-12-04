@@ -15,11 +15,11 @@ import '../../theme/radii.dart';
 /// it, and entering Manage doesn't repaint every badge. Screen readers hear
 /// its place (`Workout 2 of 5`); the plan's name is read once, from the row.
 ///
-/// In dark mode the colour moves into the number, on the control fill: a
-/// solid tile of plan colour is the loudest thing on a black page, and a row
-/// of them outweighs the workout names beside them. The plan colour is solved
-/// against the control fill among its grounds ([planColorOf]), so the number
-/// still reads at 4.5:1.
+/// The colour is in the number, on the control fill, in both modes: a solid
+/// tile of plan colour is the loudest thing in the row, and a column of them
+/// outweighs the workout names beside them. The plan colour is solved against
+/// the control fill among its grounds ([planColorOf]), so the number still
+/// reads at 4.5:1.
 class PlanMarker extends StatelessWidget {
   final WorkoutPlan plan;
 
@@ -41,9 +41,6 @@ class PlanMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = planColorOf(plan.planColor, context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final ground = dark ? controlFillColor(context) : color;
-    final ink = dark ? color : onColor(color);
     // Grows with the text inside it, but only so far: past 1.5x the marker
     // would crowd the name it sits beside.
     final side = math.min(
@@ -59,7 +56,7 @@ class PlanMarker extends StatelessWidget {
           height: side,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: ground,
+            color: controlFillColor(context),
             borderRadius: AppRadius.button,
           ),
           child: Text(
@@ -67,7 +64,7 @@ class PlanMarker extends StatelessWidget {
             style: AppTypography.figures(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: ink,
+              color: color,
             ),
           ),
         ),
