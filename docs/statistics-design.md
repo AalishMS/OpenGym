@@ -31,8 +31,10 @@ swatches, not literal UI tokens. Production colors use the existing solved
 background, surface, text, accent, accent fill, and accent washes; they adapt to
 the selected accent and brightness.
 
-Manrope carries the interface and the data. Tabular figures keep changing values
-stable. The scale is 40px for the selected value, 24px for an exercise, 17px for a
+Manrope carries the interface and the data. Tabular figures keep axes, totals and
+other changing values stable; the large selected value uses proportional figures,
+so a `1` doesn't stand apart from its neighbours. The scale is 40px for the
+selected value, 24px for an exercise, 17px for a
 section, and 12–14px for controls and context. The layout is left aligned with
 24px page margins and an 832px content maximum.
 

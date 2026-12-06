@@ -1781,7 +1781,11 @@ Broad monospaced typography, square-bracket labels, and all-uppercase copy are
 not part of the product identity. Figures that need to line up or hold their
 width (Stats numbers and chart axes, record rows, the update status, the app
 version, plan-editor rows) use `AppTypography.figures`: Manrope with tabular figures, so digits
-align without a change of typeface. JetBrains Mono (`trainingData`) remains
+align without a change of typeface. A single large figure read on its own (Stats'
+headline readouts and block totals, anything from about 28px up) uses
+`AppTypography.headlineFigures` instead, with proportional digits: at that size
+a tabular `1` stands apart in its side bearings, so `153 kg` read as `1 53 kg`.
+JetBrains Mono (`trainingData`) remains
 only in a few compact training-data spots outside Stats, Settings and the
 workout dialogs. The `>` symbol is reserved for the OpenGym wordmark rather
 than used as a general interface decoration.

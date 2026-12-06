@@ -139,7 +139,7 @@ class _BlockOverviewState extends State<BlockOverview> {
               RollingFigure(
                 _measure.format(value, widget.weightUnit),
                 textKey: const ValueKey('block-trend-value'),
-                style: AppTypography.figures(
+                style: AppTypography.headlineFigures(
                   fontSize: 40,
                   height: 1.15,
                   letterSpacing: -1.5,
@@ -272,7 +272,7 @@ class _BlockTotals extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: AppTypography.figures(
+                    style: AppTypography.headlineFigures(
                       fontSize: 28,
                       fontWeight: FontWeight.w600,
                       color: textPrimaryColor(context),

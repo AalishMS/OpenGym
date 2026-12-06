@@ -110,7 +110,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
               const SizedBox(height: AppSpacing.xs),
               RollingFigure(
                 value(point.value),
-                style: AppTypography.figures(
+                style: AppTypography.headlineFigures(
                   fontSize: 40,
                   height: 1.15,
                   letterSpacing: -1.5,

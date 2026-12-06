@@ -213,7 +213,7 @@ class _TrainingOverviewState extends State<TrainingOverview> {
               RollingFigure(
                 formatExactVolume(week.volumeLoad, widget.weightUnit),
                 textKey: const ValueKey('weekly-volume-value'),
-                style: AppTypography.figures(
+                style: AppTypography.headlineFigures(
                   fontSize: 40,
                   height: 1.15,
                   letterSpacing: -1.5,
