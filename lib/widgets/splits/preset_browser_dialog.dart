@@ -1053,9 +1053,12 @@ class _DayCardState extends State<_DayCard> {
                     Semantics(
                       label: 'Workout ${widget.number} of ${widget.count}',
                       child: ExcludeSemantics(
+                        // A width of its own: a row gives the tile no
+                        // width to fill, and it would shrink to its digit.
                         child: PlanNumberTile(
                           color: _planColor(plan, context),
                           number: widget.number,
+                          width: 40,
                         ),
                       ),
                     ),

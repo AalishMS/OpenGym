@@ -282,6 +282,13 @@ void main() {
       expect(decoration.color, controlFillColor(context));
       expect(decoration.border, isNull);
     }
+    // Each mark is a tile at least as wide as Home's, never a sliver the
+    // width of its digit.
+    for (var index = 0; index < tiles.length; index++) {
+      final size = tester.getSize(presetTiles.at(index));
+      expect(size.width, greaterThanOrEqualTo(40));
+      expect(size.height, greaterThanOrEqualTo(40));
+    }
     expect(
       find.bySemanticsLabel(RegExp('Workout 1 of ${preset.plans.length}')),
       findsWidgets,
