@@ -1260,11 +1260,12 @@ return to their entry point, including a logged workout opened from History or
 Home's trained-day shortcut. The weekly-training shortcut selects Stats, whose
 Back returns Home.
 
-The exercise picker and preset browser have internal pages. System Back steps
-from a category or selected-exercises list to muscle groups, or from preset
-details to the catalog; another Back closes the flow. Picker Done intentionally
-steps back in the same way, while Close, outside taps, and dragging the picker
-down close it directly. Preset browsing retains the goal and catalog position.
+The exercise picker and preset browser have internal pages. System Back (and
+the in-page back arrow) steps from a category or selected-exercises list to
+muscle groups, or from preset details to the catalog; another system Back
+closes the flow. Picker Done closes it from any page with everything chosen so
+far, so adding from one group is one tap on Done, as Close, outside taps, and
+dragging the picker down close it. Preset browsing retains the goal and catalog position.
 Saving, deleting, or installing blocks dismissal until success or failure.
 
 `WorkoutDestination.active(planId)`, `.week(planId, weekId)` and
