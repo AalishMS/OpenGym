@@ -76,7 +76,11 @@ the start.
 
 The login screen has four modes (sign in, create account, reset email, new
 password). Sign in and create account also offer *Continue without account*,
-which opens the app on this device alone. Switching between modes crosses
+which opens the app on this device alone: a full-width secondary button
+directly under the primary one, with a quiet line saying the plans and
+workouts stay on this device and an account can be added later in Settings.
+The text links (*Forgot password?*, the mode switch) sit centred under the
+buttons. Switching between modes crosses
 the heading and its line, the primary button's label and the mode link in
 place; fields and links that come and go fold open and closed, and one on
 its way out gives up focus at once. The error or confirmation line folds open beneath the fields and, when
@@ -1305,6 +1309,25 @@ or timer action to finish, even when no route changes. Deferred opens recheck
 that the session is still live. The observer is replaced along with the
 Navigator when the account changes.
 
+After the intro, a two-step guided tour spotlights the real UI without
+tapping anything or creating data (`GuidedTour`). Step 1 lights Home's way to
+start: both *New plan* and *Browse presets* in the empty state, or *New plan*
+under the plan list. Step 2 lights the navigation as a whole, the bottom bar
+on phones and the rail on wide layouts, and says what History, Stats and
+Settings hold. The card keeps one horizontal position and width on every step
+(the column inside the page margins, up to 480 wide, centred), so Back, Next
+and Done never move sideways; only its vertical place follows the target, and
+it never covers what it lights. The last step offers Back and Done, not Skip.
+
+The tour leaves one hint for the workout log, which teaches what can't be
+guessed from labels: tap a number to change it, hold a set to delete it, hold
+an exercise name to reorder. `TutorialPreferences` keeps it pending once the
+tour is finished or skipped (and when the intro skips the tour), and again
+after Settings → *Replay tutorial*; it defaults to off, so installs that
+predate it never see it. While pending, a draft workout shows it above the
+first exercise in the workout's notice style (`WorkoutGesturesHint`), folded
+by `Collapsible`, read in place rather than announced; *Got it* clears it.
+
 Android workout notifications use a system chronometer for elapsed time and
 retain Pause/Resume and Stop controls in the notification panel. While running,
 they request Live Update promotion on Android 16+ so supported devices can also
@@ -1330,7 +1353,15 @@ Installation is an
 exclusive local mutation with compensating rollback across split, plan, and
 active-preference boxes.
 
-The Home split menu opens a responsive program browser. A segmented goal
+Interface copy keeps one vocabulary for these: a **plan** is one workout
+(*Upper A*), a **split** is the set of plans someone trains (*My Split*), and a
+**preset** is a ready-made split they can install. "Routine" is not used. Each
+preset's *Best for* value is written to read after those words and on its own
+(*Most lifters*, *Shorter, frequent sessions*).
+
+*Browse presets*, in the Home split menu and in the empty Home and dashboard,
+opens the preset browser (*Workout presets*); a preset's details install it
+with *Use this preset*. A segmented goal
 track filters the catalog, and each program card shows its workout/rest rhythm
 as accent squares beside its days and session length. Details lead with the
 program's name, a figure sheet (days, minutes per session, exercises, who it

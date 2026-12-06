@@ -363,7 +363,7 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             AppButton.text(
-              label: 'Choose a split',
+              label: 'Browse presets',
               onPressed: () {
                 PresetBrowserDialog.show(context);
               },

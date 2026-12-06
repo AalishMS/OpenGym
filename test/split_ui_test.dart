@@ -206,23 +206,23 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('split-switcher-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Browse'), findsOneWidget);
+    expect(find.text('Browse presets'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('New split')).dy,
-      lessThan(tester.getTopLeft(find.text('Browse')).dy),
+      lessThan(tester.getTopLeft(find.text('Browse presets')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Browse')).dy,
+      tester.getTopLeft(find.text('Browse presets')).dy,
       lessThan(tester.getTopLeft(find.text('Manage splits')).dy),
     );
 
-    await tester.tap(find.text('Browse'));
+    await tester.tap(find.text('Browse presets'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('preset-catalog')), findsOneWidget);
     expect(find.text('Workout presets'), findsOneWidget);
     expect(find.text('Hypertrophy'), findsOneWidget);
     expect(find.text('Full-body hypertrophy'), findsOneWidget);
-    expect(find.text('New or busy lifter'), findsOneWidget);
+    expect(find.text('New or busy lifters'), findsOneWidget);
     expect(find.text('3 days  ·  55–75 min'), findsOneWidget);
     expect(find.text('Hybrid'), findsOneWidget);
     expect(find.text('HYP-FB-3'), findsNothing);
@@ -283,7 +283,7 @@ void main() {
       await tester.pumpWidget(harness.host(const HomeScreen(), size: size));
       await tester.tap(find.byKey(const ValueKey('split-switcher-button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse'));
+      await tester.tap(find.text('Browse presets'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Strength'));
       await tester.pumpAndSettle();
@@ -360,7 +360,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('split-switcher-button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse'));
+      await tester.tap(find.text('Browse presets'));
       await tester.pumpAndSettle();
       expect(find.text('Workout presets'), findsOneWidget);
       expect(tester.takeException(), isNull);

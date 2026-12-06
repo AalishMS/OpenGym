@@ -126,40 +126,36 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Finder navTarget(String label) {
-    if (find.byType(AppBottomNav).evaluate().isNotEmpty) {
-      return find.byWidgetPredicate(
-        (widget) => widget is NavigationDestination && widget.label == label,
+  /// The navigation as a whole: the bottom bar on phones, the rail on wide
+  /// layouts.
+  Finder navigation() =>
+      find.byType(AppBottomNav).evaluate().isNotEmpty
+          ? find.byType(AppBottomNav)
+          : find.byType(AppNavRail);
+
+  /// Both ways to start from the empty Home, which step 1 names.
+  Rect emptyStart(WidgetTester tester) => tester
+      .getRect(find.widgetWithText(AppButton, 'New plan'))
+      .expandToInclude(
+        tester.getRect(find.widgetWithText(AppButton, 'Browse presets')),
       );
-    }
-    return find.descendant(
-      of: find.byType(AppNavRail),
-      matching: find.text(label),
-    );
+
+  Rect bubbleRect(WidgetTester tester) =>
+      tester.getRect(find.byKey(const ValueKey('tutorial-bubble')));
+
+  /// The card sits in one column on every step: the page width inside the
+  /// 16px margins, up to 480 wide, centred.
+  void expectCardColumn(WidgetTester tester) {
+    final width = tester.view.physicalSize.width;
+    final expectedWidth = math.min(480.0, width - 32);
+    final bubble = bubbleRect(tester);
+    expect(bubble.width, closeTo(expectedWidth, .01));
+    expect(bubble.left, closeTo((width - expectedWidth) / 2, .01));
   }
 
-  void expectSpotlight(WidgetTester tester, Finder target) {
-    var expected = tester.getRect(target).inflate(4);
-    if (tester.widget(target) is NavigationDestination) {
-      final slot = tester.getRect(target);
-      expected = Rect.fromLTRB(
-        slot.left + 8,
-        slot.top + 4,
-        slot.right - 8,
-        slot.bottom - 4,
-      );
-    } else if (find.byType(AppNavRail).evaluate().isNotEmpty &&
-        tester.widget(target) is Text) {
-      final anchorFinder = find.ancestor(
-        of: target,
-        matching: find.byType(GuidedTourTarget),
-      );
-      final anchor = tester.widget<GuidedTourTarget>(anchorFinder);
-      expected = tester
-          .getRect(target)
-          .expandToInclude(tester.getRect(find.byKey(anchor.additionalTarget!)))
-          .inflate(8);
-    }
+  void expectSpotlight(WidgetTester tester, Object target) {
+    var expected = (target is Rect ? target : tester.getRect(target as Finder))
+        .inflate(4);
     expected = expected.intersect(
       (Offset.zero & tester.view.physicalSize).deflate(2),
     );
@@ -194,18 +190,25 @@ void main() {
   for (final size in [
     const Size(320, 568),
     const Size(390, 844),
+    const Size(430, 956),
     const Size(844, 390),
     const Size(1280, 800),
   ]) {
-    testWidgets('empty tour stays on Home with aligned targets at $size', (
+    testWidgets('empty tour stays on Home in one card column at $size', (
       tester,
     ) async {
       setSize(tester, size);
       await tester.pumpWidget(host());
       await tester.pumpAndSettle();
-      expect(find.text('1 of 4'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
       expect(find.text('Plan your first workout'), findsOneWidget);
-      expectSpotlight(tester, find.widgetWithText(AppButton, 'New plan'));
+      // The card names both buttons, so both are lit and neither is covered.
+      expect(find.textContaining('Browse presets'), findsNWidgets(2));
+      expectSpotlight(tester, emptyStart(tester));
+      expectCardColumn(tester);
+      final first = bubbleRect(tester);
+      expect(find.text('Skip'), findsOneWidget);
+      expect(find.text('Back'), findsNothing);
       if (const bool.fromEnvironment('TOUR_PREVIEWS')) {
         await expectLater(
           find.byType(AppShell),
@@ -215,28 +218,33 @@ void main() {
         );
       }
 
-      for (final label in ['History', 'Stats', 'Settings']) {
-        await next(tester);
-        expectSpotlight(tester, navTarget(label));
-        expect(find.text('No plans yet'), findsOneWidget);
-        expect(find.text('Skip'), findsOneWidget);
-        if (const bool.fromEnvironment('TOUR_PREVIEWS') && label == 'History') {
-          await expectLater(
-            find.byType(AppShell),
-            matchesGoldenFile(
-              '../.dart_tool/tour_previews/light_${size.width.toInt()}_history.png',
-            ),
-          );
-        }
+      await next(tester);
+      expect(find.text('2 of 2'), findsOneWidget);
+      expect(find.text('Everything else is here'), findsOneWidget);
+      expect(find.textContaining('Replay tutorial'), findsOneWidget);
+      expectSpotlight(tester, navigation());
+      expect(find.text('No plans yet'), findsOneWidget);
+      // Back, Next and Done never move sideways.
+      expectCardColumn(tester);
+      expect(bubbleRect(tester).left, first.left);
+      expect(bubbleRect(tester).width, first.width);
+      // The last step ends with Done alone; Skip would do the same.
+      expect(find.text('Skip'), findsNothing);
+      expect(find.text('Back'), findsOneWidget);
+      if (const bool.fromEnvironment('TOUR_PREVIEWS')) {
+        await expectLater(
+          find.byType(AppShell),
+          matchesGoldenFile(
+            '../.dart_tool/tour_previews/light_${size.width.toInt()}_navigation.png',
+          ),
+        );
       }
-      expect(find.text('Make OpenGym yours'), findsOneWidget);
-      expect(find.textContaining('Settings → Appearance'), findsOneWidget);
-      expect(find.text('4 of 4'), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.byType(GuidedTour), findsNothing);
       expect(HiveService.getPlans(), isEmpty);
       expect(HiveService.getSessions(), isEmpty);
+      expect(await TutorialPreferences.isWorkoutGesturesHintPending(), isTrue);
     });
   }
 
@@ -266,10 +274,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GuidedTour), findsNothing);
     expect(await TutorialPreferences.isTourPending(), isFalse);
+    // Skipped counts as seen: the workout's gestures hint is still to come.
+    expect(await TutorialPreferences.isWorkoutGesturesHintPending(), isTrue);
   });
 
   testWidgets(
-    'replay with existing plans shows five steps and scrolls to New plan',
+    'replay with existing plans shows two steps and scrolls to New plan',
     (tester) async {
       setSize(tester, const Size(390, 844));
       await tester.runAsync(() async {
@@ -284,33 +294,35 @@ void main() {
       });
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(TutorialPreferences.tourPendingKey, false);
+      await prefs.setBool(TutorialPreferences.workoutGesturesHintKey, false);
       await tester.pumpWidget(host());
       await tester.pumpAndSettle();
-      await tester.tap(navTarget('Settings'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Replay tutorial'), 250);
       await tester.tap(find.text('Replay tutorial'));
       await tester.pumpAndSettle();
       expect(find.byType(IntroScreen), findsOneWidget);
+      // Replaying brings the workout's gestures hint back.
+      expect(await TutorialPreferences.isWorkoutGesturesHintPending(), isTrue);
       await next(tester);
       await tester.tap(find.text('Get started'));
       await tester.pumpAndSettle();
 
-      expect(find.text('1 of 5'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
+      expect(find.text('Make a plan'), findsOneWidget);
       expectSpotlight(tester, find.widgetWithText(TextButton, 'New plan'));
+      final first = bubbleRect(tester);
       await next(tester);
-      expect(find.text('2 of 5'), findsOneWidget);
-      expectSpotlight(tester, find.widgetWithText(AppButton, 'Start workout'));
+      expect(find.text('2 of 2'), findsOneWidget);
+      expectSpotlight(tester, navigation());
+      expect(bubbleRect(tester).left, first.left);
       await tester.tap(find.text('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('1 of 5'), findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
       expectSpotlight(tester, find.widgetWithText(TextButton, 'New plan'));
       await next(tester);
-      expectSpotlight(tester, find.widgetWithText(AppButton, 'Start workout'));
-      for (final label in ['History', 'Stats', 'Settings']) {
-        await next(tester);
-        expectSpotlight(tester, navTarget(label));
-      }
+      expectSpotlight(tester, navigation());
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(HiveService.getPlans(), hasLength(12));
@@ -326,7 +338,7 @@ void main() {
       await tester.pumpWidget(host(brightness: Brightness.dark, textScale: 2));
       await tester.pumpAndSettle();
       await next(tester);
-      expectSpotlight(tester, navTarget('History'));
+      expectSpotlight(tester, navigation());
       if (const bool.fromEnvironment('TOUR_PREVIEWS')) {
         await expectLater(
           find.byType(AppShell),
@@ -338,12 +350,14 @@ void main() {
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpAndSettle();
       expect(find.byType(AppNavRail), findsOneWidget);
-      expect(find.text('2 of 4'), findsOneWidget);
-      expectSpotlight(tester, navTarget('History'));
+      expect(find.text('2 of 2'), findsOneWidget);
+      expectSpotlight(tester, navigation());
+      expectCardColumn(tester);
       tester.view.physicalSize = const Size(844, 390);
       await tester.pumpAndSettle();
-      expectSpotlight(tester, navTarget('History'));
-      expect(find.text('Skip'), findsOneWidget);
+      expect(find.byType(AppBottomNav), findsOneWidget);
+      expectSpotlight(tester, navigation());
+      expect(find.text('Skip'), findsNothing);
     },
   );
 
@@ -355,13 +369,16 @@ void main() {
     await tester.pumpWidget(host(brightness: Brightness.dark));
     await tester.pumpAndSettle();
     await next(tester);
-    expectSpotlight(tester, navTarget('History'));
-    final target = tester.getRect(navTarget('History'));
-    expect(target.bottom, lessThanOrEqualTo(844 - 34));
+    expectSpotlight(tester, navigation());
+    final highlight = tester.getRect(
+      find.byKey(const ValueKey('tutorial-highlight')),
+    );
+    expect(highlight.bottom, lessThanOrEqualTo(844));
+    expect(bubbleRect(tester).top, greaterThanOrEqualTo(44));
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('1 of 4'), findsOneWidget);
-    expectSpotlight(tester, find.widgetWithText(AppButton, 'New plan'));
+    expect(find.text('1 of 2'), findsOneWidget);
+    expectSpotlight(tester, emptyStart(tester));
   });
 
   testWidgets('compact phone supports enlarged text through every step', (
@@ -370,14 +387,13 @@ void main() {
     setSize(tester, const Size(320, 568));
     await tester.pumpWidget(host(brightness: Brightness.dark, textScale: 2));
     await tester.pumpAndSettle();
-    expectSpotlight(tester, find.widgetWithText(AppButton, 'New plan'));
-    for (final label in ['History', 'Stats', 'Settings']) {
-      await next(tester);
-      expectSpotlight(tester, navTarget(label));
-      final forward = find.widgetWithText(
-        ElevatedButton,
-        label == 'Settings' ? 'Done' : 'Next',
-      );
+    expectSpotlight(tester, emptyStart(tester));
+    for (final forwardLabel in ['Next', 'Done']) {
+      if (forwardLabel == 'Done') {
+        await next(tester);
+        expectSpotlight(tester, navigation());
+      }
+      final forward = find.widgetWithText(ElevatedButton, forwardLabel);
       final text = find.descendant(of: forward, matching: find.byType(Text));
       expect(
         tester.getSize(text).height,

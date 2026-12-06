@@ -83,7 +83,7 @@ class _PresetBrowserDialogState extends State<PresetBrowserDialog> {
         _error =
             error is StateError
                 ? error.message
-                : 'Could not add this program. Try again.';
+                : 'Could not add this preset. Try again.';
       });
     }
   }
@@ -1303,7 +1303,7 @@ class _InstallBar extends StatelessWidget {
                 ],
                 AppButton.primary(
                   key: const ValueKey('install-preset-action'),
-                  label: 'Use this split',
+                  label: 'Use this preset',
                   onPressed:
                       installing || blockReason != null
                           ? null

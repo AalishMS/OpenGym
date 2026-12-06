@@ -206,4 +206,58 @@ void main() {
       expect(size.height, greaterThanOrEqualTo(48));
     }
   });
+
+  testWidgets('Continue without account is a full button under the primary '
+      'one, with its note, and the text links are centred', (tester) async {
+    var continued = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(430, 956)),
+          child: LoginScreen(onContinueWithoutAccount: () async => continued++),
+        ),
+      ),
+    );
+    final primary = find.widgetWithText(ElevatedButton, 'Sign in');
+    final secondary = find.widgetWithText(
+      OutlinedButton,
+      'Continue without account',
+    );
+    expect(secondary, findsOneWidget);
+    expect(find.text(kContinueWithoutAccountNote), findsOneWidget);
+    // Full width, straight under the primary button.
+    expect(tester.getSize(secondary).width, tester.getSize(primary).width);
+    expect(tester.getSize(secondary).height, greaterThanOrEqualTo(48));
+    final primaryRect = tester.getRect(primary);
+    final secondaryRect = tester.getRect(secondary);
+    expect(secondaryRect.top, greaterThan(primaryRect.bottom));
+    expect(secondaryRect.top - primaryRect.bottom, lessThanOrEqualTo(16));
+    // The note sits under it, and the text links under that.
+    final noteRect = tester.getRect(find.text(kContinueWithoutAccountNote));
+    final forgot = tester.getRect(find.text('Forgot password?'));
+    final modeSwitch = tester.getRect(find.text('No account? Create one'));
+    expect(noteRect.top, greaterThan(secondaryRect.bottom));
+    expect(forgot.top, greaterThan(noteRect.bottom));
+    expect(modeSwitch.top, greaterThan(forgot.bottom));
+    // One alignment for every text link: centred under the buttons.
+    for (final rect in [noteRect, forgot, modeSwitch]) {
+      expect(rect.center.dx, moreOrLessEquals(primaryRect.center.dx));
+    }
+
+    await tester.tap(secondary);
+    await tester.pump();
+    expect(continued, 1);
+
+    // It stays in Create account and folds away for the reset modes.
+    await tester.tap(find.text('No account? Create one'));
+    await tester.pumpAndSettle();
+    expect(secondary, findsOneWidget);
+    await tester.tap(find.text('Have an account? Sign in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(secondary, findsNothing);
+    expect(find.text(kContinueWithoutAccountNote), findsNothing);
+  });
 }

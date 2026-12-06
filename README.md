@@ -157,7 +157,7 @@ account data is shown.
 ### Plan and train
 
 - **Split workspaces** keep separate programs, plans, and workout history.
-- **Workout presets** provide ready-made programs you can copy and customize.
+- **Workout presets** are ready-made splits you can install and customize.
 - **Training blocks and weeks** organize progression, with each workout advancing independently and future weeks allocated as needed.
 - **Set logging** tracks weight, reps, optional RPE, and notes, with a compact keypad and previous-session values.
 - **Workout timer** supports pause and resume, with Android notification controls.
