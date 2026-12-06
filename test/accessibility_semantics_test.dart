@@ -243,7 +243,8 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     await pumpLog(tester);
-    final chosen = named(tester, 'Push day').firstWhere(
+    // The stored names are 'Push day' and 'Pull day'; tabs show title case.
+    final chosen = named(tester, 'Push Day').firstWhere(
       (node) =>
           node.getSemanticsData().flagsCollection.isSelected == Tristate.isTrue,
     );
@@ -251,7 +252,7 @@ void main() {
       chosen.getSemanticsData().flagsCollection.isSelected,
       Tristate.isTrue,
     );
-    final other = named(tester, 'Pull day').single.getSemanticsData();
+    final other = named(tester, 'Pull Day').single.getSemanticsData();
     expect(other.flagsCollection.isButton, isTrue);
     expect(other.flagsCollection.isSelected, Tristate.isFalse);
     expect(other.hasAction(SemanticsAction.tap), isTrue);
