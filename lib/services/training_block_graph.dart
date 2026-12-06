@@ -104,6 +104,59 @@ class TrainingBlockGraph {
     );
   }
 
+  /// Whether [splitId] is still as its workspace bootstrap left it: no plan,
+  /// session or progress (tombstones included), and one block whose length
+  /// nobody has chosen (no duration clock) and whose edit stamp is the
+  /// neutral bootstrap one. The legacy bootstrap of an empty split derives a
+  /// one-week Block 1; the split's first plan raises it to
+  /// [kDefaultBlockWeeks] with [withInitialBlockLength].
+  bool hasUntouchedBootstrapBlock(String splitId) {
+    if (plans.any((p) => p.splitId == splitId) ||
+        sessions.any((s) => s.splitId == splitId) ||
+        progress.any((p) => p.splitId == splitId)) {
+      return false;
+    }
+    final own = blocks.where((b) => b.splitId == splitId).toList();
+    return own.length == 1 &&
+        own.single.deletedAt == null &&
+        own.single.plannedWeekCountUpdatedAt == null &&
+        isNeutralBootstrapStamp(own.single.updatedAt);
+  }
+
+  /// Local bootstrap has no edit stamp; SQL represents the same absence as
+  /// epoch. Genuine structural changes receive a current mutation timestamp.
+  static bool isNeutralBootstrapStamp(DateTime? stamp) =>
+      stamp == null || stamp.microsecondsSinceEpoch == 0;
+
+  /// Raises the intended length of [splitId]'s only live block to
+  /// [weekCount], as a length changed on this device: a fresh duration clock
+  /// and edit stamp, so sync sends it. Grow-only, like every block length: a
+  /// block already at least that long is left as it is.
+  TrainingBlockGraph withInitialBlockLength(String splitId, int weekCount) {
+    final block = blocks.singleWhere(
+      (b) => b.splitId == splitId && b.deletedAt == null,
+    );
+    if ((block.plannedWeekCount ?? 1) >= weekCount) return this;
+    final raisedAt = SyncClock.now();
+    return copyWith(
+      blocks: [
+        for (final b in blocks)
+          if (b.id == block.id)
+            b.copyWith(
+              plannedWeekCount: weekCount,
+              plannedWeekCountUpdatedAt: SyncService.instance.durationClockFor(
+                ownerId,
+                raisedAt,
+              ),
+              updatedAt: raisedAt,
+              dirty: true,
+            )
+          else
+            b,
+      ],
+    );
+  }
+
   /// Initializes a new plan at its chosen slot, replacing the bootstrap start.
   TrainingBlockGraph withStartingWeek(String planId, String weekId) {
     final plan =

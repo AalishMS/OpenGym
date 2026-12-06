@@ -553,9 +553,19 @@ weeks use deterministic split/number IDs inside one Block 1, preserving gaps,
 all session IDs/values/timers, and orphan history. Explicit new structure uses
 UUID4. Empty splits receive Block 1 / Week 1; a new split's Block 1 has an
 intended length of four weeks (`kDefaultBlockWeeks`), whether it comes from a
-custom split, a first plan, or the Coach. A default split bootstrapped before
-that keeps its one-week Block 1, and both count as untouched for reuse (the
-check looks at ids, names, position and edit stamps, not at the length).
+custom split, a first plan, or the Coach. The default split's bootstrap Block 1
+is derived at one week before it has any plan, so the split's first plan raises
+it: a split still as its bootstrap left it (no plan, session or progress,
+tombstones included, and one block with no duration clock and a neutral edit
+stamp) gets its block raised to four weeks when the plan editor or the Coach
+saves into it, and to the preset's own length when a preset does
+(`TrainingBlockGraph.withInitialBlockLength`, a length
+changed on this device with its own clock, so sync sends it). The first logged
+workout then moves on to Week 2 rather than to a boundary. It is grow-only: a
+split that already had a plan keeps its one-week Block 1, and a block the user
+renamed or resized first keeps what they chose. A one-week bootstrap and a
+four-week Block 1 both count as untouched for reuse (the check looks at ids,
+names, position and edit stamps, not at the length).
 New-structure blocks get random ids, so two devices' bootstraps never merge;
 a legacy block's deterministic id merges by maximum length. Bootstrap metadata has a neutral
 edit timestamp and cannot overwrite real structure/progress edits. Late legacy

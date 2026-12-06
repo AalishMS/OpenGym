@@ -2,7 +2,6 @@ import '../models/split.dart';
 import '../models/training_block.dart';
 import '../models/workout_plan.dart';
 import 'hive_service.dart';
-import 'sync_service.dart';
 import 'training_block_migration.dart';
 import 'training_block_restore.dart';
 
@@ -33,6 +32,16 @@ Future<void> installTrainingPlansUnderGate({
           current.progress.any((p) => p.splitId == split!.id))) {
     throw StateError('Only an unused split can set its initial block length.');
   }
+  // A split taking its first plan while still as its bootstrap left it gets
+  // a Block 1 of the default length, unless the caller sets one.
+  final untouched = {
+    for (final p in plans.values)
+      if (p.deletedAt == null &&
+          p.splitId != null &&
+          !(initialBlockWeekCount != null && p.splitId == split?.id) &&
+          current.hasUntouchedBootstrapBlock(p.splitId!))
+        p.splitId!,
+  };
   final planMap = {for (final p in current.plans) p.id!: p, ...plans};
   final splitMap = {for (final s in current.splits) s.id: s};
   if (split != null) splitMap[split.id] = split;
@@ -54,30 +63,13 @@ Future<void> installTrainingPlansUnderGate({
             )
             : input.ensureNewStructure(p.splitId!);
   }
+  for (final splitId in untouched) {
+    input = input.withInitialBlockLength(splitId, kDefaultBlockWeeks);
+  }
+  // A block that already existed (a reused default split) is grow-only, like
+  // every block length: it keeps a larger count than requested.
   if (initialBlockWeekCount != null) {
-    final block = input.blocks.singleWhere(
-      (b) => b.splitId == split!.id && b.deletedAt == null,
-    );
-    // A block that already existed (a reused default split) is grow-only,
-    // like every block length: it keeps a larger count than requested.
-    if ((block.plannedWeekCount ?? 1) < initialBlockWeekCount) {
-      final raisedAt = SyncClock.now();
-      input = input.copyWith(
-        blocks: [
-          for (final b in input.blocks)
-            if (b.id == block.id)
-              b.copyWith(
-                plannedWeekCount: initialBlockWeekCount,
-                plannedWeekCountUpdatedAt: SyncService.instance
-                    .durationClockFor(ownerId, raisedAt),
-                updatedAt: raisedAt,
-                dirty: true,
-              )
-            else
-              b,
-        ],
-      );
-    }
+    input = input.withInitialBlockLength(split!.id, initialBlockWeekCount);
   }
   var desired = TrainingBlockMigration.prepareGraph(
     input,
