@@ -677,13 +677,20 @@ AppColorScheme _deriveScheme(Color seed, bool isDark) {
   );
 }
 
-/// The `accent` tone [seed] resolves to in [brightness] — the same value
+/// The `accent` (ink) tone [seed] resolves to in [brightness] — the same value
 /// `accentColor(context)` returns for the *active* accent, exposed so the
 /// settings picker can preview the accents that aren't selected. Widgets that
 /// want the current accent must still use `accentColor(context)`; this is only
 /// for showing a seed that isn't the one the theme was built from.
 Color accentToneFor(Color seed, Brightness brightness) =>
     _deriveScheme(seed, brightness == Brightness.dark).accent;
+
+/// The `accentFill` (ground) tone [seed] resolves to in [brightness] — what
+/// `accentFillColor(context)` returns once that seed is the active accent, and
+/// so what its buttons, bars and selected chips are painted in. The settings
+/// picker paints each swatch with it; the same rule as [accentToneFor] holds.
+Color accentFillToneFor(Color seed, Brightness brightness) =>
+    _deriveScheme(seed, brightness == Brightness.dark).accentFill;
 
 /// Page transitions follow the platform. They are stated here rather than left
 /// to Material's defaults, so a Flutter upgrade can't change them unnoticed:

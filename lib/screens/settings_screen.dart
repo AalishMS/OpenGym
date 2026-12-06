@@ -729,12 +729,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ) {
     final option = SettingsProvider.accents[index];
     final isSelected = settings.accentIndex == index;
-    // One tone per mode, resolved through the same solver the theme uses, so
-    // this swatch is exactly the colour that selecting it will paint.
-    final swatch = accentToneFor(
-      option.seed,
-      isDark ? Brightness.dark : Brightness.light,
-    );
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+    // The accent's fill tone, resolved through the same solver the theme uses:
+    // the ground its buttons, bars and selected chips are painted in, so this
+    // swatch is exactly the colour that selecting it will paint. (The ink
+    // tone, used for accent text, is darker than this in light mode.)
+    final swatch = accentFillToneFor(option.seed, brightness);
+    // The ring is the accent's ink tone, which is solved to read on every
+    // ground, so the choice stays visible on the card round the swatches.
+    final ring = accentToneFor(option.seed, brightness);
 
     return Semantics(
       label: '${option.name} accent',
@@ -768,8 +771,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   shape: BoxShape.circle,
                   // Constant width so selecting never shifts the layout.
                   border: Border.all(
-                    // Fades from the swatch's own hue, not from black.
-                    color: isSelected ? swatch : swatch.withAlpha(0),
+                    // Fades from the accent's own hue, not from black.
+                    color: isSelected ? ring : ring.withAlpha(0),
                     width: 2,
                   ),
                 ),

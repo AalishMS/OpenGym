@@ -1379,7 +1379,9 @@ signature:
   share of the sRGB chroma available at that hue and lightness) under an
   absolute chroma cap. Darkened tones therefore don't turn dusty or brown. The wordmark uses a dedicated, more saturated `brandAccent`
   tone of the selected color; ordinary controls retain the softer accent.
-  Settings offers them as bare swatches; the chosen one gets a ring and a
+  Settings offers them as bare swatches painted in each accent's fill tone
+  (`accentFillToneFor`), the ground its buttons and bars will take, not the
+  darker ink tone; the chosen one gets a ring in the accent's ink and a
   check, which settle in together, rather than a tile behind it.
 - The `> OpenGym` wordmark serves as the main brand signature. Keep it consistent
   and give it room instead of repeating the prompt symbol elsewhere.
