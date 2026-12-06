@@ -594,6 +594,14 @@ void main() {
     expect(find.text('Best in period'), findsOneWidget);
     expect(find.text('Latest'), findsNothing);
     expect(find.text('Latest workout'), findsOneWidget);
+    // The plan under the readout and in each point's label reads as Home
+    // names it.
+    expect(find.textContaining('· Push Day'), findsOneWidget);
+    expect(find.textContaining('Push day'), findsNothing);
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('strength-point-0'))).label,
+      endsWith(', Push Day'),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -712,7 +720,8 @@ void main() {
         ),
       );
       expect(find.text('Heaviest weight · 100 kg'), findsOneWidget);
-      expect(find.text('85 kg × 8 · Push day · 5 Sep 2026'), findsOneWidget);
+      // The plan reads as Home names it.
+      expect(find.text('85 kg × 8 · Push Day · 5 Sep 2026'), findsOneWidget);
       expect(find.textContaining('Estimated 1RM'), findsNothing);
       expect(find.textContaining('Best set volume'), findsNothing);
       await tester.tap(find.text('+2 more'));

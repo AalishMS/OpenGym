@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/format.dart' show titleCase;
 import '../../utils/statistics_format.dart';
 import '../motion/state_switcher.dart';
 import '../rolling_figure.dart';
@@ -120,7 +121,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '${formatStatisticsDate(point.session.date)} · ${point.session.planName}',
+                '${formatStatisticsDate(point.session.date)} · ${titleCase(point.session.planName)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -219,7 +220,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
                                       button: true,
                                       selected: i == selected,
                                       label:
-                                          '${formatStatisticsDate(points[i].session.date)}, ${value(points[i].value)}, ${points[i].session.planName}',
+                                          '${formatStatisticsDate(points[i].session.date)}, ${value(points[i].value)}, ${titleCase(points[i].session.planName)}',
                                       excludeSemantics: true,
                                       child: InkWell(
                                         key: ValueKey('strength-point-$i'),

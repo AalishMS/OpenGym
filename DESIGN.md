@@ -1679,7 +1679,10 @@ signature:
   rate subtitles. Weekly bars reveal exact values on selection; strength gains
   expand to show their estimated-1RM endpoints. The page scrolls naturally so
   its chart, totals, weekly workload, and gains have room to breathe.
-  Sessions belong to blocks through their training week. Records keeps the
+  Sessions belong to blocks through their training week. Wherever Stats
+  names a plan (under a readout, in a record row, in a point's spoken label)
+  it passes through `titleCase`, as Home does, so one plan reads the same
+  everywhere. Records keeps the
   chronological, expandable achievements and reveals older entries on demand.
   Headline figures roll to a new value (`RollingFigure`): up when it grew,
   down when it fell, and plain under reduced motion. A view chosen with its
