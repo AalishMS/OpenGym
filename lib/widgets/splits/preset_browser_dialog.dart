@@ -15,6 +15,7 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../app_button.dart';
 import '../app_header.dart';
+import '../home/plan_marker.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../motion/page_switcher.dart';
@@ -668,7 +669,11 @@ class _PresetDetails extends StatelessWidget {
                         indent: AppSpacing.md + 40 + AppSpacing.md,
                         color: hairlineColor(context),
                       ),
-                    _DayCard(plan: preset.plans[index], number: index + 1),
+                    _DayCard(
+                      plan: preset.plans[index],
+                      number: index + 1,
+                      count: preset.plans.length,
+                    ),
                   ],
                 ],
               ),
@@ -897,8 +902,9 @@ class _SectionTitle extends StatelessWidget {
 }
 
 /// One cell per day of the rotation, labelled with its weekday (or its
-/// position in a longer rotation). Training days carry the number and colour
-/// of the workout day they run, matching the list below and Home's markers.
+/// position in a longer rotation). Training days carry the number of the
+/// workout day they run in its plan colour on the control fill, Home's mark
+/// ([PlanNumberTile]), matching the list below; rest days are a quiet dash.
 class _ScheduleStrip extends StatelessWidget {
   final WorkoutPreset preset;
 
@@ -987,26 +993,12 @@ class _ScheduleCell extends StatelessWidget {
         ),
       );
     }
-    final planColor = _planColor(preset.plans[planIndex], context);
-    final ground = _planWash(planColor, context);
     return Tooltip(
       message: label,
-      child: Container(
+      child: PlanNumberTile(
+        color: _planColor(preset.plans[planIndex], context),
+        number: planIndex + 1,
         height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: ground,
-          border: Border(bottom: BorderSide(color: planColor, width: 3)),
-          borderRadius: AppRadius.button,
-        ),
-        child: Text(
-          '${planIndex + 1}',
-          style: AppTypography.figures(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: onColor(ground),
-          ),
-        ),
       ),
     );
   }
@@ -1018,7 +1010,14 @@ class _DayCard extends StatefulWidget {
   final WorkoutPresetPlan plan;
   final int number;
 
-  const _DayCard({required this.plan, required this.number});
+  /// How many workout days the preset holds, for the spoken `of N`.
+  final int count;
+
+  const _DayCard({
+    required this.plan,
+    required this.number,
+    required this.count,
+  });
 
   @override
   State<_DayCard> createState() => _DayCardState();
@@ -1031,8 +1030,6 @@ class _DayCardState extends State<_DayCard> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final plan = widget.plan;
-    final planColor = _planColor(plan, context);
-    final ground = _planWash(planColor, context);
     final sets = plan.exercises.fold<int>(
       0,
       (sum, exercise) => sum + exercise.seedReps.length,
@@ -1051,20 +1048,13 @@ class _DayCardState extends State<_DayCard> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: ground,
-                        borderRadius: AppRadius.button,
-                      ),
-                      child: Text(
-                        '${widget.number}',
-                        style: AppTypography.figures(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: onColor(ground),
+                    // Home's mark for the plan this day becomes.
+                    Semantics(
+                      label: 'Workout ${widget.number} of ${widget.count}',
+                      child: ExcludeSemantics(
+                        child: PlanNumberTile(
+                          color: _planColor(plan, context),
+                          number: widget.number,
                         ),
                       ),
                     ),
@@ -1340,10 +1330,6 @@ class _InstallBar extends StatelessWidget {
 
 Color _planColor(WorkoutPresetPlan plan, BuildContext context) =>
     planColorOf(kPlanColors[plan.colorSlot], context);
-
-/// The same opaque plan tint Home uses behind its plan markers.
-Color _planWash(Color planColor, BuildContext context) =>
-    Color.alphaBlend(planColor.withAlpha(40), surfaceColor(context));
 
 /// Rules inside and around cards are a step quieter than the theme border,
 /// which is solved to stand out as a control edge.

@@ -40,7 +40,6 @@ class PlanMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = planColorOf(plan.planColor, context);
     // Grows with the text inside it, but only so far: past 1.5x the marker
     // would crowd the name it sits beside.
     final side = math.min(
@@ -51,22 +50,54 @@ class PlanMarker extends StatelessWidget {
     return Semantics(
       label: count == null ? 'Workout $number' : 'Workout $number of $count',
       child: ExcludeSemantics(
-        child: Container(
+        child: PlanNumberTile(
+          color: planColorOf(plan.planColor, context),
+          number: number,
           width: side,
           height: side,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: controlFillColor(context),
-            borderRadius: AppRadius.button,
-          ),
-          child: Text(
-            '$number',
-            style: AppTypography.figures(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The painting of a [PlanMarker] for a plan that is not yet a
+/// [WorkoutPlan], such as a preset's workout day: [number] in [color] on the
+/// control fill.
+///
+/// [color] must come from [planColorOf], which solves it for contrast against
+/// the control fill. Leave [width] null to fill the width given. It carries
+/// no semantics of its own; the caller says what it stands for.
+class PlanNumberTile extends StatelessWidget {
+  final Color color;
+  final int number;
+  final double? width;
+  final double height;
+
+  const PlanNumberTile({
+    required this.color,
+    required this.number,
+    this.width,
+    this.height = 40,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: controlFillColor(context),
+        borderRadius: AppRadius.button,
+      ),
+      child: Text(
+        '$number',
+        style: AppTypography.figures(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: color,
         ),
       ),
     );

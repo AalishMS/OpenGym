@@ -1317,8 +1317,10 @@ The Home split menu opens a responsive program browser. A segmented goal
 track filters the catalog, and each program card shows its workout/rest rhythm
 as accent squares beside its days and session length. Details lead with the
 program's name, a figure sheet (days, minutes per session, exercises, who it
-suits) and a labelled schedule whose training cells use the same solved plan
-tints and numbers as the foldable workout-day list and Home's plan markers.
+suits) and a labelled schedule whose training cells carry Home's plan mark
+(`PlanNumberTile`, what `PlanMarker` paints): the day's number in its solved
+plan colour on the control fill, as the foldable workout-day list does too.
+Rest cells are a quiet dash on the same fill.
 Folded days expose complete prescriptions, RIR, rest and substitutions; shared
 guidance closes the page before the user creates a copy. The catalog and a
 program's details trade places along a horizontal axis, as the exercise
