@@ -14,24 +14,28 @@ import '../services/hive_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/breakpoints.dart';
 import '../theme/spacing.dart';
+import '../utils/format.dart';
 import '../utils/memo.dart';
 import '../utils/plan_stats.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
 import '../widgets/dashboard/dashboard_panel.dart';
-import '../widgets/dashboard/frequency_heatmap.dart';
 import '../widgets/dashboard/last_session_tile.dart';
 import '../widgets/dashboard/plan_status_tile.dart';
 import '../widgets/dashboard/progression_sparkline.dart';
 import '../widgets/dashboard/recent_prs_tile.dart';
 import '../widgets/dashboard/stat_tile.dart';
 import '../widgets/splits/preset_browser_dialog.dart';
+import '../widgets/statistics/workout_heatmap.dart';
 import '../widgets/tab_gate.dart';
 import 'plan_editor_screen.dart';
 
 /// Desktop overview: everything the phone spreads across four tabs, on one
 /// screen. Reachable from the sidebar only — the phone bottom bar has no room
-/// for it, and [AppShell] clamps to Plans below [Breakpoints.medium].
+/// for it, and [AppShell] clamps to Home below [Breakpoints.medium].
+///
+/// It is drawn as Stats and Home are: raised panels with sentence-case titles,
+/// rows ruled by hairlines, figures in primary ink and Stats' own calendar.
 ///
 /// All numbers are derived from data the app already computes; nothing here
 /// introduces a new source of truth.
@@ -143,26 +147,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: AppSpacing.lg),
                   _twoUp(
                     wide: wide,
+                    // Stats' calendar as it stands: the same week start, the
+                    // same trained-or-not days, summary and legend.
                     left: DashboardPanel(
-                      title: 'ACTIVITY',
-                      caption: '${sessions.length} SESSIONS',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          FrequencyHeatmap(
-                            sessions: sessions,
-                            firstDayOfWeek: SettingsProvider.weekStartOf(
-                              context,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          const HeatmapLegend(),
-                        ],
+                      title: 'Activity',
+                      child: WorkoutHeatmap(
+                        sessions: sessions,
+                        firstDayOfWeek: firstDayOfWeek,
                       ),
                     ),
                     right: DashboardPanel(
-                      title: 'RECENT PRS',
-                      caption: '${prEntries.length} TRACKED',
+                      title: 'Recent records',
+                      caption: countOf(prEntries.length, 'lift'),
                       child:
                           prEntries.isEmpty
                               ? const DashboardEmptyLine('No records yet')
@@ -173,13 +169,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _twoUp(
                     wide: wide,
                     left: DashboardPanel(
-                      title: 'PLANS',
-                      caption: '${plans.length} TOTAL',
+                      title: 'Your plans',
+                      caption: countOf(plans.length, 'plan'),
                       child:
                           planStats.isEmpty
                               ? const DashboardEmptyLine('No plans yet')
                               : PlanStatusTile(
                                 stats: planStats,
+                                planCount: plans.length,
                                 onOpen:
                                     (stat) => _openPlan(
                                       context,
@@ -211,19 +208,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required int totalPlans,
   }) {
     final tiles = [
-      StatTile(label: 'TOTAL WORKOUTS', value: '$totalWorkouts'),
-      StatTile(label: 'THIS WEEK', value: '$thisWeek'),
-      StatTile(label: 'PRS TRACKED', value: '$prsTracked'),
-      StatTile(label: 'TOTAL PLANS', value: '$totalPlans'),
+      StatTile(label: 'Total workouts', value: '$totalWorkouts'),
+      StatTile(label: 'Workouts this week', value: '$thisWeek'),
+      StatTile(label: 'Personal records', value: '$prsTracked'),
+      StatTile(label: 'Plans', value: '$totalPlans'),
     ];
 
-    Widget row(List<Widget> items) => Row(
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(width: AppSpacing.sm),
-          Expanded(child: items[i]),
+    // Equal heights, so a label that wraps at large text doesn't leave its
+    // neighbours short.
+    Widget row(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpacing.sm),
+            Expanded(child: items[i]),
+          ],
         ],
-      ],
+      ),
     );
 
     if (wide) return row(tiles);
@@ -244,7 +246,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<WorkoutPlan> plans,
   ) {
     return DashboardPanel(
-      title: 'LAST SESSION',
+      title: 'Last workout',
       action: AppButton.secondary(
         label: last.isCompleted ? 'View workout' : 'Resume',
         onPressed: () {
@@ -273,7 +275,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
         display.putIfAbsent(
           key,
-          () => ExerciseCatalog.displayName(key, exercise.name),
+          () => ExerciseCatalog.label(exercise.name, exercise.exerciseId),
         );
         counts[key] = (counts[key] ?? 0) + 1;
       }
@@ -281,7 +283,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (counts.isEmpty) {
       return const DashboardPanel(
-        title: 'PROGRESSION',
+        title: 'Progression',
         child: DashboardEmptyLine('No exercise data yet'),
       );
     }
@@ -293,8 +295,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final values = progression.map((p) => p['maxWeight'] as double).toList();
 
     return DashboardPanel(
-      title: 'PROGRESSION',
-      caption: '${values.length} SESSIONS',
+      title: 'Progression',
+      caption: countOf(values.length, 'workout'),
       child: ProgressionSparkline(exercise: name, values: values),
     );
   }

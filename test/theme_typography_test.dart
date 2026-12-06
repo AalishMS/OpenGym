@@ -262,6 +262,12 @@ void main() {
         File('lib/screens/stats_screen.dart'),
         File('lib/screens/settings_screen.dart'),
         File('lib/widgets/workout/workout_dialogs.dart'),
+        // The desktop Dashboard reads like Stats at the same width.
+        ...Directory('lib/widgets/dashboard')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.dart')),
+        File('lib/screens/dashboard_screen.dart'),
       ];
       final banned = RegExp(r'jetBrainsMono|trainingData\(');
       final offenders = <String>[];

@@ -1227,6 +1227,10 @@ on Android 13+; screens that guard unsaved work still intercept it through
 `PopScope`. Starting a workout from Home's Next up card flies the plan name
 into the workout header (`PlanTitleHero`); other entry points open normally.
 
+At 900dp and wider the bottom tabs become a desktop rail with the same
+destinations under the same names and icons (Home, History, Stats,
+Settings), led by the Dashboard, so a resized window never renames a tab.
+
 The selected bottom tab is marked by a short accent rule on the top hairline as
 well as by colour and weight, so selection never rests on colour alone. When the
 selection moves, the rule slides while both destinations' icon and label ease
@@ -1677,9 +1681,9 @@ signature:
   Hive, sync rows, backups and the Coach's request and response never change.
   The unit only converts at the interface edge, and every conversion goes
   through `lib/utils/weight_units.dart`. The set table and keypad, the edit-set
-  and add-set dialogs, the History edit screen, the plan editor previews, the
-  desktop dashboard tiles and the Coach diff card show and accept the chosen
-  unit; Stats, History and the workout summary convert through
+  and add-set dialogs, the History edit screen, the plan editor previews and the
+  Coach diff card show and accept the chosen unit; Stats, History, the
+  workout summary and the desktop Dashboard convert through
   `statistics_format.dart`. The keypad steps by ±2.5/±1 in kilograms and
   ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
   are rounded only for display; retyping the figure a cell showed keeps the
@@ -1753,6 +1757,24 @@ signature:
   hidden tab recomputes nothing, and records are worked out once and handed to
   `blockStatistics`. See [statistics design](docs/statistics-design.md) for
   references.
+- The desktop Dashboard (900dp and wider, first in the rail) is drawn as
+  Stats and Home are at that width. Four totals (*Total workouts*, *Workouts
+  this week*, *Personal records*, *Plans*) sit on raised cards as Stats sets
+  its figures: a 22px `figures` value in primary ink over a small label.
+  Below them, raised panels with sentence-case titles set like *Your plans*
+  (`DashboardPanel`): *Last workout*, with its plan, a dot-separated details
+  line, the date and how long ago, and *View workout* (or *Resume*) as the
+  one secondary button; *Activity*, which is Stats' own `WorkoutHeatmap`
+  with its summary and legend; *Recent records*, each lift's heaviest
+  weight and when it was first reached; *Your plans*, each led by its
+  `PlanMarker` and opening that plan's workout; and *Progression*, the most
+  logged lift's heaviest weight per workout in Strength's line
+  (`TrendLinePainter`) with its lowest, best and change as Stats figures.
+  Rows inside a panel are ruled by hairlines, not set on grounds; read-only
+  values have no ground and the accent stays with the action and the line.
+  Weights, volumes, dates and recency go through the shared formatters,
+  counts through `countOf`, and each row reads to a screen reader as its
+  visible words with commas for the dots.
 - Home's weekly strip gives each day a full 48dp target without gaps, so all
   seven fit a 390dp phone; each bar is a 16dp capsule centred in its target,
   so the strip reads as a chart rather than a row of tiles. A bar first
