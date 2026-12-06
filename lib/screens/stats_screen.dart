@@ -24,9 +24,9 @@ import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/page_switcher.dart';
 import '../widgets/own_scroll_controller.dart';
+import '../widgets/segment_track.dart';
 import '../widgets/statistics/block_statistics.dart';
 import '../widgets/statistics/lift_list.dart';
-import '../widgets/statistics/statistics_controls.dart';
 import '../widgets/statistics/statistics_widgets.dart';
 import '../widgets/statistics/strength_trend.dart';
 import '../widgets/statistics/training_overview.dart';
@@ -447,9 +447,8 @@ class StatsScreenState extends State<StatsScreen> {
             Semantics(
               container: true,
               label: 'Time range',
-              child: SegmentedPills<StatisticsPeriod>(
+              child: SegmentTrack<StatisticsPeriod>(
                 keyPrefix: 'progress-period',
-                quiet: true,
                 values: StatisticsPeriod.values,
                 selected: _period,
                 labelFor: (period) => period.shortLabel,

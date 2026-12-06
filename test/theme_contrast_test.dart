@@ -385,6 +385,36 @@ void main() {
   });
 
   group('elevation reads as light', () {
+    testWidgets('a segment thumb is a neutral lighter than its track', (
+      tester,
+    ) async {
+      // The track is the control fill wherever it sits, on the page (Stats) or
+      // on a raised card (Settings), so lighter than the fill is lighter in
+      // both places.
+      for (final brightness in Brightness.values) {
+        for (final accent in SettingsProvider.accents) {
+          final context = await _contextFor(tester, accent.seed, brightness);
+          final thumb = segmentThumbGroundColor(context);
+          final label = '${accent.name} / ${brightness.name}';
+          expect(
+            oklchOf(thumb).l,
+            greaterThan(oklchOf(controlFillColor(context)).l + 0.03),
+            reason: '$label: the thumb must read as raised out of the track',
+          );
+          expect(
+            oklchOf(thumb).c,
+            lessThan(0.01),
+            reason: '$label: the thumb is a neutral, never the accent',
+          );
+          _expectContrast(
+            textPrimaryColor(context),
+            thumb,
+            atLeast: 7,
+            what: '$label chosen segment label on its thumb',
+          );
+        }
+      }
+    });
     // The contract the neutrals keep. Light mode used to step its cards *down*
     // from the page, to #E3E3E3 with a 1.9:1 outline, so every sheet, dialog,
     // field and tile was a grey slab sunk into the page. A raised surface is now

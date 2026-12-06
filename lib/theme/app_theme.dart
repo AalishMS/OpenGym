@@ -204,6 +204,23 @@ Color selectedGroundColor(BuildContext context) =>
         ? accentMutedColor(context)
         : surfaceColor(context);
 
+/// The thumb under the chosen option of a segment track (`SegmentTrack`): a
+/// neutral raised out of the control fill, never the accent. Light mode's
+/// raised surface (white) already sits above the fill, so the thumb is that
+/// and takes [raisedShadow]. In dark mode the fill is the lightest ground, so
+/// the thumb steps up from it by the same lift a card takes from the page.
+/// Either way it is lighter than the track, whether the track sits on the page
+/// or on a raised card.
+Color segmentThumbGroundColor(BuildContext context) {
+  if (Theme.of(context).brightness != Brightness.dark) {
+    return surfaceColor(context);
+  }
+  return toneOf(
+    _neutralSeed,
+    oklchOf(controlFillColor(context)).l + _raisedLiftDark,
+  );
+}
+
 /// The soft two-layer shadow a raised surface casts on the page in light mode;
 /// empty in dark mode, where the lighter fill does that job. Put it on cards
 /// that sit on the page, not on sheets or dialogs, which the scrim separates.

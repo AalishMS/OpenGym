@@ -511,7 +511,7 @@ void main() {
     (tester) async {
       final settings = SettingsProvider();
       Size segmentSize(String label) => tester.getSize(
-        find.ancestor(of: find.text(label), matching: find.byType(TextButton)),
+        find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
       );
 
       await tester.pumpWidget(
@@ -544,18 +544,23 @@ void main() {
       final selector = tester.widget<SegmentTrack<ThemeMode>>(track);
       final context = tester.element(track);
       expect(selector.selected, ThemeMode.dark);
-      // The choice is an accent thumb with its own foreground, inset in a
-      // control-fill track: no outline round the group.
-      expect(segmentThumbColor(tester, track), accentFillColor(context));
+      // The choice is a neutral thumb raised out of a control-fill track,
+      // never the accent: no outline round the group, and the chosen label is
+      // primary ink and semibold while the others are secondary.
+      expect(
+        segmentThumbColor(tester, track),
+        segmentThumbGroundColor(context),
+      );
+      expect(segmentThumbColor(tester, track), isNot(accentFillColor(context)));
       expect(segmentTrackColor(tester, track), controlFillColor(context));
-      expect(
-        DefaultTextStyle.of(tester.element(find.text('Dark'))).style.color,
-        onAccentColor(context),
-      );
-      expect(
-        DefaultTextStyle.of(tester.element(find.text('Light'))).style.color,
-        textPrimaryColor(context),
-      );
+      final chosen =
+          DefaultTextStyle.of(tester.element(find.text('Dark'))).style;
+      final other =
+          DefaultTextStyle.of(tester.element(find.text('Light'))).style;
+      expect(chosen.color, textPrimaryColor(context));
+      expect(chosen.fontWeight, FontWeight.w600);
+      expect(other.color, textSecondaryColor(context));
+      expect(other.fontWeight, FontWeight.w500);
       expect([
         for (final label in ['Dark', 'Light', 'System']) segmentSize(label),
       ], before);
@@ -617,13 +622,16 @@ void main() {
     SegmentTrack<String> selector() => tester.widget(unitTrack);
     expect(selector().selected, 'kg');
     final context = tester.element(find.text('Weight unit'));
-    expect(segmentThumbColor(tester, unitTrack), accentFillColor(context));
+    expect(
+      segmentThumbColor(tester, unitTrack),
+      segmentThumbGroundColor(context),
+    );
     expect(
       tester
           .getSize(
             find.ancestor(
               of: find.text('Pounds'),
-              matching: find.byType(TextButton),
+              matching: find.byType(InkWell),
             ),
           )
           .height,
@@ -976,8 +984,8 @@ Color? segmentThumbColor(WidgetTester tester, Finder track) {
 
 /// The fill of a [SegmentTrack]'s track.
 Color? segmentTrackColor(WidgetTester tester, Finder track) {
-  final box = tester.widget<Container>(
-    find.descendant(of: track, matching: find.byType(Container)).first,
+  final box = tester.widget<DecoratedBox>(
+    find.descendant(of: track, matching: find.byType(DecoratedBox)).first,
   );
   return (box.decoration as BoxDecoration?)?.color;
 }

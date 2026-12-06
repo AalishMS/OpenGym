@@ -626,13 +626,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _ChoiceRow(
       title: 'Theme',
       child: SegmentTrack<ThemeMode>(
-        segments: const [
-          TrackSegment(value: ThemeMode.dark, label: 'Dark'),
-          TrackSegment(value: ThemeMode.light, label: 'Light'),
-          TrackSegment(value: ThemeMode.system, label: 'System'),
-        ],
+        values: const [ThemeMode.dark, ThemeMode.light, ThemeMode.system],
+        labelFor:
+            (mode) => switch (mode) {
+              ThemeMode.dark => 'Dark',
+              ThemeMode.light => 'Light',
+              ThemeMode.system => 'System',
+            },
         selected: settings.themeMode,
-        onChanged:
+        onSelected:
             (mode) =>
                 _runSettingsAction(context, () => settings.setThemeMode(mode)),
       ),
@@ -649,12 +651,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Weight unit',
       child: SegmentTrack<String>(
         key: const ValueKey('weight-unit-selector'),
-        segments: const [
-          TrackSegment(value: kWeightUnitKg, label: 'Kilograms'),
-          TrackSegment(value: kWeightUnitLbs, label: 'Pounds'),
-        ],
+        values: const [kWeightUnitKg, kWeightUnitLbs],
+        labelFor: (unit) => unit == kWeightUnitLbs ? 'Pounds' : 'Kilograms',
         selected: normalizeWeightUnit(settings.weightUnit),
-        onChanged:
+        onSelected:
             (unit) =>
                 _runSettingsAction(context, () => settings.setWeightUnit(unit)),
       ),
@@ -669,12 +669,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Week starts on',
       child: SegmentTrack<int>(
         key: const ValueKey('week-start-selector'),
-        segments: [
-          for (final day in SettingsProvider.weekStartChoices)
-            TrackSegment(value: day, label: kWeekdayNames[day - 1]),
-        ],
+        values: SettingsProvider.weekStartChoices,
+        labelFor: (day) => kWeekdayNames[day - 1],
         selected: settings.weekStartsOn,
-        onChanged:
+        onSelected:
             (day) => _runSettingsAction(
               context,
               () => settings.setWeekStartsOn(day),

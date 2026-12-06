@@ -1348,10 +1348,16 @@ signature:
   and the scrim separates them. Nothing sits darker than the page except a
   control's own fill, and a card is never nested in another ground.
 - Controls are fills, not outlines. Text fields, steppers, chips, segment
-  tracks, secondary buttons and keypad keys sit on the control fill. A segment
-  track (`SegmentTrack`, Settings' theme and weight unit) marks the choice with
-  a rounded accent thumb inset in the track, not a square-edged segment; a field
-  rings only for focus or an error (`RingInputBorder`). Secondary buttons are
+  tracks, secondary buttons and keypad keys sit on the control fill. The one
+  segmented control, `SegmentTrack` (Settings' theme, weight unit and week
+  start, Stats' time range and block measure, the preset browser's goal),
+  marks the choice with a single rounded thumb inset in the track that slides
+  between options, not a square-edged segment. The thumb is a neutral raised
+  out of the track (`segmentThumbGroundColor`: white with the raised shadow in
+  light mode, a raised step above the fill in dark mode), never the accent, so
+  a setting never reads like a primary button; the chosen label is primary ink
+  and semibold, the others secondary ink. A field rings only for focus or an
+  error (`RingInputBorder`). Secondary buttons are
   filled neutrals, and frequent-but-not-primary actions such as Add exercise
   use the tonal accent: the accent's quiet wash with accent ink.
 - Lines are hairlines: dividers, ledger rows, the header and tab rules, and
@@ -1659,7 +1665,7 @@ signature:
   Strength shows one lift at a time, with a period selector, a measure picker,
   a selectable trend plot, change, and best in period. Its exercise picker
   opens the lift directory with sparklines in a sheet. The fixed time ranges
-  (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentedPills`;
+  (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentTrack`;
   measure descriptions explain the calculation. Blocks opens on the block of
   the latest workout. A horizontally scrollable line chart compares Volume,
   Sets, Workouts, or Records across logged blocks in saved block order.
