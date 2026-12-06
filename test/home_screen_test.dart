@@ -944,6 +944,18 @@ void main() {
       sessions: [data.session.copyWith(date: DateTime.now())],
     );
     expect(find.text('Next up'), findsOneWidget);
+    // One plan has no rotation: a lone full-width segment would read as a
+    // finished progress bar. The status still meets the marker's top edge.
+    expect(find.byKey(const ValueKey('rotation-segment-0')), findsNothing);
+    final launcher = find.byType(UpNextCard);
+    final marker = tester.getRect(
+      find.descendant(of: launcher, matching: find.byType(PlanMarker)),
+    );
+    final status = tester.getRect(
+      find.descendant(of: launcher, matching: find.text('Next up')),
+    );
+    expect(status.top, moreOrLessEquals(marker.top, epsilon: 4));
+    expect(status.left, greaterThan(marker.right));
     expect(find.text('Start workout'), findsOneWidget);
     expect(find.text('This week'), findsOneWidget);
     expect(find.text('1 workout · 0 sets'), findsOneWidget);

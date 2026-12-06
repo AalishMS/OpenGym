@@ -1724,7 +1724,9 @@ signature:
   that five colours stay quieter than the name); height is its only
   emphasis, so it holds when plans share a colour or have none. The bar
   shows place in the rotation, not what was trained this week: the list's
-  *Done* marks say that. The marker speaks “Workout N of M”, so the place
+  *Done* marks say that. A split of one plan has no rotation and draws no
+  bar: a lone full-width segment read as a finished progress bar. The status
+  keeps the marker's top edge. The marker speaks “Workout N of M”, so the place
   is not also written out. The plan's name has the card's full width
   beneath, over the muscle groups it trains, in the picker's order (a plan
   of only custom exercises has no such line). Exercise and set counts are
