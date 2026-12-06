@@ -102,6 +102,9 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
   // The block the starting week is in, kept so a week removed by shortening
   // can fall back to that block's last remaining week.
   String? _startingBlockId;
+  // A split's first plan has one possible start, Week 1 of its only block,
+  // so the editor doesn't show blocks and weeks the user hasn't met yet.
+  bool _startIsImplied = false;
 
   bool get _hasName => _nameController.text.trim().isNotEmpty;
 
@@ -168,6 +171,13 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
             ).firstOrNull?.id;
         _startingBlockId = blocks.first.id;
       }
+      _startIsImplied =
+          blocks.length == 1 &&
+          HiveService.getPlans(splitId: _splitId).isEmpty &&
+          !HiveService.getAllSessionsRaw().any(
+            (session) =>
+                session.splitId == _splitId && session.deletedAt == null,
+          );
     }
     _initialSignature = _signature();
     _nameController.addListener(() => setState(() {}));
@@ -912,7 +922,8 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
                               spacing: AppSpacing.sm,
                               runSpacing: AppSpacing.sm,
                               children: [
-                                if (_startingBlocks.isNotEmpty)
+                                if (_startingBlocks.isNotEmpty &&
+                                    !_startIsImplied)
                                   if (widget.isEdit)
                                     StartingWeekField(
                                       label: 'Training block',

@@ -427,7 +427,10 @@ time, draft discard and another plan's completion never advance progress.
 New and duplicated plans and Coach additions visibly choose a starting slot,
 defaulting to Week 1 of the first block. The plan editor shows it as a
 *Starting week* pill under the name, and Coach as a one-line *Starts at* row.
-Both open one bottom sheet: each block is a selectable row on the sheet (not a
+A split's first plan in the editor is the exception: with no other plan, no
+logged workout and a single block, it starts at Week 1 of that block without
+the pill, so blocks and weeks wait until the user has met them. The pill and
+the row open one bottom sheet: each block is a selectable row on the sheet (not a
 tile in it), and the chosen block expands to show its weeks as pills, so block
 and week read as one decision. Pickers include intended future week
 numbers without allocating them; saving the new plan allocates/reuses only its
@@ -553,9 +556,19 @@ weeks use deterministic split/number IDs inside one Block 1, preserving gaps,
 all session IDs/values/timers, and orphan history. Explicit new structure uses
 UUID4. Empty splits receive Block 1 / Week 1; a new split's Block 1 has an
 intended length of four weeks (`kDefaultBlockWeeks`), whether it comes from a
-custom split, a first plan, or the Coach. A default split bootstrapped before
-that keeps its one-week Block 1, and both count as untouched for reuse (the
-check looks at ids, names, position and edit stamps, not at the length).
+custom split, a first plan, or the Coach. The default split's bootstrap Block 1
+is derived at one week before it has any plan, so the split's first plan raises
+it: a split still as its bootstrap left it (no plan, session or progress,
+tombstones included, and one block with no duration clock and a neutral edit
+stamp) gets its block raised to four weeks when the plan editor or the Coach
+saves into it, and to the preset's own length when a preset does
+(`TrainingBlockGraph.withInitialBlockLength`, a length
+changed on this device with its own clock, so sync sends it). The first logged
+workout then moves on to Week 2 rather than to a boundary. It is grow-only: a
+split that already had a plan keeps its one-week Block 1, and a block the user
+renamed or resized first keeps what they chose. A one-week bootstrap and a
+four-week Block 1 both count as untouched for reuse (the check looks at ids,
+names, position and edit stamps, not at the length).
 New-structure blocks get random ids, so two devices' bootstraps never merge;
 a legacy block's deterministic id merges by maximum length. Bootstrap metadata has a neutral
 edit timestamp and cannot overwrite real structure/progress edits. Late legacy
@@ -1523,7 +1536,8 @@ signature:
   the page's title: a large field led by the plan's colour bar and underlined
   by a hairline, the accent while typing. The starting week (or, when editing,
   the training block) and the colour pill share one row beneath it at phone
-  width, and Save in the header is a pill. The line under the Exercises heading
+  width; a split's first plan has only the colour pill there. Save in the
+  header is a pill. The line under the Exercises heading
   follows the cards: how to change targets while any card is open, and how to
   open one while all are folded.
 - The editor moves with the app's motion tokens (`lib/theme/motion.dart`):

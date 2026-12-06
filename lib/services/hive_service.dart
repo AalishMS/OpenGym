@@ -868,12 +868,20 @@ class HiveService {
         plan.updatedAt = SyncClock.now();
         plan.dirty = true;
         await recoverTrainingOperations(ownerId: split.userId);
+        final stored = readTrainingGraph(
+          ownerId: split.userId,
+        ).ownedBy(split.userId);
+        var input = stored
+            .copyWith(plans: [...getAllPlansRaw(), plan])
+            .ensureNewStructure(split.id);
+        // The split's first plan turns its bootstrap Block 1 (one week) into
+        // a block of the default length, as a new split's Block 1 is.
+        if (stored.hasUntouchedBootstrapBlock(split.id)) {
+          input = input.withInitialBlockLength(split.id, kDefaultBlockWeeks);
+        }
         var graph = TrainingBlockMigration.prepareGraph(
           rescue: TrainingBlockMigration.rescueAvailableFor(split.userId),
-          readTrainingGraph(ownerId: split.userId)
-              .ownedBy(split.userId)
-              .copyWith(plans: [...getAllPlansRaw(), plan])
-              .ensureNewStructure(split.id),
+          input,
         );
         graph = graph.explicitPlanRevisions({plan.id!});
         if (startingWeekId != null) {

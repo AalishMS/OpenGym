@@ -6,6 +6,7 @@ import '../models/split_preference.dart';
 import '../utils/split_identity.dart';
 import '../utils/training_block_identity.dart';
 import 'hive_service.dart';
+import 'training_block_graph.dart';
 
 /// The split a batch of generated plans is installed into, shared by the
 /// preset installer and the Coach: the user's untouched default split, reused
@@ -171,18 +172,13 @@ class SplitInstallTarget {
         blocks.single.id == legacyTrainingBlockId(split.id) &&
         blocks.single.name == 'Block 1' &&
         blocks.single.position == 0 &&
-        _neutralBootstrapStamp(blocks.single.updatedAt) &&
+        TrainingBlockGraph.isNeutralBootstrapStamp(blocks.single.updatedAt) &&
         blocks.single.deletedAt == null &&
         weeks.single.id == legacyTrainingWeekId(split.id, 1) &&
         weeks.single.number == 1 &&
-        _neutralBootstrapStamp(weeks.single.updatedAt) &&
+        TrainingBlockGraph.isNeutralBootstrapStamp(weeks.single.updatedAt) &&
         weeks.single.deletedAt == null;
   }
-
-  // Local synthesis has no edit stamp; SQL represents the same absence as
-  // epoch. Genuine structural changes receive a current mutation timestamp.
-  static bool _neutralBootstrapStamp(DateTime? stamp) =>
-      stamp == null || stamp.microsecondsSinceEpoch == 0;
 
   /// [requested], or a ` (n)`-suffixed form of it that fits in
   /// [maxNameLength] and no other split uses.

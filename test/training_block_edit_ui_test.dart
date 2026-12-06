@@ -8,6 +8,7 @@ import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
+import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
@@ -890,9 +891,93 @@ void main() {
       return created!;
     }
 
+    WorkoutPlan existingPlan() => WorkoutPlan(
+      id: 'existing',
+      splitId: 's',
+      name: 'Push',
+      exercises: [ExerciseTemplate(name: 'Squat', sets: 1)],
+    );
+
+    group('a split\'s first plan', () {
+      Finder colorPill() => find.byTooltip('Change color');
+
+      editorTest('starts at Week 1 without a Starting week pill', (
+        tester,
+      ) async {
+        await pumpEditor(tester);
+        expect(find.text('Starting week'), findsNothing);
+        expect(find.text('Block 1 · Week 1'), findsNothing);
+        expect(colorPill(), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField).first, 'Upper');
+        await tester.tap(find.text('Add exercise'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Chest'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bench Press'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        if (find.text('Done').evaluate().isNotEmpty) {
+          await tester.tap(find.text('Done'));
+          await tester.pumpAndSettle();
+        }
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Save'));
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        });
+        await pumpWithStorage(tester);
+
+        final saved = HiveService.getPlans().single;
+        final progress = HiveService.progressForPlan('s', saved.id!)!;
+        final week = HiveService.getTrainingWeekById(progress.activeWeekId)!;
+        final block = HiveService.blocksForSplit('s').single;
+        expect(week.blockId, block.id);
+        expect(week.number, 1);
+        expect(progress.state, WorkoutProgressState.ready);
+        expect(block.plannedWeekCount, kDefaultBlockWeeks);
+      });
+
+      editorTest('shows the pill once the split has another plan', (
+        tester,
+      ) async {
+        await tester.runAsync(() => HiveService.createPlan(existingPlan()));
+        await pumpEditor(tester);
+        expect(find.text('Starting week'), findsOneWidget);
+        expect(colorPill(), findsOneWidget);
+      });
+
+      editorTest('shows the pill once the split has a logged workout', (
+        tester,
+      ) async {
+        await tester.runAsync(
+          () => HiveService.putSessionRaw(
+            WorkoutSession(
+              id: 'logged',
+              planName: 'Push',
+              splitId: 's',
+              date: now,
+              exercises: [],
+            ),
+          ),
+        );
+        await pumpEditor(tester);
+        expect(find.text('Starting week'), findsOneWidget);
+      });
+
+      editorTest('shows the pill once the split has a second block', (
+        tester,
+      ) async {
+        await seed(tester, 'Power', 4);
+        await pumpEditor(tester);
+        expect(find.text('Starting week'), findsOneWidget);
+      });
+    });
+
     editorTest(
       'create mode: make a block in the sheet, pick a later week, save the plan',
       (tester) async {
+        await tester.runAsync(() => HiveService.createPlan(existingPlan()));
         await pumpEditor(tester);
         await tester.enterText(find.byType(TextField).first, 'Pull');
         await tester.tap(find.text('Add exercise'));
@@ -932,7 +1017,9 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 300));
         });
         await pumpWithStorage(tester);
-        final saved = HiveService.getPlans().single;
+        final saved = HiveService.getPlans().singleWhere(
+          (p) => p.name == 'Pull',
+        );
         final progress = HiveService.progressForPlan('s', saved.id!)!;
         final week = HiveService.getTrainingWeekById(progress.activeWeekId)!;
         expect(HiveService.getTrainingBlockById(week.blockId)!.name, 'Power');
@@ -1035,7 +1122,10 @@ void main() {
         await tester.tap(find.byTooltip('More weeks'));
         await tester.pumpAndSettle();
         await tester.tap(
-          find.descendant(of: find.byType(BottomSheet), matching: find.text('Save')),
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('Save'),
+          ),
         );
         await pumpWithStorage(tester);
         expect(find.text('5 weeks'), findsOneWidget);
@@ -1164,8 +1254,8 @@ void main() {
       'create mode: deleting the block with the chosen starting week lands the '
       'plan in a live block',
       (tester) async {
-        await pumpEditor(tester);
         final power = await seed(tester, 'Power', 4);
+        await pumpEditor(tester);
         await fillPlan(tester);
         await tester.tap(find.text('Starting week'));
         await tester.pumpAndSettle();
@@ -1216,8 +1306,8 @@ void main() {
       'create mode: shortening the block of the chosen week moves it to the '
       'last week left',
       (tester) async {
-        await pumpEditor(tester);
         await seed(tester, 'Power', 4);
+        await pumpEditor(tester);
         await tester.tap(find.text('Starting week'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Power'));
@@ -1297,7 +1387,10 @@ void main() {
         );
         await tester.enterText(find.bySemanticsLabel('Weeks'), '1');
         await tester.tap(
-          find.descendant(of: find.byType(BottomSheet), matching: find.text('Save')),
+          find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('Save'),
+          ),
         );
         await tester.pumpAndSettle();
         expect(find.text('Choose 2–52 weeks.'), findsOneWidget);

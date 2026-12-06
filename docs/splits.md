@@ -52,8 +52,10 @@ they refuse with a message and change nothing.
 
 ## Blocks and workout progress
 
-A new workspace supplies Block 1 with an intended length of four weeks
-(`kDefaultBlockWeeks`), allocating only Week 1. Blocks and week identities are
+A new workspace's Block 1 has an intended length of four weeks
+(`kDefaultBlockWeeks`), allocating only Week 1. The default split is
+bootstrapped with a one-week Block 1 before it has any plan; its first plan
+raises that block to four weeks unless the user already renamed or resized it. Blocks and week identities are
 shared; available weeks and active progress are independent for each workout.
 A block's chosen length is its intended duration, not a request to allocate
 all weeks upfront. A four-week block starts with Week 1. Logging Push creates
