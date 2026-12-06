@@ -254,7 +254,11 @@ its catalog name: plans, workouts, history, Home and Stats show
 `ExerciseCatalog.label(name, exerciseId)`, and the stored snapshot is only the
 fallback for a movement the catalog does not know yet. The workout's exercise
 menu is Exercise note, Rename exercise, Replace exercise (drafts only), Move
-up/down, and Delete exercise last.
+up/down, and Delete exercise last. Like the block menu, the plan action sheet
+and the workout actions menu (Discard workout, or Edit date and duration and
+Delete workout), each row leads with a Lucide icon in the accent
+(`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
+takes the error colour for its icon and label.
 
 - *Rename exercise* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for

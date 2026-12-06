@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/weight_units.dart';
+import '../menu_action_label.dart';
 import 'exercise_reorder.dart';
 import 'set_entry_table.dart';
 
@@ -156,37 +157,56 @@ class ExerciseCard extends StatelessWidget {
                       const PopupMenuItem(
                         value: _ExerciseAction.note,
                         height: 48,
-                        child: Text('Exercise note'),
+                        child: MenuActionLabel(
+                          icon: LucideIcons.stickyNote,
+                          label: 'Exercise note',
+                        ),
                       ),
                       const PopupMenuItem(
                         value: _ExerciseAction.rename,
                         height: 48,
-                        child: Text('Rename exercise'),
+                        child: MenuActionLabel(
+                          icon: LucideIcons.pencilLine,
+                          label: 'Rename exercise',
+                        ),
                       ),
                       if (onReplace != null)
                         const PopupMenuItem(
                           value: _ExerciseAction.replace,
                           height: 48,
-                          child: Text('Replace exercise'),
+                          child: MenuActionLabel(
+                            icon: LucideIcons.replace,
+                            label: 'Replace exercise',
+                          ),
                         ),
                       if (onMoveUp != null)
                         const PopupMenuItem(
                           value: _ExerciseAction.moveUp,
                           height: 48,
-                          child: Text('Move up'),
+                          child: MenuActionLabel(
+                            icon: LucideIcons.arrowUp,
+                            label: 'Move up',
+                          ),
                         ),
                       if (onMoveDown != null)
                         const PopupMenuItem(
                           value: _ExerciseAction.moveDown,
                           height: 48,
-                          child: Text('Move down'),
+                          child: MenuActionLabel(
+                            icon: LucideIcons.arrowDown,
+                            label: 'Move down',
+                          ),
                         ),
-                      PopupMenuItem(
+                      // A rule and the error colour set the one irreversible
+                      // action apart.
+                      MenuActionLabel.divider,
+                      const PopupMenuItem(
                         value: _ExerciseAction.deleteExercise,
                         height: 48,
-                        child: Text(
-                          'Delete exercise',
-                          style: TextStyle(color: errorColor(context)),
+                        child: MenuActionLabel(
+                          icon: LucideIcons.trash2,
+                          label: 'Delete exercise',
+                          destructive: true,
                         ),
                       ),
                     ],

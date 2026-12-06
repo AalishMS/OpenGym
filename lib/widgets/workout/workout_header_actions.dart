@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../menu_action_label.dart';
 
 /// Start, pause or resume the session clock. A fresh log gets the one
 /// labelled, filled action in the header, since Start is what it is waiting
@@ -175,12 +176,14 @@ class WorkoutActionsMenu extends StatelessWidget {
         },
         itemBuilder:
             (context) => [
-              PopupMenuItem(
+              // The only row, so there is nothing to rule it off from.
+              const PopupMenuItem(
                 value: 'discard',
                 height: 48,
-                child: Text(
-                  'Discard workout',
-                  style: TextStyle(color: errorColor(context)),
+                child: MenuActionLabel(
+                  icon: LucideIcons.circleX,
+                  label: 'Discard workout',
+                  destructive: true,
                 ),
               ),
             ],
@@ -201,17 +204,23 @@ class WorkoutActionsMenu extends StatelessWidget {
             const PopupMenuItem(
               value: 'time',
               height: 48,
-              child: Text('Edit date and duration'),
+              child: MenuActionLabel(
+                icon: LucideIcons.calendarClock,
+                label: 'Edit date and duration',
+              ),
             ),
-            if (canDelete)
-              PopupMenuItem(
+            if (canDelete) ...[
+              MenuActionLabel.divider,
+              const PopupMenuItem(
                 value: 'delete',
                 height: 48,
-                child: Text(
-                  'Delete workout',
-                  style: TextStyle(color: errorColor(context)),
+                child: MenuActionLabel(
+                  icon: LucideIcons.trash2,
+                  label: 'Delete workout',
+                  destructive: true,
                 ),
               ),
+            ],
           ],
     );
   }
