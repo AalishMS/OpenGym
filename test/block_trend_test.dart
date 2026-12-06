@@ -4,8 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/theme/motion.dart';
+import 'package:gymapp/theme/radii.dart';
 import 'package:gymapp/widgets/statistics/block_statistics.dart';
 import 'package:gymapp/widgets/statistics/block_trend.dart';
+import 'package:gymapp/widgets/statistics/trend_line.dart';
 
 import 'support/test_fonts.dart';
 
@@ -189,6 +192,138 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('one bar per block', () {
+    Widget chart(
+      List<BlockStatistics> blocks, {
+      String selected = '1',
+      BlockTrendMeasure measure = BlockTrendMeasure.volume,
+      bool reduced = false,
+    }) => MaterialApp(
+      theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
+      home: Builder(
+        builder:
+            (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+              child: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: BlockTrendChart(
+                    blocks: blocks,
+                    selectedId: selected,
+                    measure: measure,
+                    perWeek: true,
+                    weightUnit: 'kg',
+                    onSelect: (_) {},
+                  ),
+                ),
+              ),
+            ),
+      ),
+    );
+
+    Finder bar(String id) => find.byKey(ValueKey('block-bar-$id'));
+    double heightOf(WidgetTester tester, String id) =>
+        tester.getSize(bar(id)).height;
+
+    testWidgets('from a zero baseline, the selection in the accent fill', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(chart([block(0), block(1)]));
+      await tester.pumpAndSettle();
+      final context = tester.element(bar('0'));
+      // Volume per trained week: 500 and 1,000 kg under a 1,500 kg guide.
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('block-trend-top'))).data,
+        '1,500 kg',
+      );
+      expect(heightOf(tester, '0'), closeTo(176 / 3, 0.01));
+      expect(heightOf(tester, '1'), closeTo(176 * 2 / 3, 0.01));
+      // Both bars stand on the same baseline.
+      expect(
+        tester.getBottomLeft(bar('0')).dy,
+        tester.getBottomLeft(bar('1')).dy,
+      );
+      BoxDecoration decoration(String id) =>
+          tester.widget<AnimatedContainer>(bar(id)).decoration!
+              as BoxDecoration;
+      expect(decoration('1').color, accentFillColor(context));
+      expect(decoration('0').color, accentDimColor(context));
+      expect(decoration('0').borderRadius, AppRadius.barCap);
+      // No line or area is drawn any more.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.painter is TrendLinePainter,
+        ),
+        findsNothing,
+      );
+      // Each bar's target is a full block slot.
+      for (final id in ['0', '1']) {
+        final target = tester.getSize(find.byKey(ValueKey('block-point-$id')));
+        expect(target.width, greaterThanOrEqualTo(48));
+        expect(target.height, greaterThanOrEqualTo(48));
+      }
+      final semantics = tester.getSemantics(
+        find.byKey(const ValueKey('block-point-0')),
+      );
+      expect(semantics.label, 'Block 1, Volume, 500 kg, per trained week');
+      bool? selected(String id) =>
+          tester
+              .widget<Semantics>(
+                find
+                    .ancestor(
+                      of: find.byKey(ValueKey('block-point-$id')),
+                      matching: find.byType(Semantics),
+                    )
+                    .first,
+              )
+              .properties
+              .selected;
+      expect(selected('0'), isFalse);
+      expect(selected('1'), isTrue);
+    });
+
+    testWidgets('bars ease to new values; a new block grows from zero', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(chart([block(0), block(1)]));
+      await tester.pumpAndSettle();
+      final before = heightOf(tester, '0');
+      // A third block joins, raising the guide: block 1 eases down and
+      // block 3 grows in.
+      await tester.pumpWidget(chart([block(0), block(1), block(2)]));
+      await tester.pump();
+      expect(heightOf(tester, '0'), closeTo(before, 0.01));
+      expect(heightOf(tester, '2'), lessThan(1));
+      await tester.pump(AppMotion.long ~/ 2);
+      expect(heightOf(tester, '0'), lessThan(before));
+      expect(heightOf(tester, '2'), greaterThan(0));
+      await tester.pumpAndSettle();
+      // 500 kg under a 2,000 kg guide.
+      expect(heightOf(tester, '0'), closeTo(44, 0.01));
+    });
+
+    testWidgets('under reduced motion bars change at once', (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(chart([block(0), block(1)], reduced: true));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        chart([block(0), block(1), block(2)], reduced: true),
+      );
+      await tester.pump();
+      expect(heightOf(tester, '0'), closeTo(44, 0.01));
+      expect(heightOf(tester, '2'), closeTo(132, 0.01));
+    });
+  });
 
   testWidgets(
     'single, flat and empty-workload blocks handle small screens and 2x text',

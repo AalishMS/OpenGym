@@ -148,7 +148,7 @@ double niceAxisStep(double target, {AxisSteps steps = AxisSteps.decimal}) {
   );
 }
 
-/// The shared line, wash and selection marker of the Lifts and Blocks trends.
+/// The line, wash and selection marker of the Lifts trend.
 /// [points] are already laid out in the painter's coordinate space.
 class TrendLinePainter extends CustomPainter {
   final List<Offset> points;

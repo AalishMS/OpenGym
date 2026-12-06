@@ -77,11 +77,12 @@ hero illustrations, or independent color themes.
 - Figures claim only the precision they have: volume to the whole unit,
   estimated 1RMs to one decimal, lifted weights as logged. A guide label uses
   the unit and style of the figure it scales.
-- Blocks leads with a selectable line chart across logged blocks, using saved
-  block order. Volume, Sets, Workouts, and Records share one quiet measure
+- Blocks leads with a selectable bar chart across logged blocks, using saved
+  block order: blocks are a handful of discrete things, so each is a bar, not
+  a point on a line whose filled area would read as a slab. Volume, Sets, Workouts, and Records share one quiet measure
   selector. Per trained week is the default basis; Block total reveals sums.
   Only blocks with workouts enter the trend, so unused blocks are not presented
-  as measured zeroes. A single logged block renders one point and explains how
+  as measured zeroes. A single logged block renders one bar and explains how
   to extend the trend. Long histories scroll horizontally in whole visible
   slots, while measure changes retain the browsing position.
 - Block totals sit in two generous columns on phones, without per-metric rate
@@ -92,8 +93,9 @@ hero illustrations, or independent color themes.
 - Records load twelve events at a time, with more available on demand.
 - Motion only says what changed. The views trade places in the direction of
   travel between tabs. Weekly bars ease to their new heights when the
-  exercise filter changes, since each bar is still the same week; a line
-  chart crosses to a new dataset instead, because a line morphing from one
+  exercise filter changes, since each bar is still the same week, and block
+  bars do the same within one measure; a new lift, measure or basis crosses
+  to the new dataset instead, because a line morphing from one
   lift or measure to another would draw values nobody logged. Exact readouts
   land at once, and nothing replays when Stats is entered again.
 - Large text can expand the page; navigation scrolls horizontally when its

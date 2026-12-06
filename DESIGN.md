@@ -1669,8 +1669,10 @@ signature:
   opens the lift directory with sparklines in a sheet. The fixed time ranges
   (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentedPills`;
   measure descriptions explain the calculation. Blocks opens on the block of
-  the latest workout. A horizontally scrollable line chart compares Volume,
-  Sets, Workouts, or Records across logged blocks in saved block order.
+  the latest workout. A horizontally scrollable bar chart compares Volume,
+  Sets, Workouts, or Records across logged blocks in saved block order: one
+  bar per block from a zero baseline under a round top guide, the selected
+  block in the accent fill and the rest in the quieter opaque step.
   Selection updates the readout and all detail below. The chart defaults to
   averages per trained week, with Block total available from the calculation
   control. A two-column totals layout replaces compressed metrics and repeated
@@ -1686,10 +1688,11 @@ signature:
   tab or the Home shortcut shows the view without one. Charts appear with
   their screen and never grow in. The weekly bars ease to new heights when
   the exercise filter changes, and a week new to the plot grows from the
-  baseline; the Lifts and Blocks lines cross to a new lift, period, measure
-  or basis rather than morphing between two different lines, while their
-  readouts and figures land at once. Picking a block or a point moves the
-  selection in place, and a selected week's bar eases its emphasis. Expanding
+  baseline; the Lifts line crosses to a new lift, period or measure, and the
+  Blocks bars to a new measure or basis, rather than morphing between two
+  different datasets, while their readouts and figures land at once. Within
+  one measure the block bars ease to new heights like the weekly bars.
+  Picking a block or a point moves the selection in place, and a selected week's bar eases its emphasis. Expanding
   gains, lifts and record tags folds open, and records revealed on demand
   arrive once. Signed changes use a true
   minus sign (`formatSignedChange`), and a change that rounds to zero has none.
