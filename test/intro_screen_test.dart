@@ -170,4 +170,32 @@ void main() {
     expect(skips, 2);
     expect(finishes, 0);
   });
+
+  testWidgets('the illustrations write sets as the app does, in the '
+      'interface font', (tester) async {
+    await tester.pumpWidget(host(() async {}));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    // Weight × reps, as the workout log writes a set.
+    expect(find.text('60 kg × 8'), findsNWidgets(2));
+    expect(find.text('8 × 60 kg'), findsNothing);
+    // JetBrains Mono stays out of general interface copy.
+    for (final text in tester.widgetList<Text>(
+      find.descendant(
+        of: find.byType(IntroScreen),
+        matching: find.byType(Text),
+      ),
+    )) {
+      expect(
+        text.style?.fontFamily ?? '',
+        isNot(contains('JetBrains')),
+        reason: '"${text.data}" uses JetBrains Mono',
+      );
+    }
+    final figure = tester.widget<Text>(find.text('60 kg × 8').first);
+    expect(
+      figure.style?.fontFeatures,
+      contains(const FontFeature.tabularFigures()),
+    );
+  });
 }

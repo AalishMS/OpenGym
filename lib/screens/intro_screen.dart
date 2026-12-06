@@ -133,10 +133,7 @@ class _IntroScreenState extends State<IntroScreen> {
                               const SizedBox(height: AppSpacing.xxl),
                               Text(
                                 page.label,
-                                style: AppTypography.trainingData(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.3,
+                                style: textTheme.labelLarge?.copyWith(
                                   color: accentColor(context),
                                 ),
                               ),
@@ -256,8 +253,9 @@ class _TrainingPreview extends StatelessWidget {
         ('Pull-up', '3 sets'),
       ],
       1 => [
-        ('Set 1', '8 × 60 kg'),
-        ('Set 2', '8 × 60 kg'),
+        // Weight × reps, as the workout log writes a set.
+        ('Set 1', '60 kg × 8'),
+        ('Set 2', '60 kg × 8'),
         ('Set 3', 'Next set'),
       ],
       _ => [
@@ -313,8 +311,8 @@ class _TrainingPreview extends StatelessWidget {
                   ),
                   Text(
                     row.$2,
-                    style: AppTypography.trainingData(
-                      fontSize: 12,
+                    style: AppTypography.figures(
+                      fontSize: theme.bodyMedium?.fontSize,
                       color: secondary,
                     ),
                   ),
