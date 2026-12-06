@@ -80,6 +80,74 @@ double niceAxisStep(double target, {AxisSteps steps = AxisSteps.decimal}) {
   return (floor: floor, ceiling: ceiling);
 }
 
+/// Where each of [dates] (oldest first) sits along a timeline: the space
+/// between two workouts is in proportion to the time between them, so a
+/// slope means the same thing wherever it is drawn. No two centres are
+/// closer than [minGap], so every point keeps a target that wide; two
+/// workouts on one day sit [minGap] apart, in date order.
+///
+/// When everything fits [viewport] at that floor, the timeline fills it
+/// exactly. When it doesn't, the plot widens and scrolls: the usual gap
+/// between workouts takes [minGap] and the rest scale from it, with no
+/// single break wider than the viewport, so a long layoff still reads as
+/// long without a screen of empty line to scroll through. Without any time
+/// between the dates (one workout, or one day) the points share the width
+/// evenly. The first and last centres sit half of [minGap] in from the ends.
+({List<double> centers, double width}) timeSpacedCenters(
+  List<DateTime> dates, {
+  required double viewport,
+  required double minGap,
+}) {
+  final count = dates.length;
+  if (count == 0) return (centers: const <double>[], width: viewport);
+  final days = [
+    for (var i = 1; i < count; i++)
+      math.max(0.0, dates[i].difference(dates[i - 1]).inMinutes / 1440),
+  ];
+  final positive = days.where((d) => d > 0).toList()..sort();
+  if (positive.isEmpty) {
+    final pitch = math.max(minGap, viewport / count);
+    return (
+      centers: [for (var i = 0; i < count; i++) pitch * (i + 0.5)],
+      width: math.max(viewport, count * pitch),
+    );
+  }
+  // Room between the first and last centres.
+  final room = viewport - minGap;
+  double span(double perDay, double cap) => days.fold(
+    0.0,
+    (sum, d) => sum + (perDay * d).clamp(minGap, cap).toDouble(),
+  );
+  late final double perDay;
+  late final double cap;
+  if ((count - 1) * minGap <= room) {
+    cap = double.infinity;
+    // The scale at which the gaps, each at least minGap, fill the room.
+    var low = 0.0;
+    var high = room / positive.first;
+    for (var step = 0; step < 60; step++) {
+      final middle = (low + high) / 2;
+      if (span(middle, cap) > room) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+    perDay = low;
+  } else {
+    cap = math.max(minGap, viewport - minGap);
+    perDay = minGap / positive[positive.length ~/ 2];
+  }
+  final centers = <double>[minGap / 2];
+  for (final d in days) {
+    centers.add(centers.last + (perDay * d).clamp(minGap, cap).toDouble());
+  }
+  return (
+    centers: centers,
+    width: math.max(viewport, centers.last + minGap / 2),
+  );
+}
+
 /// The shared line, wash and selection marker of the Lifts and Blocks trends.
 /// [points] are already laid out in the painter's coordinate space.
 class TrendLinePainter extends CustomPainter {

@@ -129,11 +129,16 @@ class _StrengthTrendState extends State<StrengthTrend> {
         const SizedBox(height: AppSpacing.xl),
         LayoutBuilder(
           builder: (context, constraints) {
-            final pitch = math.max(
-              48 * scale,
-              constraints.maxWidth / math.max(1, points.length),
+            // Workouts sit apart in proportion to the time between them,
+            // never closer than a full tap target; bunched workouts widen
+            // the plot instead.
+            final layout = timeSpacedCenters(
+              [for (final point in points) point.session.date],
+              viewport: constraints.maxWidth,
+              minGap: 48 * scale,
             );
-            final width = math.max(constraints.maxWidth, points.length * pitch);
+            final centers = layout.centers;
+            final width = layout.width;
             const height = 180.0;
             // The baseline's label sits in a band of its own under the
             // plot, above the dates, so neither covers the other.
@@ -145,7 +150,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
             final offsets = [
               for (var i = 0; i < points.length; i++)
                 Offset(
-                  pitch * (i + 0.5),
+                  centers[i],
                   height *
                       (1 - (points[i].value - minimum) / (maximum - minimum)),
                 ),
@@ -193,10 +198,21 @@ class _StrengthTrendState extends State<StrengthTrend> {
                                     ),
                                   ),
                                 ),
+                                // Each target reaches halfway to its
+                                // neighbours, so all are at least as wide
+                                // as the closest two workouts are apart.
                                 for (var i = 0; i < points.length; i++)
                                   Positioned(
-                                    left: i * pitch,
-                                    width: pitch,
+                                    left:
+                                        i == 0
+                                            ? 0
+                                            : (centers[i - 1] + centers[i]) / 2,
+                                    right:
+                                        i == points.length - 1
+                                            ? 0
+                                            : width -
+                                                (centers[i] + centers[i + 1]) /
+                                                    2,
                                     top: 0,
                                     bottom: 0,
                                     child: Semantics(
@@ -214,37 +230,27 @@ class _StrengthTrendState extends State<StrengthTrend> {
                                                   _sessionId =
                                                       points[i].session.id,
                                             ),
-                                        child: Align(
-                                          alignment: Alignment.bottomCenter,
-                                          child: Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: AppSpacing.sm,
-                                            ),
-                                            child:
-                                                i > 0 &&
-                                                        DateUtils.isSameDay(
-                                                          points[i - 1]
-                                                              .session
-                                                              .date,
-                                                          points[i]
-                                                              .session
-                                                              .date,
-                                                        )
-                                                    ? null
-                                                    : Text(
-                                                      formatDayMonth(
-                                                        points[i].session.date,
-                                                      ),
-                                                      style: AppTypography.figures(
-                                                        fontSize: 10,
-                                                        color:
-                                                            textSecondaryColor(
-                                                              context,
-                                                            ),
-                                                      ),
-                                                    ),
-                                          ),
-                                        ),
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  ),
+                                for (final (i, left, labelWidth) in _dateLabels(
+                                  context,
+                                  centers,
+                                  width,
+                                ))
+                                  Positioned(
+                                    left: left,
+                                    width: labelWidth,
+                                    bottom: AppSpacing.sm,
+                                    child: IgnorePointer(
+                                      child: Text(
+                                        formatDayMonth(points[i].session.date),
+                                        key: ValueKey('strength-date-$i'),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        textAlign: TextAlign.center,
+                                        style: _dateStyle(context),
                                       ),
                                     ),
                                   ),
@@ -301,5 +307,44 @@ class _StrengthTrendState extends State<StrengthTrend> {
         ),
       ],
     );
+  }
+
+  TextStyle _dateStyle(BuildContext context) =>
+      AppTypography.figures(fontSize: 10, color: textSecondaryColor(context));
+
+  /// The date labels to draw under the plot, as (point, left, width), newest
+  /// first. A day with several workouts is named once, under its first; a
+  /// label that would run into the one after it is left out instead, so the
+  /// newest end, where the timeline opens, is always named.
+  List<(int, double, double)> _dateLabels(
+    BuildContext context,
+    List<double> centers,
+    double width,
+  ) {
+    final points = widget.progress.points;
+    final labels = <(int, double, double)>[];
+    var limit = width;
+    for (var i = points.length - 1; i >= 0; i--) {
+      final date = points[i].session.date;
+      if (i > 0 && DateUtils.isSameDay(points[i - 1].session.date, date)) {
+        continue;
+      }
+      final painter = TextPainter(
+        text: TextSpan(text: formatDayMonth(date), style: _dateStyle(context)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final labelWidth = painter.width.ceilToDouble() + 2;
+      painter.dispose();
+      final left =
+          (centers[i] - labelWidth / 2)
+              .clamp(0.0, math.max(0.0, width - labelWidth))
+              .toDouble();
+      if (left + labelWidth > limit) continue;
+      labels.add((i, left, labelWidth));
+      limit = left - AppSpacing.xs;
+    }
+    return labels;
   }
 }

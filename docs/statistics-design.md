@@ -70,7 +70,9 @@ hero illustrations, or independent color themes.
 - Lifts' exercise directory opens in a sheet with latest values, sparklines,
   and change. An info control opens the plain-language measure explanation. Period controls retain
   full spoken names. The trend uses straight segments between recorded values;
-  it does not invent smoothing or measurements. Its axis is cut to round
+  it does not invent smoothing or measurements. Workouts sit apart in
+  proportion to the time between them, never closer than a 48px target; a
+  dense history scrolls instead of squeezing. Its axis is cut to round
   bounds around the data, so the top and the baseline are both labelled.
 - Figures claim only the precision they have: volume to the whole unit,
   estimated 1RMs to one decimal, lifted weights as logged. A guide label uses

@@ -1660,7 +1660,12 @@ signature:
   calendar always shows all training in the active split. History browses
   horizontally, with an exact readout and accessible selection for every week.
   Lifts shows one lift at a time, with a period selector, a measure picker,
-  a selectable trend plot, change, and best in period. Its exercise picker
+  a selectable trend plot, change, and best in period. The plot spaces its
+  workouts by the time between them (`timeSpacedCenters`), so three days
+  and two weeks draw different slopes; no two points sit closer than a 48dp
+  target (scaled with text), so bunched workouts widen the scrolling plot,
+  and a break longer than the screen is held to its width. Date labels that
+  would collide are left out, the newest always kept. Its exercise picker
   opens the lift directory with sparklines in a sheet. The fixed time ranges
   (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentedPills`;
   measure descriptions explain the calculation. Blocks opens on the block of

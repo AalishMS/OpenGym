@@ -62,4 +62,91 @@ void main() {
       );
     }
   });
+
+  group('a timeline spaced by time', () {
+    final start = DateTime(2026, 10, 1, 18);
+    DateTime day(num days) =>
+        start.add(Duration(minutes: (days * 1440).round()));
+
+    test('gaps follow the time between workouts and fill the width', () {
+      final layout = timeSpacedCenters(
+        [day(0), day(3), day(17)],
+        viewport: 390,
+        minGap: 48,
+      );
+      final c = layout.centers;
+      expect(layout.width, 390);
+      expect(c.first, 24);
+      expect(c.last, closeTo(366, 0.01));
+      // Two weeks draws as far as three days, times 14/3.
+      expect((c[2] - c[1]) / (c[1] - c[0]), closeTo(14 / 3, 0.01));
+    });
+
+    test('bunched workouts keep a full gap, in date order', () {
+      final layout = timeSpacedCenters(
+        [day(0), day(0), day(1 / 12), day(7)],
+        viewport: 390,
+        minGap: 48,
+      );
+      final c = layout.centers;
+      expect(c[1] - c[0], 48);
+      expect(c[2] - c[1], 48);
+      expect(c[3] - c[2], greaterThan(48));
+      expect(layout.width, 390);
+    });
+
+    test('a long history widens the plot and scales from the usual gap', () {
+      final dates = [for (var i = 0; i < 20; i++) day(i * 2)];
+      final even = timeSpacedCenters(dates, viewport: 390, minGap: 48);
+      expect(even.width, 20 * 48);
+      for (var i = 1; i < 20; i++) {
+        expect(even.centers[i] - even.centers[i - 1], closeTo(48, 1e-9));
+      }
+      // A week off reads as three and a half usual gaps; a long layoff is
+      // held to the viewport rather than a screen of empty line.
+      final gapped = timeSpacedCenters(
+        [...dates, dates.last.add(const Duration(days: 7)), day(200)],
+        viewport: 390,
+        minGap: 48,
+      );
+      final c = gapped.centers;
+      expect(c[20] - c[19], closeTo(48 * 3.5, 1e-9));
+      expect(c[21] - c[20], 342);
+    });
+
+    test('one workout, or one day, shares the width evenly', () {
+      expect(timeSpacedCenters([day(0)], viewport: 390, minGap: 48).centers, [
+        195,
+      ]);
+      expect(
+        timeSpacedCenters([day(0), day(0)], viewport: 390, minGap: 48).centers,
+        [97.5, 292.5],
+      );
+      expect(
+        timeSpacedCenters(const [], viewport: 390, minGap: 48).centers,
+        isEmpty,
+      );
+    });
+
+    test('every gap holds the floor at any width and scale', () {
+      final dates = [
+        day(0),
+        day(0.1),
+        day(5),
+        day(5),
+        day(6),
+        day(40),
+        day(41),
+      ];
+      for (final viewport in [200.0, 390.0, 1280.0]) {
+        for (final gap in [48.0, 96.0]) {
+          final c =
+              timeSpacedCenters(dates, viewport: viewport, minGap: gap).centers;
+          for (var i = 1; i < c.length; i++) {
+            expect(c[i] - c[i - 1], greaterThanOrEqualTo(gap - 1e-9));
+          }
+        }
+      }
+    });
+  });
 }

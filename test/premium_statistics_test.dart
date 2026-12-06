@@ -9,6 +9,7 @@ import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/statistics/strength_trend.dart';
+import 'package:gymapp/widgets/statistics/trend_line.dart';
 import 'package:provider/provider.dart';
 
 import 'support/test_fonts.dart';
@@ -246,6 +247,127 @@ void main() {
       expect(rect.top, greaterThanOrEqualTo(baseline.bottom), reason: '$date');
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the Lifts plot spaces workouts by the time between them', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> show(List<WorkoutSession> data, {double scale = 1}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: StrengthTrend(
+                  key: UniqueKey(),
+                  progress: const StatisticsAnalyticsService().exerciseProgress(
+                    data,
+                    'Bench press',
+                    ExerciseMetric.bestWeight,
+                  ),
+                  metric: ExerciseMetric.bestWeight,
+                  weightUnit: 'kg',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    List<Offset> plotted() =>
+        (tester
+                    .widgetList<CustomPaint>(find.byType(CustomPaint))
+                    .firstWhere((paint) => paint.painter is TrendLinePainter)
+                    .painter!
+                as TrendLinePainter)
+            .points;
+    Rect target(int i) =>
+        tester.getRect(find.byKey(ValueKey('strength-point-$i')));
+    List<Rect> dateLabels() => [
+      for (final element
+          in find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget is Text &&
+                    widget.key is ValueKey<String> &&
+                    (widget.key! as ValueKey<String>).value.startsWith(
+                      'strength-date-',
+                    ),
+              )
+              .evaluate())
+        tester.getRect(find.byWidget(element.widget)),
+    ]..sort((a, b) => a.left.compareTo(b.left));
+
+    // Three days, then two weeks: the second gap is drawn 14/3 as wide.
+    await show([
+      workout('a', 17, 40),
+      workout('b', 14, 45),
+      workout('c', 0, 50),
+    ]);
+    final points = plotted();
+    expect(
+      (points[2].dx - points[1].dx) / (points[1].dx - points[0].dx),
+      closeTo(14 / 3, 0.01),
+    );
+    for (var i = 0; i < 3; i++) {
+      expect(target(i).width, greaterThanOrEqualTo(48));
+    }
+
+    // Two workouts on one day keep their own targets, in date order, and
+    // share one date label.
+    await show([
+      workout('a', 9, 40),
+      workout('b', 2, 45),
+      workout('c', 2, 50),
+      workout('d', 0, 55),
+    ]);
+    expect(target(1).width, greaterThanOrEqualTo(48));
+    expect(target(2).width, greaterThanOrEqualTo(48));
+    expect(target(2).left, greaterThanOrEqualTo(target(1).right - 0.01));
+    expect(find.byKey(const ValueKey('strength-date-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('strength-date-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('strength-point-2')));
+    await tester.pump();
+    expect(find.text('Selected workout'), findsOneWidget);
+    final semantics = tester.getSemantics(
+      find.byKey(const ValueKey('strength-point-2')),
+    );
+    expect(semantics.label, contains('Push'));
+
+    // A long, bunched history widens the plot, opens at its newest end, and
+    // at large text keeps scaled targets and dates that never overlap.
+    final daily = [
+      for (var i = 0; i < 30; i++) workout('w$i', 29 - i, 40.0 + i),
+    ];
+    for (final scale in [1.0, 2.0]) {
+      await show(daily, scale: scale);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byKey(const ValueKey('strength-timeline')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scroll.position.pixels, 0);
+      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      expect(target(29).right, closeTo(390, 0.5));
+      for (var i = 0; i < 30; i++) {
+        expect(target(i).width, greaterThanOrEqualTo(48 * scale - 0.01));
+      }
+      final labels = dateLabels();
+      expect(labels, isNotEmpty);
+      for (var i = 1; i < labels.length; i++) {
+        expect(labels[i].left, greaterThanOrEqualTo(labels[i - 1].right));
+      }
+      expect(find.byKey(const ValueKey('strength-date-29')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets(
