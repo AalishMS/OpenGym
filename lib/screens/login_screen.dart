@@ -15,6 +15,11 @@ import '../widgets/motion/state_switcher.dart';
 
 enum _LoginMode { signIn, signUp, resetEmail, newPassword }
 
+/// The line under *Continue without account*: where the data stays, and
+/// where an account can be added later (Settings → Account).
+const String kContinueWithoutAccountNote =
+    'Your plans and workouts stay on this device. You can add an account later in Settings.';
+
 class LoginScreen extends StatefulWidget {
   final bool passwordRecovery;
   final VoidCallback? onPasswordRecovered;
@@ -513,12 +518,42 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                       ),
                     ),
+                    // Using the app on this device alone is the other way in,
+                    // so it sits with the primary action as a full button.
+                    if (widget.onContinueWithoutAccount != null)
+                      Collapsible(
+                        open: _mode == _LoginMode.signIn || _isSignUp,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: AppSpacing.md),
+                            AppButton.secondary(
+                              label: 'Continue without account',
+                              onPressed:
+                                  _loading ? null : _continueWithoutAccount,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              kContinueWithoutAccountNote,
+                              textAlign: TextAlign.center,
+                              style: theme.bodySmall?.copyWith(
+                                color: textSecondaryColor(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     const SizedBox(height: AppSpacing.lg),
+                    // The text links share one alignment: centred under the
+                    // buttons, each across the full width.
                     Collapsible(
                       open: _mode == _LoginMode.signIn,
-                      child: AppButton.text(
-                        label: 'Forgot password?',
-                        onPressed: _loading ? null : _beginReset,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: AppButton.text(
+                          label: 'Forgot password?',
+                          onPressed: _loading ? null : _beginReset,
+                        ),
                       ),
                     ),
                     if (!_newPassword)
@@ -539,40 +574,35 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                    if (widget.onContinueWithoutAccount != null)
-                      Collapsible(
-                        open: _mode == _LoginMode.signIn || _isSignUp,
-                        child: AppButton.text(
-                          label: 'Continue without account',
-                          onPressed: _loading ? null : _continueWithoutAccount,
-                        ),
-                      ),
                     if (_newPassword)
                       Collapsible(
                         open: !savedPassword,
-                        child: AppButton.text(
-                          label: 'Cancel password reset',
-                          onPressed:
-                              _loading
-                                  ? null
-                                  : () async {
-                                    setState(() => _loading = true);
-                                    try {
-                                      await SupabaseService.signOut();
-                                    } catch (_) {
-                                      if (mounted) {
-                                        setState(
-                                          () =>
-                                              _error =
-                                                  'Could not sign out. Try again.',
-                                        );
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: AppButton.text(
+                            label: 'Cancel password reset',
+                            onPressed:
+                                _loading
+                                    ? null
+                                    : () async {
+                                      setState(() => _loading = true);
+                                      try {
+                                        await SupabaseService.signOut();
+                                      } catch (_) {
+                                        if (mounted) {
+                                          setState(
+                                            () =>
+                                                _error =
+                                                    'Could not sign out. Try again.',
+                                          );
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(() => _loading = false);
+                                        }
                                       }
-                                    } finally {
-                                      if (mounted) {
-                                        setState(() => _loading = false);
-                                      }
-                                    }
-                                  },
+                                    },
+                          ),
                         ),
                       ),
                   ],

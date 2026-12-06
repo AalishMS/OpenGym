@@ -76,7 +76,11 @@ the start.
 
 The login screen has four modes (sign in, create account, reset email, new
 password). Sign in and create account also offer *Continue without account*,
-which opens the app on this device alone. Switching between modes crosses
+which opens the app on this device alone: a full-width secondary button
+directly under the primary one, with a quiet line saying the plans and
+workouts stay on this device and an account can be added later in Settings.
+The text links (*Forgot password?*, the mode switch) sit centred under the
+buttons. Switching between modes crosses
 the heading and its line, the primary button's label and the mode link in
 place; fields and links that come and go fold open and closed, and one on
 its way out gives up focus at once. The error or confirmation line folds open beneath the fields and, when
