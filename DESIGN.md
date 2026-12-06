@@ -1317,7 +1317,15 @@ Installation is an
 exclusive local mutation with compensating rollback across split, plan, and
 active-preference boxes.
 
-The Home split menu opens a responsive program browser. A segmented goal
+Interface copy keeps one vocabulary for these: a **plan** is one workout
+(*Upper A*), a **split** is the set of plans someone trains (*My Split*), and a
+**preset** is a ready-made split they can install. "Routine" is not used. Each
+preset's *Best for* value is written to read after those words and on its own
+(*Most lifters*, *Shorter, frequent sessions*).
+
+*Browse presets*, in the Home split menu and in the empty Home and dashboard,
+opens the preset browser (*Workout presets*); a preset's details install it
+with *Use this preset*. A segmented goal
 track filters the catalog, and each program card shows its workout/rest rhythm
 as accent squares beside its days and session length. Details lead with the
 program's name, a figure sheet (days, minutes per session, exercises, who it

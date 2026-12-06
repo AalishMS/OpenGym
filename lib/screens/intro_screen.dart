@@ -29,8 +29,7 @@ class _IntroScreenState extends State<IntroScreen> {
   static const _pages = [
     (
       title: 'Make a plan that fits you',
-      body:
-          'Choose a ready-made routine or build a plan with your own exercises.',
+      body: 'Start from a preset or build a plan with your own exercises.',
       label: 'Your plan',
     ),
     (

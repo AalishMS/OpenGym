@@ -153,12 +153,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         GuidedTourStep(
           target: _planTourKey,
           icon: LucideIcons.clipboardList,
-          label: 'Build your routine',
+          label: 'Your plans',
           title: hasPlans ? 'Make a plan' : 'Plan your first workout',
           body:
               hasPlans
-                  ? 'Use New plan to group your exercises into a workout you can repeat. You can also choose a ready-made routine from the split menu.'
-                  : 'Tap New plan to pick your exercises, or use Choose a split below for a ready-made routine.',
+                  ? 'Use New plan to group your exercises into a workout you can repeat. To start from a ready-made split, choose Browse presets in the split menu.'
+                  : 'Tap New plan to pick your exercises, or Browse presets to start from a ready-made split.',
           scrollController: _homeScrollController,
           scrollToEnd: hasPlans,
         ),

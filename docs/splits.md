@@ -19,7 +19,7 @@ The active selection is synchronized across the account on the normal sync
 cadence. Every split remains cached locally, so switching works offline.
 
 Splits work the same with no account (local-only use and the offline-only
-build): create, rename, switch, delete and install ready-made programs, up to
+build): create, rename, switch, delete and install presets, up to
 the same five. The splits have a null owner and the active one is filed under
 the `local` preference key. Signing in later adopts every live split into the
 account with everything in it; a split deleted without an account leaves the

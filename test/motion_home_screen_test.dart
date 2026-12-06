@@ -463,7 +463,7 @@ void main() {
     Future<void> openBrowser(WidgetTester tester) async {
       await tester.tap(find.byKey(switcher));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse'));
+      await tester.tap(find.text('Browse presets'));
       await tester.pumpAndSettle();
     }
 

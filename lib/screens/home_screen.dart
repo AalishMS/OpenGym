@@ -324,8 +324,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Build a plan of your own, or start from a proven split '
-                'and make it yours.',
+                'Build a plan of your own, or start from a preset and make '
+                'it yours.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(
                   color: textSecondaryColor(context),
@@ -349,7 +349,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               AppButton.text(
-                label: 'Choose a split',
+                label: 'Browse presets',
                 onPressed: () {
                   PresetBrowserDialog.show(context);
                 },
