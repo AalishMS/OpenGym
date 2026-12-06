@@ -863,6 +863,23 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
         textStyle: textTheme.labelLarge,
       ).copyWith(overlayColor: interactionOverlay(onAccent)),
     ),
+    // FilledButton is the same primary button as ElevatedButton: the accent as
+    // a ground with the ink solved against it. Left unthemed it falls back to
+    // Material's stadium on `ColorScheme.primary`, the accent *ink* tone.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: accentFill,
+        foregroundColor: onAccent,
+        disabledBackgroundColor: controlFill,
+        disabledForegroundColor: textSecondary,
+        minimumSize: const Size(48, 48),
+        visualDensity: VisualDensity.standard,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        textStyle: textTheme.labelLarge,
+      ).copyWith(overlayColor: interactionOverlay(onAccent)),
+    ),
     // The secondary button is a filled neutral, not an outline: a ground means
     // tappable, and a box drawn round nothing reads as a disabled field.
     outlinedButtonTheme: OutlinedButtonThemeData(
