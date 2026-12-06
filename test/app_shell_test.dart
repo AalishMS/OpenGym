@@ -29,6 +29,7 @@ import 'package:gymapp/widgets/home/home_plan_row.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/home/up_next_card.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -863,6 +864,17 @@ void main() {
         of: find.byType(AppNavRail),
         matching: find.text('Dashboard'),
       ),
+      findsOneWidget,
+    );
+    // The rail names Home as the bottom tabs do, with the same house icon.
+    final rail = find.byType(AppNavRail);
+    expect(find.descendant(of: rail, matching: find.text('Home')), findsOne);
+    expect(
+      find.descendant(of: rail, matching: find.text('Plans')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: rail, matching: find.byIcon(LucideIcons.house)),
       findsOneWidget,
     );
   });

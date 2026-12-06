@@ -6,7 +6,8 @@ import 'app_wordmark.dart';
 import 'guided_tour.dart';
 import 'nav_selection.dart';
 
-/// Desktop sidebar navigation with the same destinations as [AppBottomNav].
+/// Desktop sidebar navigation: the Dashboard, then the same destinations as
+/// [AppBottomNav] under the same names and icons.
 class AppNavRail extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -26,13 +27,13 @@ class AppNavRail extends StatelessWidget {
 
   static const _icons = [
     LucideIcons.layoutDashboard,
-    LucideIcons.clipboardList,
+    LucideIcons.house,
     LucideIcons.history,
     LucideIcons.trendingUp,
     LucideIcons.settings2,
   ];
 
-  static const _labels = ['Dashboard', 'Plans', 'History', 'Stats', 'Settings'];
+  static const _labels = ['Dashboard', 'Home', 'History', 'Stats', 'Settings'];
 
   @override
   Widget build(BuildContext context) {

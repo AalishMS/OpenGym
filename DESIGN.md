@@ -1206,6 +1206,10 @@ on Android 13+; screens that guard unsaved work still intercept it through
 `PopScope`. Starting a workout from Home's Next up card flies the plan name
 into the workout header (`PlanTitleHero`); other entry points open normally.
 
+At 900dp and wider the bottom tabs become a desktop rail with the same
+destinations under the same names and icons (Home, History, Stats,
+Settings), led by the Dashboard, so a resized window never renames a tab.
+
 The selected bottom tab is marked by a short accent rule on the top hairline as
 well as by colour and weight, so selection never rests on colour alone. When the
 selection moves, the rule slides while both destinations' icon and label ease
