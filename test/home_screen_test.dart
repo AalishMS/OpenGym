@@ -24,6 +24,7 @@ import 'package:gymapp/utils/plan_stats.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/app_wordmark.dart';
 import 'package:gymapp/widgets/home/home_plan_row.dart';
+import 'package:gymapp/widgets/home/plan_card.dart';
 import 'package:gymapp/widgets/home/plan_marker.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/home/up_next_card.dart';
@@ -1578,6 +1579,91 @@ void main() {
     expect(find.byType(HomePlanRow), findsNWidgets(3));
     expect(glyph(), findsNothing);
   });
+
+  for (final scenario in [
+    (const Size(360, 1400), 1.0),
+    (const Size(430, 1400), 1.0),
+    (const Size(1000, 1400), 1.0),
+    (const Size(430, 1400), 2.0),
+  ]) {
+    testWidgets('plan rows share the page edges at ${scenario.$1.width} '
+        'and ${scenario.$2}x text', (tester) async {
+      final size = scenario.$1;
+      final textScale = scenario.$2;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await pumpHome(
+        tester,
+        size: size,
+        textScale: textScale,
+        plans: rotationPlans(),
+      );
+
+      final heading = tester.getRect(find.text('Your plans'));
+      final manage = tester.getRect(find.text('Manage'));
+      final launcher = tester.getRect(find.byType(UpNextCard));
+      expect(heading.left, closeTo(launcher.left, .5));
+      // Text scale only trims the Manage button's own padding.
+      final trailingSlack = textScale > 1 ? 4.5 : .5;
+      for (final row in tester.widgetList<HomePlanRow>(
+        find.byType(HomePlanRow),
+      )) {
+        final rowFinder = find.byWidget(row);
+        final marker = tester.getRect(
+          find.descendant(of: rowFinder, matching: find.byType(PlanMarker)),
+        );
+        expect(marker.left, closeTo(heading.left, .5));
+        final glyph = tester.getRect(
+          find.descendant(
+            of: rowFinder,
+            matching: find.byIcon(LucideIcons.ellipsis),
+          ),
+        );
+        expect(glyph.right, closeTo(manage.right, trailingSlack));
+        // The press shape reaches into the gutter rather than insetting
+        // the content, and every target stays 48dp.
+        final ink = tester.getRect(
+          find.descendant(of: rowFinder, matching: find.byType(InkWell)).first,
+        );
+        expect(ink.left, closeTo(heading.left - AppSpacing.md, .5));
+        expect(ink.right, closeTo(launcher.right + AppSpacing.md, .5));
+        expect(ink.left, greaterThanOrEqualTo(0));
+        expect(ink.height, greaterThanOrEqualTo(48 - 1e-6));
+        final actions = tester.getRect(
+          find.descendant(of: rowFinder, matching: find.byType(IconButton)),
+        );
+        expect(actions.width, greaterThanOrEqualTo(48 - 1e-6));
+        expect(actions.height, greaterThanOrEqualTo(48 - 1e-6));
+        expect(actions.right, lessThanOrEqualTo(launcher.right + .5));
+      }
+
+      final plus = tester.getRect(find.byIcon(LucideIcons.plus));
+      expect(plus.left, closeTo(heading.left, .5));
+      final newPlan = find.ancestor(
+        of: find.text('New plan'),
+        matching: find.byWidgetPredicate((widget) => widget is TextButton),
+      );
+      expect(tester.getSize(newPlan).height, greaterThanOrEqualTo(48 - 1e-6));
+      // The hit area is what remains inside the page's edge.
+      final newPlanRect = tester.getRect(newPlan);
+      expect(newPlanRect.right - heading.left, greaterThanOrEqualTo(48 - 1e-6));
+      await tester.tap(find.text('New plan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlanEditorScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Manage's cards are raised, so it is their edge that meets the page's.
+      await tester.tap(find.text('Manage'));
+      await tester.pumpAndSettle();
+      for (final card in tester.widgetList<PlanCard>(find.byType(PlanCard))) {
+        final rect = tester.getRect(find.byWidget(card));
+        expect(rect.left, closeTo(heading.left, .5));
+        expect(rect.right, closeTo(launcher.right, .5));
+      }
+    });
+  }
 
   testWidgets('hovering a plan row keeps its marker tile visible', (
     tester,

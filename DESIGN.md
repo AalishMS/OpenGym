@@ -1756,6 +1756,14 @@ signature:
   earlier week than the plan would open now. Past 150% text the glyph gives
   its width to the name and details. Screen readers hear the marker as “Workout N of
   M” and the plan's name once.
+- The rows keep the page's edges, as History's do: each marker meets the left
+  edge of *Your plans*, the launcher and the rules, and the *…* button's icon
+  ends where the *Manage* label does. The press and hover shape keeps its
+  room by reaching 12dp into the page's gutter rather than by insetting the
+  content, and only the column takes taps, so every target stays 48dp.
+  *New plan*'s plus meets the same edge, its inset reaching into the gutter
+  the same way. Manage's cards are raised, so it is their edge that meets the
+  page's.
 - On a pointer, hover tints a Home plan row over its content, not under it:
   the theme's hover tint on the page came out the colour of the control
   fill, and the marker's tile vanished into the hovered row (`RaisedCard`
