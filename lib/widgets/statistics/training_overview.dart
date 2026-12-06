@@ -114,41 +114,86 @@ class _TrainingOverviewState extends State<TrainingOverview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  'Weekly training',
-                  style: theme.textTheme.titleLarge,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final title = Semantics(
+              header: true,
+              child: Text('Weekly training', style: theme.textTheme.titleLarge),
+            );
+            // The filter sits on the trailing edge, its chevron flush with
+            // the content's right edge: the button keeps its leading padding
+            // and tap height but gives up the trailing padding.
+            final picker = TextButton(
+              key: const ValueKey('weekly-exercise-picker'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  0,
+                  AppSpacing.sm,
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Flexible(
-              child: TextButton(
-                key: const ValueKey('weekly-exercise-picker'),
-                onPressed: widget.onChooseExercise,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        widget.exerciseLabel ??
-                            widget.exercise ??
-                            'All exercises',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+              onPressed: widget.onChooseExercise,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      widget.exerciseLabel ??
+                          widget.exercise ??
+                          'All exercises',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: AppSpacing.xs),
-                    const Icon(LucideIcons.chevronDown, size: 14),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  const Icon(LucideIcons.chevronDown, size: 14),
+                ],
               ),
-            ),
-          ],
+            );
+            // When the heading leaves the filter too little room (large text,
+            // a narrow screen), the filter takes a line of its own, still on
+            // the trailing edge, rather than squeezing either.
+            final measure = TextPainter(
+              text: TextSpan(
+                text: 'Weekly training',
+                style: theme.textTheme.titleLarge,
+              ),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 1,
+            )..layout();
+            final titleWidth = measure.width;
+            measure.dispose();
+            if (titleWidth + AppSpacing.sm + 120 * scale >
+                constraints.maxWidth) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  title,
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: picker,
+                  ),
+                ],
+              );
+            }
+            // The heading and the filter share a baseline.
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                title,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: picker,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: AppSpacing.md),
         Semantics(

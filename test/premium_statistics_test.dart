@@ -9,6 +9,7 @@ import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/statistics/strength_trend.dart';
+import 'package:gymapp/widgets/statistics/training_overview.dart';
 import 'package:gymapp/widgets/statistics/trend_line.dart';
 import 'package:provider/provider.dart';
 
@@ -368,6 +369,81 @@ void main() {
       expect(find.byKey(const ValueKey('strength-date-29')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('the weekly exercise filter sits on the trailing edge', (
+    tester,
+  ) async {
+    // Wide enough that the square test glyphs leave the heading and the
+    // filter one row; narrower, the filter takes a line of its own.
+    tester.view.physicalSize = const Size(600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final content = find.byType(TrainingOverview);
+    final picker = find.byKey(const ValueKey('weekly-exercise-picker'));
+    final chevron = find.descendant(of: picker, matching: find.byType(Icon));
+    final title = find.text('Weekly training');
+    Future<void> show({String? label, double scale = 1}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: TrainingOverview(
+                  sessions: sessions,
+                  weeks: const StatisticsAnalyticsService().weeklyVolume(
+                    sessions,
+                  ),
+                  exercise: label,
+                  exerciseLabel: label,
+                  weightUnit: 'kg',
+                  onChooseExercise: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show();
+    final right = tester.getRect(content).right;
+    // The glyph meets the content's right edge; the label no longer starts
+    // at the row's midpoint.
+    expect(tester.getRect(chevron).right, closeTo(right, 1));
+    expect(
+      tester.getRect(find.text('All exercises')).left,
+      greaterThan(tester.getRect(content).center.dx),
+    );
+    expect(tester.getSize(picker).height, greaterThanOrEqualTo(48));
+    // The heading and the filter share a baseline on one row.
+    expect(
+      tester.getRect(find.text('All exercises')).bottom,
+      closeTo(tester.getRect(title).bottom, 6),
+    );
+
+    // A long name truncates against the heading instead of overflowing.
+    const long = 'Single-arm dumbbell Romanian deadlift with pause and hold';
+    await show(label: long);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(chevron).right, closeTo(right, 1));
+    expect(
+      tester.getRect(picker).left,
+      greaterThanOrEqualTo(tester.getRect(title).right),
+    );
+
+    // Large text moves the filter to its own line, still trailing.
+    await show(label: long, scale: 2);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(picker).top,
+      greaterThanOrEqualTo(tester.getRect(title).bottom),
+    );
+    expect(tester.getRect(chevron).right, closeTo(right, 1));
   });
 
   testWidgets(
