@@ -105,13 +105,17 @@ class UpNextCard extends StatelessWidget {
                             color: textPrimaryColor(context),
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.sm),
-                          child: _RotationBar(
-                            plans: rotation,
-                            current: day - 1,
+                        // One plan has no rotation to place it in, and a
+                        // single full-width segment reads as finished
+                        // progress. The status keeps the marker's top edge.
+                        if (rotation.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: _RotationBar(
+                              plans: rotation,
+                              current: day - 1,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -167,6 +171,7 @@ class UpNextCard extends StatelessWidget {
 }
 
 /// The split's rotation: one segment per plan, each in its plan's colour.
+/// Drawn only when the split has more than one plan.
 ///
 /// The plan on offer stands taller than the rest. Height is its only
 /// emphasis, so it still reads when two plans share a colour or have none.

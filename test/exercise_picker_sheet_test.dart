@@ -125,23 +125,54 @@ void main() {
     expect(find.text('Add exercises'), findsNothing);
   });
 
-  testWidgets('Done still steps back before closing from muscle groups', (
+  testWidgets('Done closes the picker from any page with the selection', (
     tester,
   ) async {
+    List<String> names() =>
+        tester.state<_PickerHarnessState>(find.byType(_PickerHarness)).names;
+
+    // From a muscle group: one tap on Done, not two.
     await pumpPicker(tester, initialNames: const ['Bench Press']);
     await tester.tap(find.text('Chest'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.text('Dumbbell Fly'));
     await tester.pumpAndSettle();
-    expect(find.text('Muscle groups'), findsOneWidget);
-    await tester.tap(find.text('Selected (1)'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    expect(find.text('Muscle groups'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Add exercises'), findsNothing);
+    expect(names(), ['Bench Press', 'Dumbbell Fly']);
+
+    // From the selected list.
+    await tester.tap(find.text('Open picker'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selected (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add exercises'), findsNothing);
+    expect(names(), ['Bench Press', 'Dumbbell Fly']);
+
+    // From search results.
+    await tester.tap(find.text('Open picker'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Chest Dips');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chest Dips').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add exercises'), findsNothing);
+    expect(names(), ['Bench Press', 'Dumbbell Fly', 'Chest Dips']);
+  });
+
+  testWidgets('the back arrow still steps back one page', (tester) async {
+    await pumpPicker(tester);
+    await tester.tap(find.text('Chest'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Muscle groups'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Muscle groups'), findsNothing);
+    expect(find.text('Add exercises'), findsOneWidget);
   });
 
   testWidgets('adapts to narrow width, large text, and keyboard insets', (

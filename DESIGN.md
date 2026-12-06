@@ -1285,11 +1285,12 @@ return to their entry point, including a logged workout opened from History or
 Home's trained-day shortcut. The weekly-training shortcut selects Stats, whose
 Back returns Home.
 
-The exercise picker and preset browser have internal pages. System Back steps
-from a category or selected-exercises list to muscle groups, or from preset
-details to the catalog; another Back closes the flow. Picker Done intentionally
-steps back in the same way, while Close, outside taps, and dragging the picker
-down close it directly. Preset browsing retains the goal and catalog position.
+The exercise picker and preset browser have internal pages. System Back (and
+the in-page back arrow) steps from a category or selected-exercises list to
+muscle groups, or from preset details to the catalog; another system Back
+closes the flow. Picker Done closes it from any page with everything chosen so
+far, so adding from one group is one tap on Done, as Close, outside taps, and
+dragging the picker down close it. Preset browsing retains the goal and catalog position.
 Saving, deleting, or installing blocks dismissal until success or failure.
 
 `WorkoutDestination.active(planId)`, `.week(planId, weekId)` and
@@ -1369,8 +1370,10 @@ with *Use this preset*. A segmented goal
 track filters the catalog, and each program card shows its workout/rest rhythm
 as accent squares beside its days and session length. Details lead with the
 program's name, a figure sheet (days, minutes per session, exercises, who it
-suits) and a labelled schedule whose training cells use the same solved plan
-tints and numbers as the foldable workout-day list and Home's plan markers.
+suits) and a labelled schedule whose training cells carry Home's plan mark
+(`PlanNumberTile`, what `PlanMarker` paints): the day's number in its solved
+plan colour on the control fill, as the foldable workout-day list does too.
+Rest cells are a quiet dash on the same fill.
 Folded days expose complete prescriptions, RIR, rest and substitutions; shared
 guidance closes the page before the user creates a copy. The catalog and a
 program's details trade places along a horizontal axis, as the exercise
@@ -1449,8 +1452,9 @@ signature:
 - Back is always the same neutral arrow (`AppBackButton`) with a *Back*
   tooltip, including the steps back inside the exercise picker and preset
   browser. Header actions keep the accent. Plan colours stay on Home, so the
-  plan editor's Save and Add exercise use the accent too. The one exception
-  is History's PR count, which takes its workout's plan colour.
+  plan editor's Save and Add exercise use the accent too. Outside Home a plan
+  colour only marks which plan something belongs to: the short bar before a
+  plan's name in the workout header and on each of History's rows.
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
   single-edge hairlines, so it reads as a record and not as an editable cell.
@@ -1461,18 +1465,22 @@ signature:
 - Don't nest a ground inside a card. History is a ruled ledger, not a stack
   of cards: each month heads its workouts with a count over a strong rule,
   and each workout is a row on the page ground separated by hairlines. A row
-  is two lines of text on one grid: the workout name (`titleLarge`) across
-  the full width, then its block, week and known duration. The date is the
+  is two lines of text on one grid: the workout name (`titleLarge`, through
+  `titleCase` as Home shows it) across the full width, led by a short bar in
+  its plan's colour (the workout header's 3×20 mark; `planColorOf`, so the
+  accent for a plan with no colour or one that was deleted) on every row,
+  record or not, then its block, week and known duration. The bar is
+  decorative and left out of the row's single spoken reading. The date is the
   grid's first column and never outranks the name: the day (15px `figures`)
   sits on the name's baseline and the weekday on the details' baseline, in
   their style. At narrow widths or large text the date moves above the row. A
   second workout on the same day leaves the date out, and the rule between
   the two starts after the date column. The record mark sits at the right,
   centred on the two lines: a trophy and how many exercises set a record
-  (*2 PRs*), as ink in the workout's plan colour (`planColorOf`, already
-  solved for text contrast; the accent for a plan with no colour or one that
-  was deleted) on no ground, because most workouts in a good month carry one
-  and a filled badge on each shouted down the list. A row with no record
+  (*2 PRs*), as accent ink on no ground, because most workouts in a good
+  month carry one and a filled badge on each shouted down the list. It is
+  not the plan's colour: the bar already says which plan, and a red or
+  orange count read as a warning. A row with no record
   gives the name the full width. There is
   no volume or set count, and no exercise list: the workout itself is a tap
   away. A search that found a workout by an
@@ -1796,7 +1804,9 @@ signature:
   that five colours stay quieter than the name); height is its only
   emphasis, so it holds when plans share a colour or have none. The bar
   shows place in the rotation, not what was trained this week: the list's
-  *Done* marks say that. The marker speaks “Workout N of M”, so the place
+  *Done* marks say that. A split of one plan has no rotation and draws no
+  bar: a lone full-width segment read as a finished progress bar. The status
+  keeps the marker's top edge. The marker speaks “Workout N of M”, so the place
   is not also written out. The plan's name has the card's full width
   beneath, over the muscle groups it trains, in the picker's order (a plan
   of only custom exercises has no such line). Exercise and set counts are
@@ -1825,6 +1835,18 @@ signature:
   earlier week than the plan would open now. Past 150% text the glyph gives
   its width to the name and details. Screen readers hear the marker as “Workout N of
   M” and the plan's name once.
+- The rows keep the page's edges, as History's do: each marker meets the left
+  edge of *Your plans*, the launcher and the rules, and the *…* button's icon
+  ends where the *Manage* label does. The press and hover shape keeps its
+  room by reaching 12dp into the page's gutter rather than by insetting the
+  content, and only the column takes taps, so every target stays 48dp.
+  *New plan*'s plus meets the same edge, its inset reaching into the gutter
+  the same way. Manage's cards are raised, so it is their edge that meets the
+  page's.
+- On a pointer, hover tints a Home plan row over its content, not under it:
+  the theme's hover tint on the page came out the colour of the control
+  fill, and the marker's tile vanished into the hovered row (`RaisedCard`
+  with `raised: false`).
 - Home's column stops at 680dp. Header, launcher, week and plans share that
   measure, each padded inside the cap, and so one left edge, so a tablet or the desktop rail centres a phone-
   and-a-half column instead of stretching Start the width of the screen. At

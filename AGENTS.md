@@ -154,9 +154,9 @@ import '../services/hive_service.dart';
   `textPrimaryColor`, tooltip *Back*. Pass `onPressed` for a custom leave flow
   (unsaved changes, an in-sheet step back) and `enabled: false` while saving.
   Implied back buttons get the same arrow from `backButtonIconBuilder`
-- Plan colours stay on Home, with one exception: History's PR count takes
-  its workout's plan colour. Header actions use the accent, never the plan's
-  colour
+- Plan colours stay on Home, except as the short bar before a plan's name
+  in the workout header and on each History row; History's PR count is
+  accent ink. Header actions use the accent, never the plan's colour
 
 ### Figures
 - Numbers that line up or change in place use `AppTypography.figures(...)`:

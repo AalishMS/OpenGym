@@ -277,7 +277,7 @@ void main() {
     },
   );
 
-  testWidgets('the record mark takes its plan colour, else the accent', (
+  testWidgets('each row leads with its plan colour, PRs in accent', (
     tester,
   ) async {
     final summary =
@@ -313,10 +313,21 @@ void main() {
           final context = tester.element(mark);
           final variant =
               '${accent.name} / ${brightness.name} / plan colour $stored';
-          final expected =
-              stored == null
-                  ? accentColor(context)
-                  : planColorOf(stored, context);
+          // The bar before the name is the plan's colour, or the accent for
+          // a plan with no colour or one that was deleted.
+          final bar = tester.widget<Container>(
+            find.byKey(const ValueKey('history-plan-marker')),
+          );
+          expect(
+            (bar.decoration! as BoxDecoration).color,
+            stored == null
+                ? accentColor(context)
+                : planColorOf(stored, context),
+            reason: '$variant: bar',
+          );
+          // A red or orange count would read as a warning: the record mark
+          // is always accent ink.
+          final expected = accentColor(context);
           expect(
             tester.widget<Text>(find.text('1 PR')).style?.color,
             expected,
@@ -403,7 +414,8 @@ void main() {
       expect(details, findsOneWidget);
 
       final row = tester.getRect(find.byType(HistoryWorkoutRow));
-      final nameFinder = find.text('Heavy upper body with a long name');
+      // Plan names read as Home shows them (`titleCase`).
+      final nameFinder = find.text('Heavy Upper Body With A Long Name');
       final name = tester.getRect(nameFinder);
       final mark = tester.getRect(
         find.byKey(const ValueKey('history-record-mark')),
@@ -444,6 +456,14 @@ void main() {
         tester.getRect(find.text('Baseline')).right,
         moreOrLessEquals(tester.getRect(find.byType(HistoryWorkoutRow)).right),
       );
+      // A workout without a record still shows its plan, before the name
+      // and centred on its first line.
+      final bar = tester.getRect(
+        find.byKey(const ValueKey('history-plan-marker')),
+      );
+      final baseline = tester.getRect(find.text('Baseline'));
+      expect(bar.right, lessThan(baseline.left));
+      expect(bar.center.dy, moreOrLessEquals(baseline.center.dy, epsilon: 2));
     },
   );
 
@@ -689,9 +709,9 @@ void main() {
       return tester.widget<Text>(details).data!;
     }
 
-    expect(detailsOf('Zero day'), 'Week 4');
-    expect(detailsOf('Short day'), 'Week 4');
-    expect(detailsOf('Timed day'), 'Week 4 · 30m');
+    expect(detailsOf('Zero Day'), 'Week 4');
+    expect(detailsOf('Short Day'), 'Week 4');
+    expect(detailsOf('Timed Day'), 'Week 4 · 30m');
     expect(find.textContaining('0m'), findsOneWidget);
   });
 
@@ -1067,7 +1087,7 @@ void main() {
           textScale: scenario.$2,
         );
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('Long lower-body training session'));
+        await tester.tap(find.text('Long Lower-body Training Session'));
         await tester.pumpAndSettle();
         expect(find.text('Edit workout'), findsOneWidget);
         expect(tester.takeException(), isNull);

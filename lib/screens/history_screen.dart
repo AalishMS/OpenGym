@@ -122,7 +122,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final splitId = context.select<WorkoutSessionProvider, String?>(
       (p) => p.activeSplitId,
     );
-    // Each row's PR mark takes its plan's colour.
+    // Each row's name is led by its plan's colour.
     final planColors = {
       for (final plan
           in context.watch<WorkoutPlanProvider?>()?.plans ??

@@ -589,19 +589,37 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
               ),
               const SizedBox(height: AppSpacing.sm),
+              // The plus meets the page's left edge, as the plan markers do;
+              // the button's own inset reaches into the gutter instead.
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  key: widget.tutorialPlanKey,
-                  icon: const Icon(LucideIcons.plus, size: 18),
-                  label: const Text('New plan'),
-                  onPressed:
-                      () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PlanEditorScreen.create(),
-                        ),
+                child: Transform.translate(
+                  offset: Offset(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? AppSpacing.md
+                        : -AppSpacing.md,
+                    0,
+                  ),
+                  child: TextButton.icon(
+                    key: widget.tutorialPlanKey,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.lg,
+                        AppSpacing.sm,
                       ),
+                    ),
+                    icon: const Icon(LucideIcons.plus, size: 18),
+                    label: const Text('New plan'),
+                    onPressed:
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PlanEditorScreen.create(),
+                          ),
+                        ),
+                  ),
                 ),
               ),
             ],
