@@ -473,7 +473,16 @@ void main() {
     await tester.tap(find.text('Bench Press').last);
     await tester.pumpAndSettle();
     expect(find.text('400 kg'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('statistics-tab-Strength')));
+    // The one-lift view is named Lifts, so it never reads like a block
+    // called Strength; its key keeps the original name.
+    final liftsTab = find.byKey(const ValueKey('statistics-tab-Strength'));
+    expect(
+      find.descendant(of: liftsTab, matching: find.text('Lifts')),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Lifts'), findsOneWidget);
+    expect(find.text('Strength'), findsNothing);
+    await tester.tap(liftsTab);
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('progress-exercise'))).data,

@@ -1190,7 +1190,7 @@ retry screen, because retrying would fail the same way:
 `AppShell` owns the main tab layout using an `IndexedStack` so tabs preserve
 their state; a tab that cannot be seen holds still instead of rebuilding for
 each change (`TabGate`, see Logging cost). In the phone layout, horizontal swipes across the screen select
-the adjacent destination in Home, History, Statistics Overview, Strength,
+the adjacent destination in Home, History, Statistics Overview, Lifts,
 Blocks, Records, Settings order and update the bottom navigation. Statistics
 consumes swipes between its sections before leaving for History or Settings;
 swiping in from either side opens the nearest section. Without logged workouts,
@@ -1647,7 +1647,7 @@ signature:
   Upper B, Lower B): a finished four-week Hypertrophy block ending in a
   deload, then two weeks of a five-week Strength block. Today is the start of
   Strength week 3, lazily allocated, so every plan has Previous sets.
-- Stats uses four persistent views: Overview, Strength, Blocks, and Records.
+- Stats uses four persistent views: Overview, Lifts, Blocks, and Records.
   Charts and figures sit directly on the page, without a vertical feed of
   panels. Overview pairs a weekly volume timeline with the selected week's
   workout, performed-set and rep totals, then a compact training-day calendar.
@@ -1656,7 +1656,7 @@ signature:
   completed weeks. Exercise filtering applies to the plot and its totals; the
   calendar always shows all training in the active split. History browses
   horizontally, with an exact readout and accessible selection for every week.
-  Strength shows one lift at a time, with a period selector, a measure picker,
+  Lifts shows one lift at a time, with a period selector, a measure picker,
   a selectable trend plot, change, and best in period. Its exercise picker
   opens the lift directory with sparklines in a sheet. The fixed time ranges
   (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentedPills`;
@@ -1678,7 +1678,7 @@ signature:
   tab or the Home shortcut shows the view without one. Charts appear with
   their screen and never grow in. The weekly bars ease to new heights when
   the exercise filter changes, and a week new to the plot grows from the
-  baseline; the Strength and Blocks lines cross to a new lift, period, measure
+  baseline; the Lifts and Blocks lines cross to a new lift, period, measure
   or basis rather than morphing between two different lines, while their
   readouts and figures land at once. Picking a block or a point moves the
   selection in place, and a selected week's bar eases its emphasis. Expanding

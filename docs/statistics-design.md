@@ -2,7 +2,7 @@
 
 Stats is a focused training instrument, with four persistent views rather than a
 feed of cards. Overview answers how much training happened and how regularly;
-Strength inspects one lift; Blocks follows a training phase; Records keeps the
+Lifts inspects one lift at a time; Blocks follows a training phase; Records keeps the
 achievement history. Ordinary phone layouts show the main plot and its supporting
 figures together. Vertical scrolling remains available for large text, short
 screens, and deliberately opened history.
@@ -37,7 +37,7 @@ section, and 12–14px for controls and context. The layout is left aligned with
 24px page margins and an 832px content maximum.
 
 ```text
-Overview   Strength   Blocks   Records
+Overview   Lifts   Blocks   Records
 ──────────────────────────────────────
 Weekly training         All exercises
 Selected week / dates
@@ -67,7 +67,7 @@ hero illustrations, or independent color themes.
   Exercise filtering applies to both, while the calendar retains the full split.
 - Weekly history scrolls horizontally with at least 48px per selection. The
   exact readout and date are accessible for each point.
-- Strength's exercise directory opens in a sheet with latest values, sparklines,
+- Lifts' exercise directory opens in a sheet with latest values, sparklines,
   and change. An info control opens the plain-language measure explanation. Period controls retain
   full spoken names. The trend uses straight segments between recorded values;
   it does not invent smoothing or measurements.

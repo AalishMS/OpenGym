@@ -29,7 +29,7 @@ double niceAxisCeiling(double value) {
   return (10 * magnitude).toDouble();
 }
 
-/// The shared line, wash and selection marker of the Strength and Blocks trends.
+/// The shared line, wash and selection marker of the Lifts and Blocks trends.
 /// [points] are already laid out in the painter's coordinate space.
 class TrendLinePainter extends CustomPainter {
   final List<Offset> points;
