@@ -1756,6 +1756,10 @@ signature:
   earlier week than the plan would open now. Past 150% text the glyph gives
   its width to the name and details. Screen readers hear the marker as “Workout N of
   M” and the plan's name once.
+- On a pointer, hover tints a Home plan row over its content, not under it:
+  the theme's hover tint on the page came out the colour of the control
+  fill, and the marker's tile vanished into the hovered row (`RaisedCard`
+  with `raised: false`).
 - Home's column stops at 680dp. Header, launcher, week and plans share that
   measure, each padded inside the cap, and so one left edge, so a tablet or the desktop rail centres a phone-
   and-a-half column instead of stretching Start the width of the screen. At

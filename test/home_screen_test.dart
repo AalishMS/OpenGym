@@ -1579,6 +1579,77 @@ void main() {
     expect(glyph(), findsNothing);
   });
 
+  testWidgets('hovering a plan row keeps its marker tile visible', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 1400);
+    addTearDown(tester.view.reset);
+    for (final brightness in Brightness.values) {
+      await pumpHome(
+        tester,
+        size: const Size(1000, 1400),
+        brightness: brightness,
+        plans: rotationPlans(),
+      );
+      final row = find.byType(HomePlanRow).at(1);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.text('Pull Day').last));
+      await tester.pumpAndSettle();
+
+      final context = tester.element(row);
+      // No ink under the content: that tint came out the colour of the
+      // marker's fill, and the tile vanished into the hovered row.
+      final ink = tester.widget<InkWell>(
+        find.descendant(of: row, matching: find.byType(InkWell)).first,
+      );
+      expect(ink.hoverColor, Colors.transparent);
+      // The tint is laid over the content instead, so the tile darkens with
+      // the row and keeps its step from it.
+      final veil = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: row,
+          matching: find.byKey(const ValueKey('raised-card-hover-veil')),
+        ),
+      );
+      expect(veil.position, DecorationPosition.foreground);
+      expect(
+        (veil.decoration as BoxDecoration).color,
+        Theme.of(context).hoverColor,
+      );
+      final tile = tester.widget<Container>(
+        find.descendant(
+          of: find.descendant(of: row, matching: find.byType(PlanMarker)),
+          matching: find.byType(Container),
+        ),
+      );
+      expect(
+        (tile.decoration! as BoxDecoration).color,
+        controlFillColor(context),
+      );
+
+      await mouse.moveTo(const Offset(1, 1));
+      await tester.pumpAndSettle();
+      expect(
+        (tester
+                    .widget<DecoratedBox>(
+                      find.descendant(
+                        of: row,
+                        matching: find.byKey(
+                          const ValueKey('raised-card-hover-veil'),
+                        ),
+                      ),
+                    )
+                    .decoration
+                as BoxDecoration)
+            .color,
+        isNull,
+      );
+      await mouse.removePointer();
+    }
+  });
+
   testWidgets('a tablet keeps Home to a readable column', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(820, 1180);
