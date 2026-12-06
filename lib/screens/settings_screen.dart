@@ -458,7 +458,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         // rather than reading *Version —*.
                         if (updates.installedVersionLabel != '—') ...[
                           Text(
-                            'Version ${updates.installedVersionLabel}',
+                            updates.installedVersionLabel,
                             textAlign: TextAlign.center,
                             style: AppTypography.figures(
                               fontSize: 12,

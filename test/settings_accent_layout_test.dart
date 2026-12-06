@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/update_provider.dart';
 import 'package:gymapp/screens/settings_screen.dart';
+import 'package:gymapp/services/update_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/action_progress.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,32 @@ import 'support/test_fonts.dart';
 void main() {
   setUpAll(loadTestFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('the footer names the installed version once', (tester) async {
+    final settings = SettingsProvider();
+    final updates = _InstalledUpdates();
+    addTearDown(settings.dispose);
+    addTearDown(updates.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+          ChangeNotifierProvider<UpdateProvider>.value(value: updates),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(settings.accentSeed, Brightness.light),
+          home: const SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The label already carries the word; the update dialog shows it as is.
+    expect(updates.installedVersionLabel, 'Version 29');
+    expect(find.text('Version 29'), findsOneWidget);
+    expect(find.textContaining('Version Version'), findsNothing);
+  });
 
   for (final brightness in Brightness.values) {
     testWidgets('accent saves keep settings still in $brightness', (
@@ -126,6 +153,15 @@ class _DelayedSettings extends SettingsProvider {
 }
 
 class _Updates extends UpdateProvider {
+  @override
+  Future<void> loadInstalledVersion() async {}
+}
+
+class _InstalledUpdates extends UpdateProvider {
+  @override
+  String get installedVersionLabel =>
+      const AppVersion([1, 0, 28], 29).displayLabel;
+
   @override
   Future<void> loadInstalledVersion() async {}
 }
