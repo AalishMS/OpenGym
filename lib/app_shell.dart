@@ -61,10 +61,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _openingHistoryWorkout = false;
   final ScrollController _homeScrollController = ScrollController();
   final GlobalKey _planTourKey = GlobalKey(debugLabel: 'tutorial-plan');
-  final GlobalKey _startTourKey = GlobalKey(debugLabel: 'tutorial-start');
-  final GlobalKey _historyTourKey = GlobalKey(debugLabel: 'tutorial-history');
-  final GlobalKey _statsTourKey = GlobalKey(debugLabel: 'tutorial-stats');
-  final GlobalKey _settingsTourKey = GlobalKey(debugLabel: 'tutorial-settings');
+  final GlobalKey _navTourKey = GlobalKey(debugLabel: 'tutorial-navigation');
   List<GuidedTourStep> _tourSteps = const [];
   bool _tourActive = false;
   bool _replayingTutorial = false;
@@ -101,7 +98,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           active: showing == 1 && !coachShown,
           resetRequest: _homeResetRequest,
           tutorialPlanKey: _planTourKey,
-          tutorialStartKey: _startTourKey,
           tutorialScrollController: _homeScrollController,
           tutorialActive: _tourActive,
           onOpenWeeklyTraining: _openWeeklyTraining,
@@ -162,40 +158,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           scrollController: _homeScrollController,
           scrollToEnd: hasPlans,
         ),
-        if (hasPlans)
-          GuidedTourStep(
-            target: _startTourKey,
-            icon: LucideIcons.play,
-            label: 'At the gym',
-            title: 'Log as you lift',
-            body:
-                'Start workout opens your exercise list. Tap Start to run the timer, log your weight and reps for each set, then Finish workout to save it to History.',
-            scrollController: _homeScrollController,
-          ),
         GuidedTourStep(
-          target: _historyTourKey,
-          icon: LucideIcons.history,
-          label: 'Look back',
-          title: 'Find past workouts',
+          target: _navTourKey,
+          icon: LucideIcons.compass,
+          label: 'Find your way',
+          title: 'Everything else is here',
           body:
-              'Your finished workouts land in History. Open a workout to check your sets, weights, and notes before your next session.',
-          scrollController: _homeScrollController,
-        ),
-        GuidedTourStep(
-          target: _statsTourKey,
-          icon: LucideIcons.trendingUp,
-          label: 'Keep building',
-          title: 'See your progress',
-          body:
-              'See your training consistency and personal records. As you log workouts, your numbers here grow with you.',
-        ),
-        GuidedTourStep(
-          target: _settingsTourKey,
-          icon: LucideIcons.palette,
-          label: 'Your style',
-          title: 'Make OpenGym yours',
-          body:
-              'In Settings → Appearance, pick an accent color and choose a light or dark theme, or follow your device. You can replay this tour from Settings anytime.',
+              'History keeps your finished workouts. Stats shows your progress and records. Settings has appearance, units and Replay tutorial.',
         ),
       ];
       _tourActive = true;
@@ -212,6 +181,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_replayingTutorial || _tourActive) return;
     _replayingTutorial = true;
     try {
+      await TutorialPreferences.requestWorkoutGesturesHint();
+      if (!mounted) return;
       final continueToTour = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder:
@@ -593,15 +564,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         Scaffold(
           body: Row(
             children: [
-              AppNavRail(
-                destinationKeys: {
-                  2: _historyTourKey,
-                  3: _statsTourKey,
-                  4: _settingsTourKey,
-                },
-                currentIndex: effectiveIndex,
-                badgedIndex: updatePending ? 4 : null,
-                onTap: (i) => _selectTab(i, showing: effectiveIndex),
+              // The tour spotlights the navigation as a whole. One keyed
+              // subtree for the rail and the bottom bar, so a resize moves
+              // the key rather than giving it to two widgets.
+              KeyedSubtree(
+                key: _navTourKey,
+                child: AppNavRail(
+                  currentIndex: effectiveIndex,
+                  badgedIndex: updatePending ? 4 : null,
+                  onTap: (i) => _selectTab(i, showing: effectiveIndex),
+                ),
               ),
               Expanded(
                 child: Column(
@@ -645,17 +617,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           children: [
             _liveWorkoutStrip(),
-            AppBottomNav(
-              destinationKeys: {
-                1: _historyTourKey,
-                2: _statsTourKey,
-                3: _settingsTourKey,
-              },
-              // Bottom bar slots [PLANS, HISTORY, STATS, SETTINGS] map to
-              // screens 1–4.
-              currentIndex: (effectiveIndex - 1).clamp(0, 3),
-              badgedIndex: updatePending ? 3 : null,
-              onTap: (i) => _selectTab(i + 1, showing: effectiveIndex),
+            KeyedSubtree(
+              key: _navTourKey,
+              child: AppBottomNav(
+                // Bottom bar slots [PLANS, HISTORY, STATS, SETTINGS] map to
+                // screens 1–4.
+                currentIndex: (effectiveIndex - 1).clamp(0, 3),
+                badgedIndex: updatePending ? 3 : null,
+                onTap: (i) => _selectTab(i + 1, showing: effectiveIndex),
+              ),
             ),
           ],
         ),

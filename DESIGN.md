@@ -1292,6 +1292,25 @@ or timer action to finish, even when no route changes. Deferred opens recheck
 that the session is still live. The observer is replaced along with the
 Navigator when the account changes.
 
+After the intro, a two-step guided tour spotlights the real UI without
+tapping anything or creating data (`GuidedTour`). Step 1 lights Home's way to
+start: both *New plan* and *Browse presets* in the empty state, or *New plan*
+under the plan list. Step 2 lights the navigation as a whole, the bottom bar
+on phones and the rail on wide layouts, and says what History, Stats and
+Settings hold. The card keeps one horizontal position and width on every step
+(the column inside the page margins, up to 480 wide, centred), so Back, Next
+and Done never move sideways; only its vertical place follows the target, and
+it never covers what it lights. The last step offers Back and Done, not Skip.
+
+The tour leaves one hint for the workout log, which teaches what can't be
+guessed from labels: tap a number to change it, hold a set to delete it, hold
+an exercise name to reorder. `TutorialPreferences` keeps it pending once the
+tour is finished or skipped (and when the intro skips the tour), and again
+after Settings → *Replay tutorial*; it defaults to off, so installs that
+predate it never see it. While pending, a draft workout shows it above the
+first exercise in the workout's notice style (`WorkoutGesturesHint`), folded
+by `Collapsible`, read in place rather than announced; *Got it* clears it.
+
 Android workout notifications use a system chronometer for elapsed time and
 retain Pause/Resume and Stop controls in the notification panel. While running,
 they request Live Update promotion on Android 16+ so supported devices can also

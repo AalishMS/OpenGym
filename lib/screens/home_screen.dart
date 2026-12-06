@@ -332,27 +332,33 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
-              SizedBox(
+              // The tour spotlights both ways to start, since it names both.
+              Column(
                 key: widget.tutorialPlanKey,
-                width: double.infinity,
-                child: AppButton.primary(
-                  label: 'New plan',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PlanEditorScreen.create(),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              AppButton.text(
-                label: 'Browse presets',
-                onPressed: () {
-                  PresetBrowserDialog.show(context);
-                },
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppButton.primary(
+                      label: 'New plan',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PlanEditorScreen.create(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppButton.text(
+                    label: 'Browse presets',
+                    onPressed: () {
+                      PresetBrowserDialog.show(context);
+                    },
+                  ),
+                ],
               ),
             ],
           ),
