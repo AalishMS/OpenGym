@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../providers/workout_controller.dart';
+import '../../utils/format.dart';
 import 'training_block_dialogs.dart';
 import 'training_boundary_sheet.dart';
 
@@ -71,7 +72,7 @@ class _TrainingBoundaryPromptState extends State<TrainingBoundaryPrompt> {
     listenable: _c.training,
     builder: (context, _) {
       final revision = widget.revision;
-      final planName = _c.plan.name;
+      final planName = titleCase(_c.plan.name);
       final choices = _c.boundaryChoices(revision);
       final source = choices.source;
       final blockName = choices.blockName;

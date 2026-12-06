@@ -9,6 +9,7 @@ import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/format.dart';
 import '../../utils/weight_units.dart';
 
 /// Sets as runs of identical sets: `3 × 8 · 60 kg, 1 × 6 · 65 kg`. A weight
@@ -174,7 +175,7 @@ class _PlanHeader extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                plan.name,
+                titleCase(plan.name),
                 style: textTheme.titleMedium?.copyWith(
                   color: textPrimaryColor(context),
                   fontWeight: FontWeight.w700,
@@ -245,7 +246,7 @@ class _ChangeDetails extends StatelessWidget {
     final title = switch (change.kind) {
       ReviewChangeKind.rename => 'Plan name',
       ReviewChangeKind.reorder => 'Exercise order',
-      _ => exercise?.name ?? plan.name,
+      _ => exercise?.name ?? titleCase(plan.name),
     };
 
     final details = <Widget>[];

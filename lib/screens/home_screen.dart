@@ -811,7 +811,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           title: 'Duplicate plan',
                           action: 'Duplicate',
                           progress: 'Duplicating plan',
-                          message: 'Creating a copy of “${plan.name}”.',
+                          message:
+                              'Creating a copy of “${titleCase(plan.name)}”.',
                           success: 'Plan duplicated',
                           startImmediately: true,
                           persist:
@@ -877,7 +878,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         action: 'Delete',
                         progress: 'Deleting plan',
                         message:
-                            'Delete “${plan.name}”? Workout history will be kept.',
+                            'Delete “${titleCase(plan.name)}”? Workout history will be kept.',
                         success: 'Plan deleted',
                         persist: () => provider.deletePlan(plan.id!),
                         destructive: true,

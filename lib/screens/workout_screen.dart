@@ -403,7 +403,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (_c.weeks.isEmpty) {
       return Scaffold(
         appBar: AppHeader(
-          title: Text(widget.plan.name),
+          title: Text(titleCase(widget.plan.name)),
           leading: AppBackButton(onPressed: () => Navigator.pop(context)),
         ),
         body: const Center(child: Text('This workout is no longer available.')),

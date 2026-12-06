@@ -1753,7 +1753,12 @@ signature:
   header rather than being clipped.
 - Plan names are shown with the first letter of each word raised
   (`titleCase`) and everything else as typed, so `PPL`, `RDL focus` and
-  `(heavy week)` read `PPL`, `RDL Focus` and `(Heavy Week)`.
+  `(heavy week)` read `PPL`, `RDL Focus` and `(Heavy Week)`. That holds
+  everywhere a plan's name is displayed: Home, the workout header and plan
+  tabs, the active workout bar, the summary and its shared image, dialogs,
+  snackbars, semantics and the timer notification, and a session's
+  `planName` snapshot too. Fields, storage, sync and backups keep the name
+  as typed.
 - Familiar labels and icons make actions understandable outside a technical
   audience.
 - Pressed, focused, disabled, loading, empty, and error states should feel like
