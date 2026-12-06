@@ -71,11 +71,6 @@ String formatWeightIn(double kilograms, String unit) =>
 String formatWeightWithUnit(double kilograms, String unit) =>
     '${formatWeightIn(kilograms, unit)} ${weightUnitLabel(unit)}';
 
-/// A stored volume load (kg × reps) in [unit], compacted like
-/// `formatVolume`: `4.2K`.
-String formatVolumeIn(num kilograms, String unit) =>
-    formatVolume(kilogramsToUnit(kilograms.toDouble(), unit));
-
 /// [entered], typed in [unit], as kilograms to store.
 ///
 /// When [original] — the stored value the cell held when it was opened —

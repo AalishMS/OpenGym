@@ -48,7 +48,6 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenWeeklyTraining;
   final ValueChanged<WorkoutSession>? onOpenLastWorkout;
   final GlobalKey? tutorialPlanKey;
-  final GlobalKey? tutorialStartKey;
   final ScrollController? tutorialScrollController;
   final bool tutorialActive;
   final bool active;
@@ -58,7 +57,6 @@ class HomeScreen extends StatefulWidget {
     this.onOpenWeeklyTraining,
     this.onOpenLastWorkout,
     this.tutorialPlanKey,
-    this.tutorialStartKey,
     this.tutorialScrollController,
     this.tutorialActive = false,
     this.active = true,
@@ -479,7 +477,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     UpNextCard(
-                      tutorialStartKey: widget.tutorialStartKey,
                       plan: plans[upNext],
                       day: upNext + 1,
                       rotation: plans,

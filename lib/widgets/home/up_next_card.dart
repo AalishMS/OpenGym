@@ -32,7 +32,6 @@ class UpNextCard extends StatelessWidget {
   /// The split's plans in the order they are trained.
   final List<WorkoutPlan> rotation;
   final VoidCallback onStart;
-  final GlobalKey? tutorialStartKey;
 
   /// This plan's workout is already under way, so the card offers to resume
   /// it instead of starting the next one.
@@ -43,7 +42,6 @@ class UpNextCard extends StatelessWidget {
     required this.day,
     required this.rotation,
     required this.onStart,
-    this.tutorialStartKey,
     this.inProgress = false,
     super.key,
   });
@@ -145,7 +143,6 @@ class UpNextCard extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.lg),
             AppButton.primary(
-              key: tutorialStartKey,
               label: inProgress ? 'Resume workout' : 'Start workout',
               onPressed: onStart,
               child: Row(

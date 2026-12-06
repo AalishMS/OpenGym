@@ -81,7 +81,10 @@ void main() {
     // Secondary is a filled neutral, not an outline: a ground means tappable.
     expect(secondary.backgroundColor?.resolve({}), colors.controlFill);
     expect(secondary.foregroundColor?.resolve({}), colors.textPrimary);
-    expect(secondary.side?.resolve({})?.style ?? BorderStyle.none, BorderStyle.none);
+    expect(
+      secondary.side?.resolve({})?.style ?? BorderStyle.none,
+      BorderStyle.none,
+    );
     expect(tertiary.backgroundColor?.resolve({}), isNull);
     expect(tertiary.foregroundColor?.resolve({}), colors.accent);
   });
@@ -306,7 +309,8 @@ void main() {
     // call sites, and the rule is that none of them reaches for monospace
     // again. A widget test per site would pin today's widgets, not the next
     // figure someone adds.
-    test('Stats, Settings and workout dialogs no longer ask for monospace', () {
+    test('Stats, Settings, the Dashboard and workout dialogs no longer ask '
+        'for monospace', () {
       final files = <File>[
         ...Directory('lib/widgets/statistics')
             .listSync(recursive: true)
@@ -340,7 +344,8 @@ void main() {
         isEmpty,
         reason:
             'Use AppTypography.figures for numbers and theme text styles '
-            'for copy in Stats, Settings and workout dialogs:\n'
+            'for copy in Stats, Settings, the Dashboard and workout '
+            'dialogs:\n'
             '${offenders.join('\n')}',
       );
     });
