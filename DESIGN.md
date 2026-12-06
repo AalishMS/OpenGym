@@ -427,7 +427,10 @@ time, draft discard and another plan's completion never advance progress.
 New and duplicated plans and Coach additions visibly choose a starting slot,
 defaulting to Week 1 of the first block. The plan editor shows it as a
 *Starting week* pill under the name, and Coach as a one-line *Starts at* row.
-Both open one bottom sheet: each block is a selectable row on the sheet (not a
+A split's first plan in the editor is the exception: with no other plan, no
+logged workout and a single block, it starts at Week 1 of that block without
+the pill, so blocks and weeks wait until the user has met them. The pill and
+the row open one bottom sheet: each block is a selectable row on the sheet (not a
 tile in it), and the chosen block expands to show its weeks as pills, so block
 and week read as one decision. Pickers include intended future week
 numbers without allocating them; saving the new plan allocates/reuses only its
@@ -1533,7 +1536,8 @@ signature:
   the page's title: a large field led by the plan's colour bar and underlined
   by a hairline, the accent while typing. The starting week (or, when editing,
   the training block) and the colour pill share one row beneath it at phone
-  width, and Save in the header is a pill. The line under the Exercises heading
+  width; a split's first plan has only the colour pill there. Save in the
+  header is a pill. The line under the Exercises heading
   follows the cards: how to change targets while any card is open, and how to
   open one while all are folded.
 - The editor moves with the app's motion tokens (`lib/theme/motion.dart`):
