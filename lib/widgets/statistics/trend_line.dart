@@ -29,6 +29,57 @@ double niceAxisCeiling(double value) {
   return (10 * magnitude).toDouble();
 }
 
+/// How a plot's round bounds step: in decimal units (weights), whole units
+/// (reps and sets, which never land on a fraction) or clock time (seconds,
+/// which round to 15 s, 30 s and whole minutes rather than to 20 s or 50 s).
+enum AxisSteps { decimal, whole, time }
+
+/// The smallest round step at or above [target] for [steps].
+double niceAxisStep(double target, {AxisSteps steps = AxisSteps.decimal}) {
+  if (target <= 0 || !target.isFinite) {
+    return steps == AxisSteps.decimal ? 0.1 : 1;
+  }
+  if (steps == AxisSteps.time) {
+    for (final step in const [1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0]) {
+      if (step >= target * (1 - 1e-9)) return step;
+    }
+    for (final step in const [300.0, 600.0, 900.0, 1800.0, 3600.0]) {
+      if (step >= target * (1 - 1e-9)) return step;
+    }
+    return (target / 3600).ceilToDouble() * 3600;
+  }
+  final magnitude =
+      math.pow(10, (math.log(target) / math.ln10).floor()).toDouble();
+  for (final multiple in const [1.0, 2.0, 5.0, 10.0]) {
+    final step = multiple * magnitude;
+    if (step >= target * (1 - 1e-9)) {
+      return steps == AxisSteps.whole
+          ? math.max(1, step.roundToDouble())
+          : step;
+    }
+  }
+  return 10 * magnitude;
+}
+
+/// Round bounds for a plot that need not start at zero, such as a lift's
+/// trend: [low] rounded down and [high] rounded up to a multiple of one
+/// round step, picked so the data spans most of the plot across about
+/// [divisions] steps. The floor never goes below zero. Pass values in the
+/// unit they are read in, so pounds get round figures too.
+({double floor, double ceiling}) niceAxisBounds(
+  double low,
+  double high, {
+  AxisSteps steps = AxisSteps.decimal,
+  int divisions = 4,
+}) {
+  final step = niceAxisStep((high - low) / divisions, steps: steps);
+  // A relative tolerance absorbs float error such as 3 × 0.1.
+  final floor = math.max(0.0, (low / step + 1e-9).floorToDouble() * step);
+  var ceiling = (high / step - 1e-9).ceilToDouble() * step;
+  if (ceiling <= floor) ceiling = floor + step;
+  return (floor: floor, ceiling: ceiling);
+}
+
 /// The shared line, wash and selection marker of the Lifts and Blocks trends.
 /// [points] are already laid out in the painter's coordinate space.
 class TrendLinePainter extends CustomPainter {

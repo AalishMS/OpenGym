@@ -157,12 +157,15 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(host([block(0)], unit: 'lbs'));
       await tester.pumpAndSettle();
-      expect(find.text('1,102.31 lbs'), findsOneWidget);
+      // Volume per trained week reads to the whole pound: an average of
+      // weight × reps claims nothing finer.
+      expect(find.text('1,102 lbs'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('block-basis')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Block total'));
       await tester.pumpAndSettle();
-      expect(find.text('2,204.62 lbs'), findsOneWidget);
+      // The block total now reads the same in the readout and the totals.
+      expect(find.text('2,205 lbs'), findsNWidgets(2));
       final week = find.byKey(const ValueKey('block-week-3'));
       await tester.ensureVisible(week);
       await tester.tap(week);
@@ -177,11 +180,12 @@ void main() {
       await tester.ensureVisible(gain);
       await tester.tap(gain);
       await tester.pumpAndSettle();
-      expect(find.text('176.25 lbs to 198.5 lbs'), findsOneWidget);
+      // The endpoints are estimated 1RMs: one decimal, not quarter pounds.
+      expect(find.text('176.4 lbs to 198.4 lbs'), findsOneWidget);
       await tester.tap(gain);
       // The endpoints fold away before they leave the tree.
       await tester.pumpAndSettle();
-      expect(find.text('176.25 lbs to 198.5 lbs'), findsNothing);
+      expect(find.text('176.4 lbs to 198.4 lbs'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

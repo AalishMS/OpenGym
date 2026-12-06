@@ -482,8 +482,8 @@ class _GainsState extends State<_Gains> {
         expanded: expanded,
         label:
             '${gain.exerciseName}, up ${gain.percent.round()}%, '
-            'from ${formatAnalyticsWeight(gain.start, widget.unit)} '
-            'to ${formatAnalyticsWeight(gain.end, widget.unit)}',
+            'from ${formatEstimatedWeight(gain.start, widget.unit)} '
+            'to ${formatEstimatedWeight(gain.end, widget.unit)}',
         excludeSemantics: true,
         child: InkWell(
           key: ValueKey('block-gain-$id'),
@@ -534,7 +534,7 @@ class _GainsState extends State<_Gains> {
                   child: Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
-                      '${formatAnalyticsWeight(gain.start, widget.unit)} to ${formatAnalyticsWeight(gain.end, widget.unit)}',
+                      '${formatEstimatedWeight(gain.start, widget.unit)} to ${formatEstimatedWeight(gain.end, widget.unit)}',
                       style: AppTypography.figures(
                         fontSize: 13,
                         color: textSecondaryColor(context),

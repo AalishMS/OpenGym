@@ -35,12 +35,11 @@ extension BlockTrendMeasureValues on BlockTrendMeasure {
         : total;
   }
 
-  String format(double value, String unit, {bool compact = false}) {
-    if (this == BlockTrendMeasure.volume) {
-      return compact
-          ? formatVolumeLoad(value, unit)
-          : formatExactVolume(value, unit);
-    }
+  /// The value as the readout, the chart's guide and the screen reader all
+  /// say it: volume to the whole unit, counts with at most one decimal (an
+  /// average per trained week can be a fraction).
+  String format(double value, String unit) {
+    if (this == BlockTrendMeasure.volume) return formatExactVolume(value, unit);
     return formatAnalyticsNumber(
       value,
       decimals: value == value.roundToDouble() ? 0 : 1,
@@ -131,7 +130,7 @@ class _BlockTrendChartState extends State<BlockTrendChart> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              measure.format(maximum, weightUnit, compact: true),
+              measure.format(maximum, weightUnit),
               textAlign: TextAlign.right,
               style: axisStyle,
             ),

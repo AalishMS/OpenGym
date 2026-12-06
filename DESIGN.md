@@ -338,7 +338,10 @@ after logging all read it, so they cannot disagree.
   were 12 reps (the estimate stops rising rather than inflating), and a set of
   more than 20 reps counts for volume only (`kEpleyMaxReps`,
   `kEstimateMaxReps`). Trends, block gains and the Coach's estimates
-  use this (`estimatedOneRepMax`). **Records never use sets above 12 reps**
+  use this (`estimatedOneRepMax`). Stats shows an estimate, and a change in
+  one, to one decimal at most in either unit (`formatEstimatedWeight`), since
+  it is a calculation rather than a load on the bar; a weight that was lifted
+  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds). **Records never use sets above 12 reps**
   (`recordOneRepMax`): before long sets counted, they had no estimate, and a
   record judged over history must not change when a trend rule does. Otherwise
   a 15-rep set in an old workout would become a new estimated-1RM record
@@ -1685,6 +1688,13 @@ signature:
   gains, lifts and record tags folds open, and records revealed on demand
   arrive once. Signed changes use a true
   minus sign (`formatSignedChange`), and a change that rounds to zero has none.
+  Numbers say only what they know: volume, even an average per trained week,
+  reads to the whole unit (`formatExactVolume`), and an estimated 1RM to one
+  decimal at most. A chart's guide label is written like the figure above it
+  (`28,087 kg` over a `40,000 kg` guide, never `40 t`). The Lifts plot's axis
+  need not start at zero, so its bounds are round in the unit they are read
+  in, on the clock for holds and whole for reps (`niceAxisBounds`), and both
+  the top and the baseline are labelled.
   The four view controls remain visible while content scrolls; text can grow
   and scroll naturally on small screens. Returning to Stats resets its vertical
   offset. A lift whose sets in range are all at weight 0 falls back to its

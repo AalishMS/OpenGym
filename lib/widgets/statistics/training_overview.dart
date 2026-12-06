@@ -229,8 +229,9 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    // The guide reads like the figure above it.
                     Text(
-                      formatVolumeLoad(maximum, widget.weightUnit),
+                      formatExactVolume(maximum, widget.weightUnit),
                       style: AppTypography.figures(
                         fontSize: 10,
                         color: textSecondaryColor(context),

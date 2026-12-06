@@ -144,13 +144,83 @@ void main() {
     expect(isoWeek(DateTime(2018, 12, 31)), (year: 2019, week: 1));
     expect(formatIsoWeek(DateTime(2021, 1, 4)), 'W1');
     expect(formatExactVolume(12450, 'kg'), '12,450 kg');
-    expect(formatExactVolume(400.25, 'kg'), '400.25 kg');
-    expect(formatExactVolume(100, 'lbs'), '220.46 lbs');
     expect(formatExactVolume(0, 'kg'), '0 kg');
     expect(
       formatChartExerciseValue(80.25, ExerciseMetric.bestWeight, 'kg'),
       '80.25 kg',
     );
+  });
+
+  group('numbers say only what they know', () {
+    test('volume shows whole units, even as an average', () {
+      // Volume per trained week used to read 28,087.25 kg.
+      expect(formatExactVolume(28087.25, 'kg'), '28,087 kg');
+      expect(formatExactVolume(400.25, 'kg'), '400 kg');
+      expect(formatExactVolume(400.5, 'kg'), '401 kg');
+      expect(formatExactVolume(100, 'lbs'), '220 lbs');
+      expect(formatExactVolume(12450, 'lbs'), '27,448 lbs');
+      for (final metric in [
+        ExerciseMetric.sessionVolume,
+        ExerciseMetric.bestSetVolume,
+      ]) {
+        expect(formatChartExerciseValue(28087.25, metric, 'kg'), '28,087 kg');
+        expect(formatChartExerciseValue(100, metric, 'lbs'), '220 lbs');
+      }
+    });
+
+    test('an estimated 1RM and its change show at most one decimal', () {
+      expect(formatEstimatedWeight(159.4333, 'kg'), '159.4 kg');
+      expect(formatEstimatedWeight(120, 'kg'), '120 kg');
+      expect(formatEstimatedWeight(119.98, 'kg'), '120 kg');
+      expect(formatEstimatedWeight(1234.56, 'kg'), '1,234.6 kg');
+      expect(formatEstimatedWeight(101, 'lbs'), '222.7 lbs');
+      expect(formatEstimatedWeight(0, 'kg'), '0 kg');
+      const e1rm = ExerciseMetric.estimatedOneRepMax;
+      expect(formatChartExerciseValue(159.4333, e1rm, 'kg'), '159.4 kg');
+      expect(formatChartExerciseValue(100, e1rm, 'lbs'), '220.5 lbs');
+      String change(double value, String unit) => formatSignedChange(
+        value,
+        (v) => formatProgressValue(v, e1rm, ProgressFallback.none, unit),
+      );
+      // A change used to read +17.33 kg.
+      expect(change(17.3333, 'kg'), '+17.3 kg');
+      expect(change(-2.5, 'kg'), '\u22122.5 kg');
+      expect(change(5, 'lbs'), '+11 lbs');
+      expect(change(0.02, 'kg'), '0 kg');
+    });
+
+    test('a weight that was lifted keeps its exact value', () {
+      const best = ExerciseMetric.bestWeight;
+      expect(formatLiftedWeight(43.75, 'kg'), '43.75 kg');
+      expect(formatLiftedWeight(60, 'kg'), '60 kg');
+      expect(formatChartExerciseValue(43.75, best, 'kg'), '43.75 kg');
+      // Pounds keep the quarter-pound rule: 43.75 kg is 96.45 lbs.
+      expect(formatLiftedWeight(43.75, 'lbs'), '96.5 lbs');
+      expect(formatChartExerciseValue(43.75, best, 'lbs'), '96.5 lbs');
+      expect(formatChartExerciseValue(100, best, 'lbs'), '220.5 lbs');
+      expect(
+        formatSignedChange(
+          2.5,
+          (v) => formatProgressValue(v, best, ProgressFallback.none, 'kg'),
+        ),
+        '+2.5 kg',
+      );
+    });
+
+    test('a record\'s estimated 1RM reads like the Lifts chart', () {
+      RecordAchievement e1rm(double value, double? previous) =>
+          RecordAchievement(
+            type: RecordType.estimatedOneRepMax,
+            value: value,
+            previousValue: previous,
+            setWeight: 90,
+            setReps: 5,
+          );
+      expect(formatRecordValue(e1rm(105.333, 100), 'kg'), '105.3 kg');
+      expect(formatRecordPreviousValue(e1rm(105.333, 100), 'kg'), '100 kg');
+      // Not to the quarter pound: an estimate is not a plate load.
+      expect(formatRecordValue(e1rm(101, null), 'lbs'), '222.7 lbs');
+    });
   });
 
   test(
