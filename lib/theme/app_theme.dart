@@ -204,6 +204,23 @@ Color selectedGroundColor(BuildContext context) =>
         ? accentMutedColor(context)
         : surfaceColor(context);
 
+/// The thumb under the chosen option of a segment track (`SegmentTrack`): a
+/// neutral raised out of the control fill, never the accent. Light mode's
+/// raised surface (white) already sits above the fill, so the thumb is that
+/// and takes [raisedShadow]. In dark mode the fill is the lightest ground, so
+/// the thumb steps up from it by the same lift a card takes from the page.
+/// Either way it is lighter than the track, whether the track sits on the page
+/// or on a raised card.
+Color segmentThumbGroundColor(BuildContext context) {
+  if (Theme.of(context).brightness != Brightness.dark) {
+    return surfaceColor(context);
+  }
+  return toneOf(
+    _neutralSeed,
+    oklchOf(controlFillColor(context)).l + _raisedLiftDark,
+  );
+}
+
 /// The soft two-layer shadow a raised surface casts on the page in light mode;
 /// empty in dark mode, where the lighter fill does that job. Put it on cards
 /// that sit on the page, not on sheets or dialogs, which the scrim separates.
@@ -660,13 +677,20 @@ AppColorScheme _deriveScheme(Color seed, bool isDark) {
   );
 }
 
-/// The `accent` tone [seed] resolves to in [brightness] — the same value
+/// The `accent` (ink) tone [seed] resolves to in [brightness] — the same value
 /// `accentColor(context)` returns for the *active* accent, exposed so the
 /// settings picker can preview the accents that aren't selected. Widgets that
 /// want the current accent must still use `accentColor(context)`; this is only
 /// for showing a seed that isn't the one the theme was built from.
 Color accentToneFor(Color seed, Brightness brightness) =>
     _deriveScheme(seed, brightness == Brightness.dark).accent;
+
+/// The `accentFill` (ground) tone [seed] resolves to in [brightness] — what
+/// `accentFillColor(context)` returns once that seed is the active accent, and
+/// so what its buttons, bars and selected chips are painted in. The settings
+/// picker paints each swatch with it; the same rule as [accentToneFor] holds.
+Color accentFillToneFor(Color seed, Brightness brightness) =>
+    _deriveScheme(seed, brightness == Brightness.dark).accentFill;
 
 /// Page transitions follow the platform. They are stated here rather than left
 /// to Material's defaults, so a Flutter upgrade can't change them unnoticed:
@@ -851,6 +875,23 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
     dividerTheme: DividerThemeData(color: hairline, thickness: 1, space: 1),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
+        backgroundColor: accentFill,
+        foregroundColor: onAccent,
+        disabledBackgroundColor: controlFill,
+        disabledForegroundColor: textSecondary,
+        minimumSize: const Size(48, 48),
+        visualDensity: VisualDensity.standard,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        textStyle: textTheme.labelLarge,
+      ).copyWith(overlayColor: interactionOverlay(onAccent)),
+    ),
+    // FilledButton is the same primary button as ElevatedButton: the accent as
+    // a ground with the ink solved against it. Left unthemed it falls back to
+    // Material's stadium on `ColorScheme.primary`, the accent *ink* tone.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
         backgroundColor: accentFill,
         foregroundColor: onAccent,
         disabledBackgroundColor: controlFill,

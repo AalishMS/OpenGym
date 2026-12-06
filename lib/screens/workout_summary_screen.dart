@@ -373,7 +373,7 @@ class _SummaryContent extends StatelessWidget {
         Semantics(
           header: true,
           child: Text(
-            session.planName,
+            titleCase(session.planName),
             style: textTheme.displaySmall?.copyWith(
               fontSize: 30,
               height: 1.12,

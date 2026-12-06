@@ -458,7 +458,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         // rather than reading *Version —*.
                         if (updates.installedVersionLabel != '—') ...[
                           Text(
-                            'Version ${updates.installedVersionLabel}',
+                            updates.installedVersionLabel,
                             textAlign: TextAlign.center,
                             style: AppTypography.figures(
                               fontSize: 12,
@@ -626,13 +626,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _ChoiceRow(
       title: 'Theme',
       child: SegmentTrack<ThemeMode>(
-        segments: const [
-          TrackSegment(value: ThemeMode.dark, label: 'Dark'),
-          TrackSegment(value: ThemeMode.light, label: 'Light'),
-          TrackSegment(value: ThemeMode.system, label: 'System'),
-        ],
+        values: const [ThemeMode.dark, ThemeMode.light, ThemeMode.system],
+        labelFor:
+            (mode) => switch (mode) {
+              ThemeMode.dark => 'Dark',
+              ThemeMode.light => 'Light',
+              ThemeMode.system => 'System',
+            },
         selected: settings.themeMode,
-        onChanged:
+        onSelected:
             (mode) =>
                 _runSettingsAction(context, () => settings.setThemeMode(mode)),
       ),
@@ -649,12 +651,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Weight unit',
       child: SegmentTrack<String>(
         key: const ValueKey('weight-unit-selector'),
-        segments: const [
-          TrackSegment(value: kWeightUnitKg, label: 'Kilograms'),
-          TrackSegment(value: kWeightUnitLbs, label: 'Pounds'),
-        ],
+        values: const [kWeightUnitKg, kWeightUnitLbs],
+        labelFor: (unit) => unit == kWeightUnitLbs ? 'Pounds' : 'Kilograms',
         selected: normalizeWeightUnit(settings.weightUnit),
-        onChanged:
+        onSelected:
             (unit) =>
                 _runSettingsAction(context, () => settings.setWeightUnit(unit)),
       ),
@@ -669,12 +669,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: 'Week starts on',
       child: SegmentTrack<int>(
         key: const ValueKey('week-start-selector'),
-        segments: [
-          for (final day in SettingsProvider.weekStartChoices)
-            TrackSegment(value: day, label: kWeekdayNames[day - 1]),
-        ],
+        values: SettingsProvider.weekStartChoices,
+        labelFor: (day) => kWeekdayNames[day - 1],
         selected: settings.weekStartsOn,
-        onChanged:
+        onSelected:
             (day) => _runSettingsAction(
               context,
               () => settings.setWeekStartsOn(day),
@@ -731,12 +729,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ) {
     final option = SettingsProvider.accents[index];
     final isSelected = settings.accentIndex == index;
-    // One tone per mode, resolved through the same solver the theme uses, so
-    // this swatch is exactly the colour that selecting it will paint.
-    final swatch = accentToneFor(
-      option.seed,
-      isDark ? Brightness.dark : Brightness.light,
-    );
+    final brightness = isDark ? Brightness.dark : Brightness.light;
+    // The accent's fill tone, resolved through the same solver the theme uses:
+    // the ground its buttons, bars and selected chips are painted in, so this
+    // swatch is exactly the colour that selecting it will paint. (The ink
+    // tone, used for accent text, is darker than this in light mode.)
+    final swatch = accentFillToneFor(option.seed, brightness);
+    // The ring is the accent's ink tone, which is solved to read on every
+    // ground, so the choice stays visible on the card round the swatches.
+    final ring = accentToneFor(option.seed, brightness);
 
     return Semantics(
       label: '${option.name} accent',
@@ -770,8 +771,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   shape: BoxShape.circle,
                   // Constant width so selecting never shifts the layout.
                   border: Border.all(
-                    // Fades from the swatch's own hue, not from black.
-                    color: isSelected ? swatch : swatch.withAlpha(0),
+                    // Fades from the accent's own hue, not from black.
+                    color: isSelected ? ring : ring.withAlpha(0),
                     width: 2,
                   ),
                 ),

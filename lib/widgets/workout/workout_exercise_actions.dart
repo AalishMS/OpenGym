@@ -9,6 +9,7 @@ import '../../providers/workout_plan_provider.dart';
 import '../../services/exercise_catalog.dart';
 import '../../services/tutorial_preferences.dart';
 import '../../services/workout_session_edits.dart';
+import '../../utils/format.dart';
 import '../exercise_picker_sheet.dart';
 import '../exercise_rename_dialog.dart';
 import '../motion/app_modals.dart';
@@ -106,7 +107,7 @@ mixin WorkoutExerciseActions<T extends StatefulWidget> on State<T> {
     final offered = workout.planForSwap(offer);
     if (offered == null) return;
     final plans = context.read<WorkoutPlanProvider>();
-    final planName = offered.name;
+    final planName = titleCase(offered.name);
     final changed = await showAppDialog<bool>(
       context: context,
       barrierDismissible: false,

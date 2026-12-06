@@ -3,119 +3,194 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
+import '../theme/spacing.dart';
 
-/// One option in a [SegmentTrack].
-class TrackSegment<T> {
-  final T value;
-  final String label;
-
-  const TrackSegment({required this.value, required this.label});
-}
-
-/// A single-choice segmented control drawn as a filled track with the chosen
-/// option as a rounded thumb inset inside it.
+/// The app's one segmented control: a single choice among a short, fixed set
+/// of equal-width options, such as Settings' theme and weight unit, Stats'
+/// time range and block measure, and the preset browser's goal.
 ///
-/// [SegmentedButton] can only square off the shared edges of its segments, so
-/// a chosen middle segment comes out as a hard-edged slab in a rounded group.
-/// Here the thumb keeps its own corners — concentric with the track's — and
-/// slides between options instead of jumping.
+/// A filled track on the control fill holds one neutral thumb under the chosen
+/// option. [SegmentedButton] can only square off the shared edges of its
+/// segments, so a chosen middle segment comes out as a hard-edged slab in a
+/// rounded group; here the thumb keeps its own corners, concentric with the
+/// track's, and slides between options instead of jumping.
+///
+/// The thumb is never the accent: a selected segment is a setting, not a
+/// primary action, and three accent thumbs made Settings the loudest screen in
+/// the app. It is raised out of the track the way a card is raised out of the
+/// page ([segmentThumbGroundColor]), and the chosen label is primary ink and
+/// semibold while the others are secondary ink, so the choice never rests on
+/// colour alone.
 class SegmentTrack<T> extends StatelessWidget {
-  final List<TrackSegment<T>> segments;
+  /// Track height; the whole height of a segment is its tap target.
+  static const double height = 48;
+
+  /// The gap between the track's edge and the thumb.
+  static const double inset = AppSpacing.xs;
+
+  /// Wide layouts keep the segments a comfortable size rather than stretching
+  /// each one across a third of the page.
+  static const double maxWidth = 480;
+
+  final List<T> values;
   final T selected;
-  final ValueChanged<T> onChanged;
+  final String Function(T) labelFor;
+
+  /// The spoken label, when [labelFor] is an abbreviation such as `4W`.
+  final String Function(T)? semanticLabelFor;
+  final ValueChanged<T> onSelected;
+
+  /// When given, each segment is keyed `'$keyPrefix-$value'`.
+  final String? keyPrefix;
 
   const SegmentTrack({
     super.key,
-    required this.segments,
+    required this.values,
     required this.selected,
-    required this.onChanged,
+    required this.labelFor,
+    required this.onSelected,
+    this.semanticLabelFor,
+    this.keyPrefix,
   });
-
-  /// The gap between the track's edge and the thumb.
-  static const double inset = 4;
-
-  /// Track height; also each option's tap target.
-  static const double height = 48;
 
   @override
   Widget build(BuildContext context) {
-    final index = segments.indexWhere((s) => s.value == selected);
-    final count = segments.length;
+    final index = values.indexOf(selected);
+    final count = values.length;
     final duration = AppMotion.of(context, AppMotion.standard);
-    final textStyle = Theme.of(context).textTheme.labelLarge;
-    final ink = textPrimaryColor(context);
-    final onThumb = onAccentColor(context);
+    final style =
+        Theme.of(context).textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: controlFillColor(context),
-        borderRadius: AppRadius.button,
-      ),
-      child: Stack(
-        children: [
-          if (index >= 0)
-            AnimatedAlign(
-              duration: duration,
-              curve: AppMotion.curve,
-              alignment: Alignment(
-                count == 1 ? 0 : -1 + 2 * index / (count - 1),
-                0,
-              ),
-              child: FractionallySizedBox(
-                widthFactor: 1 / count,
-                heightFactor: 1,
-                child: Padding(
-                  padding: const EdgeInsets.all(inset),
-                  child: DecoratedBox(
-                    key: const ValueKey('segment-thumb'),
-                    decoration: BoxDecoration(
-                      color: accentFillColor(context),
-                      borderRadius: AppRadius.control,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: height, maxWidth: maxWidth),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: controlFillColor(context),
+          // Concentric with the thumb: its radius plus the inset.
+          borderRadius: AppRadius.button,
+        ),
+        child: Stack(
+          children: [
+            if (index >= 0)
+              Positioned.fill(
+                child: AnimatedAlign(
+                  duration: duration,
+                  // Already on screen, travelling to another place on it.
+                  curve: AppMotion.move,
+                  alignment: Alignment(
+                    count == 1 ? 0 : -1 + 2 * index / (count - 1),
+                    0,
+                  ),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / count,
+                    heightFactor: 1,
+                    child: Padding(
+                      padding: const EdgeInsets.all(inset),
+                      child: DecoratedBox(
+                        key: const ValueKey('segment-thumb'),
+                        decoration: BoxDecoration(
+                          color: segmentThumbGroundColor(context),
+                          borderRadius: AppRadius.control,
+                          // Light mode lifts it like a card on the page; in
+                          // dark mode the lighter fill does that job alone.
+                          boxShadow: isDark ? null : raisedShadow(context),
+                        ),
+                      ),
                     ),
                   ),
+                ),
+              ),
+            // Large text grows the track instead of clipping its labels.
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Expanded(
+                      child: _Segment(
+                        key:
+                            keyPrefix == null
+                                ? null
+                                : ValueKey('$keyPrefix-${values[i]}'),
+                        label: labelFor(values[i]),
+                        semanticLabel: (semanticLabelFor ?? labelFor)(
+                          values[i],
+                        ),
+                        selected: i == index,
+                        style: style,
+                        duration: duration,
+                        onTap: () {
+                          if (i != index) onSelected(values[i]);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  final String label;
+  final String semanticLabel;
+  final bool selected;
+  final TextStyle style;
+  final Duration duration;
+  final VoidCallback onTap;
+
+  const _Segment({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.selected,
+    required this.style,
+    required this.duration,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink =
+        selected ? textPrimaryColor(context) : textSecondaryColor(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: selected ? null : onTap,
+        borderRadius: AppRadius.button,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: SegmentTrack.height),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.sm,
+            ),
+            child: Center(
+              child: AnimatedDefaultTextStyle(
+                duration: duration,
+                curve: AppMotion.curve,
+                style: style.copyWith(
+                  color: ink,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                 ),
               ),
             ),
-          Row(
-            children: [
-              for (var i = 0; i < count; i++)
-                Expanded(
-                  child: Semantics(
-                    selected: i == index,
-                    inMutuallyExclusiveGroup: true,
-                    child: TextButton(
-                      onPressed: () {
-                        if (i != index) onChanged(segments[i].value);
-                      },
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, height),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        foregroundColor: i == index ? onThumb : ink,
-                        // The thumb is the selection; a pressed wash is all
-                        // the feedback a tap needs.
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppRadius.button,
-                        ),
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: duration,
-                        style: (textStyle ?? const TextStyle()).copyWith(
-                          color: i == index ? onThumb : ink,
-                        ),
-                        child: Text(
-                          segments[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -254,7 +254,11 @@ its catalog name: plans, workouts, history, Home and Stats show
 `ExerciseCatalog.label(name, exerciseId)`, and the stored snapshot is only the
 fallback for a movement the catalog does not know yet. The workout's exercise
 menu is Exercise note, Rename exercise, Replace exercise (drafts only), Move
-up/down, and Delete exercise last.
+up/down, and Delete exercise last. Like the block menu, the plan action sheet
+and the workout actions menu (Discard workout, or Edit date and duration and
+Delete workout), each row leads with a Lucide icon in the accent
+(`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
+takes the error colour for its icon and label.
 
 - *Rename exercise* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for
@@ -1361,10 +1365,16 @@ signature:
   and the scrim separates them. Nothing sits darker than the page except a
   control's own fill, and a card is never nested in another ground.
 - Controls are fills, not outlines. Text fields, steppers, chips, segment
-  tracks, secondary buttons and keypad keys sit on the control fill. A segment
-  track (`SegmentTrack`, Settings' theme and weight unit) marks the choice with
-  a rounded accent thumb inset in the track, not a square-edged segment; a field
-  rings only for focus or an error (`RingInputBorder`). Secondary buttons are
+  tracks, secondary buttons and keypad keys sit on the control fill. The one
+  segmented control, `SegmentTrack` (Settings' theme, weight unit and week
+  start, Stats' time range and block measure, the preset browser's goal),
+  marks the choice with a single rounded thumb inset in the track that slides
+  between options, not a square-edged segment. The thumb is a neutral raised
+  out of the track (`segmentThumbGroundColor`: white with the raised shadow in
+  light mode, a raised step above the fill in dark mode), never the accent, so
+  a setting never reads like a primary button; the chosen label is primary ink
+  and semibold, the others secondary ink. A field rings only for focus or an
+  error (`RingInputBorder`). Secondary buttons are
   filled neutrals, and frequent-but-not-primary actions such as Add exercise
   use the tonal accent: the accent's quiet wash with accent ink.
 - Lines are hairlines: dividers, ledger rows, the header and tab rules, and
@@ -1382,7 +1392,9 @@ signature:
   share of the sRGB chroma available at that hue and lightness) under an
   absolute chroma cap. Darkened tones therefore don't turn dusty or brown. The wordmark uses a dedicated, more saturated `brandAccent`
   tone of the selected color; ordinary controls retain the softer accent.
-  Settings offers them as bare swatches; the chosen one gets a ring and a
+  Settings offers them as bare swatches painted in each accent's fill tone
+  (`accentFillToneFor`), the ground its buttons and bars will take, not the
+  darker ink tone; the chosen one gets a ring in the accent's ink and a
   check, which settle in together, rather than a tile behind it.
 - The `> OpenGym` wordmark serves as the main brand signature. Keep it consistent
   and give it room instead of repeating the prompt symbol elsewhere.
@@ -1673,7 +1685,7 @@ signature:
   Strength shows one lift at a time, with a period selector, a measure picker,
   a selectable trend plot, change, and best in period. Its exercise picker
   opens the lift directory with sparklines in a sheet. The fixed time ranges
-  (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentedPills`;
+  (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentTrack`;
   measure descriptions explain the calculation. Blocks opens on the block of
   the latest workout. A horizontally scrollable line chart compares Volume,
   Sets, Workouts, or Records across logged blocks in saved block order.
@@ -1767,7 +1779,12 @@ signature:
   header rather than being clipped.
 - Plan names are shown with the first letter of each word raised
   (`titleCase`) and everything else as typed, so `PPL`, `RDL focus` and
-  `(heavy week)` read `PPL`, `RDL Focus` and `(Heavy Week)`.
+  `(heavy week)` read `PPL`, `RDL Focus` and `(Heavy Week)`. That holds
+  everywhere a plan's name is displayed: Home, the workout header and plan
+  tabs, the active workout bar, the summary and its shared image, dialogs,
+  snackbars, semantics and the timer notification, and a session's
+  `planName` snapshot too. Fields, storage, sync and backups keep the name
+  as typed.
 - Familiar labels and icons make actions understandable outside a technical
   audience.
 - Pressed, focused, disabled, loading, empty, and error states should feel like

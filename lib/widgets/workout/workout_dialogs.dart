@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/format.dart';
 import '../../utils/statistics_format.dart';
 import '../app_button.dart';
 import '../motion/app_modals.dart';
@@ -398,7 +399,7 @@ class WorkoutDialogs {
     context,
     title: 'Delete plan?',
     message:
-        'Removes "$planName" from your plans. Logged sessions stay in History.',
+        'Removes "${titleCase(planName)}" from your plans. Logged sessions stay in History.',
     confirmLabel: 'Delete',
   );
 
@@ -429,7 +430,7 @@ class WorkoutDialogs {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Delete “$planName” from ${formatStatisticsDate(date)}? '
+                          'Delete “${titleCase(planName)}” from ${formatStatisticsDate(date)}? '
                           'It will be removed from History, Stats and personal '
                           'records.',
                         ),

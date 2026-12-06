@@ -13,6 +13,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
+import 'package:gymapp/widgets/menu_action_label.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -149,7 +150,7 @@ void main() {
         find.byWidgetPredicate((w) => w is PopupMenuItem),
       ))
         switch (item.child) {
-          Text(:final data) => data,
+          MenuActionLabel(:final label) => label,
           _ => null,
         },
     ];
@@ -160,6 +161,37 @@ void main() {
       'Move down',
       'Delete exercise',
     ]);
+
+    // One family with the block menu: a leading accent icon on every row, and
+    // a rule then the error colour for Delete.
+    final context = tester.element(find.text('Exercise note'));
+    final icons = [
+      for (final row in tester.widgetList<MenuActionLabel>(
+        find.byType(MenuActionLabel),
+      ))
+        tester.widget<Icon>(
+          find.descendant(of: find.byWidget(row), matching: find.byType(Icon)),
+        ),
+    ];
+    expect(icons, hasLength(5));
+    for (final icon in icons.take(4)) {
+      expect(icon.size, 18);
+      expect(icon.color, accentColor(context));
+    }
+    expect(icons.last.color, errorColor(context));
+    expect(
+      tester.widget<Text>(find.text('Delete exercise')).style?.color,
+      errorColor(context),
+    );
+    expect(find.byType(PopupMenuDivider), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(PopupMenuDivider)).dy,
+      lessThan(tester.getTopLeft(find.text('Delete exercise')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byType(PopupMenuDivider)).dy,
+      greaterThan(tester.getTopLeft(find.text('Move down')).dy),
+    );
   });
 
   workoutTest('the next week carries over last week\'s exercises', (

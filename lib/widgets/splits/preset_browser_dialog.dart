@@ -19,6 +19,7 @@ import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../motion/page_switcher.dart';
 import '../raised_card.dart';
+import '../segment_track.dart';
 import '../statistics/statistics_controls.dart';
 
 class PresetBrowserDialog extends StatefulWidget {
@@ -425,7 +426,7 @@ class _GoalSelector extends StatelessWidget {
     // maximum width in the wide dialog.
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: SegmentedPills<WorkoutPresetGoal>(
+      child: SegmentTrack<WorkoutPresetGoal>(
         values: WorkoutPresetGoal.values,
         selected: selected,
         labelFor: _goalLabel,

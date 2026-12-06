@@ -22,6 +22,7 @@ import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/theme/radii.dart';
 import 'package:gymapp/theme/semantic_colors.dart';
 import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
@@ -295,6 +296,55 @@ void main() {
     });
   });
 
+  testWidgets('a bare FilledButton is the same primary button', (tester) async {
+    for (final brightness in Brightness.values) {
+      for (final accent in SettingsProvider.accents) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            theme: buildTheme(accent.seed, brightness),
+            home: Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () {},
+                  child: const Text('Log workout'),
+                ),
+              ),
+            ),
+          ),
+        );
+        final context = tester.element(find.byType(FilledButton));
+        final scheme = Theme.of(context).extension<AppColorScheme>()!;
+        final material = tester.widget<Material>(
+          find.descendant(
+            of: find.byType(FilledButton),
+            matching: find.byType(Material),
+          ),
+        );
+        final label = tester.widget<DefaultTextStyle>(
+          find
+              .ancestor(
+                of: find.text('Log workout'),
+                matching: find.byType(DefaultTextStyle),
+              )
+              .first,
+        );
+        final what = '${accent.name} / ${brightness.name}';
+        expect(material.color, scheme.accentFill, reason: '$what ground');
+        expect(label.style.color, scheme.onAccent, reason: '$what label');
+        expect(
+          material.shape,
+          const RoundedRectangleBorder(borderRadius: AppRadius.button),
+          reason: '$what shape',
+        );
+        expect(
+          tester.getSize(find.byType(FilledButton)).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
+    }
+  });
+
   group('header mesh', () {
     testWidgets('tones are the accent plus two analogous neighbours', (
       tester,
@@ -335,6 +385,36 @@ void main() {
   });
 
   group('elevation reads as light', () {
+    testWidgets('a segment thumb is a neutral lighter than its track', (
+      tester,
+    ) async {
+      // The track is the control fill wherever it sits, on the page (Stats) or
+      // on a raised card (Settings), so lighter than the fill is lighter in
+      // both places.
+      for (final brightness in Brightness.values) {
+        for (final accent in SettingsProvider.accents) {
+          final context = await _contextFor(tester, accent.seed, brightness);
+          final thumb = segmentThumbGroundColor(context);
+          final label = '${accent.name} / ${brightness.name}';
+          expect(
+            oklchOf(thumb).l,
+            greaterThan(oklchOf(controlFillColor(context)).l + 0.03),
+            reason: '$label: the thumb must read as raised out of the track',
+          );
+          expect(
+            oklchOf(thumb).c,
+            lessThan(0.01),
+            reason: '$label: the thumb is a neutral, never the accent',
+          );
+          _expectContrast(
+            textPrimaryColor(context),
+            thumb,
+            atLeast: 7,
+            what: '$label chosen segment label on its thumb',
+          );
+        }
+      }
+    });
     // The contract the neutrals keep. Light mode used to step its cards *down*
     // from the page, to #E3E3E3 with a 1.9:1 outline, so every sheet, dialog,
     // field and tile was a grey slab sunk into the page. A raised surface is now

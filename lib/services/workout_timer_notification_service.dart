@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../models/workout_session.dart';
 import '../services/hive_service.dart';
+import '../utils/format.dart';
 
 enum WorkoutTimerNotificationState { running, paused }
 
@@ -171,7 +172,7 @@ class WorkoutTimerNotificationService {
     'sessionId': session.id,
     'planId': session.planId,
     'splitId': session.splitId,
-    'planName': session.planName,
+    'planName': titleCase(session.planName),
     'weekNumber': session.weekNumber,
     'blockName': _blockName(session),
     'accumulatedSeconds': session.durationSeconds ?? 0,

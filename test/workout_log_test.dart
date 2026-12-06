@@ -237,7 +237,7 @@ void main() {
                 find
                     .descendant(
                       of: find.byType(AppBar),
-                      matching: find.text('Push day'),
+                      matching: find.text('Push Day'),
                     )
                     .first;
             final timer = find.byKey(const ValueKey('workout_elapsed_time'));

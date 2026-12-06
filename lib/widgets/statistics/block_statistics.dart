@@ -13,6 +13,7 @@ import '../../utils/statistics_format.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../rolling_figure.dart';
+import '../segment_track.dart';
 import 'block_trend.dart';
 import 'statistics_controls.dart';
 import 'statistics_widgets.dart';
@@ -72,8 +73,7 @@ class _BlockOverviewState extends State<BlockOverview> {
                   keyPrefix: 'block-measure',
                 );
               }
-              return SegmentedPills<BlockTrendMeasure>(
-                quiet: true,
+              return SegmentTrack<BlockTrendMeasure>(
                 values: BlockTrendMeasure.values,
                 selected: _measure,
                 labelFor: (measure) => measure.label,
