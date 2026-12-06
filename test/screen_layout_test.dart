@@ -238,9 +238,9 @@ void main() {
               ),
             );
             await tester.pump();
-            expect(find.text('LAST SESSION'), findsOneWidget);
-            expect(find.text('ACTIVITY'), findsOneWidget);
-            expect(find.text('PROGRESSION'), findsOneWidget);
+            expect(find.text('Last workout'), findsOneWidget);
+            expect(find.text('Activity'), findsOneWidget);
+            expect(find.text('Progression'), findsOneWidget);
             expectNoOverflow(tester, 'dashboard $brightness ${scale}x $size');
           }
         }

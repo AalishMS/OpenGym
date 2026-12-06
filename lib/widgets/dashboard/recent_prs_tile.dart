@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/workout_session.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
-import '../../utils/weight_units.dart';
+import '../../utils/statistics_format.dart';
+import 'dashboard_panel.dart';
 
 /// One exercise's personal record and the day it was first set.
 class PrEntry {
@@ -39,7 +40,7 @@ class PrEntry {
         );
         display.putIfAbsent(
           key,
-          () => ExerciseCatalog.displayName(key, exercise.name),
+          () => ExerciseCatalog.label(exercise.name, exercise.exerciseId),
         );
         for (final set in exercise.sets) {
           if (set.weight > (best[key] ?? 0)) {
@@ -64,7 +65,8 @@ class PrEntry {
   }
 }
 
-/// Newest-first feed of personal records.
+/// Newest-first feed of personal records: each lift's heaviest weight and
+/// how long ago it was first reached, in rows ruled by hairlines.
 class RecentPrsTile extends StatelessWidget {
   final List<PrEntry> entries;
   final int limit;
@@ -73,58 +75,56 @@ class RecentPrsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = accentColor(context);
-    final textPrimary = textPrimaryColor(context);
-    final textSecondary = textSecondaryColor(context);
-    final shown = entries.take(limit).toList();
+    final textTheme = Theme.of(context).textTheme;
+    final primary = textPrimaryColor(context);
+    final secondary = textTheme.bodySmall?.copyWith(
+      color: textSecondaryColor(context),
+    );
     final weightUnit = SettingsProvider.unitOf(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return DashboardRows(
       children: [
-        for (final e in shown)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    e.exercise.toUpperCase(),
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10,
-                      color: textPrimary,
-                      letterSpacing: 0.02,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+        for (final e in entries.take(limit))
+          Builder(
+            builder: (context) {
+              final weight = formatAnalyticsWeight(e.weight, weightUnit);
+              final when = formatDaysAgo(e.date);
+              return Semantics(
+                container: true,
+                label: spokenPhrases([e.exercise, weight, when]),
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          e.exercise,
+                          style: textTheme.bodyMedium?.copyWith(color: primary),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            weight,
+                            style: AppTypography.figures(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: primary,
+                            ),
+                          ),
+                          Text(when, style: secondary),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  '${formatWeightIn(e.weight, weightUnit)}'
-                  '${weightUnitLabel(weightUnit).toUpperCase()}',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: accent,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    formatRelativeDay(e.date),
-                    textAlign: TextAlign.right,
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 9,
-                      color: textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
       ],
     );

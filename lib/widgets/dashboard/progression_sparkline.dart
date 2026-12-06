@@ -1,173 +1,125 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/spacing.dart';
+import '../../utils/statistics_format.dart';
 import '../../utils/weight_units.dart';
+import '../statistics/training_overview.dart';
+import '../statistics/trend_line.dart';
 
-/// Chrome-free max-weight trend line for one exercise.
+/// One exercise's heaviest weight per workout, drawn in Strength's line
+/// ([TrendLinePainter]: three guides, the line over a fading wash, a dot per
+/// workout and the latest one marked), with its lowest, best and change
+/// below as Stats sets its figures.
 ///
-/// No axes, no grid, no dots — just the shape of the progress, sized to fit a
-/// dashboard tile. Angular (`isCurved: false`) like every other chart here; the
-/// numbers that matter are spelled out underneath instead of on an axis.
+/// No axes: the numbers that matter are spelled out underneath.
 class ProgressionSparkline extends StatelessWidget {
   final String exercise;
 
-  /// Max weight per session in kilograms, oldest → newest.
+  /// Heaviest weight per workout in kilograms, oldest → newest.
   final List<double> values;
+
   const ProgressionSparkline({
     required this.exercise,
     required this.values,
     super.key,
   });
 
+  static const double _height = 96;
+
+  /// Room round the plot for the selection marker, so it is never clipped.
+  static const double _inset = 8;
+
   @override
   Widget build(BuildContext context) {
-    final accent = accentColor(context);
-    final textSecondary = textSecondaryColor(context);
+    final textTheme = Theme.of(context).textTheme;
     final weightUnit = SettingsProvider.unitOf(context);
-    final unit = weightUnitLabel(weightUnit).toUpperCase();
-    // Converted once here; the line's shape is the same in either unit.
-    final values = [
-      for (final value in this.values) kilogramsToUnit(value, weightUnit),
-    ];
+    String weight(double kilograms) =>
+        formatAnalyticsWeight(kilograms, weightUnit);
+
+    final title = Text(
+      exercise,
+      style: textTheme.titleSmall?.copyWith(color: textPrimaryColor(context)),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    );
 
     if (values.length < 2) {
-      return Text(
-        '> not enough sessions to plot',
-        style: GoogleFonts.jetBrainsMono(fontSize: 10, color: textSecondary),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Log it in two workouts to see a trend',
+            style: textTheme.bodyMedium?.copyWith(
+              color: textSecondaryColor(context),
+            ),
+          ),
+        ],
       );
     }
 
-    final min = values.reduce((a, b) => a < b ? a : b);
-    final max = values.reduce((a, b) => a > b ? a : b);
+    final low = values.reduce(math.min);
+    final high = values.reduce(math.max);
     // Pad the band so a flat line doesn't collapse onto the frame edge.
-    final pad = (max - min) == 0 ? 5.0 : (max - min) * 0.15;
-
-    final delta = values.last - values.first;
-    final deltaColor =
-        delta > 0
-            ? successColor(context)
-            : delta < 0
-            ? errorColor(context)
-            : textSecondary;
+    final pad = high == low ? 5.0 : (high - low) * 0.15;
+    final minY = low - pad;
+    final maxY = high + pad;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          exercise.toUpperCase(),
-          style: GoogleFonts.jetBrainsMono(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: textPrimaryColor(context),
-            letterSpacing: 0.02,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title,
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
-          height: 80,
+          height: _height,
           child: Semantics(
             image: true,
-            label: '$exercise maximum weight by session',
+            label: '$exercise heaviest weight by workout',
             value:
-                'Oldest to newest. ${values.indexed.map((entry) => 'Session ${entry.$1 + 1}: ${formatShownWeight(entry.$2, weightUnit)} ${weightUnitSpoken(weightUnit)}').join('; ')}',
+                'Oldest to newest. ${values.indexed.map((entry) => 'Workout ${entry.$1 + 1}: ${formatShownWeight(kilogramsToUnit(entry.$2, weightUnit), weightUnit)} ${weightUnitSpoken(weightUnit)}').join('; ')}',
             child: ExcludeSemantics(
-              child: CustomPaint(
-                painter: _SparklinePainter(
-                  values: values,
-                  minY: min - pad,
-                  maxY: max + pad,
-                  color: accent,
-                ),
-                child: const SizedBox.expand(),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth - _inset * 2;
+                  const height = _height - _inset * 2;
+                  final points = [
+                    for (var i = 0; i < values.length; i++)
+                      Offset(
+                        _inset + width * i / (values.length - 1),
+                        _inset +
+                            height * (1 - (values[i] - minY) / (maxY - minY)),
+                      ),
+                  ];
+                  return CustomPaint(
+                    size: Size(constraints.maxWidth, _height),
+                    painter: TrendLinePainter(
+                      points: points,
+                      selected: points.length - 1,
+                      ink: accentColor(context),
+                      wash: accentMutedColor(context),
+                      ground: surfaceColor(context),
+                      guide: hairlineColor(context),
+                    ),
+                  );
+                },
               ),
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            Text(
-              '${formatShownWeight(min, weightUnit)}$unit → ${formatShownWeight(max, weightUnit)}$unit',
-              style: GoogleFonts.jetBrainsMono(
-                fontSize: 9,
-                color: textSecondary,
-              ),
-            ),
-            Text(
-              '${delta >= 0 ? '+' : ''}${formatShownWeight(delta, weightUnit)}$unit',
-              style: GoogleFonts.jetBrainsMono(
-                fontSize: 9,
-                fontWeight: FontWeight.bold,
-                color: deltaColor,
-              ),
-            ),
+        const SizedBox(height: AppSpacing.md),
+        StatisticsFigures(
+          values: [
+            ('Lowest', weight(low)),
+            ('Best', weight(high)),
+            ('Change', formatSignedChange(values.last - values.first, weight)),
           ],
         ),
       ],
     );
-  }
-}
-
-class _SparklinePainter extends CustomPainter {
-  const _SparklinePainter({
-    required this.values,
-    required this.minY,
-    required this.maxY,
-    required this.color,
-  });
-
-  final List<double> values;
-  final double minY;
-  final double maxY;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final range = maxY - minY;
-    final line = Path();
-    for (var i = 0; i < values.length; i++) {
-      final x = size.width * i / (values.length - 1);
-      final y = size.height * (1 - ((values[i] - minY) / range));
-      if (i == 0) {
-        line.moveTo(x, y);
-      } else {
-        line.lineTo(x, y);
-      }
-    }
-
-    final fill =
-        Path.from(line)
-          ..lineTo(size.width, size.height)
-          ..lineTo(0, size.height)
-          ..close();
-    canvas.drawPath(fill, Paint()..color = color.withAlpha(30));
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = color
-        ..strokeWidth = 1.5
-        ..style = PaintingStyle.stroke,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_SparklinePainter oldDelegate) {
-    if (oldDelegate.color != color ||
-        oldDelegate.minY != minY ||
-        oldDelegate.maxY != maxY ||
-        oldDelegate.values.length != values.length) {
-      return true;
-    }
-    for (var i = 0; i < values.length; i++) {
-      if (oldDelegate.values[i] != values[i]) return true;
-    }
-    return false;
   }
 }
