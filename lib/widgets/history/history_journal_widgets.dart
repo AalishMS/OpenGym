@@ -4,7 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../data/plan_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
+import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/format.dart';
 import '../../utils/statistics_format.dart';
 import '../../utils/workout_context.dart';
 import '../app_button.dart';
@@ -121,8 +123,10 @@ enum HistoryRowRule {
 ///
 /// A row is two lines of text on one grid. The date is that grid's first
 /// column, set no larger than the details so the workout's name leads: the
-/// day sits on the name's baseline and the weekday on the details'. The PR
-/// mark sits at the right, centred on the two lines, in its plan's colour.
+/// day sits on the name's baseline and the weekday on the details'. The name
+/// leads with a short bar in its plan's colour, the mark the workout's own
+/// header carries, and the PR mark sits at the right, centred on the two
+/// lines, in the accent.
 /// A second workout on the same day leaves its date out, and the rule
 /// between the two starts after the date column.
 class HistoryWorkoutRow extends StatelessWidget {
@@ -133,7 +137,7 @@ class HistoryWorkoutRow extends StatelessWidget {
 
   /// The workout's plan colour as stored (`WorkoutPlan.planColor`), or null
   /// for a plan with no colour of its own or one that has been deleted; the
-  /// PR mark then takes the accent.
+  /// bar before the name then takes the accent, as [planColorOf] resolves.
   final int? planColor;
 
   const HistoryWorkoutRow({
@@ -154,7 +158,11 @@ class HistoryWorkoutRow extends StatelessWidget {
         // Narrow rows and large text put the date above the workout.
         final compact = constraints.maxWidth < 310 || textScale >= 1.6;
         final inset = compact ? 0.0 : _railWidth + AppSpacing.md;
-        final name = _WorkoutName(summary: summary, compact: compact);
+        final name = _WorkoutName(
+          summary: summary,
+          compact: compact,
+          color: planColorOf(planColor, context),
+        );
         final details = _WorkoutDetails(summary: summary);
         final Widget content;
         if (compact) {
@@ -210,10 +218,7 @@ class HistoryWorkoutRow extends StatelessWidget {
                       Expanded(child: content),
                       if (summary.hasPersonalRecord) ...[
                         const SizedBox(width: AppSpacing.md),
-                        HistoryRecordMark(
-                          count: summary.recordCount,
-                          color: planColorOf(planColor, context),
-                        ),
+                        HistoryRecordMark(count: summary.recordCount),
                       ],
                     ],
                   ),
@@ -294,21 +299,62 @@ TextStyle _detailsStyle(BuildContext context) => AppTypography.figures(
   color: textSecondaryColor(context),
 );
 
+/// The workout's name, led by its plan's colour bar.
 class _WorkoutName extends StatelessWidget {
   final HistoryWorkoutSummary summary;
 
   /// Large text and narrow rows let the name wrap as far as it needs.
   final bool compact;
 
-  const _WorkoutName({required this.summary, required this.compact});
+  /// The plan's resolved colour, for the bar before the name.
+  final Color color;
+
+  const _WorkoutName({
+    required this.summary,
+    required this.compact,
+    required this.color,
+  });
 
   @override
-  Widget build(BuildContext context) => Text(
-    summary.session.planName,
-    maxLines: compact ? null : 2,
-    overflow: compact ? null : TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.titleLarge,
-  );
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleLarge!;
+    // The bar is centred on the first line, however far the name wraps.
+    final firstLine =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+        (style.height ?? 1.2);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // The workout header's mark: a colour beside the name it repeats,
+        // so there is nothing to say.
+        ExcludeSemantics(
+          child: SizedBox(
+            height: firstLine,
+            child: Center(
+              child: Container(
+                key: const ValueKey('history-plan-marker'),
+                width: 3,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: AppRadius.micro,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            titleCase(summary.session.planName),
+            maxLines: compact ? null : 2,
+            overflow: compact ? null : TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Block, week and duration.
@@ -349,23 +395,18 @@ class _WorkoutDetails extends StatelessWidget {
   }
 }
 
-/// How many exercises set a personal record, as ink in the plan's colour on
-/// no ground: most workouts in a good month carry one, so the mark stays
-/// quiet down a list, and the count still tells one row from the next.
+/// How many exercises set a personal record, as accent ink on no ground:
+/// most workouts in a good month carry one, so the mark stays quiet down a
+/// list, and the count still tells one row from the next. The plan's colour
+/// is the bar before the name; a red or orange count would read as a warning.
 class HistoryRecordMark extends StatelessWidget {
   final int count;
 
-  /// A label colour solved for contrast, such as [planColorOf] gives.
-  final Color color;
-
-  const HistoryRecordMark({
-    required this.count,
-    required this.color,
-    super.key,
-  });
+  const HistoryRecordMark({required this.count, super.key});
 
   @override
   Widget build(BuildContext context) {
+    final color = accentColor(context);
     return Semantics(
       label: '$count personal record${count == 1 ? '' : 's'}',
       excludeSemantics: true,

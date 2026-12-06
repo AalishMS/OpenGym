@@ -1391,8 +1391,9 @@ signature:
 - Back is always the same neutral arrow (`AppBackButton`) with a *Back*
   tooltip, including the steps back inside the exercise picker and preset
   browser. Header actions keep the accent. Plan colours stay on Home, so the
-  plan editor's Save and Add exercise use the accent too. The one exception
-  is History's PR count, which takes its workout's plan colour.
+  plan editor's Save and Add exercise use the accent too. Outside Home a plan
+  colour only marks which plan something belongs to: the short bar before a
+  plan's name in the workout header and on each of History's rows.
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
   single-edge hairlines, so it reads as a record and not as an editable cell.
@@ -1403,18 +1404,22 @@ signature:
 - Don't nest a ground inside a card. History is a ruled ledger, not a stack
   of cards: each month heads its workouts with a count over a strong rule,
   and each workout is a row on the page ground separated by hairlines. A row
-  is two lines of text on one grid: the workout name (`titleLarge`) across
-  the full width, then its block, week and known duration. The date is the
+  is two lines of text on one grid: the workout name (`titleLarge`, through
+  `titleCase` as Home shows it) across the full width, led by a short bar in
+  its plan's colour (the workout header's 3×20 mark; `planColorOf`, so the
+  accent for a plan with no colour or one that was deleted) on every row,
+  record or not, then its block, week and known duration. The bar is
+  decorative and left out of the row's single spoken reading. The date is the
   grid's first column and never outranks the name: the day (15px `figures`)
   sits on the name's baseline and the weekday on the details' baseline, in
   their style. At narrow widths or large text the date moves above the row. A
   second workout on the same day leaves the date out, and the rule between
   the two starts after the date column. The record mark sits at the right,
   centred on the two lines: a trophy and how many exercises set a record
-  (*2 PRs*), as ink in the workout's plan colour (`planColorOf`, already
-  solved for text contrast; the accent for a plan with no colour or one that
-  was deleted) on no ground, because most workouts in a good month carry one
-  and a filled badge on each shouted down the list. A row with no record
+  (*2 PRs*), as accent ink on no ground, because most workouts in a good
+  month carry one and a filled badge on each shouted down the list. It is
+  not the plan's colour: the bar already says which plan, and a red or
+  orange count read as a warning. A row with no record
   gives the name the full width. There is
   no volume or set count, and no exercise list: the workout itself is a tap
   away. A search that found a workout by an
