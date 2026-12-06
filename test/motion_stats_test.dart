@@ -561,7 +561,7 @@ void main() {
       onSelect: (_) {},
     );
 
-    testWidgets('a new measure crosses the plot; a new block does not', (
+    testWidgets('a new measure crosses the bars; a new block does not', (
       tester,
     ) async {
       final host = _Host();
@@ -571,6 +571,17 @@ void main() {
       await host.show(tester, chart(BlockTrendMeasure.volume, '0'));
       await tester.pump();
       expect(plots, findsOneWidget);
+      // The picked block's bar takes the emphasis in place, easing across.
+      final picked = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey('block-bar-0')),
+      );
+      expect(picked.duration, AppMotion.quick);
+      expect(
+        (picked.decoration! as BoxDecoration).color,
+        accentFillColor(
+          tester.element(find.byKey(const ValueKey('block-bar-0'))),
+        ),
+      );
       await host.show(tester, chart(BlockTrendMeasure.sets, '0'));
       await tester.pump();
       expect(plots, findsNWidgets(2));

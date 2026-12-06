@@ -139,7 +139,7 @@ class _BlockOverviewState extends State<BlockOverview> {
               RollingFigure(
                 _measure.format(value, widget.weightUnit),
                 textKey: const ValueKey('block-trend-value'),
-                style: AppTypography.figures(
+                style: AppTypography.headlineFigures(
                   fontSize: 40,
                   height: 1.15,
                   letterSpacing: -1.5,
@@ -272,7 +272,7 @@ class _BlockTotals extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: AppTypography.figures(
+                    style: AppTypography.headlineFigures(
                       fontSize: 28,
                       fontWeight: FontWeight.w600,
                       color: textPrimaryColor(context),
@@ -482,8 +482,8 @@ class _GainsState extends State<_Gains> {
         expanded: expanded,
         label:
             '${gain.exerciseName}, up ${gain.percent.round()}%, '
-            'from ${formatAnalyticsWeight(gain.start, widget.unit)} '
-            'to ${formatAnalyticsWeight(gain.end, widget.unit)}',
+            'from ${formatEstimatedWeight(gain.start, widget.unit)} '
+            'to ${formatEstimatedWeight(gain.end, widget.unit)}',
         excludeSemantics: true,
         child: InkWell(
           key: ValueKey('block-gain-$id'),
@@ -534,7 +534,7 @@ class _GainsState extends State<_Gains> {
                   child: Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
-                      '${formatAnalyticsWeight(gain.start, widget.unit)} to ${formatAnalyticsWeight(gain.end, widget.unit)}',
+                      '${formatEstimatedWeight(gain.start, widget.unit)} to ${formatEstimatedWeight(gain.end, widget.unit)}',
                       style: AppTypography.figures(
                         fontSize: 13,
                         color: textSecondaryColor(context),

@@ -346,7 +346,10 @@ after logging all read it, so they cannot disagree.
   were 12 reps (the estimate stops rising rather than inflating), and a set of
   more than 20 reps counts for volume only (`kEpleyMaxReps`,
   `kEstimateMaxReps`). Trends, block gains and the Coach's estimates
-  use this (`estimatedOneRepMax`). **Records never use sets above 12 reps**
+  use this (`estimatedOneRepMax`). Stats shows an estimate, and a change in
+  one, to one decimal at most in either unit (`formatEstimatedWeight`), since
+  it is a calculation rather than a load on the bar; a weight that was lifted
+  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds). **Records never use sets above 12 reps**
   (`recordOneRepMax`): before long sets counted, they had no estimate, and a
   record judged over history must not change when a trend rule does. Otherwise
   a 15-rep set in an old workout would become a new estimated-1RM record
@@ -1211,7 +1214,7 @@ retry screen, because retrying would fail the same way:
 `AppShell` owns the main tab layout using an `IndexedStack` so tabs preserve
 their state; a tab that cannot be seen holds still instead of rebuilding for
 each change (`TabGate`, see Logging cost). In the phone layout, horizontal swipes across the screen select
-the adjacent destination in Home, History, Statistics Overview, Strength,
+the adjacent destination in Home, History, Statistics Overview, Lifts,
 Blocks, Records, Settings order and update the bottom navigation. Statistics
 consumes swipes between its sections before leaving for History or Settings;
 swiping in from either side opens the nearest section. Without logged workouts,
@@ -1716,7 +1719,7 @@ signature:
   Upper B, Lower B): a finished four-week Hypertrophy block ending in a
   deload, then two weeks of a five-week Strength block. Today is the start of
   Strength week 3, lazily allocated, so every plan has Previous sets.
-- Stats uses four persistent views: Overview, Strength, Blocks, and Records.
+- Stats uses four persistent views: Overview, Lifts, Blocks, and Records.
   Charts and figures sit directly on the page, without a vertical feed of
   panels. Overview pairs a weekly volume timeline with the selected week's
   workout, performed-set and rep totals, then a compact training-day calendar.
@@ -1725,20 +1728,30 @@ signature:
   completed weeks. Exercise filtering applies to the plot and its totals; the
   calendar always shows all training in the active split. History browses
   horizontally, with an exact readout and accessible selection for every week.
-  Strength shows one lift at a time, with a period selector, a measure picker,
-  a selectable trend plot, change, and best in period. Its exercise picker
+  Lifts shows one lift at a time, with a period selector, a measure picker,
+  a selectable trend plot, change, and best in period. The plot spaces its
+  workouts by the time between them (`timeSpacedCenters`), so three days
+  and two weeks draw different slopes; no two points sit closer than a 48dp
+  target (scaled with text), so bunched workouts widen the scrolling plot,
+  and a break longer than the screen is held to its width. Date labels that
+  would collide are left out, the newest always kept. Its exercise picker
   opens the lift directory with sparklines in a sheet. The fixed time ranges
   (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentTrack`;
   measure descriptions explain the calculation. Blocks opens on the block of
-  the latest workout. A horizontally scrollable line chart compares Volume,
-  Sets, Workouts, or Records across logged blocks in saved block order.
+  the latest workout. A horizontally scrollable bar chart compares Volume,
+  Sets, Workouts, or Records across logged blocks in saved block order: one
+  bar per block from a zero baseline under a round top guide, the selected
+  block in the accent fill and the rest in the quieter opaque step.
   Selection updates the readout and all detail below. The chart defaults to
   averages per trained week, with Block total available from the calculation
   control. A two-column totals layout replaces compressed metrics and repeated
   rate subtitles. Weekly bars reveal exact values on selection; strength gains
   expand to show their estimated-1RM endpoints. The page scrolls naturally so
   its chart, totals, weekly workload, and gains have room to breathe.
-  Sessions belong to blocks through their training week. Records keeps the
+  Sessions belong to blocks through their training week. Wherever Stats
+  names a plan (under a readout, in a record row, in a point's spoken label)
+  it passes through `titleCase`, as Home does, so one plan reads the same
+  everywhere. Records keeps the
   chronological, expandable achievements and reveals older entries on demand.
   Headline figures roll to a new value (`RollingFigure`): up when it grew,
   down when it fell, and plain under reduced motion. A view chosen with its
@@ -1747,13 +1760,21 @@ signature:
   tab or the Home shortcut shows the view without one. Charts appear with
   their screen and never grow in. The weekly bars ease to new heights when
   the exercise filter changes, and a week new to the plot grows from the
-  baseline; the Strength and Blocks lines cross to a new lift, period, measure
-  or basis rather than morphing between two different lines, while their
-  readouts and figures land at once. Picking a block or a point moves the
-  selection in place, and a selected week's bar eases its emphasis. Expanding
+  baseline; the Lifts line crosses to a new lift, period or measure, and the
+  Blocks bars to a new measure or basis, rather than morphing between two
+  different datasets, while their readouts and figures land at once. Within
+  one measure the block bars ease to new heights like the weekly bars.
+  Picking a block or a point moves the selection in place, and a selected week's bar eases its emphasis. Expanding
   gains, lifts and record tags folds open, and records revealed on demand
   arrive once. Signed changes use a true
   minus sign (`formatSignedChange`), and a change that rounds to zero has none.
+  Numbers say only what they know: volume, even an average per trained week,
+  reads to the whole unit (`formatExactVolume`), and an estimated 1RM to one
+  decimal at most. A chart's guide label is written like the figure above it
+  (`28,087 kg` over a `40,000 kg` guide, never `40 t`). The Lifts plot's axis
+  need not start at zero, so its bounds are round in the unit they are read
+  in, on the clock for holds and whole for reps (`niceAxisBounds`), and both
+  the top and the baseline are labelled.
   The four view controls remain visible while content scrolls; text can grow
   and scroll naturally on small screens. Returning to Stats resets its vertical
   offset. A lift whose sets in range are all at weight 0 falls back to its
@@ -1869,7 +1890,11 @@ Broad monospaced typography, square-bracket labels, and all-uppercase copy are
 not part of the product identity. Figures that need to line up or hold their
 width (Stats numbers and chart axes, record rows, the update status, the app
 version, plan-editor rows) use `AppTypography.figures`: Manrope with tabular figures, so digits
-align without a change of typeface. JetBrains Mono (`trainingData`) remains
+align without a change of typeface. A single large figure read on its own (Stats'
+headline readouts and block totals, anything from about 28px up) uses
+`AppTypography.headlineFigures` instead, with proportional digits: at that size
+a tabular `1` stands apart in its side bearings, so `153 kg` read as `1 53 kg`.
+JetBrains Mono (`trainingData`) remains
 only in a few compact training-data spots outside Stats, Settings and the
 workout dialogs. The `>` symbol is reserved for the OpenGym wordmark rather
 than used as a general interface decoration.

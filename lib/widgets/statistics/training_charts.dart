@@ -7,6 +7,7 @@ import '../../models/statistics.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';
+import '../../utils/format.dart' show titleCase;
 import '../../utils/statistics_format.dart';
 
 class WeeklyVolumeChart extends StatefulWidget {
@@ -301,7 +302,7 @@ class _ExerciseTrendChartState extends State<ExerciseTrendChart> {
                         button: true,
                         selected: i == selected,
                         label:
-                            '${formatStatisticsDate(points[i].session.date)}, ${format(points[i].value)}, ${points[i].session.planName}',
+                            '${formatStatisticsDate(points[i].session.date)}, ${format(points[i].value)}, ${titleCase(points[i].session.planName)}',
                         child: InkWell(
                           borderRadius: AppRadius.control,
                           key: ValueKey('progress-point-$i'),
@@ -363,7 +364,7 @@ class _ExerciseTrendChartState extends State<ExerciseTrendChart> {
                   ? 'Latest workout'
                   : 'Selected workout',
           detail:
-              '${formatStatisticsDate(point.session.date)} · ${point.session.planName}',
+              '${formatStatisticsDate(point.session.date)} · ${titleCase(point.session.planName)}',
           compact: true,
         ),
       ],
@@ -456,7 +457,11 @@ class ChartReadout extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
-          style: AppTypography.figures(
+          // A headline-sized readout reads on its own, with proportional
+          // figures.
+          style: (compact
+              ? AppTypography.figures
+              : AppTypography.headlineFigures)(
             fontSize: compact ? 20 : 30,
             fontWeight: FontWeight.w700,
             color: textPrimaryColor(context),

@@ -11,6 +11,7 @@ import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/screens/workout_summary_screen.dart';
 import 'package:gymapp/services/pr_tracking_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/theme/app_typography.dart';
 import 'package:gymapp/utils/statistics_format.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/plan_title_hero.dart';
@@ -580,6 +581,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('1,200 kg'), findsNothing);
       expect(find.text('1,450 kg'), findsOneWidget);
+    });
+
+    testWidgets('a proportional headline rolls cleanly between widths', (
+      tester,
+    ) async {
+      // Headline figures are proportional, so the old and new values differ
+      // in width; both hold the leading edge while they cross, and the
+      // figure then takes the new value's width.
+      Widget headline(String text) => app(
+        Align(
+          alignment: Alignment.topLeft,
+          child: RollingFigure(
+            text,
+            style: AppTypography.headlineFigures(
+              fontSize: 40,
+              letterSpacing: -1.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(headline('153 kg'));
+      await tester.pumpWidget(headline('24,704 kg'));
+      await tester.pump(const Duration(milliseconds: 100));
+      final old = tester.getRect(find.text('153 kg'));
+      final arriving = tester.getRect(find.text('24,704 kg'));
+      expect(old.left, arriving.left);
+      expect(old.width, lessThan(arriving.width));
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(find.text('153 kg'), findsNothing);
+      expect(
+        tester.getSize(find.byType(RollingFigure)).width,
+        tester.getSize(find.text('24,704 kg')).width,
+      );
+      // And back down to a narrower value.
+      await tester.pumpWidget(headline('1 kg'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester.getRect(find.text('1 kg')).left,
+        tester.getRect(find.text('24,704 kg')).left,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.byType(RollingFigure)).width,
+        tester.getSize(find.text('1 kg')).width,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('change in place under reduced motion', (tester) async {

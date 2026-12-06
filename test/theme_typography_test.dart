@@ -249,6 +249,59 @@ void main() {
       expect(style.height, 1.2);
     });
 
+    test('headlineFigures() is Manrope with proportional figures', () {
+      final style = AppTypography.headlineFigures(
+        fontSize: 40,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -1.5,
+        height: 1.15,
+      );
+      expect(style.fontFamily, startsWith('Manrope'));
+      expect(
+        style.fontFeatures,
+        contains(const FontFeature.proportionalFigures()),
+      );
+      expect(
+        style.fontFeatures,
+        isNot(contains(const FontFeature.tabularFigures())),
+      );
+      expect(style.fontSize, 40);
+      expect(style.fontWeight, FontWeight.w600);
+      expect(style.letterSpacing, -1.5);
+      expect(style.height, 1.15);
+    });
+
+    // A single large figure is read on its own, where a tabular 1 stands
+    // apart in its side bearings: "153 kg" read as "1 53 kg".
+    test('Stats sets headline-sized figures with proportional digits', () {
+      final files =
+          Directory('lib/widgets/statistics')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.dart'))
+              .toList();
+      final call = RegExp(r'AppTypography\.figures\(\s*fontSize:\s*(\d+)');
+      final offenders = <String>[];
+      var headlines = 0;
+      for (final file in files) {
+        final source = file.readAsStringSync();
+        for (final match in call.allMatches(source)) {
+          if (int.parse(match.group(1)!) >= 28) {
+            offenders.add('${file.path}: ${match.group(0)}');
+          }
+        }
+        headlines += 'AppTypography.headlineFigures'.allMatches(source).length;
+      }
+      expect(headlines, greaterThan(3), reason: 'scan found no headlines');
+      expect(
+        offenders,
+        isEmpty,
+        reason:
+            'Use AppTypography.headlineFigures for a figure of 28px or more:\n'
+            '${offenders.join('\n')}',
+      );
+    });
+
     // Why a source scan: Stats and Settings draw their numbers from a dozen
     // call sites, and the rule is that none of them reaches for monospace
     // again. A widget test per site would pin today's widgets, not the next

@@ -5,6 +5,7 @@ import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';
+import '../../utils/format.dart' show titleCase;
 import '../../utils/statistics_format.dart';
 import '../motion/collapsible.dart';
 
@@ -104,7 +105,7 @@ class _RecordEventRowState extends State<RecordEventRow> {
                 const SizedBox(height: 3),
                 Text(
                   '${formatSetSummary(producer.setWeight, producer.setReps, weightUnit, timed: ExerciseCatalog.isTimed(event.exerciseName, event.exerciseId))} · '
-                  '${event.session.planName} · '
+                  '${titleCase(event.session.planName)} · '
                   '${formatStatisticsDate(event.session.date)}',
                   style: AppTypography.figures(
                     fontSize: 12,

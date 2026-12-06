@@ -2,7 +2,7 @@
 
 Stats is a focused training instrument, with four persistent views rather than a
 feed of cards. Overview answers how much training happened and how regularly;
-Strength inspects one lift; Blocks follows a training phase; Records keeps the
+Lifts inspects one lift at a time; Blocks follows a training phase; Records keeps the
 achievement history. Ordinary phone layouts show the main plot and its supporting
 figures together. Vertical scrolling remains available for large text, short
 screens, and deliberately opened history.
@@ -31,13 +31,15 @@ swatches, not literal UI tokens. Production colors use the existing solved
 background, surface, text, accent, accent fill, and accent washes; they adapt to
 the selected accent and brightness.
 
-Manrope carries the interface and the data. Tabular figures keep changing values
-stable. The scale is 40px for the selected value, 24px for an exercise, 17px for a
+Manrope carries the interface and the data. Tabular figures keep axes, totals and
+other changing values stable; the large selected value uses proportional figures,
+so a `1` doesn't stand apart from its neighbours. The scale is 40px for the
+selected value, 24px for an exercise, 17px for a
 section, and 12–14px for controls and context. The layout is left aligned with
 24px page margins and an 832px content maximum.
 
 ```text
-Overview   Strength   Blocks   Records
+Overview   Lifts   Blocks   Records
 ──────────────────────────────────────
 Weekly training         All exercises
 Selected week / dates
@@ -67,15 +69,22 @@ hero illustrations, or independent color themes.
   Exercise filtering applies to both, while the calendar retains the full split.
 - Weekly history scrolls horizontally with at least 48px per selection. The
   exact readout and date are accessible for each point.
-- Strength's exercise directory opens in a sheet with latest values, sparklines,
+- Lifts' exercise directory opens in a sheet with latest values, sparklines,
   and change. An info control opens the plain-language measure explanation. Period controls retain
   full spoken names. The trend uses straight segments between recorded values;
-  it does not invent smoothing or measurements.
-- Blocks leads with a selectable line chart across logged blocks, using saved
-  block order. Volume, Sets, Workouts, and Records share one quiet measure
+  it does not invent smoothing or measurements. Workouts sit apart in
+  proportion to the time between them, never closer than a 48px target; a
+  dense history scrolls instead of squeezing. Its axis is cut to round
+  bounds around the data, so the top and the baseline are both labelled.
+- Figures claim only the precision they have: volume to the whole unit,
+  estimated 1RMs to one decimal, lifted weights as logged. A guide label uses
+  the unit and style of the figure it scales.
+- Blocks leads with a selectable bar chart across logged blocks, using saved
+  block order: blocks are a handful of discrete things, so each is a bar, not
+  a point on a line whose filled area would read as a slab. Volume, Sets, Workouts, and Records share one quiet measure
   selector. Per trained week is the default basis; Block total reveals sums.
   Only blocks with workouts enter the trend, so unused blocks are not presented
-  as measured zeroes. A single logged block renders one point and explains how
+  as measured zeroes. A single logged block renders one bar and explains how
   to extend the trend. Long histories scroll horizontally in whole visible
   slots, while measure changes retain the browsing position.
 - Block totals sit in two generous columns on phones, without per-metric rate
@@ -86,8 +95,9 @@ hero illustrations, or independent color themes.
 - Records load twelve events at a time, with more available on demand.
 - Motion only says what changed. The views trade places in the direction of
   travel between tabs. Weekly bars ease to their new heights when the
-  exercise filter changes, since each bar is still the same week; a line
-  chart crosses to a new dataset instead, because a line morphing from one
+  exercise filter changes, since each bar is still the same week, and block
+  bars do the same within one measure; a new lift, measure or basis crosses
+  to the new dataset instead, because a line morphing from one
   lift or measure to another would draw values nobody logged. Exact readouts
   land at once, and nothing replays when Stats is entered again.
 - Large text can expand the page; navigation scrolls horizontally when its

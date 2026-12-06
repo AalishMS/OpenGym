@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/format.dart' show titleCase;
 import '../../utils/statistics_format.dart';
 import '../motion/state_switcher.dart';
 import '../rolling_figure.dart';
@@ -56,20 +57,35 @@ class _StrengthTrendState extends State<StrengthTrend> {
     final selected = found < 0 ? points.length - 1 : found;
     final point = points[selected];
     final raw = points.map((p) => p.value).toList();
-    final low = raw.reduce(math.min);
     final high = raw.reduce(math.max);
-    final spread = math.max(high - low, math.max(high * 0.12, 1.0));
-    final minimum = math.max(0.0, low - spread * 0.35);
-    final maximum = high + spread * 0.35;
+    final fallback = widget.progress.fallback;
+    // The plot's bounds are round in the unit they are read in, so pounds
+    // get round figures too; seconds round to the clock and reps to whole
+    // numbers.
+    final weighted = progressValueIsWeight(widget.metric, fallback);
+    final ratio = weighted ? displayWeight(1, widget.weightUnit) : 1.0;
+    final shownLow = raw.reduce(math.min) * ratio;
+    final shownHigh = high * ratio;
+    final spread = math.max(
+      shownHigh - shownLow,
+      math.max(shownHigh * 0.12, 1.0),
+    );
+    final bounds = niceAxisBounds(
+      math.max(0.0, shownLow - spread * 0.25),
+      shownHigh + spread * 0.25,
+      steps:
+          fallback == ProgressFallback.bestTime
+              ? AxisSteps.time
+              : weighted
+              ? AxisSteps.decimal
+              : AxisSteps.whole,
+    );
+    final minimum = bounds.floor / ratio;
+    final maximum = bounds.ceiling / ratio;
     final change = widget.progress.change;
     String value(double number) =>
     // A timed or bodyweight-only lift falls back to seconds or reps.
-    formatProgressValue(
-      number,
-      widget.metric,
-      widget.progress.fallback,
-      widget.weightUnit,
-    );
+    formatProgressValue(number, widget.metric, fallback, widget.weightUnit);
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final dataset = _dataset;
     return Column(
@@ -95,7 +111,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
               const SizedBox(height: AppSpacing.xs),
               RollingFigure(
                 value(point.value),
-                style: AppTypography.figures(
+                style: AppTypography.headlineFigures(
                   fontSize: 40,
                   height: 1.15,
                   letterSpacing: -1.5,
@@ -105,7 +121,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '${formatStatisticsDate(point.session.date)} · ${point.session.planName}',
+                '${formatStatisticsDate(point.session.date)} · ${titleCase(point.session.planName)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -114,16 +130,28 @@ class _StrengthTrendState extends State<StrengthTrend> {
         const SizedBox(height: AppSpacing.xl),
         LayoutBuilder(
           builder: (context, constraints) {
-            final pitch = math.max(
-              48 * scale,
-              constraints.maxWidth / math.max(1, points.length),
+            // Workouts sit apart in proportion to the time between them,
+            // never closer than a full tap target; bunched workouts widen
+            // the plot instead.
+            final layout = timeSpacedCenters(
+              [for (final point in points) point.session.date],
+              viewport: constraints.maxWidth,
+              minGap: 48 * scale,
             );
-            final width = math.max(constraints.maxWidth, points.length * pitch);
+            final centers = layout.centers;
+            final width = layout.width;
             const height = 180.0;
+            // The baseline's label sits in a band of its own under the
+            // plot, above the dates, so neither covers the other.
+            final band = 18 * scale;
+            final axisStyle = AppTypography.figures(
+              fontSize: 11,
+              color: textSecondaryColor(context),
+            );
             final offsets = [
               for (var i = 0; i < points.length; i++)
                 Offset(
-                  pitch * (i + 0.5),
+                  centers[i],
                   height *
                       (1 - (points[i].value - minimum) / (maximum - minimum)),
                 ),
@@ -131,100 +159,120 @@ class _StrengthTrendState extends State<StrengthTrend> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The measure is named by its picker above the readout.
+                // The measure is named by its picker above the readout. The
+                // plot's round top and baseline are both labelled, since
+                // its axis need not start at zero.
                 Text(
                   value(maximum),
+                  key: const ValueKey('strength-axis-top'),
                   textAlign: TextAlign.right,
-                  style: AppTypography.figures(
-                    fontSize: 11,
-                    color: textSecondaryColor(context),
-                  ),
+                  style: axisStyle,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                // Another lift, period or measure is a different line, so
-                // the plot crosses to it rather than morphing.
-                StateSwitcher(
-                  child: KeyedSubtree(
-                    key: ValueKey(('plot', dataset)),
-                    child: SingleChildScrollView(
-                      key: const ValueKey('strength-timeline'),
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: SizedBox(
-                        width: width,
-                        height: height + 36 * scale,
-                        child: Stack(
-                          children: [
-                            SizedBox(
-                              width: width,
-                              height: height,
-                              child: CustomPaint(
-                                painter: TrendLinePainter(
-                                  points: offsets,
-                                  selected: selected,
-                                  ink: accentColor(context),
-                                  wash: accentMutedColor(context),
-                                  ground: backgroundColor(context),
-                                  guide: hairlineColor(context),
-                                ),
-                              ),
-                            ),
-                            for (var i = 0; i < points.length; i++)
-                              Positioned(
-                                left: i * pitch,
-                                width: pitch,
-                                top: 0,
-                                bottom: 0,
-                                child: Semantics(
-                                  button: true,
-                                  selected: i == selected,
-                                  label:
-                                      '${formatStatisticsDate(points[i].session.date)}, ${value(points[i].value)}, ${points[i].session.planName}',
-                                  excludeSemantics: true,
-                                  child: InkWell(
-                                    key: ValueKey('strength-point-$i'),
-                                    borderRadius: AppRadius.control,
-                                    onTap:
-                                        () => setState(
-                                          () =>
-                                              _sessionId = points[i].session.id,
-                                        ),
-                                    child: Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: AppSpacing.sm,
-                                        ),
-                                        child:
-                                            i > 0 &&
-                                                    DateUtils.isSameDay(
-                                                      points[i - 1]
-                                                          .session
-                                                          .date,
-                                                      points[i].session.date,
-                                                    )
-                                                ? null
-                                                : Text(
-                                                  formatDayMonth(
-                                                    points[i].session.date,
-                                                  ),
-                                                  style: AppTypography.figures(
-                                                    fontSize: 10,
-                                                    color: textSecondaryColor(
-                                                      context,
-                                                    ),
-                                                  ),
-                                                ),
-                                      ),
+                Stack(
+                  children: [
+                    // Another lift, period or measure is a different line, so
+                    // the plot crosses to it rather than morphing.
+                    StateSwitcher(
+                      child: KeyedSubtree(
+                        key: ValueKey(('plot', dataset)),
+                        child: SingleChildScrollView(
+                          key: const ValueKey('strength-timeline'),
+                          scrollDirection: Axis.horizontal,
+                          reverse: true,
+                          child: SizedBox(
+                            width: width,
+                            height: height + band + 36 * scale,
+                            child: Stack(
+                              children: [
+                                SizedBox(
+                                  width: width,
+                                  height: height,
+                                  child: CustomPaint(
+                                    painter: TrendLinePainter(
+                                      points: offsets,
+                                      selected: selected,
+                                      ink: accentColor(context),
+                                      wash: accentMutedColor(context),
+                                      ground: backgroundColor(context),
+                                      guide: hairlineColor(context),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                                // Each target reaches halfway to its
+                                // neighbours, so all are at least as wide
+                                // as the closest two workouts are apart.
+                                for (var i = 0; i < points.length; i++)
+                                  Positioned(
+                                    left:
+                                        i == 0
+                                            ? 0
+                                            : (centers[i - 1] + centers[i]) / 2,
+                                    right:
+                                        i == points.length - 1
+                                            ? 0
+                                            : width -
+                                                (centers[i] + centers[i + 1]) /
+                                                    2,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Semantics(
+                                      button: true,
+                                      selected: i == selected,
+                                      label:
+                                          '${formatStatisticsDate(points[i].session.date)}, ${value(points[i].value)}, ${titleCase(points[i].session.planName)}',
+                                      excludeSemantics: true,
+                                      child: InkWell(
+                                        key: ValueKey('strength-point-$i'),
+                                        borderRadius: AppRadius.control,
+                                        onTap:
+                                            () => setState(
+                                              () =>
+                                                  _sessionId =
+                                                      points[i].session.id,
+                                            ),
+                                        child: const SizedBox.expand(),
+                                      ),
+                                    ),
+                                  ),
+                                for (final (i, left, labelWidth) in _dateLabels(
+                                  context,
+                                  centers,
+                                  width,
+                                ))
+                                  Positioned(
+                                    left: left,
+                                    width: labelWidth,
+                                    bottom: AppSpacing.sm,
+                                    child: IgnorePointer(
+                                      child: Text(
+                                        formatDayMonth(points[i].session.date),
+                                        key: ValueKey('strength-date-$i'),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        textAlign: TextAlign.center,
+                                        style: _dateStyle(context),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                    Positioned(
+                      top: height + 2,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Text(
+                          value(minimum),
+                          key: const ValueKey('strength-axis-baseline'),
+                          style: axisStyle,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );
@@ -243,7 +291,13 @@ class _StrengthTrendState extends State<StrengthTrend> {
                     ? 'Need 2 workouts'
                     : formatSignedChange(change, value),
               ),
-              ('Best in period', value(high)),
+              // Less assistance is the better workout.
+              (
+                'Best in period',
+                value(
+                  widget.progress.lowerIsBetter ? raw.reduce(math.min) : high,
+                ),
+              ),
             ],
           ),
         ),
@@ -254,5 +308,44 @@ class _StrengthTrendState extends State<StrengthTrend> {
         ),
       ],
     );
+  }
+
+  TextStyle _dateStyle(BuildContext context) =>
+      AppTypography.figures(fontSize: 10, color: textSecondaryColor(context));
+
+  /// The date labels to draw under the plot, as (point, left, width), newest
+  /// first. A day with several workouts is named once, under its first; a
+  /// label that would run into the one after it is left out instead, so the
+  /// newest end, where the timeline opens, is always named.
+  List<(int, double, double)> _dateLabels(
+    BuildContext context,
+    List<double> centers,
+    double width,
+  ) {
+    final points = widget.progress.points;
+    final labels = <(int, double, double)>[];
+    var limit = width;
+    for (var i = points.length - 1; i >= 0; i--) {
+      final date = points[i].session.date;
+      if (i > 0 && DateUtils.isSameDay(points[i - 1].session.date, date)) {
+        continue;
+      }
+      final painter = TextPainter(
+        text: TextSpan(text: formatDayMonth(date), style: _dateStyle(context)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final labelWidth = painter.width.ceilToDouble() + 2;
+      painter.dispose();
+      final left =
+          (centers[i] - labelWidth / 2)
+              .clamp(0.0, math.max(0.0, width - labelWidth))
+              .toDouble();
+      if (left + labelWidth > limit) continue;
+      labels.add((i, left, labelWidth));
+      limit = left - AppSpacing.xs;
+    }
+    return labels;
   }
 }

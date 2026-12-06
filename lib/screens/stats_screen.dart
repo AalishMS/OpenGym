@@ -37,6 +37,15 @@ enum _StatisticsView { overview, strength, blocks, records }
 extension on _StatisticsView {
   String get label => switch (this) {
     _StatisticsView.overview => 'Overview',
+    _StatisticsView.strength => 'Lifts',
+    _StatisticsView.blocks => 'Blocks',
+    _StatisticsView.records => 'Records',
+  };
+
+  /// The tab's widget key. It keeps the view's original name, so a renamed
+  /// label (Strength became Lifts) doesn't move every finder that taps it.
+  String get key => switch (this) {
+    _StatisticsView.overview => 'Overview',
     _StatisticsView.strength => 'Strength',
     _StatisticsView.blocks => 'Blocks',
     _StatisticsView.records => 'Records',
@@ -736,7 +745,7 @@ class _StatisticsNavigation extends StatelessWidget {
               label: view.label,
               excludeSemantics: true,
               child: InkWell(
-                key: ValueKey('statistics-tab-${view.label}'),
+                key: ValueKey('statistics-tab-${view.key}'),
                 onTap: () => onSelected(view),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 52),
