@@ -853,7 +853,7 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
       // Screen titles carry the page: a size up from section titles, heavy
       // and tightly set.
       titleTextStyle: textTheme.titleLarge?.copyWith(
-        fontSize: 20,
+        fontSize: AppFontSize.headlineMedium,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.3,
       ),
@@ -1028,8 +1028,7 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
         borderRadius: AppRadius.dialog,
         side: isDark ? BorderSide(color: hairline) : BorderSide.none,
       ),
-      titleTextStyle: textTheme.headlineSmall?.copyWith(
-        fontSize: 20,
+      titleTextStyle: textTheme.headlineMedium?.copyWith(
         fontWeight: FontWeight.w800,
         letterSpacing: -0.3,
       ),

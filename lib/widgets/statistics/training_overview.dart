@@ -214,7 +214,7 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                 formatExactVolume(week.volumeLoad, widget.weightUnit),
                 textKey: const ValueKey('weekly-volume-value'),
                 style: AppTypography.headlineFigures(
-                  fontSize: 40,
+                  fontSize: AppFontSize.readout,
                   height: 1.15,
                   letterSpacing: -1.5,
                   fontWeight: FontWeight.w600,
@@ -234,7 +234,7 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                     Text(
                       '${formatSignedChange(change, (v) => '${v.round()}%')} vs previous week',
                       style: AppTypography.figures(
-                        fontSize: 12,
+                        fontSize: AppFontSize.labelMedium,
                         fontWeight: FontWeight.w600,
                         color: textPrimaryColor(context),
                       ),
@@ -496,7 +496,7 @@ class StatisticsFigures extends StatelessWidget {
                     value,
                     // Each figure is read on its own, above its label.
                     style: AppTypography.headlineFigures(
-                      fontSize: 22,
+                      fontSize: AppFontSize.headlineLarge,
                       fontWeight: FontWeight.w600,
                       color: textPrimaryColor(context),
                     ),

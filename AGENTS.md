@@ -172,6 +172,18 @@ import '../services/hive_service.dart';
   `1 53 kg`). Stats, the Dashboard and the workout summary are source-scanned
   for a `figures` call of 20px or more
 
+### Type sizes
+- A size comes from a text-theme role (`textTheme.bodySmall`) or from
+  `AppFontSize` (`lib/theme/app_typography.dart`), never a number literal.
+  The scale has one step per role, named after it, plus `readout` (40) and
+  `readoutLarge` (52) for headline readouts. `figures`, `headlineFigures`,
+  `trainingData` and `AppWordmark` take a step: `fontSize: AppFontSize.labelSmall`.
+  Where two roles share a size (12, 14), name the one that matches the
+  neighbouring text. A role resized to another role's size usually wanted
+  that role. There are no sizes between the steps. A source scan in
+  `test/theme_typography_test.dart` fails on a `fontSize:` that contains a
+  number, ternaries included
+
 ### Interface Copy
 Action labels should say what happens in familiar, concise language:
 

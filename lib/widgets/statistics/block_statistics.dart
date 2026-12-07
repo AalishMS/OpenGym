@@ -140,7 +140,7 @@ class _BlockOverviewState extends State<BlockOverview> {
                 _measure.format(value, widget.weightUnit),
                 textKey: const ValueKey('block-trend-value'),
                 style: AppTypography.headlineFigures(
-                  fontSize: 40,
+                  fontSize: AppFontSize.readout,
                   height: 1.15,
                   letterSpacing: -1.5,
                   fontWeight: FontWeight.w600,
@@ -157,7 +157,7 @@ class _BlockOverviewState extends State<BlockOverview> {
                 Text(
                   '${formatSignedChange(change, (v) => '${v.round()}%')} vs ${previous!.block.name}',
                   style: AppTypography.figures(
-                    fontSize: 12,
+                    fontSize: AppFontSize.labelMedium,
                     fontWeight: FontWeight.w600,
                     color: textPrimaryColor(context),
                   ),
@@ -273,7 +273,7 @@ class _BlockTotals extends StatelessWidget {
                   Text(
                     value,
                     style: AppTypography.headlineFigures(
-                      fontSize: 28,
+                      fontSize: AppFontSize.displayMedium,
                       fontWeight: FontWeight.w600,
                       color: textPrimaryColor(context),
                     ),
@@ -415,7 +415,7 @@ class _WeekBarsState extends State<_WeekBars> {
               'Week ${selected.number}  /  ${selected.reached ? '${selected.sets} ${selected.sets == 1 ? 'set' : 'sets'}' : 'Not started'}',
               key: const ValueKey('block-week-readout'),
               style: AppTypography.figures(
-                fontSize: 14,
+                fontSize: AppFontSize.bodyMedium,
                 color: textSecondaryColor(context),
               ),
             ),
@@ -510,7 +510,7 @@ class _GainsState extends State<_Gains> {
                     Text(
                       '+${gain.percent.round()}%',
                       style: AppTypography.figures(
-                        fontSize: 18,
+                        fontSize: AppFontSize.headlineSmall,
                         fontWeight: FontWeight.w600,
                         color: successColor(context),
                       ),
@@ -536,7 +536,7 @@ class _GainsState extends State<_Gains> {
                     child: Text(
                       '${formatEstimatedWeight(gain.start, widget.unit)} to ${formatEstimatedWeight(gain.end, widget.unit)}',
                       style: AppTypography.figures(
-                        fontSize: 13,
+                        fontSize: AppFontSize.titleSmall,
                         color: textSecondaryColor(context),
                       ),
                     ),

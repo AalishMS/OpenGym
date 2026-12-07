@@ -112,7 +112,7 @@ double _minimumTableWidth(
   required bool trailing,
 }) {
   final valueStyle = Theme.of(context).textTheme.titleLarge!.copyWith(
-    fontSize: 20,
+    fontSize: AppFontSize.headlineMedium,
     fontWeight: FontWeight.bold,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
@@ -129,14 +129,16 @@ double _minimumTableWidth(
   final previous = widest(
     ['Previous', ...sets.map((set) => set.previous ?? '—')],
     Theme.of(context).textTheme.bodyMedium!.copyWith(
-      fontSize: 16,
+      fontSize: AppFontSize.bodyLarge,
       fontFeatures: const [FontFeature.tabularFigures()],
     ),
   );
-  final rpe = widest([
-    '@10',
-    'RPE',
-  ], Theme.of(context).textTheme.labelLarge!.copyWith(fontSize: 20));
+  final rpe = widest(
+    ['@10', 'RPE'],
+    Theme.of(
+      context,
+    ).textTheme.labelLarge!.copyWith(fontSize: AppFontSize.headlineMedium),
+  );
   final unit = [
     weight / _kWeightFlex,
     reps / (showRpe ? _kRepsFlex : _kWeightFlex),
@@ -1054,7 +1056,6 @@ class _RemovedSet {
 
 TextStyle _quiet(BuildContext context) =>
     Theme.of(context).textTheme.bodyMedium!.copyWith(
-      fontSize: 14,
       fontWeight: FontWeight.w600,
       color: textSecondaryColor(context),
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -1274,7 +1275,8 @@ class _EntryRow extends StatelessWidget {
       previous ?? '—',
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-        fontSize: continuousLog ? 13 : 16,
+        fontSize:
+            continuousLog ? AppFontSize.titleSmall : AppFontSize.bodyLarge,
         fontWeight: continuousLog ? FontWeight.w400 : FontWeight.w600,
         color: textSecondaryColor(context),
         fontFeatures: const [FontFeature.tabularFigures()],
@@ -1427,7 +1429,10 @@ class _EntryRow extends StatelessWidget {
 
   TextStyle _valueStyle(BuildContext context, {bool active = false}) =>
       Theme.of(context).textTheme.titleLarge!.copyWith(
-        fontSize: continuousLog ? 18 : 20,
+        fontSize:
+            continuousLog
+                ? AppFontSize.headlineSmall
+                : AppFontSize.headlineMedium,
         fontFeatures: const [FontFeature.tabularFigures()],
         fontWeight: FontWeight.bold,
         color: active ? accentColor(context) : textPrimaryColor(context),
@@ -2179,7 +2184,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
         textStyle:
             tone == _KeyTone.digit
                 ? textTheme.headlineSmall!.copyWith(
-                  fontSize: 24,
+                  fontSize: AppFontSize.displaySmall,
                   fontWeight: FontWeight.w500,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 )
@@ -2233,13 +2238,13 @@ class _KeyLabel extends StatelessWidget {
 
 const double _kKeyGap = 6;
 const double _kKeypadPadding = 8;
-const double _kHeaderValueSize = 28;
+const double _kHeaderValueSize = AppFontSize.displayMedium;
 
 /// Keys are wider than tall on a phone; they grow with short screens' floor of
 /// 48dp and with the text scale so a scaled label never clips.
 double _keyHeight(BuildContext context) => math.max(
   (MediaQuery.sizeOf(context).height * .065).clamp(48.0, 56.0),
-  MediaQuery.textScalerOf(context).scale(24) + 24,
+  MediaQuery.textScalerOf(context).scale(AppFontSize.displaySmall) + 24,
 );
 
 /// The keypad header's name for the field in edit may take two lines once the
@@ -2257,7 +2262,7 @@ double _headerHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
   return math.max(
     64.0,
-    _headerLabelLines(context) * scaler.scale(12) * 1.25 +
+    _headerLabelLines(context) * scaler.scale(AppFontSize.labelMedium) * 1.25 +
         scaler.scale(_kHeaderValueSize) * 1.2 +
         14,
   );
@@ -2331,7 +2336,7 @@ class _EntryValueState extends State<_EntryValue> {
     if (widget.active && widget.value.isEmpty) {
       return SizedBox(
         width: 2,
-        height: widget.style.fontSize ?? 20,
+        height: widget.style.fontSize ?? AppFontSize.headlineMedium,
         child: ColoredBox(
           color: _visible ? accentColor(context) : Colors.transparent,
         ),

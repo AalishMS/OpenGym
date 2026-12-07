@@ -117,7 +117,7 @@ class _BlockTrendChartState extends State<BlockTrendChart> {
         ratio;
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final axisStyle = AppTypography.figures(
-      fontSize: 11,
+      fontSize: AppFontSize.labelSmall,
       color: textSecondaryColor(context),
     );
     final drawn = _drawn;

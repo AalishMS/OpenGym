@@ -108,7 +108,7 @@ class _RecordEventRowState extends State<RecordEventRow> {
                   '${titleCase(event.session.planName)} · '
                   '${formatStatisticsDate(event.session.date)}',
                   style: AppTypography.figures(
-                    fontSize: 12,
+                    fontSize: AppFontSize.bodySmall,
                     color: textPrimaryColor(context),
                   ),
                 ),

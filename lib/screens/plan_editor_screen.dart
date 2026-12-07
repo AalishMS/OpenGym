@@ -1247,8 +1247,7 @@ class _PlanNameField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final title = textTheme.headlineLarge?.copyWith(
-      fontSize: 28,
+    final title = textTheme.displayMedium?.copyWith(
       fontWeight: FontWeight.w800,
       letterSpacing: -0.5,
       height: 1.2,
@@ -1588,7 +1587,7 @@ class _ExerciseEditorSection extends StatelessWidget {
   Widget _prescriptionSummary(BuildContext context, List<gym.Set> previous) {
     final textSecondary = textSecondaryColor(context);
     final unit = AppTypography.figures(
-      fontSize: 13,
+      fontSize: AppFontSize.titleSmall,
       height: 1.4,
       color: textSecondary,
     );
@@ -1601,7 +1600,7 @@ class _ExerciseEditorSection extends StatelessWidget {
           TextSpan(
             children: _targetSpans(
               AppTypography.figures(
-                fontSize: 14,
+                fontSize: AppFontSize.labelLarge,
                 fontWeight: FontWeight.w700,
                 height: 1.4,
                 color: textPrimaryColor(context),

@@ -81,7 +81,7 @@ class _ModelLabel extends StatelessWidget {
               TextSpan(
                 text: model,
                 style: AppTypography.trainingData(
-                  fontSize: 12,
+                  fontSize: AppFontSize.labelMedium,
                   fontWeight: FontWeight.w600,
                   color: textPrimaryColor(context),
                 ),

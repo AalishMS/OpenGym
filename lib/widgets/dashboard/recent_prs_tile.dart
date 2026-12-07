@@ -112,7 +112,7 @@ class RecentPrsTile extends StatelessWidget {
                           Text(
                             weight,
                             style: AppTypography.figures(
-                              fontSize: 14,
+                              fontSize: AppFontSize.labelLarge,
                               fontWeight: FontWeight.w600,
                               color: primary,
                             ),

@@ -88,16 +88,15 @@ class _HeatmapGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: textSecondaryColor(context),
-      fontSize: 11,
-    );
+    final style = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: textSecondaryColor(context));
     final scale = MediaQuery.textScalerOf(context);
     // Rows keep room for a day label; the weeks share the width that is left.
     final step =
         compact
-            ? math.max(14.0, scale.scale(11) * 1.25 + 2)
-            : math.max(16.0, scale.scale(11) * 1.5 + 4);
+            ? math.max(14.0, scale.scale(AppFontSize.labelSmall) * 1.25 + 2)
+            : math.max(16.0, scale.scale(AppFontSize.labelSmall) * 1.5 + 4);
     final labelWidth = scale.scale(12);
     final gridWidth = math.max(0.0, width - labelWidth - 6);
     final weeks = (gridWidth / step).floor().clamp(
@@ -399,7 +398,7 @@ class _Summary extends StatelessWidget {
               Text(
                 value,
                 style: AppTypography.figures(
-                  fontSize: 16,
+                  fontSize: AppFontSize.bodyLarge,
                   fontWeight: FontWeight.w600,
                   color: textPrimaryColor(context),
                 ),

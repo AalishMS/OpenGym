@@ -1316,7 +1316,7 @@ class _CountBadge extends StatelessWidget {
         child: Text(
           '$count',
           style: AppTypography.figures(
-            fontSize: 12,
+            fontSize: AppFontSize.labelMedium,
             fontWeight: FontWeight.w700,
             height: 1,
             color: onAccentColor(context),

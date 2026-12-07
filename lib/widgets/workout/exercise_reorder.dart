@@ -198,7 +198,9 @@ class _ExerciseReorderScopeState extends State<ExerciseReorderScope>
     SetEntryTable.closeKeypad();
     final style = Theme.of(context).textTheme.titleLarge!;
     final line =
-        MediaQuery.textScalerOf(context).scale(style.fontSize ?? 17) *
+        MediaQuery.textScalerOf(
+          context,
+        ).scale(style.fontSize ?? AppFontSize.titleLarge) *
         (style.height ?? 1.35);
     final rect = MatrixUtils.transformRect(
       title.getTransformTo(box),

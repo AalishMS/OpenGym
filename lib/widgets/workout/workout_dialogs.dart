@@ -96,7 +96,7 @@ class WorkoutDialogs {
                                   child: Text(
                                     '$rpe',
                                     style: AppTypography.figures(
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.labelMedium,
                                       color:
                                           selectedRpe == rpe
                                               ? onAccentColor(context)

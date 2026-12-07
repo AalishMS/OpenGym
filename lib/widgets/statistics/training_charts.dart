@@ -124,7 +124,8 @@ class _WeeklyVolumeChartState extends State<WeeklyVolumeChart> {
                                                   ),
                                                 ),
                                                 style: AppTypography.figures(
-                                                  fontSize: 11,
+                                                  fontSize:
+                                                      AppFontSize.labelSmall,
                                                   color:
                                                       i == index
                                                           ? textPrimaryColor(
@@ -344,7 +345,7 @@ class _ExerciseTrendChartState extends State<ExerciseTrendChart> {
                       child: _ValueLabel(
                         formatChartNumber(values.last),
                         style: AppTypography.figures(
-                          fontSize: 12,
+                          fontSize: AppFontSize.labelMedium,
                           fontWeight: FontWeight.w700,
                           color: textPrimaryColor(context),
                         ),
@@ -459,7 +460,7 @@ class ChartReadout extends StatelessWidget {
           value,
           // A readout reads on its own, with proportional figures.
           style: AppTypography.headlineFigures(
-            fontSize: compact ? 20 : 30,
+            fontSize: compact ? AppFontSize.headlineMedium : 30,
             fontWeight: FontWeight.w700,
             color: textPrimaryColor(context),
           ),
@@ -538,7 +539,7 @@ class _ScrollablePlotState extends State<_ScrollablePlot> {
     final textScaler = MediaQuery.textScalerOf(context);
     final axisStyle = DefaultTextStyle.of(context).style.merge(
       AppTypography.figures(
-        fontSize: 11,
+        fontSize: AppFontSize.labelSmall,
         letterSpacing: 0,
         color: textSecondaryColor(context),
       ),

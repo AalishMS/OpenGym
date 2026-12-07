@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../auth/auth_error_message.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/spacing.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
@@ -310,7 +311,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const AppWordmark(fontSize: 28),
+                    const AppWordmark(fontSize: AppFontSize.displayMedium),
                     const SizedBox(height: AppSpacing.sm),
                     // The heading and its line change together with the mode.
                     StateSwitcher(

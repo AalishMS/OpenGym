@@ -403,7 +403,7 @@ class _SummaryContent extends StatelessWidget {
                 TextSpan(
                   text: volume.substring(unitAt),
                   style: AppTypography.headlineFigures(
-                    fontSize: 24,
+                    fontSize: AppFontSize.displaySmall,
                     fontWeight: FontWeight.w500,
                     color: secondary,
                   ),
@@ -411,7 +411,7 @@ class _SummaryContent extends StatelessWidget {
               ],
             ),
             style: AppTypography.headlineFigures(
-              fontSize: 52,
+              fontSize: AppFontSize.readoutLarge,
               height: 1.05,
               fontWeight: FontWeight.w700,
               letterSpacing: -2,
@@ -429,7 +429,7 @@ class _SummaryContent extends StatelessWidget {
               Text(
                 formatSignedChange(change, (v) => '${v.round()}%'),
                 style: AppTypography.figures(
-                  fontSize: 14,
+                  fontSize: AppFontSize.labelLarge,
                   fontWeight: FontWeight.w700,
                   color:
                       change > 0
@@ -517,7 +517,7 @@ class _SummaryContent extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppSpacing.lg),
-        const AppWordmark(fontSize: 14),
+        const AppWordmark(fontSize: AppFontSize.labelLarge),
       ],
     );
   }
@@ -531,7 +531,7 @@ class _SummaryMetric extends StatelessWidget {
 
   static TextStyle valueStyle(BuildContext context) =>
       AppTypography.headlineFigures(
-        fontSize: 22,
+        fontSize: AppFontSize.headlineLarge,
         height: 1.2,
         fontWeight: FontWeight.w600,
         color: textPrimaryColor(context),
@@ -584,7 +584,7 @@ class _RecordRow extends StatelessWidget {
                 Text(
                   '$value × ${record.reps}',
                   style: AppTypography.headlineFigures(
-                    fontSize: 20,
+                    fontSize: AppFontSize.headlineMedium,
                     fontWeight: FontWeight.w700,
                     color: accentColor(context),
                   ),

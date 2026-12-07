@@ -461,7 +461,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             updates.installedVersionLabel,
                             textAlign: TextAlign.center,
                             style: AppTypography.figures(
-                              fontSize: 12,
+                              fontSize: AppFontSize.bodySmall,
                               color: textSecondaryColor(context),
                             ),
                           ),

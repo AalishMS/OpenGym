@@ -91,7 +91,7 @@ class HistoryMonthHeader extends StatelessWidget {
               child: Text(
                 '$count workout${count == 1 ? '' : 's'}',
                 style: AppTypography.figures(
-                  fontSize: 12,
+                  fontSize: AppFontSize.labelMedium,
                   fontWeight: FontWeight.w600,
                   color: textSecondaryColor(context),
                 ),
@@ -254,7 +254,7 @@ class _HistoryDay extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     '${date.day}',
     style: AppTypography.figures(
-      fontSize: 15,
+      fontSize: AppFontSize.titleMedium,
       fontWeight: FontWeight.w600,
       height: 1.35,
       color: textPrimaryColor(context),
@@ -293,7 +293,7 @@ class _HistoryDate extends StatelessWidget {
 }
 
 TextStyle _detailsStyle(BuildContext context) => AppTypography.figures(
-  fontSize: 12,
+  fontSize: AppFontSize.bodySmall,
   fontWeight: FontWeight.w500,
   height: 1.45,
   color: textSecondaryColor(context),
@@ -385,9 +385,10 @@ class _WorkoutDetails extends StatelessWidget {
             key: const ValueKey('history-matched-exercises'),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.45),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: AppFontSize.titleSmall,
+              height: 1.45,
+            ),
           ),
         ],
       ],
@@ -419,7 +420,7 @@ class HistoryRecordMark extends StatelessWidget {
           Text(
             '$count PR${count == 1 ? '' : 's'}',
             style: AppTypography.figures(
-              fontSize: 12,
+              fontSize: AppFontSize.labelMedium,
               fontWeight: FontWeight.w700,
               height: 1.45,
               color: color,

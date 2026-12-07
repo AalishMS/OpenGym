@@ -192,7 +192,7 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip> {
   Widget build(BuildContext context) {
     final height = math.max(
       56.0,
-      MediaQuery.textScalerOf(context).scale(14) + 28,
+      MediaQuery.textScalerOf(context).scale(AppFontSize.labelLarge) + 28,
     );
     final block = _block;
     final weeks = widget.weeksByBlock[block?.id] ?? <TrainingWeek>[];
@@ -464,7 +464,7 @@ class _WeekTab extends StatelessWidget {
     final label = Text(
       'Week $number',
       style: AppTypography.figures(
-        fontSize: 14,
+        fontSize: AppFontSize.labelLarge,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         color: selected ? accent : textSecondaryColor(context),
       ),
@@ -918,7 +918,7 @@ class _BlockMenuRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.figures(
-                            fontSize: 12,
+                            fontSize: AppFontSize.bodySmall,
                             color: textSecondary,
                           ),
                         ),

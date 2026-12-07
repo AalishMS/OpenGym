@@ -141,7 +141,7 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
                 Text(
                   elapsed,
                   style: AppTypography.figures(
-                    fontSize: 16,
+                    fontSize: AppFontSize.bodyLarge,
                     fontWeight: FontWeight.w700,
                     color: running ? primary : secondary,
                   ),

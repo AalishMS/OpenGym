@@ -112,7 +112,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
               RollingFigure(
                 value(point.value),
                 style: AppTypography.headlineFigures(
-                  fontSize: 40,
+                  fontSize: AppFontSize.readout,
                   height: 1.15,
                   letterSpacing: -1.5,
                   fontWeight: FontWeight.w600,
@@ -145,7 +145,7 @@ class _StrengthTrendState extends State<StrengthTrend> {
             // plot, above the dates, so neither covers the other.
             final band = 18 * scale;
             final axisStyle = AppTypography.figures(
-              fontSize: 11,
+              fontSize: AppFontSize.labelSmall,
               color: textSecondaryColor(context),
             );
             final offsets = [

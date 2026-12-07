@@ -18,6 +18,7 @@ import '../providers/workout_session_provider.dart';
 import '../services/hive_service.dart';
 import '../services/live_session_index.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
@@ -246,7 +247,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: const FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
-                        child: AppWordmark(fontSize: 17, maxLines: 1),
+                        child: AppWordmark(
+                          fontSize: AppFontSize.titleLarge,
+                          maxLines: 1,
+                        ),
                       ),
                     ),
                     if (splitProvider?.activeSplit != null) ...[

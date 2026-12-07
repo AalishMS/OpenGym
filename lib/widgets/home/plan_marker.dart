@@ -95,7 +95,7 @@ class PlanNumberTile extends StatelessWidget {
       child: Text(
         '$number',
         style: AppTypography.figures(
-          fontSize: 15,
+          fontSize: AppFontSize.titleMedium,
           fontWeight: FontWeight.w700,
           color: color,
         ),

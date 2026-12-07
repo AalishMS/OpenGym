@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../models/split.dart' as gym;
 import '../../providers/split_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
@@ -143,7 +144,7 @@ class _SplitSwitcherState extends State<SplitSwitcher> {
                                   context,
                                 ).textTheme.titleSmall?.copyWith(
                                   color: textPrimaryColor(context),
-                                  fontSize: 14,
+                                  fontSize: AppFontSize.labelLarge,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),

@@ -24,6 +24,57 @@ Future<ThemeData> _themeFor(WidgetTester tester) async {
   return theme;
 }
 
+/// The expression passed as each `fontSize:` argument in [source], with line
+/// comments removed: everything up to the comma or bracket that closes the
+/// argument at its own depth.
+List<({int line, String expression})> _fontSizeArguments(String source) {
+  final code = source.replaceAll(RegExp(r'//[^\n]*'), '');
+  final arguments = <({int line, String expression})>[];
+  for (final match in RegExp(r'\bfontSize:').allMatches(code)) {
+    var depth = 0;
+    var end = match.end;
+    for (; end < code.length; end++) {
+      final char = code[end];
+      if ('([{'.contains(char)) {
+        depth++;
+      } else if (')]}'.contains(char)) {
+        if (depth == 0) break;
+        depth--;
+      } else if (char == ',' && depth == 0) {
+        break;
+      }
+    }
+    arguments.add((
+      line: '\n'.allMatches(code.substring(0, match.start)).length + 1,
+      expression: code.substring(match.end, end).trim(),
+    ));
+  }
+  return arguments;
+}
+
+/// A number literal standing on its own, not part of a name like `h1`.
+final _numberLiteral = RegExp(r'(?<![\w.])\d+(\.\d+)?');
+
+/// Every `AppFontSize` step and its size, read from the scale's source so a
+/// new step needs no change here.
+Map<String, double> _fontSizeSteps() => {
+  for (final match in RegExp(
+    r'static const double (\w+) = (\d+(?:\.\d+)?);',
+  ).allMatches(File('lib/theme/app_typography.dart').readAsStringSync()))
+    match.group(1)!: double.parse(match.group(2)!),
+};
+
+/// Each size [expression] can take: every `AppFontSize` step it names (both
+/// arms of a ternary) and every number literal in it.
+List<double> _possibleSizes(String expression, Map<String, double> steps) => [
+  for (final match in RegExp(r'AppFontSize\.(\w+)').allMatches(expression))
+    steps[match.group(1)!]!,
+  for (final match in _numberLiteral.allMatches(
+    expression.replaceAll(RegExp(r'AppFontSize\.\w+'), ''),
+  ))
+    double.parse(match.group(0)!),
+];
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
@@ -290,14 +341,28 @@ void main() {
               .where((f) => f.path.endsWith('.dart')),
         File('lib/screens/workout_summary_screen.dart'),
       ];
-      final call = RegExp(r'AppTypography\.figures\(\s*fontSize:\s*(\d+)');
+      final steps = _fontSizeSteps();
       final offenders = <String>[];
       var headlines = 0;
       for (final file in files) {
         final source = file.readAsStringSync();
-        for (final match in call.allMatches(source)) {
-          if (int.parse(match.group(1)!) >= 20) {
-            offenders.add('${file.path}: ${match.group(0)}');
+        for (final call in RegExp(
+          r'AppTypography\.figures\(',
+        ).allMatches(source)) {
+          // The call's own arguments, up to its closing parenthesis.
+          var depth = 1;
+          var end = call.end;
+          for (; end < source.length && depth > 0; end++) {
+            if (source[end] == '(') depth++;
+            if (source[end] == ')') depth--;
+          }
+          final arguments = source.substring(call.end, end - 1);
+          for (final size in _fontSizeArguments(arguments)) {
+            if (_possibleSizes(size.expression, steps).any((s) => s >= 20)) {
+              offenders.add(
+                '${file.path}: figures(fontSize: ${size.expression})',
+              );
+            }
           }
         }
         headlines += 'AppTypography.headlineFigures'.allMatches(source).length;
@@ -356,5 +421,52 @@ void main() {
             '${offenders.join('\n')}',
       );
     });
+  });
+
+  // Why a source scan: about a hundred call sites set a size, and the rule is
+  // that every one of them names a step of the scale. A literal is how the
+  // scale grew off-scale sizes (10, 19, 26, 30, 34) in the first place.
+  test('font sizes come from AppFontSize or a text-theme role, never a '
+      'number literal', () {
+    final files =
+        Directory('lib')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where(
+              (f) =>
+                  f.path.endsWith('.dart') &&
+                  !f.path.endsWith('.g.dart') &&
+                  !f.path.endsWith('app_typography.dart'),
+            )
+            .toList();
+    final offenders = <String>[];
+    var sizes = 0;
+    for (final file in files) {
+      for (final size in _fontSizeArguments(file.readAsStringSync())) {
+        sizes++;
+        // Off the scale until they are snapped onto it.
+        if (_numberLiteral
+            .allMatches(size.expression)
+            .every(
+              (m) => const {'10', '19', '26', '30', '34'}.contains(m.group(0)),
+            )) {
+          continue;
+        }
+        if (_numberLiteral.hasMatch(size.expression)) {
+          offenders.add(
+            '${file.path}:${size.line}: fontSize: ${size.expression}',
+          );
+        }
+      }
+    }
+    expect(sizes, greaterThan(50), reason: 'scan found no font sizes');
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          'Take a font size from AppFontSize (lib/theme/app_typography.dart) '
+          'or from a text-theme role, not a number literal:\n'
+          '${offenders.join('\n')}',
+    );
   });
 }

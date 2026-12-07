@@ -1900,6 +1900,17 @@ only in a few compact training-data spots outside Stats, Settings and the
 workout dialogs. The `>` symbol is reserved for the OpenGym wordmark rather
 than used as a general interface decoration.
 
+Type sizes come from one scale, `AppFontSize` in
+`lib/theme/app_typography.dart`: one step per text-theme role, from
+`labelSmall` (11px) to `displayLarge` (32px), and the text theme is built
+from it. Two steps sit above the text theme for headline readouts: `readout`
+(40px, Stats' selected value) and `readoutLarge` (52px, the workout summary's
+volume). Text takes its size from a text-theme role, or, where it can't (a
+`figures` or `headlineFigures` style, the wordmark, a size used to measure a
+layout), from the step of that size; there are no sizes between the steps.
+A source scan in `test/theme_typography_test.dart` fails on a `fontSize:`
+written as a number.
+
 UI code should use theme helpers from `lib/theme/app_theme.dart` instead of
 hardcoded black or white colors, and corner radii from `lib/theme/radii.dart`
 instead of literal `BorderRadius` values. Radii are graduated by element size:

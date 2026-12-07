@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
@@ -54,7 +55,7 @@ class _ScrollingPillsState<T> extends State<ScrollingPills<T>> {
   Widget build(BuildContext context) {
     final style = Theme.of(
       context,
-    ).textTheme.labelLarge?.copyWith(fontSize: 13);
+    ).textTheme.labelLarge?.copyWith(fontSize: AppFontSize.titleSmall);
     final row = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       reverse: widget.startAtEnd,

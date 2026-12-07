@@ -157,7 +157,7 @@ class _LiftRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.figures(
-              fontSize: 13,
+              fontSize: AppFontSize.titleSmall,
               fontWeight: FontWeight.w600,
               color:
                   changeText == null
@@ -215,7 +215,7 @@ class _LiftRow extends StatelessWidget {
                         Text(
                           value,
                           style: AppTypography.figures(
-                            fontSize: 12,
+                            fontSize: AppFontSize.bodySmall,
                             color: textSecondaryColor(context),
                           ),
                         ),

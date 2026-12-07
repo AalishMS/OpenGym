@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import 'app_wordmark.dart';
 import 'guided_tour.dart';
 import 'nav_selection.dart';
@@ -79,7 +80,7 @@ class AppNavRail extends StatelessWidget {
           unselectedLabelTextStyle: unselectedLabel,
           leading: const Padding(
             padding: EdgeInsets.fromLTRB(16, 22, 16, 22),
-            child: AppWordmark(fontSize: 15),
+            child: AppWordmark(fontSize: AppFontSize.titleMedium),
           ),
           destinations: [
             for (var i = 0; i < _labels.length; i++)

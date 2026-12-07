@@ -1,6 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// Type size scale (logical pixels).
+///
+/// One source of truth for how big text is. There is one step per text-theme
+/// role, named after the role and holding the size [AppTypography.textTheme]
+/// gives it, plus [readout] and [readoutLarge] above the text theme for the
+/// few headline readouts. Outside `lib/theme/`, a size comes from a
+/// text-theme role or from one of these tokens, never a number literal; a
+/// source scan in `test/theme_typography_test.dart` enforces it. Where two
+/// roles share a size, use the one that matches the neighbouring text: a
+/// label beside labels, body beside body.
+class AppFontSize {
+  AppFontSize._();
+
+  static const double labelSmall = 11;
+  static const double labelMedium = 12;
+  static const double bodySmall = 12;
+  static const double titleSmall = 13;
+  static const double labelLarge = 14;
+  static const double bodyMedium = 14;
+  static const double titleMedium = 15;
+  static const double bodyLarge = 16;
+  static const double titleLarge = 17;
+  static const double headlineSmall = 18;
+  static const double headlineMedium = 20;
+  static const double headlineLarge = 22;
+  static const double displaySmall = 24;
+  static const double displayMedium = 28;
+  static const double displayLarge = 32;
+
+  /// A headline readout on Stats: the selected week's or lift's value.
+  static const double readout = 40;
+
+  /// The largest readout: the workout summary's volume.
+  static const double readoutLarge = 52;
+}
+
 /// Central type roles for OpenGym.
 ///
 /// Manrope carries the interface. Numbers that sit in columns, change in place
@@ -17,75 +53,91 @@ class AppTypography {
   static TextTheme textTheme(Color primary, Color secondary) {
     final base = TextTheme(
       displayLarge: TextStyle(
-        fontSize: 32,
+        fontSize: AppFontSize.displayLarge,
         height: 1.15,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       displayMedium: TextStyle(
-        fontSize: 28,
+        fontSize: AppFontSize.displayMedium,
         height: 1.2,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       displaySmall: TextStyle(
-        fontSize: 24,
+        fontSize: AppFontSize.displaySmall,
         height: 1.2,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       headlineLarge: TextStyle(
-        fontSize: 22,
+        fontSize: AppFontSize.headlineLarge,
         height: 1.25,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       headlineMedium: TextStyle(
-        fontSize: 20,
+        fontSize: AppFontSize.headlineMedium,
         height: 1.3,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       headlineSmall: TextStyle(
-        fontSize: 18,
+        fontSize: AppFontSize.headlineSmall,
         height: 1.3,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       titleLarge: TextStyle(
-        fontSize: 17,
+        fontSize: AppFontSize.titleLarge,
         height: 1.35,
         fontWeight: FontWeight.w700,
         color: primary,
       ),
       titleMedium: TextStyle(
-        fontSize: 15,
+        fontSize: AppFontSize.titleMedium,
         height: 1.4,
         fontWeight: FontWeight.w600,
         color: primary,
       ),
       titleSmall: TextStyle(
-        fontSize: 13,
+        fontSize: AppFontSize.titleSmall,
         height: 1.4,
         fontWeight: FontWeight.w600,
         color: primary,
       ),
-      bodyLarge: TextStyle(fontSize: 16, height: 1.5, color: primary),
-      bodyMedium: TextStyle(fontSize: 14, height: 1.5, color: primary),
-      bodySmall: TextStyle(fontSize: 12, height: 1.45, color: secondary),
+      bodyLarge: TextStyle(
+        fontSize: AppFontSize.bodyLarge,
+        height: 1.5,
+        color: primary,
+      ),
+      bodyMedium: TextStyle(
+        fontSize: AppFontSize.bodyMedium,
+        height: 1.5,
+        color: primary,
+      ),
+      bodySmall: TextStyle(
+        fontSize: AppFontSize.bodySmall,
+        height: 1.45,
+        color: secondary,
+      ),
       labelLarge: TextStyle(
-        fontSize: 14,
+        fontSize: AppFontSize.labelLarge,
         height: 1.25,
         fontWeight: FontWeight.w600,
         color: primary,
       ),
       labelMedium: TextStyle(
-        fontSize: 12,
+        fontSize: AppFontSize.labelMedium,
         height: 1.25,
         fontWeight: FontWeight.w600,
         color: primary,
       ),
-      labelSmall: TextStyle(fontSize: 11, height: 1.25, color: secondary),
+      labelSmall: TextStyle(
+        fontSize: AppFontSize.labelSmall,
+        height: 1.25,
+        color: secondary,
+      ),
     );
     // What GoogleFonts.manropeTextTheme does, style by style. Since
     // google_fonts 9 that method takes material_ui's TextTheme, which is not

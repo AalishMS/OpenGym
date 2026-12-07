@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
@@ -59,7 +60,8 @@ class SegmentTrack<T> extends StatelessWidget {
     final count = values.length;
     final duration = AppMotion.of(context, AppMotion.standard);
     final style =
-        Theme.of(context).textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+        Theme.of(context).textTheme.labelLarge ??
+        const TextStyle(fontSize: AppFontSize.labelLarge);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ConstrainedBox(

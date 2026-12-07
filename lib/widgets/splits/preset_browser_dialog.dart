@@ -480,7 +480,7 @@ class _PresetCard extends StatelessWidget {
                           preset.name,
                           style: textTheme.titleMedium?.copyWith(
                             color: textPrimary,
-                            fontSize: 16,
+                            fontSize: AppFontSize.bodyLarge,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -489,7 +489,7 @@ class _PresetCard extends StatelessWidget {
                           preset.bestFit,
                           style: textTheme.bodySmall?.copyWith(
                             color: textSecondary,
-                            fontSize: 13,
+                            fontSize: AppFontSize.titleSmall,
                           ),
                         ),
                       ],
@@ -530,7 +530,7 @@ class _PresetCard extends StatelessWidget {
                         ),
                         textAlign: TextAlign.end,
                         style: AppTypography.figures(
-                          fontSize: 13,
+                          fontSize: AppFontSize.titleSmall,
                           color: textSecondary,
                         ),
                       ),
@@ -628,7 +628,7 @@ class _PresetDetails extends StatelessWidget {
               preset.summary,
               style: textTheme.bodyMedium?.copyWith(
                 color: textSecondaryColor(context),
-                fontSize: 15,
+                fontSize: AppFontSize.titleMedium,
                 height: 1.5,
               ),
             ),
@@ -649,7 +649,7 @@ class _PresetDetails extends StatelessWidget {
               _sentenceCase(preset.schedule),
               style: textTheme.bodySmall?.copyWith(
                 color: textSecondaryColor(context),
-                fontSize: 13,
+                fontSize: AppFontSize.titleSmall,
                 height: 1.5,
               ),
             ),
@@ -793,7 +793,7 @@ class _SpecSheet extends StatelessWidget {
                 ),
                 style: textTheme.bodySmall?.copyWith(
                   color: textSecondaryColor(context),
-                  fontSize: 13,
+                  fontSize: AppFontSize.titleSmall,
                 ),
               ),
             ),
@@ -825,7 +825,7 @@ class _Stat extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: AppTypography.headlineFigures(
-        fontSize: 22,
+        fontSize: AppFontSize.headlineLarge,
         fontWeight: FontWeight.w700,
         height: 1.15,
         color: textPrimaryColor(context),
@@ -944,7 +944,7 @@ class _ScheduleStrip extends StatelessWidget {
                           Text(
                             _weekdays[index],
                             style: AppTypography.figures(
-                              fontSize: 11,
+                              fontSize: AppFontSize.labelSmall,
                               fontWeight: FontWeight.w600,
                               color: textSecondaryColor(context),
                             ),
@@ -1159,7 +1159,7 @@ class _ExercisePrescription extends StatelessWidget {
                 Text(
                   _range(exercise.prescription.replaceAll(' x ', ' × ')),
                   style: AppTypography.figures(
-                    fontSize: 14,
+                    fontSize: AppFontSize.labelLarge,
                     fontWeight: FontWeight.w700,
                     color: textPrimary,
                   ),
@@ -1223,7 +1223,7 @@ class _Guidance extends StatelessWidget {
                   child: Text(
                     '${index + 1}',
                     style: AppTypography.figures(
-                      fontSize: 13,
+                      fontSize: AppFontSize.titleSmall,
                       fontWeight: FontWeight.w700,
                       color: accentColor(context),
                     ),
