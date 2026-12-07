@@ -1789,7 +1789,8 @@ signature:
 - The desktop Dashboard (900dp and wider, first in the rail) is drawn as
   Stats and Home are at that width. Four totals (*Total workouts*, *Workouts
   this week*, *Personal records*, *Plans*) sit on raised cards as Stats sets
-  its figures: a 22px `figures` value in primary ink over a small label.
+  its figures: a 22px `headlineFigures` value in primary ink over a small
+  label.
   Below them, raised panels with sentence-case titles set like *Your plans*
   (`DashboardPanel`): *Last workout*, with its plan, a dot-separated details
   line, the date and how long ago, and *View workout* (or *Resume*) as the
