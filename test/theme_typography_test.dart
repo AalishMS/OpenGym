@@ -274,33 +274,40 @@ void main() {
       expect(style.height, 1.15);
     });
 
-    // A single large figure is read on its own, where a tabular 1 stands
-    // apart in its side bearings: "153 kg" read as "1 53 kg".
-    test('Stats sets headline-sized figures with proportional digits', () {
-      final files =
-          Directory('lib/widgets/statistics')
+    // A figure read on its own is where a tabular 1 stands apart in its
+    // side bearings: "153 kg" read as "1 53 kg". Smaller figures in these
+    // files sit in columns and on axes, and stay tabular.
+    test('Stats, the Dashboard and the workout summary set readouts with '
+        'proportional digits', () {
+      final files = <File>[
+        for (final directory in [
+          'lib/widgets/statistics',
+          'lib/widgets/dashboard',
+        ])
+          ...Directory(directory)
               .listSync(recursive: true)
               .whereType<File>()
-              .where((f) => f.path.endsWith('.dart'))
-              .toList();
+              .where((f) => f.path.endsWith('.dart')),
+        File('lib/screens/workout_summary_screen.dart'),
+      ];
       final call = RegExp(r'AppTypography\.figures\(\s*fontSize:\s*(\d+)');
       final offenders = <String>[];
       var headlines = 0;
       for (final file in files) {
         final source = file.readAsStringSync();
         for (final match in call.allMatches(source)) {
-          if (int.parse(match.group(1)!) >= 28) {
+          if (int.parse(match.group(1)!) >= 20) {
             offenders.add('${file.path}: ${match.group(0)}');
           }
         }
         headlines += 'AppTypography.headlineFigures'.allMatches(source).length;
       }
-      expect(headlines, greaterThan(3), reason: 'scan found no headlines');
+      expect(headlines, greaterThan(8), reason: 'scan found no readouts');
       expect(
         offenders,
         isEmpty,
         reason:
-            'Use AppTypography.headlineFigures for a figure of 28px or more:\n'
+            'Use AppTypography.headlineFigures for a figure of 20px or more:\n'
             '${offenders.join('\n')}',
       );
     });

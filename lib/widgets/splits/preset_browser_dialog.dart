@@ -824,7 +824,7 @@ class _Stat extends StatelessWidget {
       value,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: AppTypography.figures(
+      style: AppTypography.headlineFigures(
         fontSize: 22,
         fontWeight: FontWeight.w700,
         height: 1.15,

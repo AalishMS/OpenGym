@@ -171,7 +171,11 @@ void main() {
     );
     final style = figure.text.style!;
     expect(style.color, textPrimaryColor(context));
-    expect(style.fontFeatures, contains(const FontFeature.tabularFigures()));
+    // A tile's total is read on its own, so its digits are proportional.
+    expect(
+      style.fontFeatures,
+      contains(const FontFeature.proportionalFigures()),
+    );
     expect(style.fontFamily, isNot(contains('JetBrains')));
   });
 

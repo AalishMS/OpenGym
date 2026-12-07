@@ -402,7 +402,7 @@ class _SummaryContent extends StatelessWidget {
                 TextSpan(text: volume.substring(0, unitAt)),
                 TextSpan(
                   text: volume.substring(unitAt),
-                  style: AppTypography.figures(
+                  style: AppTypography.headlineFigures(
                     fontSize: 24,
                     fontWeight: FontWeight.w500,
                     color: secondary,
@@ -410,7 +410,7 @@ class _SummaryContent extends StatelessWidget {
                 ),
               ],
             ),
-            style: AppTypography.figures(
+            style: AppTypography.headlineFigures(
               fontSize: 52,
               height: 1.05,
               fontWeight: FontWeight.w700,
@@ -529,12 +529,13 @@ class _SummaryMetric extends StatelessWidget {
 
   const _SummaryMetric({required this.label, required this.value});
 
-  static TextStyle valueStyle(BuildContext context) => AppTypography.figures(
-    fontSize: 22,
-    height: 1.2,
-    fontWeight: FontWeight.w600,
-    color: textPrimaryColor(context),
-  );
+  static TextStyle valueStyle(BuildContext context) =>
+      AppTypography.headlineFigures(
+        fontSize: 22,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        color: textPrimaryColor(context),
+      );
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -582,7 +583,7 @@ class _RecordRow extends StatelessWidget {
               children: [
                 Text(
                   '$value × ${record.reps}',
-                  style: AppTypography.figures(
+                  style: AppTypography.headlineFigures(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: accentColor(context),

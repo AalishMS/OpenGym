@@ -163,12 +163,14 @@ import '../services/hive_service.dart';
   Manrope with `FontFeature.tabularFigures()`, same signature as
   `trainingData`. Don't reach for JetBrains Mono for alignment; Stats and
   Settings are source-scanned for it in `test/theme_typography_test.dart`
-- A single large figure read on its own (a headline readout, about 28px and
-  up) uses `AppTypography.headlineFigures(...)` instead: the same Manrope and
-  signature with proportional figures. Tabular digits are for columns, axes
-  and numbers compared digit by digit; at headline size a tabular `1` stands
-  apart (`153 kg` reads `1 53 kg`). Stats is source-scanned for a `figures`
-  call of 28px or more
+- A figure read on its own (a readout with its own label, about 20px and up:
+  Stats' headline and its rows of totals, a Dashboard tile, the workout
+  summary) uses `AppTypography.headlineFigures(...)` instead: the same Manrope
+  and signature with proportional figures. Tabular digits are for columns,
+  axes, entry fields, counters that change in place and numbers compared
+  digit by digit; at readout size a tabular `1` stands apart (`153 kg` reads
+  `1 53 kg`). Stats, the Dashboard and the workout summary are source-scanned
+  for a `figures` call of 20px or more
 
 ### Interface Copy
 Action labels should say what happens in familiar, concise language:

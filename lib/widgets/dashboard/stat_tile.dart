@@ -32,7 +32,7 @@ class StatTile extends StatelessWidget {
             children: [
               RollingFigure(
                 value,
-                style: AppTypography.figures(
+                style: AppTypography.headlineFigures(
                   fontSize: 22,
                   fontWeight: FontWeight.w600,
                   color: textPrimaryColor(context),

@@ -457,11 +457,8 @@ class ChartReadout extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
-          // A headline-sized readout reads on its own, with proportional
-          // figures.
-          style: (compact
-              ? AppTypography.figures
-              : AppTypography.headlineFigures)(
+          // A readout reads on its own, with proportional figures.
+          style: AppTypography.headlineFigures(
             fontSize: compact ? 20 : 30,
             fontWeight: FontWeight.w700,
             color: textPrimaryColor(context),

@@ -6,9 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 /// Manrope carries the interface. Numbers that sit in columns, change in place
 /// or get compared at a glance (Stats figures, chart axes, record rows, the
 /// app version) use [figures]: the same Manrope with tabular figures, so every
-/// digit takes the same width without switching typeface. A single large
-/// figure read on its own uses [headlineFigures] instead, with proportional
-/// digits. JetBrains Mono is
+/// digit takes the same width without switching typeface. A figure read on
+/// its own, above or beside its label, uses [headlineFigures] instead, with
+/// proportional digits. JetBrains Mono is
 /// kept out of the theme-wide text styles and is only requested through
 /// [trainingData] for the remaining compact training data.
 class AppTypography {
@@ -147,12 +147,13 @@ class AppTypography {
     );
   }
 
-  /// Manrope with proportional figures, for a single large figure read on
-  /// its own: Stats' headline readouts and anything else from about 28px up.
-  /// Tabular digits all take the width of the widest, so at that size a `1`
-  /// stands apart in its own side bearings (`153 kg` reads `1 53 kg`) and a
-  /// comma opens a gap. Same signature as [figures]; columns, axes, tables
-  /// and small figures stay on [figures].
+  /// Manrope with proportional figures, for a figure read on its own: a
+  /// readout with its own label, from about 20px up (Stats' headline and its
+  /// rows of totals, the workout summary). Tabular digits all take the width
+  /// of the widest, so at that size a `1` stands apart in its own side
+  /// bearings (`153 kg` reads `1 53 kg`) and a comma opens a gap. Same
+  /// signature as [figures]; columns, axes, tables, entry fields, counters
+  /// that change in place and small figures stay on [figures].
   static TextStyle headlineFigures({
     double? fontSize,
     FontWeight? fontWeight,

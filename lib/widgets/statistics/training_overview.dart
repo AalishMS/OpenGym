@@ -494,7 +494,8 @@ class StatisticsFigures extends StatelessWidget {
                 children: [
                   RollingFigure(
                     value,
-                    style: AppTypography.figures(
+                    // Each figure is read on its own, above its label.
+                    style: AppTypography.headlineFigures(
                       fontSize: 22,
                       fontWeight: FontWeight.w600,
                       color: textPrimaryColor(context),
