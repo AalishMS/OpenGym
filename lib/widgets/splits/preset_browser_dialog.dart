@@ -618,7 +618,6 @@ class _PresetDetails extends StatelessWidget {
               preset.name,
               style: textTheme.displaySmall?.copyWith(
                 color: textPrimaryColor(context),
-                fontSize: 26,
                 height: 1.2,
                 letterSpacing: -0.3,
               ),

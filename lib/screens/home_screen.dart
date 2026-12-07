@@ -262,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             context,
                           ).textTheme.titleSmall?.copyWith(
                             color: textSecondaryColor(context),
-                            fontSize: 19,
+                            fontSize: AppFontSize.headlineSmall,
                             fontWeight: FontWeight.w400,
                           ),
                         ),

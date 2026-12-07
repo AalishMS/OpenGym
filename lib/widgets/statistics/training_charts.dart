@@ -460,7 +460,10 @@ class ChartReadout extends StatelessWidget {
           value,
           // A readout reads on its own, with proportional figures.
           style: AppTypography.headlineFigures(
-            fontSize: compact ? AppFontSize.headlineMedium : 30,
+            fontSize:
+                compact
+                    ? AppFontSize.headlineMedium
+                    : AppFontSize.displayMedium,
             fontWeight: FontWeight.w700,
             color: textPrimaryColor(context),
           ),

@@ -310,8 +310,10 @@ class _StrengthTrendState extends State<StrengthTrend> {
     );
   }
 
-  TextStyle _dateStyle(BuildContext context) =>
-      AppTypography.figures(fontSize: 10, color: textSecondaryColor(context));
+  TextStyle _dateStyle(BuildContext context) => AppTypography.figures(
+    fontSize: AppFontSize.labelSmall,
+    color: textSecondaryColor(context),
+  );
 
   /// The date labels to draw under the plot, as (point, left, width), newest
   /// first. A day with several workouts is named once, under its first; a

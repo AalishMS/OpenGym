@@ -839,7 +839,7 @@ class _BlockFormState extends State<_BlockForm> {
                         ],
                         onChanged: (_) => setState(() {}),
                         style: AppTypography.figures(
-                          fontSize: 34,
+                          fontSize: AppFontSize.displayLarge,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
                           color: textPrimaryColor(context),

@@ -424,8 +424,8 @@ void main() {
   });
 
   // Why a source scan: about a hundred call sites set a size, and the rule is
-  // that every one of them names a step of the scale. A literal is how the
-  // scale grew off-scale sizes (10, 19, 26, 30, 34) in the first place.
+  // that every one of them names a step of the scale. A literal is how a
+  // size drifts off the scale (a 10 or a 26 between the steps).
   test('font sizes come from AppFontSize or a text-theme role, never a '
       'number literal', () {
     final files =
@@ -444,14 +444,6 @@ void main() {
     for (final file in files) {
       for (final size in _fontSizeArguments(file.readAsStringSync())) {
         sizes++;
-        // Off the scale until they are snapped onto it.
-        if (_numberLiteral
-            .allMatches(size.expression)
-            .every(
-              (m) => const {'10', '19', '26', '30', '34'}.contains(m.group(0)),
-            )) {
-          continue;
-        }
         if (_numberLiteral.hasMatch(size.expression)) {
           offenders.add(
             '${file.path}:${size.line}: fontSize: ${size.expression}',

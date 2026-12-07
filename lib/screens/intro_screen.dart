@@ -100,7 +100,7 @@ class _IntroScreenState extends State<IntroScreen> {
                     ),
                     child: Row(
                       children: [
-                        const Expanded(child: AppWordmark(fontSize: 19)),
+                        const Expanded(child: AppWordmark()),
                         TextButton(
                           onPressed:
                               _finishing ? null : () => _finish(skipped: true),

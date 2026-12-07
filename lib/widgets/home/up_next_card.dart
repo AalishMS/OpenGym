@@ -124,9 +124,8 @@ class UpNextCard extends StatelessWidget {
             PlanTitleHero(
               tag: heroTagFor(plan),
               text: titleCase(plan.name),
-              style: textTheme.headlineLarge?.copyWith(
+              style: textTheme.displaySmall?.copyWith(
                 color: textPrimaryColor(context),
-                fontSize: 26,
                 height: 1.1,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,

@@ -374,8 +374,7 @@ class _SummaryContent extends StatelessWidget {
           header: true,
           child: Text(
             titleCase(session.planName),
-            style: textTheme.displaySmall?.copyWith(
-              fontSize: 30,
+            style: textTheme.displayMedium?.copyWith(
               height: 1.12,
               fontWeight: FontWeight.w800,
               letterSpacing: -1,

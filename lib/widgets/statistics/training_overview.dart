@@ -278,7 +278,7 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                     Text(
                       formatExactVolume(maximum, widget.weightUnit),
                       style: AppTypography.figures(
-                        fontSize: 10,
+                        fontSize: AppFontSize.labelSmall,
                         color: textSecondaryColor(context),
                       ),
                     ),
@@ -366,7 +366,8 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                                                 weeks[i].weekStart,
                                               ),
                                               style: AppTypography.figures(
-                                                fontSize: 10,
+                                                fontSize:
+                                                    AppFontSize.labelSmall,
                                                 fontWeight:
                                                     i == index
                                                         ? FontWeight.w700
