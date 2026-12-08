@@ -1526,15 +1526,30 @@ signature:
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
   an open summary on the page ground, without a card or enclosing border. The
-  date and weekly workout count lead into the plan name and block/week. Volume
-  lifted is the main figure, followed by comparison with the most recent
-  earlier session of the same plan; Duration, Sets and Reps sit below a rule
-  and wrap according to the measured text width. Compact spacing keeps a
-  typical summary on one phone screen; accessibility text and long record
-  lists remain scrollable. Personal records show the exercise, new
-  weight/reps and the weight replaced. First-time exercises are counted
-  separately. The wordmark signs the summary at the bottom. Figures show final
-  values immediately, so Share always exports accurate totals. The header's
+  date and weekly workout count lead into the plan name and block/week. One
+  line between two rules says what the workout took: duration, sets and reps,
+  each figure followed by its unit, spread across the width and wrapping for
+  large text. The main figure is a lift, not a total: the standout lift's top
+  set at readout size, in the log's own notation (`125 kg × 10`). The
+  standout is the workout's heaviest personal record, shown in the accent
+  with the weight it replaced; with no record it is the heaviest set (then
+  the most reps, then the longest hold), in primary ink with its label.
+  Volume is not shown: a tonnage total says nothing a lifter acts on. Every
+  other lift follows as a ledger in the order logged: the lift, how its top
+  set moved, and the top set, in columns as wide as their widest entry so
+  figures share a right edge. A top set is the heaviest set of the lift (the
+  least assisted), then the most reps; the longest hold for a timed
+  exercise. It is compared with the most recent earlier workout of the same
+  plan that had the lift, weight before reps (`+5 kg`, `+1 rep`); a gain is
+  in the accent, a loss in secondary ink, and no change says nothing. A lift
+  new to the split reads *First time* and is never a record; another record
+  carries a trophy and accent figures. An exercise logged twice in the
+  workout is one lift. When the columns would leave a name too little room
+  (large text, a narrow phone) each lift stacks. Compact spacing keeps a
+  six-lift summary on one phone screen; accessibility text and longer
+  workouts scroll. The wordmark signs the summary at the bottom. Figures
+  show final values immediately, so Share always exports accurate totals.
+  The header's
   Share action captures the complete summary as an opaque PNG after pending
   paint finishes, crossing to its progress in place while it works; that
   cross sits in the header, outside the image. Done returns to the log.
@@ -1906,7 +1921,7 @@ Type sizes come from one scale, `AppFontSize` in
 `labelSmall` (11px) to `displayLarge` (32px), and the text theme is built
 from it. Two steps sit above the text theme for headline readouts: `readout`
 (40px, Stats' selected value) and `readoutLarge` (52px, the workout summary's
-volume). Text takes its size from a text-theme role, or, where it can't (a
+standout lift). Text takes its size from a text-theme role, or, where it can't (a
 `figures` or `headlineFigures` style, the wordmark, a size used to measure a
 layout), from the step of that size; there are no sizes between the steps.
 A source scan in `test/theme_typography_test.dart` fails on a `fontSize:`

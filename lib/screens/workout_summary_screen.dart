@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -7,6 +8,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../models/exercise.dart';
+import '../models/set.dart' as gym;
 import '../models/workout_session.dart';
 import '../providers/settings_provider.dart';
 import '../services/exercise_catalog.dart';
@@ -24,12 +27,16 @@ import '../widgets/app_header.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/motion/state_switcher.dart';
 
-/// What a logged workout added up to: the moment after Finish.
+/// What a logged workout came to: the moment after Finish.
+///
+/// The summary leads with one lift, the workout's standout: its heaviest
+/// record, or with no record its heaviest set. Every other lift follows with
+/// its top set and how that moved since the plan last had it.
 ///
 /// The open summary is exactly what Share sends. Figures show their final
 /// values from the first frame, including when shared immediately. Records
 /// come from the same check Finish has always made (heaviest weight per
-/// exercise); a first-time exercise is counted separately from records.
+/// exercise); a first-time exercise is marked as that, never as a record.
 class WorkoutSummaryScreen extends StatefulWidget {
   final WorkoutSession session;
   final List<PRResult> records;
@@ -128,29 +135,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     final unit = context.watch<SettingsProvider?>()?.weightUnit ?? 'kg';
     final session = widget.session;
     final history = _history;
-    const analytics = StatisticsAnalyticsService();
-    final stats = analytics.sessionStatistics(session);
-    final previous = history
-        .where(
-          (other) =>
-              other.id != session.id &&
-              other.deletedAt == null &&
-              other.isCompleted &&
-              other.planId != null &&
-              other.planId == session.planId &&
-              other.date.isBefore(session.date),
-        )
-        .fold<WorkoutSession?>(
-          null,
-          (latest, other) =>
-              latest == null || other.date.isAfter(latest.date)
-                  ? other
-                  : latest,
-        );
-    final previousVolume =
-        previous == null
-            ? null
-            : analytics.sessionStatistics(previous).volumeLoad;
+    final stats = const StatisticsAnalyticsService().sessionStatistics(session);
     final weekStart = startOfWeek(
       session.date,
       firstDay: SettingsProvider.weekStartOf(context),
@@ -174,32 +159,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
             )
             .length +
         1;
-
-    // Zero added weight can be a performed bodyweight exercise. First logs
-    // depend on exercise identity and performed sets, not a positive weight PR.
-    final previousExercises = {
-      for (final other in history)
-        if (other.id != session.id &&
-            other.deletedAt == null &&
-            other.isCompleted &&
-            other.splitId == session.splitId)
-          for (final exercise in other.exercises)
-            if (exercise.sets.any((set) => set.reps > 0))
-              ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
-    };
-    final loggedExercises = {
-      for (final exercise in session.exercises)
-        if (exercise.sets.any((set) => set.reps > 0))
-          ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
-    };
-    final realRecords = [
-      for (final record in widget.records)
-        if (previousExercises.contains(
-          ExerciseCatalog.identity(record.exerciseName, record.exerciseId),
-        ))
-          record,
-    ];
-    final firstLogs = loggedExercises.difference(previousExercises).length;
+    final lifts = _liftsOf(session, history, widget.records);
+    final standout = _standoutOf(lifts);
 
     return Scaffold(
       backgroundColor: backgroundColor(context),
@@ -257,13 +218,14 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     ),
                     child: _SummaryContent(
                       session: session,
-                      volumeLoad: stats.volumeLoad,
                       totalSets: stats.totalSets,
                       totalReps: stats.totalReps,
-                      previousVolume: previousVolume,
                       workoutOfWeek: thisWeek,
-                      records: realRecords,
-                      firstLogs: firstLogs,
+                      standout: standout,
+                      others: [
+                        for (final lift in lifts)
+                          if (!identical(lift, standout)) lift,
+                      ],
                       unit: unit,
                     ),
                   ),
@@ -309,28 +271,290 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   }
 }
 
-/// A training result on the page ground: the workout leads, volume carries
-/// the emphasis, and supporting figures and records stay open and readable.
+/// One exercise of the logged workout, as the summary shows it. An exercise
+/// logged twice in the workout is one lift.
+class _Lift {
+  final String name;
+  final bool timed;
+
+  /// The lift's top set: the longest hold of a timed exercise, otherwise the
+  /// heaviest set (the least assisted), then the one with the most reps. A
+  /// record's own set when the lift set one.
+  final double weight;
+  final int reps;
+
+  /// The heaviest-weight record this workout set on the lift.
+  final PRResult? record;
+
+  /// Never performed in this split before this workout.
+  final bool firstTime;
+
+  /// The top set of the most recent earlier workout of the same plan that had
+  /// this lift.
+  final gym.Set? previous;
+
+  const _Lift({
+    required this.name,
+    required this.timed,
+    required this.weight,
+    required this.reps,
+    required this.record,
+    required this.firstTime,
+    required this.previous,
+  });
+
+  /// The top set in the log's notation: `80 kg × 5`, `12 reps`, `45 s`.
+  String figure(String unit) =>
+      formatSetSummary(weight, reps, unit, timed: timed);
+
+  /// [figure] for a screen reader, which reads `×` as a symbol.
+  String spoken(String unit) {
+    if (timed) {
+      final hold = formatHoldTimeSpoken(reps);
+      return weight > 0
+          ? '${formatAnalyticsWeight(weight, unit)}, $hold'
+          : hold;
+    }
+    return weight > 0
+        ? '${formatAnalyticsWeight(weight, unit)} for ${formatRepCount(reps)}'
+        : figure(unit);
+  }
+
+  /// How the top set moved since [previous], or null when there is nothing
+  /// to compare or nothing changed. Weight decides before reps do.
+  ({String text, bool up})? change(String unit) {
+    final before = previous;
+    if (before == null) return null;
+    if (timed) {
+      final seconds = reps - before.reps;
+      if (seconds == 0) return null;
+      return (
+        text: formatSignedChange(seconds, (v) => formatHoldTime(v.round())),
+        up: seconds > 0,
+      );
+    }
+    final moved = weight - before.weight;
+    if (moved != 0) {
+      // Neither set was loaded, so the change is in the assistance.
+      if (weight <= 0 && before.weight <= 0) {
+        return (
+          text:
+              '${formatAnalyticsWeight(moved.abs(), unit)} '
+              '${moved > 0 ? 'less' : 'more'} assist',
+          up: moved > 0,
+        );
+      }
+      final text = formatSignedChange(
+        moved,
+        (v) => formatAnalyticsWeight(v, unit),
+      );
+      // A difference too small to show (a pound rounded on entry) is the
+      // same weight: the reps decide.
+      if (text.startsWith('+') || text.startsWith('−')) {
+        return (text: text, up: moved > 0);
+      }
+    }
+    final more = reps - before.reps;
+    if (more == 0) return null;
+    return (
+      text: formatSignedChange(more, (v) => formatRepCount(v.round())),
+      up: more > 0,
+    );
+  }
+
+  /// What the top set is the workout's best at, when it leads the summary
+  /// without a record.
+  String get standoutLabel =>
+      timed
+          ? 'Longest hold'
+          : weight > 0
+          ? 'Heaviest set'
+          : weight == 0
+          ? 'Most reps'
+          : 'Least assistance';
+
+  /// Records lead, then loaded lifts, bodyweight, assisted and holds.
+  int get _rank =>
+      record != null
+          ? 4
+          : timed
+          ? 0
+          : weight > 0
+          ? 3
+          : weight == 0
+          ? 2
+          : 1;
+}
+
+/// Whether one set outdoes another: a longer hold for a timed exercise,
+/// otherwise more weight (less assistance), then more reps.
+bool _outdoes(
+  double weight,
+  int reps,
+  double otherWeight,
+  int otherReps, {
+  required bool timed,
+}) =>
+    timed
+        ? reps > otherReps || (reps == otherReps && weight > otherWeight)
+        : weight > otherWeight || (weight == otherWeight && reps > otherReps);
+
+gym.Set _topSet(Iterable<gym.Set> sets, {required bool timed}) => sets.reduce(
+  (best, set) =>
+      _outdoes(set.weight, set.reps, best.weight, best.reps, timed: timed)
+          ? set
+          : best,
+);
+
+/// The lifts [session] performed, in the order it logged them.
+///
+/// [history] is the split's completed workouts. A record counts only for a
+/// lift the split had before: zero added weight can be a performed bodyweight
+/// exercise, so a first log depends on exercise identity and performed sets,
+/// not on a positive weight.
+List<_Lift> _liftsOf(
+  WorkoutSession session,
+  List<WorkoutSession> history,
+  List<PRResult> records,
+) {
+  String identityOf(Exercise exercise) =>
+      ExerciseCatalog.identity(exercise.name, exercise.exerciseId);
+  Iterable<gym.Set> performedIn(Exercise exercise) =>
+      exercise.sets.where((set) => set.reps > 0);
+
+  final earlier = [
+    for (final other in history)
+      if (other.id != session.id &&
+          other.deletedAt == null &&
+          other.isCompleted &&
+          other.splitId == session.splitId)
+        other,
+  ];
+  final known = {
+    for (final other in earlier)
+      for (final exercise in other.exercises)
+        if (performedIn(exercise).isNotEmpty) identityOf(exercise),
+  };
+  // Newest first: the comparison is with the last time this plan had the lift.
+  final samePlan = [
+    for (final other in earlier)
+      if (other.planId != null &&
+          other.planId == session.planId &&
+          other.date.isBefore(session.date))
+        other,
+  ]..sort((a, b) => b.date.compareTo(a.date));
+  final recordOf = {
+    for (final record in records)
+      ExerciseCatalog.identity(record.exerciseName, record.exerciseId): record,
+  };
+
+  final performed = <String, (Exercise, List<gym.Set>)>{};
+  for (final exercise in session.exercises) {
+    final sets = performedIn(exercise);
+    if (sets.isEmpty) continue;
+    performed
+        .putIfAbsent(identityOf(exercise), () => (exercise, []))
+        .$2
+        .addAll(sets);
+  }
+
+  final lifts = <_Lift>[];
+  for (final MapEntry(key: identity, value: (exercise, sets))
+      in performed.entries) {
+    final timed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
+    final firstTime = !known.contains(identity);
+    final record = firstTime ? null : recordOf[identity];
+    final top = _topSet(sets, timed: timed);
+    gym.Set? previous;
+    for (final other in samePlan) {
+      final sets = [
+        for (final exercise in other.exercises)
+          if (identityOf(exercise) == identity) ...performedIn(exercise),
+      ];
+      if (sets.isEmpty) continue;
+      previous = _topSet(sets, timed: timed);
+      break;
+    }
+    lifts.add(
+      _Lift(
+        name: exercise.name,
+        timed: timed,
+        weight: record?.newPR ?? top.weight,
+        reps: record?.reps ?? top.reps,
+        record: record,
+        firstTime: firstTime,
+        previous: previous,
+      ),
+    );
+  }
+  return lifts;
+}
+
+/// The lift the summary leads with: the heaviest record, or with no record
+/// the heaviest set, then the most reps, then the longest hold. The first
+/// logged wins a tie.
+_Lift? _standoutOf(List<_Lift> lifts) {
+  _Lift? best;
+  for (final lift in lifts) {
+    if (best == null ||
+        lift._rank > best._rank ||
+        (lift._rank == best._rank &&
+            _outdoes(
+              lift.weight,
+              lift.reps,
+              best.weight,
+              best.reps,
+              timed: lift.timed,
+            ))) {
+      best = lift;
+    }
+  }
+  return best;
+}
+
+final RegExp _number = RegExp(r'\d[\d.,:]*');
+
+/// [text] with its numbers in [figure] and the units, words and signs between
+/// them in [unit]: `125 kg × 10` reads as two figures joined by notation.
+List<InlineSpan> _figureSpans(
+  String text, {
+  required TextStyle figure,
+  required TextStyle unit,
+}) {
+  final spans = <InlineSpan>[];
+  var at = 0;
+  for (final match in _number.allMatches(text)) {
+    if (match.start > at) {
+      spans.add(TextSpan(text: text.substring(at, match.start), style: unit));
+    }
+    spans.add(TextSpan(text: match[0], style: figure));
+    at = match.end;
+  }
+  if (at < text.length) {
+    spans.add(TextSpan(text: text.substring(at), style: unit));
+  }
+  return spans;
+}
+
+/// A training result on the page ground: the workout and what it took, the
+/// standout lift carrying the emphasis, and every other lift open and
+/// readable below it.
 class _SummaryContent extends StatelessWidget {
   final WorkoutSession session;
-  final double volumeLoad;
   final int totalSets;
   final int totalReps;
-  final double? previousVolume;
   final int workoutOfWeek;
-  final List<PRResult> records;
-  final int firstLogs;
+  final _Lift? standout;
+  final List<_Lift> others;
   final String unit;
 
   const _SummaryContent({
     required this.session,
-    required this.volumeLoad,
     required this.totalSets,
     required this.totalReps,
-    required this.previousVolume,
     required this.workoutOfWeek,
-    required this.records,
-    required this.firstLogs,
+    required this.standout,
+    required this.others,
     required this.unit,
   });
 
@@ -339,17 +563,7 @@ class _SummaryContent extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final secondary = textSecondaryColor(context);
     final duration = knownDurationSeconds(session.durationSeconds);
-    final change =
-        previousVolume == null || previousVolume! <= 0 || totalSets == 0
-            ? null
-            : (volumeLoad - previousVolume!) / previousVolume! * 100;
-    final metrics = <(String, String)>[
-      if (duration != null) ('Duration', formatStatisticsDuration(duration)),
-      ('Sets', '$totalSets'),
-      ('Reps', '$totalReps'),
-    ];
-    final volume = formatVolumeLoad(volumeLoad, unit);
-    final unitAt = volume.lastIndexOf(' ');
+    final standout = this.standout;
     return Column(
       key: const ValueKey('workout-summary-content'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,213 +601,431 @@ class _SummaryContent extends StatelessWidget {
           style: textTheme.bodyMedium?.copyWith(color: secondary),
         ),
         const SizedBox(height: AppSpacing.lg),
-        Text(
-          'Volume lifted',
-          style: textTheme.bodyMedium?.copyWith(color: secondary),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Semantics(
-          label: 'Volume: $volume',
-          excludeSemantics: true,
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: volume.substring(0, unitAt)),
-                TextSpan(
-                  text: volume.substring(unitAt),
-                  style: AppTypography.headlineFigures(
-                    fontSize: AppFontSize.displaySmall,
-                    fontWeight: FontWeight.w500,
-                    color: secondary,
-                  ),
-                ),
-              ],
-            ),
-            style: AppTypography.headlineFigures(
-              fontSize: AppFontSize.readoutLarge,
-              height: 1.05,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -2,
-              color: textPrimaryColor(context),
-            ),
-          ),
-        ),
-        if (change != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              Text(
-                formatSignedChange(change, (v) => '${v.round()}%'),
-                style: AppTypography.figures(
-                  fontSize: AppFontSize.labelLarge,
-                  fontWeight: FontWeight.w700,
-                  color:
-                      change > 0
-                          ? accentColor(context)
-                          : textPrimaryColor(context),
-                ),
-              ),
-              Text('volume vs previous workout', style: textTheme.bodySmall),
-            ],
-          ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
         Divider(height: 1, color: hairlineColor(context)),
-        const SizedBox(height: AppSpacing.lg),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            // Measure the actual type so ordinary phone scaling retains
-            // columns and long durations or accessibility text wrap naturally.
-            var minimumWidth = 0.0;
-            for (final (label, value) in metrics) {
-              for (final (text, style) in [
-                (label, textTheme.bodySmall!),
-                (value, _SummaryMetric.valueStyle(context)),
-              ]) {
-                final painter = TextPainter(
-                  text: TextSpan(text: text, style: style),
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                  maxLines: 1,
-                )..layout();
-                if (painter.width > minimumWidth) minimumWidth = painter.width;
-                painter.dispose();
-              }
-            }
-            final columns = ((constraints.maxWidth + AppSpacing.lg) /
-                    (minimumWidth + AppSpacing.lg))
-                .floor()
-                .clamp(1, metrics.length);
-            final width =
-                (constraints.maxWidth - AppSpacing.lg * (columns - 1)) /
-                columns;
-            return Wrap(
-              spacing: AppSpacing.lg,
-              runSpacing: AppSpacing.xl,
-              children: [
-                for (final (label, value) in metrics)
-                  SizedBox(
-                    width: width,
-                    child: _SummaryMetric(label: label, value: value),
-                  ),
-              ],
-            );
-          },
-        ),
-        if (records.isNotEmpty || firstLogs > 0) ...[
-          const SizedBox(height: AppSpacing.lg),
-          Divider(height: 1, color: hairlineColor(context)),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-        if (records.isNotEmpty) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: AppSpacing.md),
+        // What the workout took, on one line between two rules. The line
+        // spreads to both edges and wraps when large text needs it to.
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.xl,
+            runSpacing: AppSpacing.sm,
             children: [
-              Icon(LucideIcons.trophy, size: 20, color: accentColor(context)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  records.length == 1
-                      ? 'Personal record'
-                      : '${records.length} personal records',
-                  style: textTheme.titleMedium,
+              if (duration != null)
+                _SummaryFact(
+                  label: 'Duration',
+                  value: formatStatisticsDuration(duration),
                 ),
+              _SummaryFact(
+                label: 'Sets',
+                value: '$totalSets',
+                unit: totalSets == 1 ? 'set' : 'sets',
+              ),
+              _SummaryFact(
+                label: 'Reps',
+                value: '$totalReps',
+                unit: totalReps == 1 ? 'rep' : 'reps',
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          for (final record in records) _RecordRow(record: record, unit: unit),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Divider(height: 1, color: hairlineColor(context)),
+        if (standout != null) ...[
+          const SizedBox(height: AppSpacing.xl),
+          _StandoutLift(lift: standout, unit: unit),
         ],
-        if (firstLogs > 0) ...[
-          Text(
-            firstLogs == 1
-                ? '1 exercise logged for the first time'
-                : '$firstLogs exercises logged for the first time',
-            style: textTheme.bodySmall,
-          ),
+        if (others.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xl),
+          _OtherLifts(lifts: others, unit: unit),
         ],
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.xl),
         const AppWordmark(fontSize: AppFontSize.labelLarge),
       ],
     );
   }
 }
 
-class _SummaryMetric extends StatelessWidget {
+/// One fact about the workout: `2h 23m`, `19 sets`. The unit follows the
+/// figure, so the line needs no labels; [label] names it for a screen reader.
+class _SummaryFact extends StatelessWidget {
   final String label;
   final String value;
 
-  const _SummaryMetric({required this.label, required this.value});
+  /// The noun after a bare count. A duration carries its own units.
+  final String? unit;
 
-  static TextStyle valueStyle(BuildContext context) =>
-      AppTypography.headlineFigures(
-        fontSize: AppFontSize.headlineLarge,
-        height: 1.2,
-        fontWeight: FontWeight.w600,
-        color: textPrimaryColor(context),
-      );
+  const _SummaryFact({required this.label, required this.value, this.unit});
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: '$label: $value',
     excludeSemantics: true,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: AppSpacing.sm),
-        Text(value, style: valueStyle(context)),
-      ],
+    child: Text.rich(
+      TextSpan(
+        children: _figureSpans(
+          unit == null ? value : '$value $unit',
+          figure: AppTypography.headlineFigures(
+            fontSize: AppFontSize.headlineSmall,
+            fontWeight: FontWeight.w700,
+            color: textPrimaryColor(context),
+          ),
+          unit: AppTypography.headlineFigures(
+            fontSize: AppFontSize.bodyMedium,
+            fontWeight: FontWeight.w500,
+            color: textSecondaryColor(context),
+          ),
+        ),
+      ),
     ),
   );
 }
 
-class _RecordRow extends StatelessWidget {
-  final PRResult record;
+/// The lift the summary leads with, its top set at readout size.
+class _StandoutLift extends StatelessWidget {
+  final _Lift lift;
   final String unit;
 
-  const _RecordRow({required this.record, required this.unit});
+  const _StandoutLift({required this.lift, required this.unit});
 
   @override
   Widget build(BuildContext context) {
-    final value = formatAnalyticsWeight(record.newPR, unit);
-    final was = formatAnalyticsWeight(record.previousPR, unit);
+    final textTheme = Theme.of(context).textTheme;
+    final secondary = textSecondaryColor(context);
+    final record = lift.record;
+    final change = lift.change(unit);
+    final was =
+        record == null ? null : formatAnalyticsWeight(record.previousPR, unit);
+    final spoken = [
+      '${lift.name}: ${lift.spoken(unit)}',
+      if (record != null)
+        'personal record, was $was'
+      else ...[
+        lift.standoutLabel.toLowerCase(),
+        if (change != null)
+          '${change.text} vs last time'
+        else if (lift.firstTime)
+          'first time',
+      ],
+    ].join(', ');
     return Semantics(
-      label:
-          '${record.exerciseName}: $value for ${record.reps} ${record.reps == 1 ? 'rep' : 'reps'}, was $was',
+      label: spoken,
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              record.exerciseName,
-              style: Theme.of(context).textTheme.bodyMedium,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(lift.name, style: textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text.rich(
+            TextSpan(
+              children: _figureSpans(
+                lift.figure(unit),
+                figure: AppTypography.headlineFigures(
+                  fontSize: AppFontSize.readoutLarge,
+                  height: 1.05,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -2,
+                  // The accent is the record's alone.
+                  color:
+                      record != null
+                          ? accentColor(context)
+                          : textPrimaryColor(context),
+                ),
+                unit: AppTypography.headlineFigures(
+                  fontSize: AppFontSize.displaySmall,
+                  fontWeight: FontWeight.w500,
+                  color: secondary,
+                ),
+              ),
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+            style: AppTypography.headlineFigures(
+              fontSize: AppFontSize.readoutLarge,
+              height: 1.05,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (record != null) ...[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.trophy,
+                      size: 18,
+                      color: accentColor(context),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        'Personal record',
+                        style: textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
+                ),
+                Text('was $was', style: textTheme.bodySmall),
+              ] else ...[
                 Text(
-                  '$value × ${record.reps}',
-                  style: AppTypography.headlineFigures(
-                    fontSize: AppFontSize.headlineMedium,
-                    fontWeight: FontWeight.w700,
-                    color: accentColor(context),
+                  lift.standoutLabel,
+                  style: textTheme.bodyMedium?.copyWith(color: secondary),
+                ),
+                if (change != null)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: change.text,
+                          style: AppTypography.figures(
+                            fontSize: AppFontSize.labelLarge,
+                            fontWeight: FontWeight.w700,
+                            color:
+                                change.up
+                                    ? accentColor(context)
+                                    : textPrimaryColor(context),
+                          ),
+                        ),
+                        const TextSpan(text: ' vs last time'),
+                      ],
+                    ),
+                    style: textTheme.bodySmall,
+                  )
+                else if (lift.firstTime)
+                  Text('First time', style: textTheme.bodySmall),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Every lift but the standout, as a ledger: the lift, how its top set moved
+/// since the plan last had it, and the top set.
+///
+/// The two right-hand columns take the width of their widest entry, measured
+/// from the actual type, so figures line up on the right edge and the name
+/// keeps the rest. When that leaves a name too little room (large text, a
+/// narrow phone) each lift stacks instead.
+class _OtherLifts extends StatelessWidget {
+  final List<_Lift> lifts;
+  final String unit;
+
+  const _OtherLifts({required this.lifts, required this.unit});
+
+  static const String _since = 'vs last time';
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final header = textTheme.bodySmall!;
+    final nameStyle = textTheme.bodyMedium!;
+    TextStyle figureStyle(_Lift lift) => AppTypography.figures(
+      fontSize: AppFontSize.bodyMedium,
+      fontWeight: FontWeight.w600,
+      color:
+          lift.record != null
+              ? accentColor(context)
+              : textPrimaryColor(context),
+    );
+    TextStyle noteStyle({required bool up}) => AppTypography.figures(
+      fontSize: AppFontSize.bodySmall,
+      fontWeight: FontWeight.w600,
+      color: up ? accentColor(context) : textSecondaryColor(context),
+    );
+    // What a Text paints with: its own style over the inherited one, whose
+    // letter spacing would otherwise be missing from the measurement.
+    final inherited = DefaultTextStyle.of(context).style;
+    double widest(Iterable<String> texts, TextStyle style) {
+      var width = 0.0;
+      for (final text in texts) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: inherited.merge(style)),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        if (painter.width > width) width = painter.width;
+        painter.dispose();
+      }
+      // A whole pixel of slack, so a measured entry never wraps in its cell.
+      return width.ceilToDouble() + 1;
+    }
+
+    final changes = [for (final lift in lifts) lift.change(unit)];
+    final notes = [
+      for (final (index, lift) in lifts.indexed)
+        changes[index]?.text ?? (lift.firstTime ? 'First time' : null),
+    ];
+    final hasNotes = notes.any((note) => note != null);
+
+    Widget name(_Lift lift) => Text.rich(
+      TextSpan(
+        text: lift.name,
+        children: [
+          if (lift.record != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(left: AppSpacing.sm),
+                child: Icon(
+                  LucideIcons.trophy,
+                  size: 16,
+                  color: accentColor(context),
+                ),
+              ),
+            ),
+        ],
+      ),
+      style: nameStyle,
+    );
+
+    String spoken(int index) {
+      final lift = lifts[index];
+      final record = lift.record;
+      return [
+        '${lift.name}: ${lift.spoken(unit)}',
+        if (record != null)
+          'personal record, was '
+              '${formatAnalyticsWeight(record.previousPR, unit)}',
+        if (changes[index] != null)
+          '${changes[index]!.text} $_since'
+        else if (lift.firstTime)
+          'first time',
+      ].join(', ');
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final figureWidth = widest([
+          'Top set',
+          for (final lift in lifts) lift.figure(unit),
+        ], figureStyle(lifts.first));
+        final noteWidth =
+            hasNotes
+                ? math.max(
+                  widest([_since], header),
+                  widest(notes.nonNulls, noteStyle(up: true)),
+                )
+                : 0.0;
+        final nameWidth =
+            constraints.maxWidth -
+            figureWidth -
+            AppSpacing.md -
+            (hasNotes ? noteWidth + AppSpacing.md : 0);
+        final columns = nameWidth >= scaler.scale(AppFontSize.bodyMedium) * 7;
+
+        if (!columns) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Other lifts', style: header),
+              const SizedBox(height: AppSpacing.xs),
+              for (final (index, lift) in lifts.indexed)
+                Semantics(
+                  label: spoken(index),
+                  excludeSemantics: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        name(lift),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Wrap(
+                          spacing: AppSpacing.md,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(lift.figure(unit), style: figureStyle(lift)),
+                            if (notes[index] != null)
+                              Text(
+                                changes[index] == null
+                                    ? notes[index]!
+                                    : '${notes[index]} $_since',
+                                style: noteStyle(
+                                  up: changes[index]?.up ?? false,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                Text('was $was', style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
+            ],
+          );
+        }
+
+        Widget row({
+          required Widget lead,
+          required Widget? note,
+          required Widget figure,
+        }) => Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: lead),
+            if (hasNotes) ...[
+              const SizedBox(width: AppSpacing.md),
+              SizedBox(width: noteWidth, child: note),
+            ],
+            const SizedBox(width: AppSpacing.md),
+            SizedBox(width: figureWidth, child: figure),
           ],
-        ),
-      ),
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // The column heads say what the rows leave unsaid; a screen
+            // reader hears it in each row instead.
+            ExcludeSemantics(
+              child: row(
+                lead: Text('Other lifts', style: header),
+                note: Text(_since, textAlign: TextAlign.end, style: header),
+                figure: Text(
+                  'Top set',
+                  textAlign: TextAlign.end,
+                  style: header,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            for (final (index, lift) in lifts.indexed)
+              Semantics(
+                label: spoken(index),
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: row(
+                    lead: name(lift),
+                    note:
+                        notes[index] == null
+                            ? null
+                            : Text(
+                              notes[index]!,
+                              textAlign: TextAlign.end,
+                              style: noteStyle(up: changes[index]?.up ?? false),
+                            ),
+                    figure: Text(
+                      lift.figure(unit),
+                      textAlign: TextAlign.end,
+                      style: figureStyle(lift),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
