@@ -181,8 +181,10 @@ class _Segment extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: SegmentTrack.height),
           child: Padding(
+            // Narrow sides leave a long label room in a quarter of a phone's
+            // width: Stats' "Workouts" in a 360dp-wide track.
             padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
+              horizontal: AppSpacing.xs,
               vertical: AppSpacing.sm,
             ),
             child: Center(
