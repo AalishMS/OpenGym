@@ -118,14 +118,18 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settle = AppMotion.of(context, AppMotion.quick);
+    final action = selected ? null : onTap;
     return Semantics(
       button: true,
       selected: selected,
       label: label,
+      // Excluding the InkWell's own node drops its tap action too, so the
+      // pill offers it here.
+      onTap: action,
       excludeSemantics: true,
       // The visible pill is compact; the tap target keeps the full 48px.
       child: InkWell(
-        onTap: selected ? null : onTap,
+        onTap: action,
         borderRadius: AppRadius.chip,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),

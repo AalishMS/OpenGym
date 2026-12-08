@@ -91,6 +91,9 @@ class _PlanRow extends StatelessWidget {
         ...details,
         stat.lastTrained == null ? last : 'Last trained ${last.toLowerCase()}',
       ]),
+      // Excluding the InkWell's own node drops its tap action too, so the
+      // row offers it here.
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,

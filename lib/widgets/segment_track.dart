@@ -159,14 +159,18 @@ class _Segment extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink =
         selected ? textPrimaryColor(context) : textSecondaryColor(context);
+    final action = selected ? null : onTap;
     return Semantics(
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
       label: semanticLabel,
+      // Excluding the InkWell's own node drops its tap action too, so the
+      // segment offers it here.
+      onTap: action,
       excludeSemantics: true,
       child: InkWell(
-        onTap: selected ? null : onTap,
+        onTap: action,
         borderRadius: AppRadius.button,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: SegmentTrack.height),
