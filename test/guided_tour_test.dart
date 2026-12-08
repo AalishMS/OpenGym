@@ -403,6 +403,40 @@ void main() {
     }
   });
 
+  // A phone on its side leaves only a short strip above or below the target.
+  // The card must keep its controls whole rather than squeeze into the strip.
+  for (final (size, textScale) in [
+    (const Size(740, 360), 1.3),
+    (const Size(844, 390), 2.0),
+    (const Size(740, 360), 2.0),
+  ]) {
+    testWidgets('landscape phone keeps the whole card on screen at $size and '
+        '${textScale}x text', (tester) async {
+      setSize(tester, size);
+      await tester.pumpWidget(host(textScale: textScale));
+      await tester.pumpAndSettle();
+      for (final forwardLabel in ['Next', 'Done']) {
+        if (forwardLabel == 'Done') await next(tester);
+        expect(tester.takeException(), isNull);
+        final bubble = bubbleRect(tester);
+        final forward = tester.getRect(
+          find.widgetWithText(ElevatedButton, forwardLabel),
+        );
+        expect(
+          (Offset.zero & size).intersect(bubble),
+          bubble,
+          reason: 'The card $bubble must fit the screen',
+        );
+        expect(
+          bubble.intersect(forward),
+          forward,
+          reason: '$forwardLabel $forward must sit inside the card $bubble',
+        );
+        expectCardColumn(tester);
+      }
+    });
+  }
+
   for (final reduceMotion in [false, true]) {
     testWidgets(
       'Next and Back retain the spotlight while measuring and move directly '

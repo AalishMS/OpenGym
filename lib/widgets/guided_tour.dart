@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
@@ -265,6 +266,29 @@ class _GuidedTourState extends State<GuidedTour>
     );
   }
 
+  /// The height of the progress bar's segments.
+  static const double _progressHeight = 3;
+
+  /// The least height the card can take and stay whole at the current text
+  /// size: the compact card below with its padding, step count, progress bar,
+  /// the first line of its title and its buttons. The rest of the copy
+  /// scrolls inside it.
+  double _minCardHeight(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle? style) =>
+        scaler.scale(style?.fontSize ?? AppFontSize.bodyMedium) *
+        (style?.height ?? 1.2);
+    return 2 * AppSpacing.lg +
+        line(textTheme.labelMedium) +
+        AppSpacing.sm +
+        _progressHeight +
+        AppSpacing.sm +
+        line(textTheme.titleLarge) +
+        AppSpacing.md +
+        math.max(kMinInteractiveDimension, line(textTheme.labelLarge));
+  }
+
   Widget _buildOverlay(BuildContext context) {
     // Keep the current copy and controls with the retained bounds, too. The
     // next card may need more room than the current target leaves available.
@@ -313,6 +337,7 @@ class _GuidedTourState extends State<GuidedTour>
               previousPosition: _fromBubblePosition,
               progress: _progress,
               safePadding: padding,
+              minCardHeight: _minCardHeight(context),
             ),
             child: Semantics(
               key: _bubbleKey,
@@ -403,7 +428,7 @@ class _GuidedTourState extends State<GuidedTour>
                                           AppMotion.quick,
                                         ),
                                         curve: AppMotion.curve,
-                                        height: 3,
+                                        height: _progressHeight,
                                         decoration: BoxDecoration(
                                           color:
                                               i <= _visibleIndex
@@ -533,11 +558,18 @@ class _SpotlightPainter extends CustomPainter {
 /// column inside the page margins, up to [maxWidth], centred. Back, Next and
 /// Done then stay under the thumb from step to step; only the card's height
 /// and its vertical place follow the target, so it never covers it.
+/// Which side of its target the card keeps to.
+enum _Placement { level, above, below }
+
 class _BubbleLayout extends SingleChildLayoutDelegate {
   final Rect? target;
   final Offset? previousPosition;
   final double progress;
   final EdgeInsets safePadding;
+
+  /// A strip above or below the target shorter than this cannot hold the
+  /// card without cutting off its buttons.
+  final double minCardHeight;
 
   static const double maxWidth = 480;
 
@@ -546,6 +578,7 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
     required this.previousPosition,
     required this.progress,
     required this.safePadding,
+    required this.minCardHeight,
   });
 
   /// The column the card lives in, the same for every step.
@@ -568,9 +601,13 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
       rect.right + AppSpacing.md <= band.left ||
       rect.left - AppSpacing.md >= band.right;
 
-  Rect _region(Size size, Rect? rect) {
+  /// The part of the column the card may fill, and the side of the target it
+  /// keeps to.
+  ({Rect region, _Placement placement}) _region(Size size, Rect? rect) {
     final band = _band(size);
-    if (rect == null || _beside(band, rect)) return band;
+    if (rect == null || _beside(band, rect)) {
+      return (region: band, placement: _Placement.level);
+    }
     final below = Rect.fromLTRB(
       band.left,
       math.min(band.bottom, rect.bottom + AppSpacing.md),
@@ -584,13 +621,29 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
       math.max(band.top, rect.top - AppSpacing.md),
     );
     // Below reads in order with the target; above only when it has more room.
-    final region = above.height > below.height ? above : below;
-    return region.height <= 0 ? band : region;
+    final placement =
+        above.height > below.height ? _Placement.above : _Placement.below;
+    final strip = placement == _Placement.above ? above : below;
+    final needed = math.min(minCardHeight, band.height);
+    if (strip.height >= needed) return (region: strip, placement: placement);
+    // Neither strip holds the card, as on a phone on its side. The roomier
+    // one grows over the target only as far as the card needs, so the card
+    // stays whole and covers as little of the target as it can.
+    final grown =
+        placement == _Placement.above
+            ? Rect.fromLTWH(band.left, band.top, band.width, needed)
+            : Rect.fromLTRB(
+              band.left,
+              band.bottom - needed,
+              band.right,
+              band.bottom,
+            );
+    return (region: grown, placement: placement);
   }
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final region = _region(constraints.biggest, target);
+    final (:region, placement: _) = _region(constraints.biggest, target);
     return BoxConstraints.tightFor(
       width: region.width,
     ).copyWith(maxHeight: region.height);
@@ -614,15 +667,16 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
   }
 
   Offset _positionForTarget(Size size, Size childSize, Rect? rect) {
-    final bounds = _region(size, rect);
+    final (region: bounds, :placement) = _region(size, rect);
+    // Next to the target, or as near to it as a strip grown over it allows.
     final wantedY =
         rect == null
             ? bounds.center.dy - childSize.height / 2
-            : bounds.top >= rect.bottom
-            ? bounds.top
-            : bounds.bottom <= rect.top
-            ? bounds.bottom - childSize.height
-            : rect.center.dy - childSize.height / 2;
+            : switch (placement) {
+              _Placement.level => rect.center.dy - childSize.height / 2,
+              _Placement.above => rect.top - AppSpacing.md - childSize.height,
+              _Placement.below => rect.bottom + AppSpacing.md,
+            };
     return Offset(
       bounds.left,
       wantedY.clamp(
@@ -637,5 +691,6 @@ class _BubbleLayout extends SingleChildLayoutDelegate {
       target != oldDelegate.target ||
       previousPosition != oldDelegate.previousPosition ||
       progress != oldDelegate.progress ||
-      safePadding != oldDelegate.safePadding;
+      safePadding != oldDelegate.safePadding ||
+      minCardHeight != oldDelegate.minCardHeight;
 }
