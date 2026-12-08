@@ -103,31 +103,37 @@ class SegmentTrack<T> extends StatelessWidget {
                   ),
                 ),
               ),
-            // Large text grows the track instead of clipping its labels.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < count; i++)
-                    Expanded(
-                      child: _Segment(
-                        key:
-                            keyPrefix == null
-                                ? null
-                                : ValueKey('$keyPrefix-${values[i]}'),
-                        label: labelFor(values[i]),
-                        semanticLabel: (semanticLabelFor ?? labelFor)(
-                          values[i],
+            // The segments' ink needs a ground of its own above the track and
+            // the thumb: on the nearest Material further up, both opaque fills
+            // would paint over the ripple, hover and focus highlight.
+            Material(
+              type: MaterialType.transparency,
+              // Large text grows the track instead of clipping its labels.
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < count; i++)
+                      Expanded(
+                        child: _Segment(
+                          key:
+                              keyPrefix == null
+                                  ? null
+                                  : ValueKey('$keyPrefix-${values[i]}'),
+                          label: labelFor(values[i]),
+                          semanticLabel: (semanticLabelFor ?? labelFor)(
+                            values[i],
+                          ),
+                          selected: i == index,
+                          style: style,
+                          duration: duration,
+                          onTap: () {
+                            if (i != index) onSelected(values[i]);
+                          },
                         ),
-                        selected: i == index,
-                        style: style,
-                        duration: duration,
-                        onTap: () {
-                          if (i != index) onSelected(values[i]);
-                        },
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
