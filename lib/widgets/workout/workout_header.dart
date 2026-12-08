@@ -47,7 +47,7 @@ class WorkoutPlanTitle extends StatelessWidget {
         Flexible(
           child: PlanTitleHero(
             tag: heroTag,
-            text: plan.name,
+            text: titleCase(plan.name),
             overflow: TextOverflow.ellipsis,
             maxLines: 1,
             style: Theme.of(context).textTheme.headlineSmall!.copyWith(
@@ -252,7 +252,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
       tabs: [
         for (var index = 0; index < plans.length; index++)
           UnderlineTabData(
-            label: plans[index].name,
+            label: titleCase(plans[index].name),
             onTap:
                 index == selectedIndex
                     ? null

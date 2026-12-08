@@ -14,6 +14,13 @@ import 'motion/press_scale.dart';
 /// A raised card with [onTap] or [onLongPress] gives slightly under the
 /// finger ([PressScale]) as well as taking the ink; a plain row ([raised]
 /// false) takes only the ink, as list rows do.
+///
+/// A plain row's hover is a veil laid over its content rather than ink
+/// under it. On the page, the theme's hover tint comes out the colour of the
+/// control fill, so a [PlanMarker]-style tile in the row vanished into its
+/// hovered ground; over the content, the tile darkens with the row and keeps
+/// its edge. A raised card's hover stays ink: on the lighter surface the
+/// tint never reaches the control fill.
 class RaisedCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -76,9 +83,60 @@ class RaisedCard extends StatelessWidget {
               excludeFromSemantics: pointerOnly,
               canRequestFocus: !pointerOnly,
               borderRadius: borderRadius,
-              child: child,
+              hoverColor: raised ? null : Colors.transparent,
+              child:
+                  raised
+                      ? child
+                      : _HoverVeil(
+                        color: Theme.of(context).hoverColor,
+                        borderRadius: borderRadius,
+                        child: child,
+                      ),
             ),
           ),
+    );
+  }
+}
+
+/// The hover tint of a plain row, painted over its content while a mouse is
+/// over it, so a filled tile in the row keeps its step from the ground.
+class _HoverVeil extends StatefulWidget {
+  final Color color;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  const _HoverVeil({
+    required this.color,
+    required this.borderRadius,
+    required this.child,
+  });
+
+  @override
+  State<_HoverVeil> createState() => _HoverVeilState();
+}
+
+class _HoverVeilState extends State<_HoverVeil> {
+  bool _hovered = false;
+
+  void _setHovered(bool hovered) {
+    if (hovered != _hovered) setState(() => _hovered = hovered);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      opaque: false,
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: DecoratedBox(
+        key: const ValueKey('raised-card-hover-veil'),
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          color: _hovered ? widget.color : null,
+          borderRadius: widget.borderRadius,
+        ),
+        child: widget.child,
+      ),
     );
   }
 }

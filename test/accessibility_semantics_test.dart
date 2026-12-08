@@ -8,8 +8,13 @@ import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
+import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/utils/plan_stats.dart';
+import 'package:gymapp/widgets/dashboard/plan_status_tile.dart';
+import 'package:gymapp/widgets/segment_track.dart';
+import 'package:gymapp/widgets/statistics/statistics_controls.dart';
 import 'package:gymapp/widgets/underline_tab_strip.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
@@ -243,7 +248,8 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     await pumpLog(tester);
-    final chosen = named(tester, 'Push day').firstWhere(
+    // The stored names are 'Push day' and 'Pull day'; tabs show title case.
+    final chosen = named(tester, 'Push Day').firstWhere(
       (node) =>
           node.getSemanticsData().flagsCollection.isSelected == Tristate.isTrue,
     );
@@ -251,7 +257,7 @@ void main() {
       chosen.getSemanticsData().flagsCollection.isSelected,
       Tristate.isTrue,
     );
-    final other = named(tester, 'Pull day').single.getSemanticsData();
+    final other = named(tester, 'Pull Day').single.getSemanticsData();
     expect(other.flagsCollection.isButton, isTrue);
     expect(other.flagsCollection.isSelected, Tristate.isFalse);
     expect(other.hasAction(SemanticsAction.tap), isTrue);
@@ -462,6 +468,65 @@ void main() {
     // The tab already chosen has nothing to do.
     final push = named(tester, 'Push day').single.getSemanticsData();
     expect(push.hasAction(SemanticsAction.tap), isFalse);
+    semantics.dispose();
+  });
+
+  testWidgets('a segment, a pill and a dashboard plan row act on a tap from '
+      'a screen reader', (tester) async {
+    final semantics = tester.ensureSemantics();
+    var unit = 'kg';
+    var measure = 'Volume';
+    final opened = <String?>[];
+    final plan = WorkoutPlan(id: 'push', name: 'Push day', exercises: []);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder:
+                (context, setState) => Column(
+                  children: [
+                    SegmentTrack<String>(
+                      values: const ['kg', 'lbs'],
+                      selected: unit,
+                      labelFor:
+                          (value) => value == 'kg' ? 'Kilograms' : 'Pounds',
+                      onSelected: (value) => setState(() => unit = value),
+                    ),
+                    ScrollingPills<String>(
+                      values: const ['Volume', 'Sets'],
+                      selected: measure,
+                      labelFor: (value) => value,
+                      onSelected: (value) => setState(() => measure = value),
+                      keyPrefix: 'measure',
+                    ),
+                    PlanStatusTile(
+                      stats: PlanStat.compute([plan], const []),
+                      onOpen: (stat) => opened.add(stat.plan.id),
+                    ),
+                  ],
+                ),
+          ),
+        ),
+      ),
+    );
+    // The option already chosen has nothing to do.
+    for (final chosen in ['Kilograms', 'Volume']) {
+      final data = named(tester, chosen).single.getSemanticsData();
+      expect(data.hasAction(SemanticsAction.tap), isFalse, reason: chosen);
+    }
+    for (final other in ['Pounds', 'Sets']) {
+      final data = named(tester, other).single.getSemanticsData();
+      expect(data.flagsCollection.isButton, isTrue, reason: other);
+      expect(data.hasAction(SemanticsAction.tap), isTrue, reason: other);
+    }
+    tester.semantics.tap(find.semantics.byLabel('Pounds'));
+    tester.semantics.tap(find.semantics.byLabel('Sets'));
+    tester.semantics.tap(find.semantics.byLabel(RegExp('^Workout 1 of 1')));
+    await tester.pumpAndSettle();
+    expect(unit, 'lbs');
+    expect(measure, 'Sets');
+    expect(opened, ['push']);
     semantics.dispose();
   });
 

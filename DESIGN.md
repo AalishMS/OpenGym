@@ -76,7 +76,11 @@ the start.
 
 The login screen has four modes (sign in, create account, reset email, new
 password). Sign in and create account also offer *Continue without account*,
-which opens the app on this device alone. Switching between modes crosses
+which opens the app on this device alone: a full-width secondary button
+directly under the primary one, with a quiet line saying the plans and
+workouts stay on this device and an account can be added later in Settings.
+The text links (*Forgot password?*, the mode switch) sit centred under the
+buttons. Switching between modes crosses
 the heading and its line, the primary button's label and the mode link in
 place; fields and links that come and go fold open and closed, and one on
 its way out gives up focus at once. The error or confirmation line folds open beneath the fields and, when
@@ -254,7 +258,11 @@ its catalog name: plans, workouts, history, Home and Stats show
 `ExerciseCatalog.label(name, exerciseId)`, and the stored snapshot is only the
 fallback for a movement the catalog does not know yet. The workout's exercise
 menu is Exercise note, Rename exercise, Replace exercise (drafts only), Move
-up/down, and Delete exercise last.
+up/down, and Delete exercise last. Like the block menu, the plan action sheet
+and the workout actions menu (Discard workout, or Edit date and duration and
+Delete workout), each row leads with a Lucide icon in the accent
+(`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
+takes the error colour for its icon and label.
 
 - *Rename exercise* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for
@@ -338,7 +346,10 @@ after logging all read it, so they cannot disagree.
   were 12 reps (the estimate stops rising rather than inflating), and a set of
   more than 20 reps counts for volume only (`kEpleyMaxReps`,
   `kEstimateMaxReps`). Trends, block gains and the Coach's estimates
-  use this (`estimatedOneRepMax`). **Records never use sets above 12 reps**
+  use this (`estimatedOneRepMax`). Stats shows an estimate, and a change in
+  one, to one decimal at most in either unit (`formatEstimatedWeight`), since
+  it is a calculation rather than a load on the bar; a weight that was lifted
+  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds). **Records never use sets above 12 reps**
   (`recordOneRepMax`): before long sets counted, they had no estimate, and a
   record judged over history must not change when a trend rule does. Otherwise
   a 15-rep set in an old workout would become a new estimated-1RM record
@@ -427,7 +438,10 @@ time, draft discard and another plan's completion never advance progress.
 New and duplicated plans and Coach additions visibly choose a starting slot,
 defaulting to Week 1 of the first block. The plan editor shows it as a
 *Starting week* pill under the name, and Coach as a one-line *Starts at* row.
-Both open one bottom sheet: each block is a selectable row on the sheet (not a
+A split's first plan in the editor is the exception: with no other plan, no
+logged workout and a single block, it starts at Week 1 of that block without
+the pill, so blocks and weeks wait until the user has met them. The pill and
+the row open one bottom sheet: each block is a selectable row on the sheet (not a
 tile in it), and the chosen block expands to show its weeks as pills, so block
 and week read as one decision. Pickers include intended future week
 numbers without allocating them; saving the new plan allocates/reuses only its
@@ -553,9 +567,19 @@ weeks use deterministic split/number IDs inside one Block 1, preserving gaps,
 all session IDs/values/timers, and orphan history. Explicit new structure uses
 UUID4. Empty splits receive Block 1 / Week 1; a new split's Block 1 has an
 intended length of four weeks (`kDefaultBlockWeeks`), whether it comes from a
-custom split, a first plan, or the Coach. A default split bootstrapped before
-that keeps its one-week Block 1, and both count as untouched for reuse (the
-check looks at ids, names, position and edit stamps, not at the length).
+custom split, a first plan, or the Coach. The default split's bootstrap Block 1
+is derived at one week before it has any plan, so the split's first plan raises
+it: a split still as its bootstrap left it (no plan, session or progress,
+tombstones included, and one block with no duration clock and a neutral edit
+stamp) gets its block raised to four weeks when the plan editor or the Coach
+saves into it, and to the preset's own length when a preset does
+(`TrainingBlockGraph.withInitialBlockLength`, a length
+changed on this device with its own clock, so sync sends it). The first logged
+workout then moves on to Week 2 rather than to a boundary. It is grow-only: a
+split that already had a plan keeps its one-week Block 1, and a block the user
+renamed or resized first keeps what they chose. A one-week bootstrap and a
+four-week Block 1 both count as untouched for reuse (the check looks at ids,
+names, position and edit stamps, not at the length).
 New-structure blocks get random ids, so two devices' bootstraps never merge;
 a legacy block's deterministic id merges by maximum length. Bootstrap metadata has a neutral
 edit timestamp and cannot overwrite real structure/progress edits. Late legacy
@@ -1190,7 +1214,7 @@ retry screen, because retrying would fail the same way:
 `AppShell` owns the main tab layout using an `IndexedStack` so tabs preserve
 their state; a tab that cannot be seen holds still instead of rebuilding for
 each change (`TabGate`, see Logging cost). In the phone layout, horizontal swipes across the screen select
-the adjacent destination in Home, History, Statistics Overview, Strength,
+the adjacent destination in Home, History, Statistics Overview, Lifts,
 Blocks, Records, Settings order and update the bottom navigation. Statistics
 consumes swipes between its sections before leaving for History or Settings;
 swiping in from either side opens the nearest section. Without logged workouts,
@@ -1205,6 +1229,10 @@ Android's predictive back gesture is enabled
 on Android 13+; screens that guard unsaved work still intercept it through
 `PopScope`. Starting a workout from Home's Next up card flies the plan name
 into the workout header (`PlanTitleHero`); other entry points open normally.
+
+At 900dp and wider the bottom tabs become a desktop rail with the same
+destinations under the same names and icons (Home, History, Stats,
+Settings), led by the Dashboard, so a resized window never renames a tab.
 
 The selected bottom tab is marked by a short accent rule on the top hairline as
 well as by colour and weight, so selection never rests on colour alone. When the
@@ -1260,11 +1288,12 @@ return to their entry point, including a logged workout opened from History or
 Home's trained-day shortcut. The weekly-training shortcut selects Stats, whose
 Back returns Home.
 
-The exercise picker and preset browser have internal pages. System Back steps
-from a category or selected-exercises list to muscle groups, or from preset
-details to the catalog; another Back closes the flow. Picker Done intentionally
-steps back in the same way, while Close, outside taps, and dragging the picker
-down close it directly. Preset browsing retains the goal and catalog position.
+The exercise picker and preset browser have internal pages. System Back (and
+the in-page back arrow) steps from a category or selected-exercises list to
+muscle groups, or from preset details to the catalog; another system Back
+closes the flow. Picker Done closes it from any page with everything chosen so
+far, so adding from one group is one tap on Done, as Close, outside taps, and
+dragging the picker down close it. Preset browsing retains the goal and catalog position.
 Saving, deleting, or installing blocks dismissal until success or failure.
 
 `WorkoutDestination.active(planId)`, `.week(planId, weekId)` and
@@ -1287,6 +1316,25 @@ layers close. A pending notification finish confirmation waits for an autosave
 or timer action to finish, even when no route changes. Deferred opens recheck
 that the session is still live. The observer is replaced along with the
 Navigator when the account changes.
+
+After the intro, a two-step guided tour spotlights the real UI without
+tapping anything or creating data (`GuidedTour`). Step 1 lights Home's way to
+start: both *New plan* and *Browse presets* in the empty state, or *New plan*
+under the plan list. Step 2 lights the navigation as a whole, the bottom bar
+on phones and the rail on wide layouts, and says what History, Stats and
+Settings hold. The card keeps one horizontal position and width on every step
+(the column inside the page margins, up to 480 wide, centred), so Back, Next
+and Done never move sideways; only its vertical place follows the target, and
+it never covers what it lights. The last step offers Back and Done, not Skip.
+
+The tour leaves one hint for the workout log, which teaches what can't be
+guessed from labels: tap a number to change it, hold a set to delete it, hold
+an exercise name to reorder. `TutorialPreferences` keeps it pending once the
+tour is finished or skipped (and when the intro skips the tour), and again
+after Settings → *Replay tutorial*; it defaults to off, so installs that
+predate it never see it. While pending, a draft workout shows it above the
+first exercise in the workout's notice style (`WorkoutGesturesHint`), folded
+by `Collapsible`, read in place rather than announced; *Got it* clears it.
 
 Android workout notifications use a system chronometer for elapsed time and
 retain Pause/Resume and Stop controls in the notification panel. While running,
@@ -1313,12 +1361,22 @@ Installation is an
 exclusive local mutation with compensating rollback across split, plan, and
 active-preference boxes.
 
-The Home split menu opens a responsive program browser. A segmented goal
+Interface copy keeps one vocabulary for these: a **plan** is one workout
+(*Upper A*), a **split** is the set of plans someone trains (*My Split*), and a
+**preset** is a ready-made split they can install. "Routine" is not used. Each
+preset's *Best for* value is written to read after those words and on its own
+(*Most lifters*, *Shorter, frequent sessions*).
+
+*Browse presets*, in the Home split menu and in the empty Home and dashboard,
+opens the preset browser (*Workout presets*); a preset's details install it
+with *Use this preset*. A segmented goal
 track filters the catalog, and each program card shows its workout/rest rhythm
 as accent squares beside its days and session length. Details lead with the
 program's name, a figure sheet (days, minutes per session, exercises, who it
-suits) and a labelled schedule whose training cells use the same solved plan
-tints and numbers as the foldable workout-day list and Home's plan markers.
+suits) and a labelled schedule whose training cells carry Home's plan mark
+(`PlanNumberTile`, what `PlanMarker` paints): the day's number in its solved
+plan colour on the control fill, as the foldable workout-day list does too.
+Rest cells are a quiet dash on the same fill.
 Folded days expose complete prescriptions, RIR, rest and substitutions; shared
 guidance closes the page before the user creates a copy. The catalog and a
 program's details trade places along a horizontal axis, as the exercise
@@ -1348,10 +1406,16 @@ signature:
   and the scrim separates them. Nothing sits darker than the page except a
   control's own fill, and a card is never nested in another ground.
 - Controls are fills, not outlines. Text fields, steppers, chips, segment
-  tracks, secondary buttons and keypad keys sit on the control fill. A segment
-  track (`SegmentTrack`, Settings' theme and weight unit) marks the choice with
-  a rounded accent thumb inset in the track, not a square-edged segment; a field
-  rings only for focus or an error (`RingInputBorder`). Secondary buttons are
+  tracks, secondary buttons and keypad keys sit on the control fill. The one
+  segmented control, `SegmentTrack` (Settings' theme, weight unit and week
+  start, Stats' time range and block measure, the preset browser's goal),
+  marks the choice with a single rounded thumb inset in the track that slides
+  between options, not a square-edged segment. The thumb is a neutral raised
+  out of the track (`segmentThumbGroundColor`: white with the raised shadow in
+  light mode, a raised step above the fill in dark mode), never the accent, so
+  a setting never reads like a primary button; the chosen label is primary ink
+  and semibold, the others secondary ink. A field rings only for focus or an
+  error (`RingInputBorder`). Secondary buttons are
   filled neutrals, and frequent-but-not-primary actions such as Add exercise
   use the tonal accent: the accent's quiet wash with accent ink.
 - Lines are hairlines: dividers, ledger rows, the header and tab rules, and
@@ -1369,7 +1433,9 @@ signature:
   share of the sRGB chroma available at that hue and lightness) under an
   absolute chroma cap. Darkened tones therefore don't turn dusty or brown. The wordmark uses a dedicated, more saturated `brandAccent`
   tone of the selected color; ordinary controls retain the softer accent.
-  Settings offers them as bare swatches; the chosen one gets a ring and a
+  Settings offers them as bare swatches painted in each accent's fill tone
+  (`accentFillToneFor`), the ground its buttons and bars will take, not the
+  darker ink tone; the chosen one gets a ring in the accent's ink and a
   check, which settle in together, rather than a tile behind it.
 - The `> OpenGym` wordmark serves as the main brand signature. Keep it consistent
   and give it room instead of repeating the prompt symbol elsewhere.
@@ -1389,8 +1455,9 @@ signature:
 - Back is always the same neutral arrow (`AppBackButton`) with a *Back*
   tooltip, including the steps back inside the exercise picker and preset
   browser. Header actions keep the accent. Plan colours stay on Home, so the
-  plan editor's Save and Add exercise use the accent too. The one exception
-  is History's PR count, which takes its workout's plan colour.
+  plan editor's Save and Add exercise use the accent too. Outside Home a plan
+  colour only marks which plan something belongs to: the short bar before a
+  plan's name in the workout header and on each of History's rows.
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
   single-edge hairlines, so it reads as a record and not as an editable cell.
@@ -1401,18 +1468,22 @@ signature:
 - Don't nest a ground inside a card. History is a ruled ledger, not a stack
   of cards: each month heads its workouts with a count over a strong rule,
   and each workout is a row on the page ground separated by hairlines. A row
-  is two lines of text on one grid: the workout name (`titleLarge`) across
-  the full width, then its block, week and known duration. The date is the
+  is two lines of text on one grid: the workout name (`titleLarge`, through
+  `titleCase` as Home shows it) across the full width, led by a short bar in
+  its plan's colour (the workout header's 3×20 mark; `planColorOf`, so the
+  accent for a plan with no colour or one that was deleted) on every row,
+  record or not, then its block, week and known duration. The bar is
+  decorative and left out of the row's single spoken reading. The date is the
   grid's first column and never outranks the name: the day (15px `figures`)
   sits on the name's baseline and the weekday on the details' baseline, in
   their style. At narrow widths or large text the date moves above the row. A
   second workout on the same day leaves the date out, and the rule between
   the two starts after the date column. The record mark sits at the right,
   centred on the two lines: a trophy and how many exercises set a record
-  (*2 PRs*), as ink in the workout's plan colour (`planColorOf`, already
-  solved for text contrast; the accent for a plan with no colour or one that
-  was deleted) on no ground, because most workouts in a good month carry one
-  and a filled badge on each shouted down the list. A row with no record
+  (*2 PRs*), as accent ink on no ground, because most workouts in a good
+  month carry one and a filled badge on each shouted down the list. It is
+  not the plan's colour: the bar already says which plan, and a red or
+  orange count read as a warning. A row with no record
   gives the name the full width. There is
   no volume or set count, and no exercise list: the workout itself is a tap
   away. A search that found a workout by an
@@ -1455,15 +1526,30 @@ signature:
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
   an open summary on the page ground, without a card or enclosing border. The
-  date and weekly workout count lead into the plan name and block/week. Volume
-  lifted is the main figure, followed by comparison with the most recent
-  earlier session of the same plan; Duration, Sets and Reps sit below a rule
-  and wrap according to the measured text width. Compact spacing keeps a
-  typical summary on one phone screen; accessibility text and long record
-  lists remain scrollable. Personal records show the exercise, new
-  weight/reps and the weight replaced. First-time exercises are counted
-  separately. The wordmark signs the summary at the bottom. Figures show final
-  values immediately, so Share always exports accurate totals. The header's
+  date and weekly workout count lead into the plan name and block/week. One
+  line between two rules says what the workout took: duration, sets and reps,
+  each figure followed by its unit, spread across the width and wrapping for
+  large text. The main figure is a lift, not a total: the standout lift's top
+  set at readout size, in the log's own notation (`125 kg × 10`). The
+  standout is the workout's heaviest personal record, shown in the accent
+  with the weight it replaced; with no record it is the heaviest set (then
+  the most reps, then the longest hold), in primary ink with its label.
+  Volume is not shown: a tonnage total says nothing a lifter acts on. Every
+  other lift follows as a ledger in the order logged: the lift, how its top
+  set moved, and the top set, in columns as wide as their widest entry so
+  figures share a right edge. A top set is the heaviest set of the lift (the
+  least assisted), then the most reps; the longest hold for a timed
+  exercise. It is compared with the most recent earlier workout of the same
+  plan that had the lift, weight before reps (`+5 kg`, `+1 rep`); a gain is
+  in the accent, a loss in secondary ink, and no change says nothing. A lift
+  new to the split reads *First time* and is never a record; another record
+  carries a trophy and accent figures. An exercise logged twice in the
+  workout is one lift. When the columns would leave a name too little room
+  (large text, a narrow phone) each lift stacks. Compact spacing keeps a
+  six-lift summary on one phone screen; accessibility text and longer
+  workouts scroll. The wordmark signs the summary at the bottom. Figures
+  show final values immediately, so Share always exports accurate totals.
+  The header's
   Share action captures the complete summary as an opaque PNG after pending
   paint finishes, crossing to its progress in place while it works; that
   cross sits in the header, outside the image. Done returns to the log.
@@ -1523,7 +1609,8 @@ signature:
   the page's title: a large field led by the plan's colour bar and underlined
   by a hairline, the accent while typing. The starting week (or, when editing,
   the training block) and the colour pill share one row beneath it at phone
-  width, and Save in the header is a pill. The line under the Exercises heading
+  width; a split's first plan has only the colour pill there. Save in the
+  header is a pill. The line under the Exercises heading
   follows the cards: how to change targets while any card is open, and how to
   open one while all are folded.
 - The editor moves with the app's motion tokens (`lib/theme/motion.dart`):
@@ -1620,9 +1707,9 @@ signature:
   Hive, sync rows, backups and the Coach's request and response never change.
   The unit only converts at the interface edge, and every conversion goes
   through `lib/utils/weight_units.dart`. The set table and keypad, the edit-set
-  and add-set dialogs, the History edit screen, the plan editor previews, the
-  desktop dashboard tiles and the Coach diff card show and accept the chosen
-  unit; Stats, History and the workout summary convert through
+  and add-set dialogs, the History edit screen, the plan editor previews and the
+  Coach diff card show and accept the chosen unit; Stats, History, the
+  workout summary and the desktop Dashboard convert through
   `statistics_format.dart`. The keypad steps by ±2.5/±1 in kilograms and
   ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
   are rounded only for display; retyping the figure a cell showed keeps the
@@ -1647,7 +1734,7 @@ signature:
   Upper B, Lower B): a finished four-week Hypertrophy block ending in a
   deload, then two weeks of a five-week Strength block. Today is the start of
   Strength week 3, lazily allocated, so every plan has Previous sets.
-- Stats uses four persistent views: Overview, Strength, Blocks, and Records.
+- Stats uses four persistent views: Overview, Lifts, Blocks, and Records.
   Charts and figures sit directly on the page, without a vertical feed of
   panels. Overview pairs a weekly volume timeline with the selected week's
   workout, performed-set and rep totals, then a compact training-day calendar.
@@ -1656,20 +1743,30 @@ signature:
   completed weeks. Exercise filtering applies to the plot and its totals; the
   calendar always shows all training in the active split. History browses
   horizontally, with an exact readout and accessible selection for every week.
-  Strength shows one lift at a time, with a period selector, a measure picker,
-  a selectable trend plot, change, and best in period. Its exercise picker
+  Lifts shows one lift at a time, with a period selector, a measure picker,
+  a selectable trend plot, change, and best in period. The plot spaces its
+  workouts by the time between them (`timeSpacedCenters`), so three days
+  and two weeks draw different slopes; no two points sit closer than a 48dp
+  target (scaled with text), so bunched workouts widen the scrolling plot,
+  and a break longer than the screen is held to its width. Date labels that
+  would collide are left out, the newest always kept. Its exercise picker
   opens the lift directory with sparklines in a sheet. The fixed time ranges
-  (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentedPills`;
+  (`4W`, `12W`, `6M`, `1Y`, `All`, spoken in full) use `SegmentTrack`;
   measure descriptions explain the calculation. Blocks opens on the block of
-  the latest workout. A horizontally scrollable line chart compares Volume,
-  Sets, Workouts, or Records across logged blocks in saved block order.
+  the latest workout. A horizontally scrollable bar chart compares Volume,
+  Sets, Workouts, or Records across logged blocks in saved block order: one
+  bar per block from a zero baseline under a round top guide, the selected
+  block in the accent fill and the rest in the quieter opaque step.
   Selection updates the readout and all detail below. The chart defaults to
   averages per trained week, with Block total available from the calculation
   control. A two-column totals layout replaces compressed metrics and repeated
   rate subtitles. Weekly bars reveal exact values on selection; strength gains
   expand to show their estimated-1RM endpoints. The page scrolls naturally so
   its chart, totals, weekly workload, and gains have room to breathe.
-  Sessions belong to blocks through their training week. Records keeps the
+  Sessions belong to blocks through their training week. Wherever Stats
+  names a plan (under a readout, in a record row, in a point's spoken label)
+  it passes through `titleCase`, as Home does, so one plan reads the same
+  everywhere. Records keeps the
   chronological, expandable achievements and reveals older entries on demand.
   Headline figures roll to a new value (`RollingFigure`): up when it grew,
   down when it fell, and plain under reduced motion. A view chosen with its
@@ -1678,13 +1775,21 @@ signature:
   tab or the Home shortcut shows the view without one. Charts appear with
   their screen and never grow in. The weekly bars ease to new heights when
   the exercise filter changes, and a week new to the plot grows from the
-  baseline; the Strength and Blocks lines cross to a new lift, period, measure
-  or basis rather than morphing between two different lines, while their
-  readouts and figures land at once. Picking a block or a point moves the
-  selection in place, and a selected week's bar eases its emphasis. Expanding
+  baseline; the Lifts line crosses to a new lift, period or measure, and the
+  Blocks bars to a new measure or basis, rather than morphing between two
+  different datasets, while their readouts and figures land at once. Within
+  one measure the block bars ease to new heights like the weekly bars.
+  Picking a block or a point moves the selection in place, and a selected week's bar eases its emphasis. Expanding
   gains, lifts and record tags folds open, and records revealed on demand
   arrive once. Signed changes use a true
   minus sign (`formatSignedChange`), and a change that rounds to zero has none.
+  Numbers say only what they know: volume, even an average per trained week,
+  reads to the whole unit (`formatExactVolume`), and an estimated 1RM to one
+  decimal at most. A chart's guide label is written like the figure above it
+  (`28,087 kg` over a `40,000 kg` guide, never `40 t`). The Lifts plot's axis
+  need not start at zero, so its bounds are round in the unit they are read
+  in, on the clock for holds and whole for reps (`niceAxisBounds`), and both
+  the top and the baseline are labelled.
   The four view controls remain visible while content scrolls; text can grow
   and scroll naturally on small screens. Returning to Stats resets its vertical
   offset. A lift whose sets in range are all at weight 0 falls back to its
@@ -1696,6 +1801,25 @@ signature:
   hidden tab recomputes nothing, and records are worked out once and handed to
   `blockStatistics`. See [statistics design](docs/statistics-design.md) for
   references.
+- The desktop Dashboard (900dp and wider, first in the rail) is drawn as
+  Stats and Home are at that width. Four totals (*Total workouts*, *Workouts
+  this week*, *Personal records*, *Plans*) sit on raised cards as Stats sets
+  its figures: a 22px `headlineFigures` value in primary ink over a small
+  label.
+  Below them, raised panels with sentence-case titles set like *Your plans*
+  (`DashboardPanel`): *Last workout*, with its plan, a dot-separated details
+  line, the date and how long ago, and *View workout* (or *Resume*) as the
+  one secondary button; *Activity*, which is Stats' own `WorkoutHeatmap`
+  with its summary and legend; *Recent records*, each lift's heaviest
+  weight and when it was first reached; *Your plans*, each led by its
+  `PlanMarker` and opening that plan's workout; and *Progression*, the most
+  logged lift's heaviest weight per workout in Strength's line
+  (`TrendLinePainter`) with its lowest, best and change as Stats figures.
+  Rows inside a panel are ruled by hairlines, not set on grounds; read-only
+  values have no ground and the accent stays with the action and the line.
+  Weights, volumes, dates and recency go through the shared formatters,
+  counts through `countOf`, and each row reads to a screen reader as its
+  visible words with commas for the dots.
 - Home's weekly strip gives each day a full 48dp target without gaps, so all
   seven fit a 390dp phone; each bar is a 16dp capsule centred in its target,
   so the strip reads as a chart rather than a row of tiles. A bar first
@@ -1717,7 +1841,9 @@ signature:
   that five colours stay quieter than the name); height is its only
   emphasis, so it holds when plans share a colour or have none. The bar
   shows place in the rotation, not what was trained this week: the list's
-  *Done* marks say that. The marker speaks “Workout N of M”, so the place
+  *Done* marks say that. A split of one plan has no rotation and draws no
+  bar: a lone full-width segment read as a finished progress bar. The status
+  keeps the marker's top edge. The marker speaks “Workout N of M”, so the place
   is not also written out. The plan's name has the card's full width
   beneath, over the muscle groups it trains, in the picker's order (a plan
   of only custom exercises has no such line). Exercise and set counts are
@@ -1746,6 +1872,18 @@ signature:
   earlier week than the plan would open now. Past 150% text the glyph gives
   its width to the name and details. Screen readers hear the marker as “Workout N of
   M” and the plan's name once.
+- The rows keep the page's edges, as History's do: each marker meets the left
+  edge of *Your plans*, the launcher and the rules, and the *…* button's icon
+  ends where the *Manage* label does. The press and hover shape keeps its
+  room by reaching 12dp into the page's gutter rather than by insetting the
+  content, and only the column takes taps, so every target stays 48dp.
+  *New plan*'s plus meets the same edge, its inset reaching into the gutter
+  the same way. Manage's cards are raised, so it is their edge that meets the
+  page's.
+- On a pointer, hover tints a Home plan row over its content, not under it:
+  the theme's hover tint on the page came out the colour of the control
+  fill, and the marker's tile vanished into the hovered row (`RaisedCard`
+  with `raised: false`).
 - Home's column stops at 680dp. Header, launcher, week and plans share that
   measure, each padded inside the cap, and so one left edge, so a tablet or the desktop rail centres a phone-
   and-a-half column instead of stretching Start the width of the screen. At
@@ -1753,7 +1891,12 @@ signature:
   header rather than being clipped.
 - Plan names are shown with the first letter of each word raised
   (`titleCase`) and everything else as typed, so `PPL`, `RDL focus` and
-  `(heavy week)` read `PPL`, `RDL Focus` and `(Heavy Week)`.
+  `(heavy week)` read `PPL`, `RDL Focus` and `(Heavy Week)`. That holds
+  everywhere a plan's name is displayed: Home, the workout header and plan
+  tabs, the active workout bar, the summary and its shared image, dialogs,
+  snackbars, semantics and the timer notification, and a session's
+  `planName` snapshot too. Fields, storage, sync and backups keep the name
+  as typed.
 - Familiar labels and icons make actions understandable outside a technical
   audience.
 - Pressed, focused, disabled, loading, empty, and error states should feel like
@@ -1763,10 +1906,26 @@ Broad monospaced typography, square-bracket labels, and all-uppercase copy are
 not part of the product identity. Figures that need to line up or hold their
 width (Stats numbers and chart axes, record rows, the update status, the app
 version, plan-editor rows) use `AppTypography.figures`: Manrope with tabular figures, so digits
-align without a change of typeface. JetBrains Mono (`trainingData`) remains
+align without a change of typeface. A figure read on its own, with its own label
+(Stats' headline readouts, block totals and rows of totals, Dashboard tiles, the
+workout summary, anything from about 20px up) uses
+`AppTypography.headlineFigures` instead, with proportional digits: at that size
+a tabular `1` stands apart in its side bearings, so `153 kg` read as `1 53 kg`.
+JetBrains Mono (`trainingData`) remains
 only in a few compact training-data spots outside Stats, Settings and the
 workout dialogs. The `>` symbol is reserved for the OpenGym wordmark rather
 than used as a general interface decoration.
+
+Type sizes come from one scale, `AppFontSize` in
+`lib/theme/app_typography.dart`: one step per text-theme role, from
+`labelSmall` (11px) to `displayLarge` (32px), and the text theme is built
+from it. Two steps sit above the text theme for headline readouts: `readout`
+(40px, Stats' selected value) and `readoutLarge` (52px, the workout summary's
+standout lift). Text takes its size from a text-theme role, or, where it can't (a
+`figures` or `headlineFigures` style, the wordmark, a size used to measure a
+layout), from the step of that size; there are no sizes between the steps.
+A source scan in `test/theme_typography_test.dart` fails on a `fontSize:`
+written as a number.
 
 UI code should use theme helpers from `lib/theme/app_theme.dart` instead of
 hardcoded black or white colors, and corner radii from `lib/theme/radii.dart`

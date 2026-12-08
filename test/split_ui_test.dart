@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/data/plan_colors.dart';
+import 'package:gymapp/data/workout_presets.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/split.dart' as gym;
@@ -19,6 +21,7 @@ import 'package:gymapp/screens/home_screen.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/home/plan_marker.dart';
 import 'package:gymapp/widgets/splits/split_switcher.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
@@ -206,23 +209,23 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('split-switcher-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Browse'), findsOneWidget);
+    expect(find.text('Browse presets'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('New split')).dy,
-      lessThan(tester.getTopLeft(find.text('Browse')).dy),
+      lessThan(tester.getTopLeft(find.text('Browse presets')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Browse')).dy,
+      tester.getTopLeft(find.text('Browse presets')).dy,
       lessThan(tester.getTopLeft(find.text('Manage splits')).dy),
     );
 
-    await tester.tap(find.text('Browse'));
+    await tester.tap(find.text('Browse presets'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('preset-catalog')), findsOneWidget);
     expect(find.text('Workout presets'), findsOneWidget);
     expect(find.text('Hypertrophy'), findsOneWidget);
     expect(find.text('Full-body hypertrophy'), findsOneWidget);
-    expect(find.text('New or busy lifter'), findsOneWidget);
+    expect(find.text('New or busy lifters'), findsOneWidget);
     expect(find.text('3 days  ·  55–75 min'), findsOneWidget);
     expect(find.text('Hybrid'), findsOneWidget);
     expect(find.text('HYP-FB-3'), findsNothing);
@@ -256,6 +259,40 @@ void main() {
     );
     expect(find.text('Workout days'), findsOneWidget);
     expect(find.text('Full body A'), findsOneWidget);
+    // The schedule and the day list carry Home's mark: the number in the
+    // day's plan colour on the control fill, with no tint or coloured edge.
+    final preset = workoutPresets.firstWhere((p) => p.id == 'HYP-FB-3');
+    final trainingDays = preset.scheduleSlots.whereType<int>().length;
+    final details = find.byKey(const ValueKey('preset-details-HYP-FB-3'));
+    final presetTiles = find.descendant(
+      of: details,
+      matching: find.byType(PlanNumberTile),
+    );
+    final tiles = tester.widgetList<PlanNumberTile>(presetTiles);
+    expect(tiles, hasLength(trainingDays + preset.plans.length));
+    final context = tester.element(find.text('Workout days'));
+    for (final tile in tiles) {
+      final plan = preset.plans[tile.number - 1];
+      expect(tile.color, planColorOf(kPlanColors[plan.colorSlot], context));
+    }
+    for (final box in tester.widgetList<Container>(
+      find.descendant(of: presetTiles, matching: find.byType(Container)),
+    )) {
+      final decoration = box.decoration! as BoxDecoration;
+      expect(decoration.color, controlFillColor(context));
+      expect(decoration.border, isNull);
+    }
+    // Each mark is a tile at least as wide as Home's, never a sliver the
+    // width of its digit.
+    for (var index = 0; index < tiles.length; index++) {
+      final size = tester.getSize(presetTiles.at(index));
+      expect(size.width, greaterThanOrEqualTo(40));
+      expect(size.height, greaterThanOrEqualTo(40));
+    }
+    expect(
+      find.bySemanticsLabel(RegExp('Workout 1 of ${preset.plans.length}')),
+      findsWidgets,
+    );
     // Days start folded, so the list reads as the program's shape first.
     expect(find.text('3 × 6–10'), findsNothing);
     expect(find.byKey(const ValueKey('install-preset-action')), findsOneWidget);
@@ -283,7 +320,7 @@ void main() {
       await tester.pumpWidget(harness.host(const HomeScreen(), size: size));
       await tester.tap(find.byKey(const ValueKey('split-switcher-button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse'));
+      await tester.tap(find.text('Browse presets'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Strength'));
       await tester.pumpAndSettle();
@@ -360,7 +397,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('split-switcher-button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse'));
+      await tester.tap(find.text('Browse presets'));
       await tester.pumpAndSettle();
       expect(find.text('Workout presets'), findsOneWidget);
       expect(tester.takeException(), isNull);

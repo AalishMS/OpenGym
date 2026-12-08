@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import 'app_wordmark.dart';
 import 'guided_tour.dart';
 import 'nav_selection.dart';
 
-/// Desktop sidebar navigation with the same destinations as [AppBottomNav].
+/// Desktop sidebar navigation: the Dashboard, then the same destinations as
+/// [AppBottomNav] under the same names and icons.
 class AppNavRail extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -26,13 +28,13 @@ class AppNavRail extends StatelessWidget {
 
   static const _icons = [
     LucideIcons.layoutDashboard,
-    LucideIcons.clipboardList,
+    LucideIcons.house,
     LucideIcons.history,
     LucideIcons.trendingUp,
     LucideIcons.settings2,
   ];
 
-  static const _labels = ['Dashboard', 'Plans', 'History', 'Stats', 'Settings'];
+  static const _labels = ['Dashboard', 'Home', 'History', 'Stats', 'Settings'];
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +80,7 @@ class AppNavRail extends StatelessWidget {
           unselectedLabelTextStyle: unselectedLabel,
           leading: const Padding(
             padding: EdgeInsets.fromLTRB(16, 22, 16, 22),
-            child: AppWordmark(fontSize: 15),
+            child: AppWordmark(fontSize: AppFontSize.titleMedium),
           ),
           destinations: [
             for (var i = 0; i < _labels.length; i++)

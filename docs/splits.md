@@ -19,7 +19,7 @@ The active selection is synchronized across the account on the normal sync
 cadence. Every split remains cached locally, so switching works offline.
 
 Splits work the same with no account (local-only use and the offline-only
-build): create, rename, switch, delete and install ready-made programs, up to
+build): create, rename, switch, delete and install presets, up to
 the same five. The splits have a null owner and the active one is filed under
 the `local` preference key. Signing in later adopts every live split into the
 account with everything in it; a split deleted without an account leaves the
@@ -52,8 +52,10 @@ they refuse with a message and change nothing.
 
 ## Blocks and workout progress
 
-A new workspace supplies Block 1 with an intended length of four weeks
-(`kDefaultBlockWeeks`), allocating only Week 1. Blocks and week identities are
+A new workspace's Block 1 has an intended length of four weeks
+(`kDefaultBlockWeeks`), allocating only Week 1. The default split is
+bootstrapped with a one-week Block 1 before it has any plan; its first plan
+raises that block to four weeks unless the user already renamed or resized it. Blocks and week identities are
 shared; available weeks and active progress are independent for each workout.
 A block's chosen length is its intended duration, not a request to allocate
 all weeks upfront. A four-week block starts with Week 1. Logging Push creates

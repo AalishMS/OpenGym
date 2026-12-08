@@ -284,7 +284,7 @@ void main() {
     },
   );
 
-  testWidgets('sparkline exposes rise and fall in session order', (
+  testWidgets('sparkline exposes rise and fall in workout order', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -298,11 +298,11 @@ void main() {
       ),
     );
     final node = tester.getSemantics(
-      find.bySemanticsLabel('Bench press maximum weight by session'),
+      find.bySemanticsLabel('Bench press heaviest weight by workout'),
     );
     expect(
       node.value,
-      'Oldest to newest. Session 1: 80 kilograms; Session 2: 100 kilograms; Session 3: 90 kilograms',
+      'Oldest to newest. Workout 1: 80 kilograms; Workout 2: 100 kilograms; Workout 3: 90 kilograms',
     );
     semantics.dispose();
   });

@@ -7,6 +7,7 @@ import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/split_preference.dart';
+import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/split_provider.dart';
@@ -126,6 +127,38 @@ void main() {
         expect(HiveService.getAllSessionsRaw(), isEmpty);
       },
     );
+    test('a first plan into the bootstrapped default split gets a four-week '
+        'Block 1, and a later one leaves it alone', () async {
+      final defaultId = await _seedDefault();
+      await TrainingBlockMigration().normalize(ownerId: _userId);
+      expect(HiveService.blocksForSplit(defaultId).single.plannedWeekCount, 1);
+
+      Future<void> add(String name) => const CoachApplier().apply(
+        _proposal(
+          _snapshot(splitId: defaultId),
+          plans: [
+            for (final plan in HiveService.getPlans(splitId: defaultId))
+              CoachPlan(
+                existing: plan,
+                name: plan.name,
+                exercises: [_coachSquat],
+              ),
+            CoachPlan(existing: null, name: name, exercises: [_coachSquat]),
+          ],
+        ),
+        userId: _userId,
+      );
+
+      await add('Legs');
+      final block = HiveService.blocksForSplit(defaultId).single;
+      expect(block.plannedWeekCount, kDefaultBlockWeeks);
+      expect(block.dirty, isTrue);
+
+      await add('Arms');
+      final after = HiveService.blocksForSplit(defaultId).single;
+      expect(after.plannedWeekCount, kDefaultBlockWeeks);
+      expect(after.updatedAt, block.updatedAt);
+    });
     test(
       'unavailable Coach starting week fails before writing plans',
       () async {
@@ -675,6 +708,24 @@ void main() {
       expect(split.name, 'Upper lower');
       expect(split.dirty, isTrue);
       expect(HiveService.getPlans(splitId: defaultId), hasLength(3));
+    });
+
+    test('gives a bootstrapped default split a four-week Block 1', () async {
+      final defaultId = await _seedDefault();
+      await TrainingBlockMigration().normalize(ownerId: _userId);
+      final bootstrap = HiveService.blocksForSplit(defaultId).single;
+      expect(bootstrap.plannedWeekCount, 1);
+
+      await const CoachApplier().apply(
+        _newSplitProposal(_snapshot(splitId: defaultId)),
+        userId: _userId,
+      );
+
+      final block = HiveService.blocksForSplit(defaultId).single;
+      expect(block.id, bootstrap.id);
+      expect(block.plannedWeekCount, kDefaultBlockWeeks);
+      expect(block.dirty, isTrue);
+      expect(HiveService.weeksForBlock(defaultId, block.id), hasLength(1));
     });
 
     test('the split limit blocks it unless My Split is reusable', () async {

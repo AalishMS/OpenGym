@@ -106,9 +106,16 @@ void main() {
       );
       expect(scrollable.position.maxScrollExtent, 0);
       final duration = tester.getRect(find.text('3h 49m'));
-      final sets = tester.getRect(find.text('11'));
+      final sets = tester.getRect(find.text('11 sets'));
       expect(duration.top, closeTo(sets.top, 1));
       expect(find.text('was 150 kg').hitTestable(), findsOneWidget);
+      // The other lift keeps its name, its change and its top set on one row.
+      final lift = tester.getRect(find.text('Lateral raise'));
+      final topSet = tester.getRect(find.text('10 kg × 10'));
+      expect(topSet.height, closeTo(lift.height, 1));
+      expect(topSet.center.dy, closeTo(lift.center.dy, 2));
+      expect(topSet.left, greaterThan(lift.right));
+      expect(find.text('vs last time'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });
@@ -126,6 +133,14 @@ void main() {
     await tester.ensureVisible(find.text('was 150 kg'));
     await tester.pumpAndSettle();
     expect(find.text('was 150 kg').hitTestable(), findsOneWidget);
+    // Too narrow for columns: the other lift stacks under its own name.
+    await tester.ensureVisible(find.text('10 kg × 10'));
+    await tester.pumpAndSettle();
+    expect(find.text('vs last time'), findsNothing);
+    expect(
+      tester.getRect(find.text('10 kg × 10')).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('Lateral raise')).bottom),
+    );
     expect(tester.takeException(), isNull);
   });
 }

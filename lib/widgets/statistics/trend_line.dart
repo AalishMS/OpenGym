@@ -29,7 +29,126 @@ double niceAxisCeiling(double value) {
   return (10 * magnitude).toDouble();
 }
 
-/// The shared line, wash and selection marker of the Strength and Blocks trends.
+/// How a plot's round bounds step: in decimal units (weights), whole units
+/// (reps and sets, which never land on a fraction) or clock time (seconds,
+/// which round to 15 s, 30 s and whole minutes rather than to 20 s or 50 s).
+enum AxisSteps { decimal, whole, time }
+
+/// The smallest round step at or above [target] for [steps].
+double niceAxisStep(double target, {AxisSteps steps = AxisSteps.decimal}) {
+  if (target <= 0 || !target.isFinite) {
+    return steps == AxisSteps.decimal ? 0.1 : 1;
+  }
+  if (steps == AxisSteps.time) {
+    for (final step in const [1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0]) {
+      if (step >= target * (1 - 1e-9)) return step;
+    }
+    for (final step in const [300.0, 600.0, 900.0, 1800.0, 3600.0]) {
+      if (step >= target * (1 - 1e-9)) return step;
+    }
+    return (target / 3600).ceilToDouble() * 3600;
+  }
+  final magnitude =
+      math.pow(10, (math.log(target) / math.ln10).floor()).toDouble();
+  for (final multiple in const [1.0, 2.0, 5.0, 10.0]) {
+    final step = multiple * magnitude;
+    if (step >= target * (1 - 1e-9)) {
+      return steps == AxisSteps.whole
+          ? math.max(1, step.roundToDouble())
+          : step;
+    }
+  }
+  return 10 * magnitude;
+}
+
+/// Round bounds for a plot that need not start at zero, such as a lift's
+/// trend: [low] rounded down and [high] rounded up to a multiple of one
+/// round step, picked so the data spans most of the plot across about
+/// [divisions] steps. The floor never goes below zero. Pass values in the
+/// unit they are read in, so pounds get round figures too.
+({double floor, double ceiling}) niceAxisBounds(
+  double low,
+  double high, {
+  AxisSteps steps = AxisSteps.decimal,
+  int divisions = 4,
+}) {
+  final step = niceAxisStep((high - low) / divisions, steps: steps);
+  // A relative tolerance absorbs float error such as 3 × 0.1.
+  final floor = math.max(0.0, (low / step + 1e-9).floorToDouble() * step);
+  var ceiling = (high / step - 1e-9).ceilToDouble() * step;
+  if (ceiling <= floor) ceiling = floor + step;
+  return (floor: floor, ceiling: ceiling);
+}
+
+/// Where each of [dates] (oldest first) sits along a timeline: the space
+/// between two workouts is in proportion to the time between them, so a
+/// slope means the same thing wherever it is drawn. No two centres are
+/// closer than [minGap], so every point keeps a target that wide; two
+/// workouts on one day sit [minGap] apart, in date order.
+///
+/// When everything fits [viewport] at that floor, the timeline fills it
+/// exactly. When it doesn't, the plot widens and scrolls: the usual gap
+/// between workouts takes [minGap] and the rest scale from it, with no
+/// single break wider than the viewport, so a long layoff still reads as
+/// long without a screen of empty line to scroll through. Without any time
+/// between the dates (one workout, or one day) the points share the width
+/// evenly. The first and last centres sit half of [minGap] in from the ends.
+({List<double> centers, double width}) timeSpacedCenters(
+  List<DateTime> dates, {
+  required double viewport,
+  required double minGap,
+}) {
+  final count = dates.length;
+  if (count == 0) return (centers: const <double>[], width: viewport);
+  final days = [
+    for (var i = 1; i < count; i++)
+      math.max(0.0, dates[i].difference(dates[i - 1]).inMinutes / 1440),
+  ];
+  final positive = days.where((d) => d > 0).toList()..sort();
+  if (positive.isEmpty) {
+    final pitch = math.max(minGap, viewport / count);
+    return (
+      centers: [for (var i = 0; i < count; i++) pitch * (i + 0.5)],
+      width: math.max(viewport, count * pitch),
+    );
+  }
+  // Room between the first and last centres.
+  final room = viewport - minGap;
+  double span(double perDay, double cap) => days.fold(
+    0.0,
+    (sum, d) => sum + (perDay * d).clamp(minGap, cap).toDouble(),
+  );
+  late final double perDay;
+  late final double cap;
+  if ((count - 1) * minGap <= room) {
+    cap = double.infinity;
+    // The scale at which the gaps, each at least minGap, fill the room.
+    var low = 0.0;
+    var high = room / positive.first;
+    for (var step = 0; step < 60; step++) {
+      final middle = (low + high) / 2;
+      if (span(middle, cap) > room) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+    perDay = low;
+  } else {
+    cap = math.max(minGap, viewport - minGap);
+    perDay = minGap / positive[positive.length ~/ 2];
+  }
+  final centers = <double>[minGap / 2];
+  for (final d in days) {
+    centers.add(centers.last + (perDay * d).clamp(minGap, cap).toDouble());
+  }
+  return (
+    centers: centers,
+    width: math.max(viewport, centers.last + minGap / 2),
+  );
+}
+
+/// The line, wash and selection marker of the Lifts trend.
 /// [points] are already laid out in the painter's coordinate space.
 class TrendLinePainter extends CustomPainter {
   final List<Offset> points;

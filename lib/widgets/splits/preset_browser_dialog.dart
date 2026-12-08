@@ -15,10 +15,12 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../app_button.dart';
 import '../app_header.dart';
+import '../home/plan_marker.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../motion/page_switcher.dart';
 import '../raised_card.dart';
+import '../segment_track.dart';
 import '../statistics/statistics_controls.dart';
 
 class PresetBrowserDialog extends StatefulWidget {
@@ -82,7 +84,7 @@ class _PresetBrowserDialogState extends State<PresetBrowserDialog> {
         _error =
             error is StateError
                 ? error.message
-                : 'Could not add this program. Try again.';
+                : 'Could not add this preset. Try again.';
       });
     }
   }
@@ -425,7 +427,7 @@ class _GoalSelector extends StatelessWidget {
     // maximum width in the wide dialog.
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: SegmentedPills<WorkoutPresetGoal>(
+      child: SegmentTrack<WorkoutPresetGoal>(
         values: WorkoutPresetGoal.values,
         selected: selected,
         labelFor: _goalLabel,
@@ -478,7 +480,7 @@ class _PresetCard extends StatelessWidget {
                           preset.name,
                           style: textTheme.titleMedium?.copyWith(
                             color: textPrimary,
-                            fontSize: 16,
+                            fontSize: AppFontSize.bodyLarge,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -487,7 +489,7 @@ class _PresetCard extends StatelessWidget {
                           preset.bestFit,
                           style: textTheme.bodySmall?.copyWith(
                             color: textSecondary,
-                            fontSize: 13,
+                            fontSize: AppFontSize.titleSmall,
                           ),
                         ),
                       ],
@@ -528,7 +530,7 @@ class _PresetCard extends StatelessWidget {
                         ),
                         textAlign: TextAlign.end,
                         style: AppTypography.figures(
-                          fontSize: 13,
+                          fontSize: AppFontSize.titleSmall,
                           color: textSecondary,
                         ),
                       ),
@@ -616,7 +618,6 @@ class _PresetDetails extends StatelessWidget {
               preset.name,
               style: textTheme.displaySmall?.copyWith(
                 color: textPrimaryColor(context),
-                fontSize: 26,
                 height: 1.2,
                 letterSpacing: -0.3,
               ),
@@ -626,7 +627,7 @@ class _PresetDetails extends StatelessWidget {
               preset.summary,
               style: textTheme.bodyMedium?.copyWith(
                 color: textSecondaryColor(context),
-                fontSize: 15,
+                fontSize: AppFontSize.titleMedium,
                 height: 1.5,
               ),
             ),
@@ -647,7 +648,7 @@ class _PresetDetails extends StatelessWidget {
               _sentenceCase(preset.schedule),
               style: textTheme.bodySmall?.copyWith(
                 color: textSecondaryColor(context),
-                fontSize: 13,
+                fontSize: AppFontSize.titleSmall,
                 height: 1.5,
               ),
             ),
@@ -668,7 +669,11 @@ class _PresetDetails extends StatelessWidget {
                         indent: AppSpacing.md + 40 + AppSpacing.md,
                         color: hairlineColor(context),
                       ),
-                    _DayCard(plan: preset.plans[index], number: index + 1),
+                    _DayCard(
+                      plan: preset.plans[index],
+                      number: index + 1,
+                      count: preset.plans.length,
+                    ),
                   ],
                 ],
               ),
@@ -787,7 +792,7 @@ class _SpecSheet extends StatelessWidget {
                 ),
                 style: textTheme.bodySmall?.copyWith(
                   color: textSecondaryColor(context),
-                  fontSize: 13,
+                  fontSize: AppFontSize.titleSmall,
                 ),
               ),
             ),
@@ -818,8 +823,8 @@ class _Stat extends StatelessWidget {
       value,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: AppTypography.figures(
-        fontSize: 22,
+      style: AppTypography.headlineFigures(
+        fontSize: AppFontSize.headlineLarge,
         fontWeight: FontWeight.w700,
         height: 1.15,
         color: textPrimaryColor(context),
@@ -897,8 +902,9 @@ class _SectionTitle extends StatelessWidget {
 }
 
 /// One cell per day of the rotation, labelled with its weekday (or its
-/// position in a longer rotation). Training days carry the number and colour
-/// of the workout day they run, matching the list below and Home's markers.
+/// position in a longer rotation). Training days carry the number of the
+/// workout day they run in its plan colour on the control fill, Home's mark
+/// ([PlanNumberTile]), matching the list below; rest days are a quiet dash.
 class _ScheduleStrip extends StatelessWidget {
   final WorkoutPreset preset;
 
@@ -937,7 +943,7 @@ class _ScheduleStrip extends StatelessWidget {
                           Text(
                             _weekdays[index],
                             style: AppTypography.figures(
-                              fontSize: 11,
+                              fontSize: AppFontSize.labelSmall,
                               fontWeight: FontWeight.w600,
                               color: textSecondaryColor(context),
                             ),
@@ -987,26 +993,12 @@ class _ScheduleCell extends StatelessWidget {
         ),
       );
     }
-    final planColor = _planColor(preset.plans[planIndex], context);
-    final ground = _planWash(planColor, context);
     return Tooltip(
       message: label,
-      child: Container(
+      child: PlanNumberTile(
+        color: _planColor(preset.plans[planIndex], context),
+        number: planIndex + 1,
         height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: ground,
-          border: Border(bottom: BorderSide(color: planColor, width: 3)),
-          borderRadius: AppRadius.button,
-        ),
-        child: Text(
-          '${planIndex + 1}',
-          style: AppTypography.figures(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: onColor(ground),
-          ),
-        ),
       ),
     );
   }
@@ -1018,7 +1010,14 @@ class _DayCard extends StatefulWidget {
   final WorkoutPresetPlan plan;
   final int number;
 
-  const _DayCard({required this.plan, required this.number});
+  /// How many workout days the preset holds, for the spoken `of N`.
+  final int count;
+
+  const _DayCard({
+    required this.plan,
+    required this.number,
+    required this.count,
+  });
 
   @override
   State<_DayCard> createState() => _DayCardState();
@@ -1031,8 +1030,6 @@ class _DayCardState extends State<_DayCard> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final plan = widget.plan;
-    final planColor = _planColor(plan, context);
-    final ground = _planWash(planColor, context);
     final sets = plan.exercises.fold<int>(
       0,
       (sum, exercise) => sum + exercise.seedReps.length,
@@ -1051,20 +1048,16 @@ class _DayCardState extends State<_DayCard> {
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: ground,
-                        borderRadius: AppRadius.button,
-                      ),
-                      child: Text(
-                        '${widget.number}',
-                        style: AppTypography.figures(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: onColor(ground),
+                    // Home's mark for the plan this day becomes.
+                    Semantics(
+                      label: 'Workout ${widget.number} of ${widget.count}',
+                      child: ExcludeSemantics(
+                        // A width of its own: a row gives the tile no
+                        // width to fill, and it would shrink to its digit.
+                        child: PlanNumberTile(
+                          color: _planColor(plan, context),
+                          number: widget.number,
+                          width: 40,
                         ),
                       ),
                     ),
@@ -1165,7 +1158,7 @@ class _ExercisePrescription extends StatelessWidget {
                 Text(
                   _range(exercise.prescription.replaceAll(' x ', ' × ')),
                   style: AppTypography.figures(
-                    fontSize: 14,
+                    fontSize: AppFontSize.labelLarge,
                     fontWeight: FontWeight.w700,
                     color: textPrimary,
                   ),
@@ -1229,7 +1222,7 @@ class _Guidance extends StatelessWidget {
                   child: Text(
                     '${index + 1}',
                     style: AppTypography.figures(
-                      fontSize: 13,
+                      fontSize: AppFontSize.titleSmall,
                       fontWeight: FontWeight.w700,
                       color: accentColor(context),
                     ),
@@ -1302,7 +1295,7 @@ class _InstallBar extends StatelessWidget {
                 ],
                 AppButton.primary(
                   key: const ValueKey('install-preset-action'),
-                  label: 'Use this split',
+                  label: 'Use this preset',
                   onPressed:
                       installing || blockReason != null
                           ? null
@@ -1340,10 +1333,6 @@ class _InstallBar extends StatelessWidget {
 
 Color _planColor(WorkoutPresetPlan plan, BuildContext context) =>
     planColorOf(kPlanColors[plan.colorSlot], context);
-
-/// The same opaque plan tint Home uses behind its plan markers.
-Color _planWash(Color planColor, BuildContext context) =>
-    Color.alphaBlend(planColor.withAlpha(40), surfaceColor(context));
 
 /// Rules inside and around cards are a step quieter than the theme border,
 /// which is solved to stand out as a control edge.

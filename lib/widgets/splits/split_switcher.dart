@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../models/split.dart' as gym;
 import '../../providers/split_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
@@ -143,7 +144,7 @@ class _SplitSwitcherState extends State<SplitSwitcher> {
                                   context,
                                 ).textTheme.titleSmall?.copyWith(
                                   color: textPrimaryColor(context),
-                                  fontSize: 14,
+                                  fontSize: AppFontSize.labelLarge,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -487,8 +488,7 @@ class _SplitMenu extends StatelessWidget {
               _SplitMenuAction(
                 key: const ValueKey('browse-programs-action'),
                 icon: LucideIcons.libraryBig,
-                label: 'Browse',
-                semanticLabel: 'Browse programs',
+                label: 'Browse presets',
                 onTap: onBrowse,
               ),
               _SplitMenuAction(
@@ -563,7 +563,6 @@ class _SplitMenuRow extends StatelessWidget {
 class _SplitMenuAction extends StatelessWidget {
   final IconData icon;
   final String label;
-  final String? semanticLabel;
   final String? caption;
   final bool enabled;
   final VoidCallback onTap;
@@ -573,7 +572,6 @@ class _SplitMenuAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.semanticLabel,
     this.caption,
     this.enabled = true,
   });
@@ -587,10 +585,7 @@ class _SplitMenuAction extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label:
-          caption == null
-              ? (semanticLabel ?? label)
-              : '${semanticLabel ?? label}, $caption',
+      label: caption == null ? label : '$label, $caption',
       excludeSemantics: true,
       child: InkWell(
         onTap: enabled ? onTap : null,

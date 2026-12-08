@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/workout_plan.dart';
@@ -38,6 +39,10 @@ class HomePlanRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onShowActions;
 
+  /// How far the row's press and hover shape reaches past the page's
+  /// content edges on either side, into the gutter.
+  static const double _bleed = AppSpacing.md;
+
   const HomePlanRow({
     required this.plan,
     required this.workoutNumber,
@@ -63,68 +68,100 @@ class HomePlanRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: RaisedCard(
-        raised: false,
-        onTap: onOpen,
-        onLongPress: onShowActions,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.md,
-          ),
-          child: Row(
-            children: [
-              PlanMarker(
-                plan: plan,
-                number: workoutNumber,
-                count: workoutCount,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: textTheme.titleMedium?.copyWith(
-                        color: textPrimaryColor(context),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    PhraseLine(
-                      style: detailStyle,
-                      phrases: [
-                        if (status != HomePlanStatus.none)
-                          _StatusTag(status: status, style: detailStyle),
-                        Text(
-                          countOf(exercises, 'exercise'),
-                          style: detailStyle,
+      // The marker meets the page's left edge, with the heading, the
+      // launcher and the rules, and the … glyph's box ends where the Manage
+      // label does. The press and hover shape keeps its room by reaching
+      // into the page's gutter rather than by insetting the content.
+      child: _GutterBleed(
+        amount: _bleed,
+        child: RaisedCard(
+          raised: false,
+          onTap: onOpen,
+          onLongPress: onShowActions,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _bleed,
+              vertical: AppSpacing.md,
+            ),
+            child: Row(
+              children: [
+                PlanMarker(
+                  plan: plan,
+                  number: workoutNumber,
+                  count: workoutCount,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: textTheme.titleMedium?.copyWith(
+                          color: textPrimaryColor(context),
+                          fontWeight: FontWeight.w600,
                         ),
-                        Text(countOf(sets, 'set'), style: detailStyle),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      PhraseLine(
+                        style: detailStyle,
+                        phrases: [
+                          if (status != HomePlanStatus.none)
+                            _StatusTag(status: status, style: detailStyle),
+                          Text(
+                            countOf(exercises, 'exercise'),
+                            style: detailStyle,
+                          ),
+                          Text(countOf(sets, 'set'), style: detailStyle),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              // The row is the button; the glyph only says what it does. Past
-              // 150% text it gives its width to the name and details, which
-              // on a narrow phone would otherwise part a count from its unit.
-              if (!largeText)
-                ExcludeSemantics(
-                  child: Icon(LucideIcons.play, size: 16, color: secondary),
+                const SizedBox(width: AppSpacing.sm),
+                // The row is the button; the glyph only says what it does. Past
+                // 150% text it gives its width to the name and details, which
+                // on a narrow phone would otherwise part a count from its unit.
+                if (!largeText)
+                  ExcludeSemantics(
+                    child: Icon(LucideIcons.play, size: 16, color: secondary),
+                  ),
+                AppIconButton(
+                  label: 'Actions for $name',
+                  icon: LucideIcons.ellipsis,
+                  color: secondary,
+                  onPressed: onShowActions,
                 ),
-              AppIconButton(
-                label: 'Actions for $name',
-                icon: LucideIcons.ellipsis,
-                color: secondary,
-                onPressed: onShowActions,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Lays [child] out [amount] wider than the space given, on both sides, so
+/// a row's ink can reach into the page's gutter while its content keeps the
+/// page's edges. Only the space given takes taps.
+class _GutterBleed extends StatelessWidget {
+  final double amount;
+  final Widget child;
+
+  const _GutterBleed({required this.amount, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth + amount * 2;
+        return OverflowBox(
+          fit: OverflowBoxFit.deferToChild,
+          minWidth: width,
+          maxWidth: width,
+          child: child,
+        );
+      },
     );
   }
 }

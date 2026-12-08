@@ -31,6 +31,7 @@ import '../widgets/workout/workout_confirm_dialogs.dart';
 import '../widgets/workout/workout_dialogs.dart';
 import '../widgets/workout/workout_exercise_actions.dart';
 import '../widgets/workout/workout_exercise_list.dart';
+import '../widgets/workout/workout_gestures_hint.dart';
 import '../widgets/workout/workout_header.dart';
 import '../widgets/workout/workout_header_actions.dart';
 import '../widgets/workout/workout_save_status.dart';
@@ -403,7 +404,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (_c.weeks.isEmpty) {
       return Scaffold(
         appBar: AppHeader(
-          title: Text(widget.plan.name),
+          title: Text(titleCase(widget.plan.name)),
           leading: AppBackButton(onPressed: () => Navigator.pop(context)),
         ),
         body: const Center(child: Text('This workout is no longer available.')),
@@ -611,6 +612,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         onAction: continueCompleted,
                       ),
                 ),
+              // Once, after the tour: the gestures nobody can guess.
+              page(WorkoutGesturesHint(show: !session.isCompleted)),
 
               WorkoutProgressLine(
                 label:

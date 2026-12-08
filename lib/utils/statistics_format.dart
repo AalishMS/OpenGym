@@ -141,20 +141,39 @@ String formatChartNumber(double value) {
   return formatWeight(value);
 }
 
+/// A volume load (weight × reps, summed) in [unit], to the whole unit and
+/// never compacted into tonnes: `28,087 kg`, even when it is an average such
+/// as volume per trained week. A fraction of a kilogram of volume says
+/// nothing anyone can act on.
 String formatExactVolume(double kilograms, String unit) =>
-    '${formatAnalyticsNumber(displayWeight(kilograms, unit), decimals: 2).replaceFirst(RegExp(r'\.?0+$'), '')} $unit';
+    '${formatAnalyticsNumber(displayWeight(kilograms, unit))} $unit';
+
+/// An estimated weight, such as an estimated 1RM or a change in one, in
+/// [unit]: at most one decimal and no trailing `.0`, so `159.4 kg`,
+/// `120 kg`, `351.6 lbs`. It is a calculation, not a load on the bar, so it
+/// claims no more precision than that, and pounds read the same way rather
+/// than to the quarter pound.
+String formatEstimatedWeight(double kilograms, String unit) {
+  final number = formatAnalyticsNumber(
+    displayWeight(kilograms, unit),
+    decimals: 1,
+  ).replaceFirst(RegExp(r'\.0$'), '');
+  return '${number == '-0' ? '0' : number} $unit';
+}
+
+/// A weight that was on the bar, in [unit], exactly as it was logged:
+/// `43.75 kg`, or to the quarter pound in pounds (`96.5 lbs`).
+String formatLiftedWeight(double kilograms, String unit) =>
+    '${formatEntryWeight(kilograms, unit)} $unit';
 
 String formatChartExerciseValue(
   double value,
   ExerciseMetric metric,
   String unit,
 ) => switch (metric) {
-  // A weight in pounds reads to the quarter pound, like everywhere else.
-  ExerciseMetric.bestWeight || ExerciseMetric.estimatedOneRepMax
-      when isPounds(unit) =>
-    formatAnalyticsWeight(value, unit),
-  ExerciseMetric.bestWeight ||
-  ExerciseMetric.estimatedOneRepMax ||
+  // The weight on the bar reads exactly; in pounds, to the quarter pound.
+  ExerciseMetric.bestWeight => formatLiftedWeight(value, unit),
+  ExerciseMetric.estimatedOneRepMax => formatEstimatedWeight(value, unit),
   ExerciseMetric.bestSetVolume ||
   ExerciseMetric.sessionVolume => formatExactVolume(value, unit),
   _ => formatExerciseValue(value, metric, unit),
@@ -226,7 +245,7 @@ String _recordAmount(RecordType type, double value, String weightUnit) =>
         -value,
         weightUnit,
       ),
-      RecordType.estimatedOneRepMax ||
+      RecordType.estimatedOneRepMax => formatEstimatedWeight(value, weightUnit),
       RecordType.heaviestWeight ||
       RecordType.repBest => formatAnalyticsWeight(value, weightUnit),
       RecordType.setVolume => formatVolumeLoad(value, weightUnit),

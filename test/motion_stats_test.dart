@@ -12,10 +12,10 @@ import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/widgets/motion/entrance.dart';
+import 'package:gymapp/widgets/segment_track.dart';
 import 'package:gymapp/widgets/statistics/block_statistics.dart';
 import 'package:gymapp/widgets/statistics/block_trend.dart';
 import 'package:gymapp/widgets/statistics/lift_list.dart';
-import 'package:gymapp/widgets/statistics/statistics_controls.dart';
 import 'package:gymapp/widgets/statistics/statistics_widgets.dart';
 import 'package:gymapp/widgets/statistics/strength_trend.dart';
 import 'package:gymapp/widgets/statistics/training_overview.dart';
@@ -561,7 +561,7 @@ void main() {
       onSelect: (_) {},
     );
 
-    testWidgets('a new measure crosses the plot; a new block does not', (
+    testWidgets('a new measure crosses the bars; a new block does not', (
       tester,
     ) async {
       final host = _Host();
@@ -571,6 +571,17 @@ void main() {
       await host.show(tester, chart(BlockTrendMeasure.volume, '0'));
       await tester.pump();
       expect(plots, findsOneWidget);
+      // The picked block's bar takes the emphasis in place, easing across.
+      final picked = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey('block-bar-0')),
+      );
+      expect(picked.duration, AppMotion.quick);
+      expect(
+        (picked.decoration! as BoxDecoration).color,
+        accentFillColor(
+          tester.element(find.byKey(const ValueKey('block-bar-0'))),
+        ),
+      );
       await host.show(tester, chart(BlockTrendMeasure.sets, '0'));
       await tester.pump();
       expect(plots, findsNWidgets(2));
@@ -805,61 +816,69 @@ void main() {
     },
   );
 
-  testWidgets('a pill\'s ground and label settle together', (tester) async {
-    phone(tester);
-    var selected = StatisticsPeriod.fourWeeks;
-    late StateSetter update;
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              update = setState;
-              return SegmentedPills<StatisticsPeriod>(
-                keyPrefix: 'period',
-                values: StatisticsPeriod.values,
-                selected: selected,
-                labelFor: (period) => period.shortLabel,
-                onSelected: (_) {},
-              );
-            },
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'the segment thumb slides to the choice${reduced ? ' at once under reduced motion' : ''}',
+      (tester) async {
+        phone(tester);
+        var selected = StatisticsPeriod.fourWeeks;
+        late StateSetter update;
+        await tester.pumpWidget(
+          _app(
+            Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  update = setState;
+                  return SegmentTrack<StatisticsPeriod>(
+                    keyPrefix: 'period',
+                    values: StatisticsPeriod.values,
+                    selected: selected,
+                    labelFor: (period) => period.shortLabel,
+                    onSelected: (_) {},
+                  );
+                },
+              ),
+            ),
+            reduced: reduced,
           ),
-        ),
-      ),
-    );
-    final context = tester.element(
-      find.byType(SegmentedPills<StatisticsPeriod>),
-    );
-    final pill = find.byKey(const ValueKey('period-StatisticsPeriod.oneYear'));
-    Color? ground() =>
-        (tester
-                    .widget<Container>(
-                      find.descendant(
-                        of: pill,
-                        matching: find.byType(Container),
-                      ),
-                    )
-                    .decoration
-                as BoxDecoration?)
-            ?.color;
-    Color? label() =>
-        tester
-            .widget<DefaultTextStyle>(
-              find
-                  .descendant(of: pill, matching: find.byType(DefaultTextStyle))
-                  .last,
-            )
-            .style
-            .color;
+        );
+        final context = tester.element(
+          find.byType(SegmentTrack<StatisticsPeriod>),
+        );
+        final thumb = find.byKey(const ValueKey('segment-thumb'));
+        final target = find.byKey(
+          const ValueKey('period-StatisticsPeriod.oneYear'),
+        );
+        Color? label(String text) =>
+            DefaultTextStyle.of(tester.element(find.text(text))).style.color;
+        final start = tester.getCenter(thumb).dx;
 
-    update(() => selected = StatisticsPeriod.oneYear);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(ground(), isNot(accentFillColor(context)));
-    expect(label(), isNot(onAccentColor(context)));
-    expect(label(), isNot(textSecondaryColor(context)));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(ground(), accentFillColor(context));
-    expect(label(), onAccentColor(context));
-  });
+        update(() => selected = StatisticsPeriod.oneYear);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final midway = tester.getCenter(thumb).dx;
+        if (reduced) {
+          expect(midway, closeTo(tester.getCenter(target).dx, 0.5));
+        } else {
+          // One thumb travels; nothing fades in under the new choice.
+          expect(midway, greaterThan(start));
+          expect(midway, lessThan(tester.getCenter(target).dx));
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(thumb).dx,
+          closeTo(tester.getCenter(target).dx, 0.5),
+        );
+        expect(find.byKey(const ValueKey('segment-thumb')), findsOneWidget);
+        expect(
+          label(StatisticsPeriod.oneYear.shortLabel),
+          textPrimaryColor(context),
+        );
+        expect(
+          label(StatisticsPeriod.fourWeeks.shortLabel),
+          textSecondaryColor(context),
+        );
+      },
+    );
+  }
 }

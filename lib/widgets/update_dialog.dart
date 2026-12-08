@@ -346,7 +346,7 @@ class _MetadataChip extends StatelessWidget {
       child: Text(
         label,
         style: AppTypography.trainingData(
-          fontSize: 11,
+          fontSize: AppFontSize.labelSmall,
           fontWeight: FontWeight.w600,
           color: textSecondaryColor(context),
         ),
@@ -468,7 +468,7 @@ class _Progress extends StatelessWidget {
               Text(
                 '${(progress * 100).round()}%',
                 style: AppTypography.trainingData(
-                  fontSize: 12,
+                  fontSize: AppFontSize.labelMedium,
                   fontWeight: FontWeight.w600,
                   color: textSecondaryColor(context),
                 ),

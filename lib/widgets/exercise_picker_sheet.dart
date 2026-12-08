@@ -276,17 +276,10 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
     });
   }
 
-  /// Done steps back out of a muscle group (or the selected list) to the
-  /// groups page, like the back button; only from there does it close.
-  void _done() {
-    if (_view == _PickerView.groups) {
-      Navigator.pop(context);
-      return;
-    }
-    _searchController.clear();
-    _query = '';
-    _showGroups();
-  }
+  /// Done closes the picker from any page, as Close does: every choice has
+  /// already been applied as it was made. Only the back arrow and system
+  /// Back step out of a group, the selected list or a search.
+  void _done() => Navigator.pop(context);
 
   void _showSelected() {
     setState(() {
@@ -1323,7 +1316,7 @@ class _CountBadge extends StatelessWidget {
         child: Text(
           '$count',
           style: AppTypography.figures(
-            fontSize: 12,
+            fontSize: AppFontSize.labelMedium,
             fontWeight: FontWeight.w700,
             height: 1,
             color: onAccentColor(context),

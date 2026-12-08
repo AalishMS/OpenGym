@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import '../../theme/app_theme.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/spacing.dart';
 import '../raised_card.dart';
+import '../rolling_figure.dart';
 
-/// A single KPI readout — big accented number over a small muted caption.
+/// One of the Dashboard's totals: a figure over its label, set like Stats'
+/// figures (primary ink, tabular Manrope) on a raised card.
 ///
-/// Promoted out of `stats_screen.dart` (was a private `_SummaryCard`) so the
-/// Dashboard and Stats screens show identical numbers in identical boxes.
+/// Read-only, so the figure has no ground of its own and the accent stays
+/// with the actions. A screen reader hears the label, then the figure.
 class StatTile extends StatelessWidget {
   final String label;
   final String value;
@@ -16,29 +19,35 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: raisedDecoration(context),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: GoogleFonts.jetBrainsMono(
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: accentColor(context),
-            ),
+    return RaisedCard(
+      child: Semantics(
+        container: true,
+        label: label,
+        value: value,
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              RollingFigure(
+                value,
+                style: AppTypography.headlineFigures(
+                  fontSize: AppFontSize.headlineLarge,
+                  fontWeight: FontWeight.w600,
+                  color: textPrimaryColor(context),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: textSecondaryColor(context),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            label,
-            style: GoogleFonts.jetBrainsMono(
-              fontSize: 10,
-              color: textSecondaryColor(context),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -78,7 +78,8 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
 
     return Semantics(
       button: true,
-      label: '$status, ${session.planName}, $elapsed. Resume workout',
+      label:
+          '$status, ${titleCase(session.planName)}, $elapsed. Resume workout',
       excludeSemantics: true,
       child: Material(
         // The page colour with a hairline, like the navigation below it, so
@@ -125,7 +126,7 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
                         style: textTheme.labelSmall?.copyWith(color: secondary),
                       ),
                       Text(
-                        session.planName,
+                        titleCase(session.planName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: textTheme.titleSmall?.copyWith(
@@ -140,7 +141,7 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
                 Text(
                   elapsed,
                   style: AppTypography.figures(
-                    fontSize: 16,
+                    fontSize: AppFontSize.bodyLarge,
                     fontWeight: FontWeight.w700,
                     color: running ? primary : secondary,
                   ),

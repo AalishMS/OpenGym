@@ -131,7 +131,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Full body hypertrophy",
     goal: WorkoutPresetGoal.hypertrophy,
     splitStyle: "Full body",
-    bestFit: "New or busy lifter",
+    bestFit: "New or busy lifters",
     duration: "55–75 min",
     summary:
         "Three balanced sessions for building muscle without living in the gym.",
@@ -313,7 +313,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Upper/lower hypertrophy",
     goal: WorkoutPresetGoal.hypertrophy,
     splitStyle: "Upper/lower",
-    bestFit: "General default",
+    bestFit: "Most lifters",
     duration: "60–80 min",
     summary:
         "Four focused sessions that distribute weekly muscle-building volume.",
@@ -841,7 +841,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Arnold hypertrophy",
     goal: WorkoutPresetGoal.hypertrophy,
     splitStyle: "Arnold split",
-    bestFit: "Experienced, arm/shoulder emphasis",
+    bestFit: "Experienced lifters after bigger arms and shoulders",
     duration: "55–75 min",
     summary: "Chest and back pairings with dedicated shoulder and arm work.",
     schedule:
@@ -1159,7 +1159,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Full body strength",
     goal: WorkoutPresetGoal.strength,
     splitStyle: "Full body",
-    bestFit: "New strength trainee",
+    bestFit: "New strength trainees",
     duration: "60–80 min",
     summary: "Three nonconsecutive sessions for broad strength practice.",
     schedule:
@@ -1298,7 +1298,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Upper/lower strength",
     goal: WorkoutPresetGoal.strength,
     splitStyle: "Upper/lower",
-    bestFit: "Intermediate general strength",
+    bestFit: "Intermediate lifters building strength",
     duration: "65–85 min",
     summary: "Four sessions balancing heavy lift practice and recovery.",
     schedule:
@@ -1478,7 +1478,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "SBD lift practice",
     goal: WorkoutPresetGoal.strength,
     splitStyle: "Lift-practice split",
-    bestFit: "Experienced squat/bench/deadlift focus",
+    bestFit: "Experienced lifters focused on squat, bench and deadlift",
     duration: "50–75 min",
     summary:
         "Five days centered on frequent squat, bench, and deadlift practice.",
@@ -1700,7 +1700,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Powerbuilding UL",
     goal: WorkoutPresetGoal.hybrid,
     splitStyle: "Powerbuilding upper/lower",
-    bestFit: "General default",
+    bestFit: "Lifters who want both strength and size",
     duration: "65–85 min",
     summary: "Heavy upper and lower work followed by muscle-building sessions.",
     schedule:
@@ -1922,7 +1922,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Powerbuilding PPLUL",
     goal: WorkoutPresetGoal.hybrid,
     splitStyle: "PPL + upper/lower",
-    bestFit: "Experienced five-day lifter",
+    bestFit: "Experienced lifters training five days",
     duration: "60–80 min",
     summary: "Three strength-led days followed by upper and lower hypertrophy.",
     schedule:
@@ -2171,7 +2171,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Heavy/light PPL",
     goal: WorkoutPresetGoal.hybrid,
     splitStyle: "Heavy/light PPL",
-    bestFit: "Experienced high-frequency lifter",
+    bestFit: "Experienced lifters who train often",
     duration: "55–75 min",
     summary:
         "Alternating strength and hypertrophy work across an eight-day rhythm.",
@@ -2455,7 +2455,7 @@ const List<WorkoutPreset> workoutPresets = [
     installName: "Aalish's Full body",
     goal: WorkoutPresetGoal.hybrid,
     splitStyle: "Full body",
-    bestFit: "Intermediate lifter training five days",
+    bestFit: "Intermediate lifters training five days",
     duration: "70–85 min",
     summary:
         "Squat and bench twice a week, one heavy and one volume day each, with deadlift and RDL once and every muscle trained two to four times.",

@@ -4,9 +4,9 @@ import '../services/statistics_analytics_service.dart';
 
 /// Rolled-up training history for one plan.
 ///
-/// Derived (not stored): computed from an already-loaded session list so both
-/// the Dashboard's plan panel and the Plans grid footers can share one pass
-/// instead of each querying the repository per plan.
+/// Derived (not stored): computed from an already-loaded session list so
+/// Home's plan rows and the Dashboard's plan panel can share one pass instead
+/// of each querying the repository per plan.
 class PlanStat {
   final WorkoutPlan plan;
 

@@ -7,6 +7,7 @@ class TutorialPreferences {
   static const String introPendingKey = 'intro_pending_v1';
   static const String tourPendingKey = 'guided_tour_pending_v1';
   static const String exerciseReorderTipKey = 'exercise_reorder_tip_v1';
+  static const String workoutGesturesHintKey = 'workout_gestures_hint_v1';
 
   /// Called before Hive migration so existing installations stay opted out:
   /// an installation that ran the id-key migration predates the intro.
@@ -24,7 +25,10 @@ class TutorialPreferences {
 
   static Future<void> finishIntro({bool skipTutorial = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (skipTutorial) await _save(prefs, tourPendingKey, false);
+    if (skipTutorial) {
+      await _save(prefs, tourPendingKey, false);
+      await _save(prefs, workoutGesturesHintKey, true);
+    }
     await _save(prefs, introPendingKey, false);
   }
 
@@ -34,9 +38,31 @@ class TutorialPreferences {
   }
 
   /// Consume before showing: Skip, Back, or closing the app all count as seen.
+  /// The tour, finished or skipped, leaves the workout's gestures hint to come.
   static Future<void> markTourSeen() async {
     final prefs = await SharedPreferences.getInstance();
     await _save(prefs, tourPendingKey, false);
+    await _save(prefs, workoutGesturesHintKey, true);
+  }
+
+  /// Whether the workout log should show, once, the interactions nobody can
+  /// guess (tap a number, hold a set, hold an exercise name). Off unless the
+  /// tour has run, so installs that predate it are left alone.
+  static Future<bool> isWorkoutGesturesHintPending() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(workoutGesturesHintKey) ?? false;
+  }
+
+  /// Settings → Replay tutorial shows the hint again.
+  static Future<void> requestWorkoutGesturesHint() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _save(prefs, workoutGesturesHintKey, true);
+  }
+
+  /// Got it: the hint is not shown again.
+  static Future<void> dismissWorkoutGesturesHint() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _save(prefs, workoutGesturesHintKey, false);
   }
 
   /// Whether to mention that an exercise can be held and dragged, recording

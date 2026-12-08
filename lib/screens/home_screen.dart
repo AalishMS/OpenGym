@@ -18,6 +18,7 @@ import '../providers/workout_session_provider.dart';
 import '../services/hive_service.dart';
 import '../services/live_session_index.dart';
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
@@ -48,7 +49,6 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onOpenWeeklyTraining;
   final ValueChanged<WorkoutSession>? onOpenLastWorkout;
   final GlobalKey? tutorialPlanKey;
-  final GlobalKey? tutorialStartKey;
   final ScrollController? tutorialScrollController;
   final bool tutorialActive;
   final bool active;
@@ -58,7 +58,6 @@ class HomeScreen extends StatefulWidget {
     this.onOpenWeeklyTraining,
     this.onOpenLastWorkout,
     this.tutorialPlanKey,
-    this.tutorialStartKey,
     this.tutorialScrollController,
     this.tutorialActive = false,
     this.active = true,
@@ -248,7 +247,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: const FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: AlignmentDirectional.centerStart,
-                        child: AppWordmark(fontSize: 17, maxLines: 1),
+                        child: AppWordmark(
+                          fontSize: AppFontSize.titleLarge,
+                          maxLines: 1,
+                        ),
                       ),
                     ),
                     if (splitProvider?.activeSplit != null) ...[
@@ -260,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             context,
                           ).textTheme.titleSmall?.copyWith(
                             color: textSecondaryColor(context),
-                            fontSize: 19,
+                            fontSize: AppFontSize.headlineSmall,
                             fontWeight: FontWeight.w400,
                           ),
                         ),
@@ -324,35 +326,41 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'Build a plan of your own, or start from a proven split '
-                'and make it yours.',
+                'Build a plan of your own, or start from a preset and make '
+                'it yours.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(
                   color: textSecondaryColor(context),
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
-              SizedBox(
+              // The tour spotlights both ways to start, since it names both.
+              Column(
                 key: widget.tutorialPlanKey,
-                width: double.infinity,
-                child: AppButton.primary(
-                  label: 'New plan',
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const PlanEditorScreen.create(),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              AppButton.text(
-                label: 'Choose a split',
-                onPressed: () {
-                  PresetBrowserDialog.show(context);
-                },
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppButton.primary(
+                      label: 'New plan',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PlanEditorScreen.create(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppButton.text(
+                    label: 'Browse presets',
+                    onPressed: () {
+                      PresetBrowserDialog.show(context);
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -473,7 +481,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     UpNextCard(
-                      tutorialStartKey: widget.tutorialStartKey,
                       plan: plans[upNext],
                       day: upNext + 1,
                       rotation: plans,
@@ -583,19 +590,37 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
               ),
               const SizedBox(height: AppSpacing.sm),
+              // The plus meets the page's left edge, as the plan markers do;
+              // the button's own inset reaches into the gutter instead.
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  key: widget.tutorialPlanKey,
-                  icon: const Icon(LucideIcons.plus, size: 18),
-                  label: const Text('New plan'),
-                  onPressed:
-                      () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PlanEditorScreen.create(),
-                        ),
+                child: Transform.translate(
+                  offset: Offset(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? AppSpacing.md
+                        : -AppSpacing.md,
+                    0,
+                  ),
+                  child: TextButton.icon(
+                    key: widget.tutorialPlanKey,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.lg,
+                        AppSpacing.sm,
                       ),
+                    ),
+                    icon: const Icon(LucideIcons.plus, size: 18),
+                    label: const Text('New plan'),
+                    onPressed:
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PlanEditorScreen.create(),
+                          ),
+                        ),
+                  ),
                 ),
               ),
             ],
@@ -811,7 +836,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           title: 'Duplicate plan',
                           action: 'Duplicate',
                           progress: 'Duplicating plan',
-                          message: 'Creating a copy of “${plan.name}”.',
+                          message:
+                              'Creating a copy of “${titleCase(plan.name)}”.',
                           success: 'Plan duplicated',
                           startImmediately: true,
                           persist:
@@ -877,7 +903,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         action: 'Delete',
                         progress: 'Deleting plan',
                         message:
-                            'Delete “${plan.name}”? Workout history will be kept.',
+                            'Delete “${titleCase(plan.name)}”? Workout history will be kept.',
                         success: 'Plan deleted',
                         persist: () => provider.deletePlan(plan.id!),
                         destructive: true,

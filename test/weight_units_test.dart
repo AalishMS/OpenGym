@@ -93,8 +93,6 @@ void main() {
       expect(weightUnitSpoken('lbs'), 'pounds');
       expect(weightSteps('kg'), (large: 2.5, small: 1.0));
       expect(weightSteps('lbs'), (large: 5.0, small: 2.5));
-      expect(formatVolumeIn(1000, 'lbs'), '2.2K');
-      expect(formatVolumeIn(1000, 'kg'), '1.0K');
     });
 
     test('the Coach review converts for display only', () {

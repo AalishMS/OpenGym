@@ -374,7 +374,7 @@ class _SheetHeader extends StatelessWidget {
           child: Text(
             title,
             style: textTheme.titleLarge?.copyWith(
-              fontSize: 22,
+              fontSize: AppFontSize.headlineLarge,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
               color: textPrimaryColor(context),
@@ -839,7 +839,7 @@ class _BlockFormState extends State<_BlockForm> {
                         ],
                         onChanged: (_) => setState(() {}),
                         style: AppTypography.figures(
-                          fontSize: 34,
+                          fontSize: AppFontSize.displayLarge,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
                           color: textPrimaryColor(context),
@@ -997,7 +997,7 @@ class _WeekTrack extends StatelessWidget {
                     Text(
                       '$week',
                       style: AppTypography.figures(
-                        fontSize: 11,
+                        fontSize: AppFontSize.labelSmall,
                         fontWeight: FontWeight.w700,
                         color: secondary,
                       ),
@@ -1235,7 +1235,7 @@ class _OrderRow extends StatelessWidget {
               '$position',
               textAlign: TextAlign.center,
               style: AppTypography.figures(
-                fontSize: 14,
+                fontSize: AppFontSize.labelLarge,
                 fontWeight: FontWeight.w700,
                 color: textSecondary,
               ),
@@ -1693,7 +1693,7 @@ class _BlockRow extends StatelessWidget {
                               Text(
                                 caption,
                                 style: AppTypography.figures(
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.titleSmall,
                                   color: secondary,
                                 ),
                               ),
@@ -1701,14 +1701,14 @@ class _BlockRow extends StatelessWidget {
                                 Text(
                                   '  ·  ',
                                   style: textTheme.bodySmall?.copyWith(
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.titleSmall,
                                     color: secondary,
                                   ),
                                 ),
                                 Text(
                                   note!,
                                   style: textTheme.bodySmall?.copyWith(
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.titleSmall,
                                     fontWeight: FontWeight.w700,
                                     color: accentColor(context),
                                   ),
@@ -1791,7 +1791,7 @@ class _CreateBlockRow extends StatelessWidget {
                 Text(
                   'Create block',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 15,
+                    fontSize: AppFontSize.titleMedium,
                     fontWeight: FontWeight.w700,
                     color: accent,
                   ),
@@ -1840,7 +1840,7 @@ class _WeekChip extends StatelessWidget {
                 child: Text(
                   'Week $number',
                   style: AppTypography.figures(
-                    fontSize: 14,
+                    fontSize: AppFontSize.labelLarge,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     color:
                         selected

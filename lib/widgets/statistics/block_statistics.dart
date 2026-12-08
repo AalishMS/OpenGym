@@ -13,6 +13,7 @@ import '../../utils/statistics_format.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../rolling_figure.dart';
+import '../segment_track.dart';
 import 'block_trend.dart';
 import 'statistics_controls.dart';
 import 'statistics_widgets.dart';
@@ -72,8 +73,7 @@ class _BlockOverviewState extends State<BlockOverview> {
                   keyPrefix: 'block-measure',
                 );
               }
-              return SegmentedPills<BlockTrendMeasure>(
-                quiet: true,
+              return SegmentTrack<BlockTrendMeasure>(
                 values: BlockTrendMeasure.values,
                 selected: _measure,
                 labelFor: (measure) => measure.label,
@@ -139,8 +139,8 @@ class _BlockOverviewState extends State<BlockOverview> {
               RollingFigure(
                 _measure.format(value, widget.weightUnit),
                 textKey: const ValueKey('block-trend-value'),
-                style: AppTypography.figures(
-                  fontSize: 40,
+                style: AppTypography.headlineFigures(
+                  fontSize: AppFontSize.readout,
                   height: 1.15,
                   letterSpacing: -1.5,
                   fontWeight: FontWeight.w600,
@@ -157,7 +157,7 @@ class _BlockOverviewState extends State<BlockOverview> {
                 Text(
                   '${formatSignedChange(change, (v) => '${v.round()}%')} vs ${previous!.block.name}',
                   style: AppTypography.figures(
-                    fontSize: 12,
+                    fontSize: AppFontSize.labelMedium,
                     fontWeight: FontWeight.w600,
                     color: textPrimaryColor(context),
                   ),
@@ -272,8 +272,8 @@ class _BlockTotals extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: AppTypography.figures(
-                      fontSize: 28,
+                    style: AppTypography.headlineFigures(
+                      fontSize: AppFontSize.displayMedium,
                       fontWeight: FontWeight.w600,
                       color: textPrimaryColor(context),
                     ),
@@ -415,7 +415,7 @@ class _WeekBarsState extends State<_WeekBars> {
               'Week ${selected.number}  /  ${selected.reached ? '${selected.sets} ${selected.sets == 1 ? 'set' : 'sets'}' : 'Not started'}',
               key: const ValueKey('block-week-readout'),
               style: AppTypography.figures(
-                fontSize: 14,
+                fontSize: AppFontSize.bodyMedium,
                 color: textSecondaryColor(context),
               ),
             ),
@@ -482,8 +482,8 @@ class _GainsState extends State<_Gains> {
         expanded: expanded,
         label:
             '${gain.exerciseName}, up ${gain.percent.round()}%, '
-            'from ${formatAnalyticsWeight(gain.start, widget.unit)} '
-            'to ${formatAnalyticsWeight(gain.end, widget.unit)}',
+            'from ${formatEstimatedWeight(gain.start, widget.unit)} '
+            'to ${formatEstimatedWeight(gain.end, widget.unit)}',
         excludeSemantics: true,
         child: InkWell(
           key: ValueKey('block-gain-$id'),
@@ -510,7 +510,7 @@ class _GainsState extends State<_Gains> {
                     Text(
                       '+${gain.percent.round()}%',
                       style: AppTypography.figures(
-                        fontSize: 18,
+                        fontSize: AppFontSize.headlineSmall,
                         fontWeight: FontWeight.w600,
                         color: successColor(context),
                       ),
@@ -534,9 +534,9 @@ class _GainsState extends State<_Gains> {
                   child: Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.sm),
                     child: Text(
-                      '${formatAnalyticsWeight(gain.start, widget.unit)} to ${formatAnalyticsWeight(gain.end, widget.unit)}',
+                      '${formatEstimatedWeight(gain.start, widget.unit)} to ${formatEstimatedWeight(gain.end, widget.unit)}',
                       style: AppTypography.figures(
-                        fontSize: 13,
+                        fontSize: AppFontSize.titleSmall,
                         color: textSecondaryColor(context),
                       ),
                     ),

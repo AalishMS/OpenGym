@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/app_typography.dart';
 
 /// OpenGym's reusable brand signature.
 class AppWordmark extends StatelessWidget {
@@ -9,7 +10,7 @@ class AppWordmark extends StatelessWidget {
   final TextOverflow? overflow;
 
   const AppWordmark({
-    this.fontSize = 18,
+    this.fontSize = AppFontSize.headlineSmall,
     this.maxLines,
     this.overflow,
     super.key,

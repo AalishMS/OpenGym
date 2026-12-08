@@ -32,7 +32,6 @@ class UpNextCard extends StatelessWidget {
   /// The split's plans in the order they are trained.
   final List<WorkoutPlan> rotation;
   final VoidCallback onStart;
-  final GlobalKey? tutorialStartKey;
 
   /// This plan's workout is already under way, so the card offers to resume
   /// it instead of starting the next one.
@@ -43,7 +42,6 @@ class UpNextCard extends StatelessWidget {
     required this.day,
     required this.rotation,
     required this.onStart,
-    this.tutorialStartKey,
     this.inProgress = false,
     super.key,
   });
@@ -105,13 +103,17 @@ class UpNextCard extends StatelessWidget {
                             color: textPrimaryColor(context),
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.sm),
-                          child: _RotationBar(
-                            plans: rotation,
-                            current: day - 1,
+                        // One plan has no rotation to place it in, and a
+                        // single full-width segment reads as finished
+                        // progress. The status keeps the marker's top edge.
+                        if (rotation.length > 1)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: _RotationBar(
+                              plans: rotation,
+                              current: day - 1,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -122,9 +124,8 @@ class UpNextCard extends StatelessWidget {
             PlanTitleHero(
               tag: heroTagFor(plan),
               text: titleCase(plan.name),
-              style: textTheme.headlineLarge?.copyWith(
+              style: textTheme.displaySmall?.copyWith(
                 color: textPrimaryColor(context),
-                fontSize: 26,
                 height: 1.1,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,
@@ -141,7 +142,6 @@ class UpNextCard extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.lg),
             AppButton.primary(
-              key: tutorialStartKey,
               label: inProgress ? 'Resume workout' : 'Start workout',
               onPressed: onStart,
               child: Row(
@@ -167,6 +167,7 @@ class UpNextCard extends StatelessWidget {
 }
 
 /// The split's rotation: one segment per plan, each in its plan's colour.
+/// Drawn only when the split has more than one plan.
 ///
 /// The plan on offer stands taller than the rest. Height is its only
 /// emphasis, so it still reads when two plans share a colour or have none.
