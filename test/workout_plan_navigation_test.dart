@@ -362,7 +362,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Set 1 Kg').first);
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Hide keypad'), findsOneWidget);
+      expect(find.bySemanticsLabel('Close keypad'), findsOneWidget);
       await tester.tap(find.text('5').last);
       await tester.pump();
       // Swiped on the log above the open keypad.
@@ -374,7 +374,7 @@ void main() {
         (write) => write.planId == 'Pull',
       );
       expect(saved.exercises.first.sets.single.weight, 5);
-      expect(find.bySemanticsLabel('Hide keypad'), findsNothing);
+      expect(find.bySemanticsLabel('Close keypad'), findsNothing);
       expect(SetEntryTable.keyboardHeight.value, 0);
       expect(find.byType(WorkoutScreen), findsOneWidget);
       semantics.dispose();

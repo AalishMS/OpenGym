@@ -14,6 +14,7 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/menu_action_label.dart';
+import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -140,6 +141,65 @@ void main() {
     for (final exercise in exercises) exercise.name as String,
   ];
 
+  workoutTest('Plate calculator opens on the exercise\'s set weights', (
+    tester,
+  ) async {
+    await open(tester);
+    await openMenu(tester, 'Bench Press');
+    await tester.tap(find.text('Plate calculator'));
+    await tester.pumpAndSettle();
+    // Week 2 carries Week 1's 80 and 75 kg.
+    expect(find.text('80 kg'), findsOneWidget);
+    expect(find.text('25 · 5'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('plate-weight-75')));
+    await tester.pumpAndSettle();
+    expect(find.text('25 · 2.5'), findsOneWidget);
+    // Looking a load up logs nothing.
+    expect(HiveService.getSessionForPlanAndWeek('Push', 2, 'test-split'), null);
+  });
+
+  workoutTest('the keypad\'s Plates key shows the set in edit and returns', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester);
+    // Bench Press, set 2: 75 kg for 10.
+    await tester.tap(find.bySemanticsLabel('Set 2 Reps').first);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Hide keypad'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Plates'));
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+
+    // The keypad stepped aside for the sheet, which is on that set's weight.
+    expect(find.text('Plate calculator'), findsOneWidget);
+    expect(find.text('75 kg'), findsOneWidget);
+    expect(find.text('25 · 2.5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Close keypad'), findsNothing);
+    expect(SetEntryTable.keyboardHeight.value, 0);
+
+    // Closing it brings the keypad back on the cell it left.
+    Navigator.of(tester.element(find.text('Plate calculator'))).pop();
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Plate calculator'), findsNothing);
+    expect(find.bySemanticsLabel('Close keypad'), findsOneWidget);
+    expect(find.textContaining('Set 2'), findsWidgets);
+    expect(find.textContaining('Reps', findRichText: true), findsWidgets);
+    expect(SetEntryTable.keyboardHeight.value, greaterThan(0));
+
+    // The keys still edit that cell.
+    await tester.tap(find.text('9').last);
+    await pumpWithStorage(tester);
+    await tester.tap(find.bySemanticsLabel('Close keypad'));
+    await pumpWithStorage(tester);
+    final draft =
+        HiveService.getSessionForPlanAndWeek('Push', 2, 'test-split')!;
+    expect(draft.exercises.first.sets[1].reps, 9);
+    expect(draft.exercises.first.sets[1].weight, 75);
+    semantics.dispose();
+  });
+
   workoutTest('exercise menu keeps Delete last and offers Replace', (
     tester,
   ) async {
@@ -156,6 +216,7 @@ void main() {
     ];
     expect(labels, [
       'Exercise note',
+      'Plate calculator',
       'Rename exercise',
       'Replace exercise',
       'Move down',
@@ -173,8 +234,8 @@ void main() {
           find.descendant(of: find.byWidget(row), matching: find.byType(Icon)),
         ),
     ];
-    expect(icons, hasLength(5));
-    for (final icon in icons.take(4)) {
+    expect(icons, hasLength(6));
+    for (final icon in icons.take(5)) {
       expect(icon.size, 18);
       expect(icon.color, accentColor(context));
     }

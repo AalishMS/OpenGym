@@ -12,9 +12,18 @@ import '../../utils/haptics.dart';
 import '../../utils/weight_units.dart';
 import '../menu_action_label.dart';
 import 'exercise_reorder.dart';
+import 'plate_sheet.dart';
 import 'set_entry_table.dart';
 
-enum _ExerciseAction { note, rename, replace, moveUp, moveDown, deleteExercise }
+enum _ExerciseAction {
+  note,
+  plates,
+  rename,
+  replace,
+  moveUp,
+  moveDown,
+  deleteExercise,
+}
 
 /// An expanded exercise section in the continuous workout log.
 class ExerciseCard extends StatelessWidget {
@@ -88,10 +97,25 @@ class ExerciseCard extends StatelessWidget {
       (set.weight > previous.weight ||
           (set.weight == previous.weight && set.reps > previous.reps));
 
-  void _onAction(_ExerciseAction action) {
+  /// Opens the plate calculator on [kilograms], or on the first set weight.
+  Future<void> _showPlates(BuildContext context, [double? kilograms]) =>
+      showPlateSheet(
+        context,
+        exerciseName: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
+        exerciseId: ExerciseCatalog.identity(
+          exercise.name,
+          exercise.exerciseId,
+        ),
+        weights: [for (final set in exercise.sets) set.weight],
+        initialWeight: kilograms,
+      );
+
+  void _onAction(BuildContext context, _ExerciseAction action) {
     switch (action) {
       case _ExerciseAction.note:
         onAddNote(exerciseIndex);
+      case _ExerciseAction.plates:
+        _showPlates(context);
       case _ExerciseAction.rename:
         onRename(exerciseIndex);
       case _ExerciseAction.replace:
@@ -119,6 +143,7 @@ class ExerciseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weightUnit = SettingsProvider.unitOf(context);
+    final isTimed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
     final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
     final title = Semantics(
       header: true,
@@ -150,11 +175,11 @@ class ExerciseCard extends StatelessWidget {
                   color: textSecondaryColor(context),
                 ),
                 constraints: const BoxConstraints(minWidth: 180),
-                onSelected: _onAction,
+                onSelected: (action) => _onAction(context, action),
                 itemBuilder:
                     (context) => [
-                      // The note, then what the exercise is, then where it
-                      // sits; Delete stays last.
+                      // The note and the plates for today, then what the
+                      // exercise is, then where it sits; Delete stays last.
                       const PopupMenuItem(
                         value: _ExerciseAction.note,
                         height: 48,
@@ -163,6 +188,16 @@ class ExerciseCard extends StatelessWidget {
                           label: 'Exercise note',
                         ),
                       ),
+                      // Seconds are not loaded on a bar.
+                      if (!isTimed)
+                        const PopupMenuItem(
+                          value: _ExerciseAction.plates,
+                          height: 48,
+                          child: MenuActionLabel(
+                            icon: LucideIcons.weight,
+                            label: 'Plate calculator',
+                          ),
+                        ),
                       const PopupMenuItem(
                         value: _ExerciseAction.rename,
                         height: 48,
@@ -240,11 +275,12 @@ class ExerciseCard extends StatelessWidget {
               ignoring: readOnly,
               child: SetEntryTable(
                 continuousLog: true,
-                isTimed: ExerciseCatalog.isTimed(
-                  exercise.name,
-                  exercise.exerciseId,
-                ),
+                isTimed: isTimed,
                 weightUnit: weightUnit,
+                onShowPlates:
+                    isTimed
+                        ? null
+                        : (kilograms) => _showPlates(context, kilograms),
                 onEntryFinished: onEntryFinished,
                 onDelete:
                     readOnly
@@ -257,7 +293,7 @@ class ExerciseCard extends StatelessWidget {
                       reps: exercise.sets[i].reps,
                       previous:
                           i < previousSets.length && previousSets[i].reps > 0
-                              ? '${formatEntryWeight(previousSets[i].weight, weightUnit)} × ${previousSets[i].reps}${ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId) ? ' s' : ''}'
+                              ? '${formatEntryWeight(previousSets[i].weight, weightUnit)} × ${previousSets[i].reps}${isTimed ? ' s' : ''}'
                               : null,
                       rpe: exercise.sets[i].rpe,
                       record:
