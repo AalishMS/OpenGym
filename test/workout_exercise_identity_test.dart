@@ -140,6 +140,23 @@ void main() {
     for (final exercise in exercises) exercise.name as String,
   ];
 
+  workoutTest('Plate calculator opens on the exercise\'s set weights', (
+    tester,
+  ) async {
+    await open(tester);
+    await openMenu(tester, 'Bench Press');
+    await tester.tap(find.text('Plate calculator'));
+    await tester.pumpAndSettle();
+    // Week 2 carries Week 1's 80 and 75 kg.
+    expect(find.text('80 kg'), findsOneWidget);
+    expect(find.text('25 · 5'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('plate-weight-75')));
+    await tester.pumpAndSettle();
+    expect(find.text('25 · 2.5'), findsOneWidget);
+    // Looking a load up logs nothing.
+    expect(HiveService.getSessionForPlanAndWeek('Push', 2, 'test-split'), null);
+  });
+
   workoutTest('exercise menu keeps Delete last and offers Replace', (
     tester,
   ) async {
@@ -156,6 +173,7 @@ void main() {
     ];
     expect(labels, [
       'Exercise note',
+      'Plate calculator',
       'Rename exercise',
       'Replace exercise',
       'Move down',
@@ -173,8 +191,8 @@ void main() {
           find.descendant(of: find.byWidget(row), matching: find.byType(Icon)),
         ),
     ];
-    expect(icons, hasLength(5));
-    for (final icon in icons.take(4)) {
+    expect(icons, hasLength(6));
+    for (final icon in icons.take(5)) {
       expect(icon.size, 18);
       expect(icon.color, accentColor(context));
     }

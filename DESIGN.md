@@ -261,8 +261,9 @@ an occurrence keeps its history whatever it is called. A movement has one name,
 its catalog name: plans, workouts, history, Home and Stats show
 `ExerciseCatalog.label(name, exerciseId)`, and the stored snapshot is only the
 fallback for a movement the catalog does not know yet. The workout's exercise
-menu is Exercise note, Rename exercise, Replace exercise (drafts only), Move
-up/down, and Delete exercise last. Like the block menu, the plan action sheet
+menu is Exercise note, Plate calculator (not on a timed exercise), Rename
+exercise, Replace exercise (drafts only), Move up/down, and Delete exercise
+last. Like the block menu, the plan action sheet
 and the workout actions menu (Discard workout, or Edit date and duration and
 Delete workout), each row leads with a Lucide icon in the accent
 (`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
@@ -1741,6 +1742,23 @@ signature:
   ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
   are rounded only for display; retyping the figure a cell showed keeps the
   stored kilograms exactly, so opening a pounds cell never drifts a value.
+- An exercise's menu opens the *Plate calculator* (`showPlateSheet`,
+  `lib/widgets/workout/plate_sheet.dart`): a sheet that says which plates go
+  on each side of the bar. It opens on the exercise's first set weight and
+  offers its other set weights as chips; *Lighter* and *Heavier* step to the
+  next weight the plates can make. One end of the bar is drawn with the
+  heaviest plate against the collar, each plate labelled and as tall as it is
+  heavy, in the accent (the plan's colour in a workout), over the same plates
+  in words, which is what a screen reader gets. A weight the plates cannot
+  make shows the closest lighter load and says so; a weight under the bar
+  says that. It only reads the workout: nothing it does changes a set. The
+  maths is in `lib/utils/plates.dart` and works in the display unit, because
+  a gym's bars and plates are made in one unit: kilograms load 25, 20, 15,
+  10, 5, 2.5 and 1.25 on a 20, 15 or 10 kg bar, pounds load 45, 35, 25, 10, 5
+  and 2.5 on a 45, 35 or 15 lb bar, and *No bar* covers plate-loaded
+  machines. The bar is remembered per exercise and unit on this device
+  (`PlatePreferences`, `plate_bars_v1` in SharedPreferences); it describes
+  the gym, not the training, so it is neither synced nor backed up.
 - Settings → Workout → *Week starts on* (Monday / Sunday / Saturday, Monday by
   default) sets `SettingsProvider.weekStartsOn` (a `DateTime` weekday, stored
   as `week_starts_on`, backed up as `weekStartsOn`, optional so older backups
