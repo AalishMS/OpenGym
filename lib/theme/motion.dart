@@ -10,6 +10,11 @@ import 'package:flutter/widgets.dart';
 /// reduced motion; use the tokens directly only for motion they don't cover.
 /// DESIGN.md's Motion section has the rules.
 abstract final class AppMotion {
+  /// A press landing: how fast a button or key gives under the finger
+  /// (`PressGive`). Shorter than [quick], because the finger is already
+  /// there.
+  static const Duration press = Duration(milliseconds: 90);
+
   /// A small state flip: a chevron turning, a colour or label settling, a
   /// card giving under the finger, one piece of content swapped for another.
   static const Duration quick = Duration(milliseconds: 150);
@@ -47,6 +52,14 @@ abstract final class AppMotion {
   /// from nowhere, settles on [curve] instead.
   static const Curve move = Curves.easeInOutCubic;
 
+  /// A settle that goes a little past its place and comes back: a button let
+  /// go (`PressGive`), a mark that was just earned, a selected tab's icon, a
+  /// bar growing in. It is the app's one playful curve, for something the
+  /// user did or won. Never use it for a value that is read while it moves,
+  /// or for anything that travels far: at a distance the overshoot reads as
+  /// a mistake.
+  static const Curve spring = Curves.easeOutBack;
+
   /// Motion out of the way. Pass it as the *reverse* curve (`reverseCurve`,
   /// `switchOutCurve`) of the animation that brought the thing in: Flutter
   /// evaluates a reverse curve against the same 0–1 value, so the leaving
@@ -73,6 +86,10 @@ abstract final class AppMotion {
   /// How small an object gets when it moves in scale: a card giving under the
   /// finger (`PressScale`), a dialog arriving. Scale is a hint, never a zoom.
   static const double scale = 0.97;
+
+  /// How small a keypad key gets when pressed. A key is small, so it gives
+  /// further than a card for the give to be seen under a thumb.
+  static const double keyScale = 0.93;
 
   /// A settle that follows a gesture: content that tracked the finger springs
   /// back to rest, carrying the release velocity, without overshoot. Drive it

@@ -154,9 +154,14 @@ import '../services/hive_service.dart';
   `textPrimaryColor`, tooltip *Back*. Pass `onPressed` for a custom leave flow
   (unsaved changes, an in-sheet step back) and `enabled: false` while saving.
   Implied back buttons get the same arrow from `backButtonIconBuilder`
-- Plan colours stay on Home, except as the short bar before a plan's name
-  in the workout header and on each History row; History's PR count is
-  accent ink. Header actions use the accent, never the plan's colour
+- A plan's colour dresses its own day. Push the workout and its summary
+  inside `PlanTheme` (`lib/widgets/plan_theme.dart`), which rebuilds the
+  theme from the plan's hue; inside it `accentColor(context)` and the other
+  accent helpers already return the plan's colour, so screens and dialogs
+  under it need no plan-specific code. Wrap the route, never a screen's own
+  body. Everywhere else the accent is the app's. Home shows a plan's colour
+  only in its marker and the rotation bar; History keeps the short plan bar
+  on each row and its PR count in accent ink
 
 ### Figures
 - Numbers that line up or change in place use `AppTypography.figures(...)`:
@@ -222,6 +227,9 @@ Action labels should say what happens in familiar, concise language:
   - `onAccentColor(context)` - text/icons drawn *on* `accentFillColor`
   - `accentOnMutedColor(context)` - accent ink on the `accentMuted` wash: the
     label of a tonal button (`AppButton.tonal`, `tonalButtonStyle`)
+  - `onAccentSoftColor(context)` - the quieter second line on
+    `accentFillColor`: a block painted in the accent or, under `PlanTheme`,
+    in a plan's colour (the workout summary's)
   - `onColor(ground)` - text/icons drawn on any other coloured ground
 - Every one of these is *solved* against the real ground for a WCAG target, per
   accent and per mode - see `lib/theme/tones.dart`. Never reintroduce a
@@ -277,6 +285,10 @@ Action labels should say what happens in familiar, concise language:
     `onHighlightChanged` to the object's own `InkWell`. `RaisedCard` already
     applies it. Not for rows, text buttons or icon buttons; ink is their
     response
+  - `PressGive` - a filled button or keypad key gives the moment a finger
+    lands and springs back. It watches the pointer only, so wrap any button;
+    `AppButton` already applies it to every kind but text. Pass
+    `enabled: false` while the child is disabled
   - `Entrance` - content new to the screen fades and lifts in once, with
     `index` to stagger a small batch. It never replays; pass `animate: false`
     for content that was already there
@@ -318,12 +330,14 @@ Action labels should say what happens in familiar, concise language:
   transition, which carries Android's predictive back and iOS's edge swipe;
   don't write a `PageRouteBuilder` for an ordinary push
 - Motion written by hand uses the tokens in `lib/theme/motion.dart`:
-  `AppMotion.quick` (150ms flips), `.standard` (220ms regions), `.enter`
+  `AppMotion.press` (90ms, a press landing), `.quick` (150ms flips), `.standard` (220ms regions), `.enter`
   (280ms arrivals), `.long` (400ms large moves), `.stagger` (40ms),
   `.patience` (300ms before a progress indicator shows), distances `.lift`
   (8), `.shift` (24), `.swipeShift(width)` (a quarter of the width, 72 to
   144, only for a page traded after a swipe) and `.scale` (0.97), and the
-  `.settle` spring for gesture-driven settles. Arrive on `AppMotion.curve`; leave by passing
+  `.settle` spring for gesture-driven settles. Arrive on `AppMotion.curve`;
+  settle on `AppMotion.spring` (a slight overshoot) only for something the
+  user did or earned, never for a value read while it moves; leave by passing
   `AppMotion.exit` as the reverse curve; something already on screen
   travelling to another place on screen moves on `AppMotion.move`. Under
   reduced motion, jump a `PageController` or scroll position rather than

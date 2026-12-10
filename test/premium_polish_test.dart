@@ -547,15 +547,16 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('sharing starts with final totals on the very first frame', (
-      tester,
-    ) async {
+    testWidgets('totals count up once, and screen readers and Share have the '
+        'final ones from the first frame', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpSummary(tester, settle: false);
-      expect(find.text('52m'), findsOneWidget);
-      expect(find.text('105 kg × 5'), findsOneWidget);
+      // What is spoken is final at once; only the painted totals count.
+      expect(find.bySemanticsLabel('Duration: 52m'), findsOneWidget);
       expect(find.bySemanticsLabel('Sets: 3'), findsOneWidget);
       expect(find.bySemanticsLabel('Reps: 20'), findsOneWidget);
+      expect(find.text('105 kg × 5'), findsOneWidget);
+      expect(find.text('20 reps'), findsNothing);
       expect(
         tester
             .widget<IconButton>(
@@ -569,8 +570,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('52m'), findsOneWidget);
+      expect(find.text('3 sets'), findsOneWidget);
+      expect(find.text('20 reps'), findsOneWidget);
       expect(find.text('105 kg × 5'), findsOneWidget);
       semantics.dispose();
+    });
+
+    testWidgets('under reduced motion the totals are final at once', (
+      tester,
+    ) async {
+      await pumpSummary(tester, settle: false, reduceMotion: true);
+      expect(find.text('52m'), findsOneWidget);
+      expect(find.text('3 sets'), findsOneWidget);
+      expect(find.text('20 reps'), findsOneWidget);
     });
 
     testWidgets(
@@ -592,17 +604,30 @@ void main() {
               final content = find.byKey(
                 const ValueKey('workout-summary-content'),
               );
+              // One ground in the summary: the workout's block, painted in
+              // the accent's fill (the plan's, under `PlanTheme`).
+              final grounds = find.descendant(
+                of: content,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is DecoratedBox &&
+                      widget.decoration is BoxDecoration &&
+                      (widget.decoration as BoxDecoration).color != null,
+                ),
+              );
+              expect(grounds, findsOneWidget);
               expect(
                 find.descendant(
-                  of: content,
-                  matching: find.byWidgetPredicate(
-                    (widget) =>
-                        widget is DecoratedBox &&
-                        widget.decoration is BoxDecoration &&
-                        (widget.decoration as BoxDecoration).color != null,
-                  ),
+                  of: find.byKey(const ValueKey('workout-summary-block')),
+                  matching: grounds,
                 ),
-                findsNothing,
+                findsOneWidget,
+              );
+              expect(
+                (tester.widget<DecoratedBox>(grounds).decoration
+                        as BoxDecoration)
+                    .color,
+                accentFillColor(tester.element(content)),
               );
               // The entire record remains reachable when the summary scrolls.
               await tester.ensureVisible(find.text('was 100 kg'));

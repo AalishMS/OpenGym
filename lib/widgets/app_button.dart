@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/radii.dart';
+import 'motion/press_give.dart';
 
 enum AppButtonKind { primary, tonal, secondary, text, destructive }
 
@@ -66,44 +67,55 @@ class AppButton extends StatelessWidget {
               children: [icon!, const SizedBox(width: 8), Text(label)],
             ));
 
+    // A filled button gives under the finger; a text button answers with
+    // ink alone, as rows do.
+    Widget give(Widget button) =>
+        PressGive(enabled: onPressed != null, child: button);
+
     switch (kind) {
       case AppButtonKind.primary:
-        return ElevatedButton(onPressed: onPressed, child: content);
+        return give(ElevatedButton(onPressed: onPressed, child: content));
       case AppButtonKind.tonal:
-        return ElevatedButton(
-          onPressed: onPressed,
-          style: tonalButtonStyle(context),
-          child: content,
+        return give(
+          ElevatedButton(
+            onPressed: onPressed,
+            style: tonalButtonStyle(context),
+            child: content,
+          ),
         );
       case AppButtonKind.secondary:
-        return OutlinedButton(onPressed: onPressed, child: content);
+        return give(OutlinedButton(onPressed: onPressed, child: content));
       case AppButtonKind.text:
         return TextButton(onPressed: onPressed, child: content);
       case AppButtonKind.destructive:
         final error = errorColor(context);
         // The secondary ground with error ink: destructive by colour, not by
         // a red box drawn round it.
-        return OutlinedButton(
-          onPressed: onPressed,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: error,
-            disabledForegroundColor: textSecondaryColor(context),
-            shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-          ).copyWith(
-            overlayColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.pressed)) {
-                return error.withAlpha(31);
-              }
-              if (states.contains(WidgetState.focused)) {
-                return error.withAlpha(26);
-              }
-              if (states.contains(WidgetState.hovered)) {
-                return error.withAlpha(20);
-              }
-              return null;
-            }),
+        return give(
+          OutlinedButton(
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: error,
+              disabledForegroundColor: textSecondaryColor(context),
+              shape: const RoundedRectangleBorder(
+                borderRadius: AppRadius.button,
+              ),
+            ).copyWith(
+              overlayColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.pressed)) {
+                  return error.withAlpha(31);
+                }
+                if (states.contains(WidgetState.focused)) {
+                  return error.withAlpha(26);
+                }
+                if (states.contains(WidgetState.hovered)) {
+                  return error.withAlpha(20);
+                }
+                return null;
+              }),
+            ),
+            child: content,
           ),
-          child: content,
         );
     }
   }

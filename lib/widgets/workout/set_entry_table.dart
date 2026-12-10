@@ -17,6 +17,7 @@ import '../../theme/semantic_colors.dart';
 import '../../theme/spacing.dart';
 import '../../utils/weight_units.dart';
 import '../motion/collapsible.dart';
+import '../motion/press_give.dart';
 import '../readable_table_viewport.dart';
 
 /// A display snapshot. Editing it never mutates a session or a plan implicitly.
@@ -504,6 +505,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
   }
 
   void _open(BuildContext context, int index, _SetField field) {
+    // A tick as the cell takes the keys, like the keys' own.
+    HapticFeedback.selectionClick();
     _finishExit();
     if (_overlay != null) {
       _keyboardKey.currentState?._select(index, field);
@@ -1473,9 +1476,10 @@ class _EntryRow extends StatelessWidget {
         borderRadius: AppRadius.field,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-          // Figures sit bare in a ruled table. Only the cell the keys edit
-          // lifts into an accent wash; the keypad header carries the value
-          // and replace mode.
+          // A value that can be changed sits on the control fill, so the
+          // cells read as keys to press and Previous, beside them, as a
+          // record. The cell the keys edit takes the accent wash; the
+          // keypad header carries the value and replace mode.
           child: AnimatedContainer(
             duration: AppMotion.of(context, AppMotion.quick),
             curve: AppMotion.curve,
@@ -1486,7 +1490,7 @@ class _EntryRow extends StatelessWidget {
               color:
                   _active(field)
                       ? accentMutedColor(context)
-                      : accentMutedColor(context).withAlpha(0),
+                      : controlFillColor(context),
               borderRadius: AppRadius.field,
             ),
             child:
@@ -1591,6 +1595,11 @@ class _SetKeyboardState extends State<_SetKeyboard> {
   late _SetField _field = widget.initialField;
   late String _input = _value;
   bool _replace = true;
+
+  /// How many times a step key has changed the value, and which way the last
+  /// one went: the keypad's readout moves with each step.
+  int _nudges = 0;
+  bool _nudgeUp = true;
 
   /// The stored kilograms of the weight cell when it was selected. Typing back
   /// the figure it showed restores this exactly instead of a re-converted
@@ -1734,6 +1743,8 @@ class _SetKeyboardState extends State<_SetKeyboard> {
         (_field == _SetField.reps && delta.abs() != 1)) {
       return;
     }
+    _nudges++;
+    _nudgeUp = delta > 0;
     if (_field == _SetField.weight) {
       // Step from the figure on screen, so 226 + 5 reads 231, not 230.97.
       final shown = roundShownWeight(
@@ -1898,6 +1909,8 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                     child: _HeaderValue(
                       value: _input,
                       replace: _replace && _input.isNotEmpty,
+                      nudges: _nudges,
+                      nudgeUp: _nudgeUp,
                     ),
                   ),
                 ],
@@ -2158,50 +2171,56 @@ class _SetKeyboardState extends State<_SetKeyboard> {
       _KeyTone.digit ||
       _KeyTone.action => (_keyColor(context), textPrimaryColor(context)),
     };
-    return TextButton(
-      onPressed: _withHaptic(onPressed),
-      onLongPress:
-          onLongPress == null
-              ? null
-              : () {
-                HapticFeedback.mediumImpact();
-                onLongPress();
-              },
-      style: TextButton.styleFrom(
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(48, 48),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        backgroundColor: ground,
-        foregroundColor: ink,
-        // A disabled key sinks into the tray instead of fading in place.
-        disabledBackgroundColor: _keypadTrayColor(context),
-        disabledForegroundColor: textSecondaryColor(context),
-        side:
-            onPressed == null
-                ? BorderSide(color: hairlineColor(context))
-                : BorderSide.none,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-        textStyle:
-            tone == _KeyTone.digit
-                ? textTheme.headlineSmall!.copyWith(
-                  fontSize: AppFontSize.displaySmall,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                )
-                : textTheme.titleMedium!.copyWith(fontWeight: FontWeight.w600),
+    return PressGive(
+      enabled: onPressed != null,
+      scale: AppMotion.keyScale,
+      child: TextButton(
+        onPressed: _withHaptic(onPressed),
+        onLongPress:
+            onLongPress == null
+                ? null
+                : () {
+                  HapticFeedback.mediumImpact();
+                  onLongPress();
+                },
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: ground,
+          foregroundColor: ink,
+          // A disabled key sinks into the tray instead of fading in place.
+          disabledBackgroundColor: _keypadTrayColor(context),
+          disabledForegroundColor: textSecondaryColor(context),
+          side:
+              onPressed == null
+                  ? BorderSide(color: hairlineColor(context))
+                  : BorderSide.none,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+          textStyle:
+              tone == _KeyTone.digit
+                  ? textTheme.headlineSmall!.copyWith(
+                    fontSize: AppFontSize.displaySmall,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  )
+                  : textTheme.titleMedium!.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+        ),
+        // The name goes on the key's own node, in place of its glyphs, so a key
+        // is read once as one button.
+        child:
+            semanticLabel == null && selected == null
+                ? child
+                : Semantics(
+                  label: semanticLabel,
+                  hint: semanticHint,
+                  selected: selected,
+                  excludeSemantics: semanticLabel != null,
+                  child: child,
+                ),
       ),
-      // The name goes on the key's own node, in place of its glyphs, so a key
-      // is read once as one button.
-      child:
-          semanticLabel == null && selected == null
-              ? child
-              : Semantics(
-                label: semanticLabel,
-                hint: semanticHint,
-                selected: selected,
-                excludeSemantics: semanticLabel != null,
-                child: child,
-              ),
     );
   }
 }
@@ -2352,13 +2371,39 @@ class _EntryValueState extends State<_EntryValue> {
 
 /// The value being edited, large enough to read at arm's length. An accent
 /// underline says the next digit replaces it rather than appending.
+///
+/// A step key moves the value the way it went: it comes up from below for a
+/// plus and down from above for a minus, and settles on [AppMotion.spring].
+/// [nudges] counts the steps, so each one plays; typed digits land at once.
 class _HeaderValue extends StatelessWidget {
   final String value;
   final bool replace;
-  const _HeaderValue({required this.value, required this.replace});
+  final int nudges;
+  final bool nudgeUp;
+  const _HeaderValue({
+    required this.value,
+    required this.replace,
+    this.nudges = 0,
+    this.nudgeUp = true,
+  });
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final readout = _readout(context);
+    if (nudges == 0 || MediaQuery.disableAnimationsOf(context)) return readout;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(nudges),
+      tween: Tween(begin: nudgeUp ? AppMotion.lift : -AppMotion.lift, end: 0),
+      duration: AppMotion.standard,
+      curve: AppMotion.spring,
+      builder:
+          (context, offset, child) =>
+              Transform.translate(offset: Offset(0, offset), child: child),
+      child: readout,
+    );
+  }
+
+  Widget _readout(BuildContext context) => Container(
     padding: const EdgeInsets.only(bottom: 1),
     decoration: BoxDecoration(
       border: Border(

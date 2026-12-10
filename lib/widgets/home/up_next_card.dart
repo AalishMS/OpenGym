@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
+import '../../utils/haptics.dart';
 import '../app_button.dart';
 import '../plan_title_hero.dart';
 import '../raised_card.dart';
@@ -69,8 +70,14 @@ class UpNextCard extends StatelessWidget {
                 .compareTo(ExerciseLibrary.categoryNames.indexOf(b)),
           );
 
+    // A tick as the workout opens, from the card or from its button.
+    void start() {
+      Haptics.selection();
+      onStart();
+    }
+
     return RaisedCard(
-      onTap: onStart,
+      onTap: start,
       pointerOnly: true,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -143,7 +150,7 @@ class UpNextCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             AppButton.primary(
               label: inProgress ? 'Resume workout' : 'Start workout',
-              onPressed: onStart,
+              onPressed: start,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

@@ -10,6 +10,7 @@ import '../screens/history_screen.dart';
 import '../screens/workout_screen.dart';
 import '../services/hive_service.dart';
 import '../services/supabase_service.dart';
+import '../widgets/plan_theme.dart';
 import 'app_navigation_observer.dart';
 import 'workout_destination.dart';
 
@@ -73,12 +74,15 @@ Future<void> openWorkoutDestination(
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder:
-                (_) => WorkoutScreen(
-                  plan: plan,
-                  planIndex: index < 0 ? 0 : index,
-                  destination: destination,
-                  showLogConfirmationOnOpen: confirm,
-                  heroTag: heroTag,
+                (_) => PlanTheme(
+                  planColor: plan.planColor,
+                  child: WorkoutScreen(
+                    plan: plan,
+                    planIndex: index < 0 ? 0 : index,
+                    destination: destination,
+                    showLogConfirmationOnOpen: confirm,
+                    heroTag: heroTag,
+                  ),
                 ),
           ),
         ),
