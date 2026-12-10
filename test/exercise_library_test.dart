@@ -69,15 +69,30 @@ void main() {
       'T-Bar Row',
       'Face Pull',
       'Single Arm Row',
+      'Chest-Supported Machine Row',
+      'Single Arm Cable Row',
+      'Neutral Grip Lat Pulldown',
+      'Straight Arm Cable Pulldown',
     ]);
     expect(ExerciseLibrary.exercisesByCategory['Core']!.first, 'Plank');
     expect(ExerciseLibrary.exercisesByCategory['Core']!.last, 'Side Plank');
-    expect(ExerciseLibrary.allExercises, hasLength(70));
+    expect(ExerciseLibrary.allExercises, hasLength(100));
     expect(
       ExerciseLibrary.allExercises,
       [...ExerciseLibrary.allExercises]..sort(),
     );
     expect(ExerciseLibrary.categories, ExerciseLibrary.exercisesByCategory);
+  });
+
+  test('every built-in name and alias identifies one movement', () {
+    final definitions = ExerciseLibrary.definitions;
+    expect(definitions.map((d) => d.id).toSet(), hasLength(definitions.length));
+    final labels = <String>{};
+    for (final exercise in definitions) {
+      for (final name in [exercise.name, ...exercise.aliases]) {
+        expect(labels.add(name.toLowerCase()), isTrue, reason: name);
+      }
+    }
   });
 
   test('kinds and categories look up by trimmed, case-insensitive name', () {

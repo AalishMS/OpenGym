@@ -215,7 +215,7 @@ lib/
 ├── screens/       → Page-level UI (Home, Workout, History, Stats, etc.)
 ├── widgets/       → Reusable components, grouped by screen
 ├── theme/         → Color, typography, spacing, and shape system
-├── data/          → Exercise library (65+ exercises)
+├── data/          → Exercise library (100 built-in exercises)
 └── utils/         → Animations and helpers
 ```
 

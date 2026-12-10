@@ -91,16 +91,17 @@ void main() {
         sessions: [
           session(daysAgo(3), {
             'Cable Woodchop': [(12, 15)],
+            'Custom Cable Drill': [(10, 12)],
             'bench press': [(5, 80)],
           }),
         ],
       );
       expect(context.snapshot.customExercises, [
-        'Cable Woodchop',
+        'Custom Cable Drill',
         'Landmine Press',
       ]);
       expect(context.json['customExercises'], [
-        'Cable Woodchop',
+        'Custom Cable Drill',
         'Landmine Press',
       ]);
     });

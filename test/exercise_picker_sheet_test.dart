@@ -60,6 +60,8 @@ class _PickerHarnessState extends State<_PickerHarness> {
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
+  final chestCount = ExerciseLibrary.exercisesByCategory['Chest']!.length;
+
   /// The tappable card or row of a muscle group.
   Finder groupTile(String group) =>
       find.ancestor(of: find.text(group), matching: find.byType(InkWell));
@@ -152,17 +154,17 @@ void main() {
     expect(find.text('Add exercises'), findsNothing);
     expect(names(), ['Bench Press', 'Dumbbell Fly']);
 
-    // From search results.
+    // From an alternate name in search results.
     await tester.tap(find.text('Open picker'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Chest Dips');
+    await tester.enterText(find.byType(TextField), 'Prone Leg Curl');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chest Dips').last);
+    await tester.tap(find.text('Lying Leg Curl'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Add exercises'), findsNothing);
-    expect(names(), ['Bench Press', 'Dumbbell Fly', 'Chest Dips']);
+    expect(names(), ['Bench Press', 'Dumbbell Fly', 'Lying Leg Curl']);
   });
 
   testWidgets('the back arrow still steps back one page', (tester) async {
@@ -221,12 +223,12 @@ void main() {
       matching: find.byType(Container),
     );
     expect(tester.getSize(badge.first).height, lessThan(chest.height / 2));
-    expect(find.text('2 of 13 selected'), findsOneWidget);
+    expect(find.text('2 of $chestCount selected'), findsOneWidget);
 
     await tester.tap(find.text('Chest'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('13 exercises · 2 selected'), findsOneWidget);
+    expect(find.text('$chestCount exercises · 2 selected'), findsOneWidget);
     expect(find.byType(MuscleGroupIllustration), findsOneWidget);
   });
 
@@ -300,9 +302,9 @@ void main() {
       accentFillColor(context),
     );
     expect(tester.widget<Text>(badgeText).style?.color, onAccentColor(context));
-    expect(find.text('2 of 13 selected'), findsOneWidget);
+    expect(find.text('2 of $chestCount selected'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('Chest, 13 exercises, 2 selected'),
+      find.bySemanticsLabel('Chest, $chestCount exercises, 2 selected'),
       findsOneWidget,
     );
     // Groups without selections carry no badge.
@@ -325,7 +327,7 @@ void main() {
       find.descendant(of: groupTile('Chest'), matching: find.text('1')),
       findsOneWidget,
     );
-    expect(find.text('1 of 13 selected'), findsOneWidget);
+    expect(find.text('1 of $chestCount selected'), findsOneWidget);
   });
 
   testWidgets('pages trade places and the leaving page goes once settled', (
@@ -392,7 +394,10 @@ void main() {
     // the returning one counts.
     // Searched in the live semantics tree, which is what a screen reader
     // reads; a render object keeps its last node even once excluded.
-    expect(find.semantics.byLabel(RegExp('^Chest, 13 exercises')), findsOne);
+    expect(
+      find.semantics.byLabel(RegExp('^Chest, $chestCount exercises')),
+      findsOne,
+    );
     // Nor does the leaving copy fade back in alongside it.
     final visible = tester
         .widgetList<Opacity>(
@@ -433,7 +438,7 @@ void main() {
       isTrue,
     );
     expect(
-      find.semantics.byLabel(RegExp('^Chest, 13 exercises')),
+      find.semantics.byLabel(RegExp('^Chest, $chestCount exercises')),
       findsNothing,
     );
     // The arriving page is announced from its first frame.
