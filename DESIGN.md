@@ -22,9 +22,13 @@ recognizable details rather than a theme that users need to understand. The
 - Logging a workout should require minimal navigation and minimal typing.
 - Data ownership stays local first, with explicit export/import support.
 - A new user should understand the main actions without learning a visual motif.
-- Training information should lead; decoration should stay quiet.
-- Color and small signature details should add character without competing with
-  the workout.
+- Training information leads. Colour is spent where it means something: each
+  plan has a colour, and that colour dresses the plan's workout and its
+  summary, so a training day looks like itself. Home stays quiet: there a
+  plan's colour is its marker and its segment of the rotation bar.
+- The app answers the hand. A button gives under the finger, a step key moves
+  the number, and a finished workout lands. Using it should feel good, not
+  only correct.
 - Sync must be resilient: failed network work should retry later, not block local
   training logs.
 
@@ -1454,10 +1458,26 @@ signature:
   another tab is simply there on the way back.
 - Back is always the same neutral arrow (`AppBackButton`) with a *Back*
   tooltip, including the steps back inside the exercise picker and preset
-  browser. Header actions keep the accent. Plan colours stay on Home, so the
-  plan editor's Save and Add exercise use the accent too. Outside Home a plan
-  colour only marks which plan something belongs to: the short bar before a
-  plan's name in the workout header and on each of History's rows.
+  browser.
+- A plan's colour is the colour of its day. The workout screen and the
+  summary that follows it are wrapped in `PlanTheme`
+  (`lib/widgets/plan_theme.dart`), which builds a whole theme from the plan's
+  hue with `buildTheme`, the way the app's theme is built from the accent
+  seed. Inside it every accent role is the plan's: Start and Finish, the
+  plan tabs' underline, the active cell's wash, Add set, the keypad's *Next*
+  key and step keys, the week bar. Each is solved for contrast by the same
+  solver, so nothing is hand-matched, and the neutrals don't change. Dialogs
+  and sheets opened from the workout capture the theme and wear it too; the
+  keypad overlay copies it from its table. `PlanTheme` wraps the route, not
+  the screen's body: a screen's own `context` sits above whatever its
+  `build` returns. A plan with no colour keeps the app's accent. The app's
+  own accent (Settings) colours everything that belongs to no plan: the
+  wordmark, the main tabs, Stats, Settings, links on Home. The plan editor
+  keeps the accent, since the plan's colour can change while it is open.
+  Delete stays in the error role on a neutral ground in every plan's theme,
+  so it is told from a red or orange plan's filled buttons by form as well
+  as by colour. On History a plan colour is still only the short bar before
+  each row's name.
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
   single-edge hairlines, so it reads as a record and not as an editable cell.
@@ -1525,11 +1545,17 @@ signature:
 - Finish in the workout header is labelled, not a bare check; large text on a
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
-  an open summary on the page ground, without a card or enclosing border. The
-  date and weekly workout count lead into the plan name and block/week. One
-  line between two rules says what the workout took: duration, sets and reps,
-  each figure followed by its unit, spread across the width and wrapping for
-  large text. The main figure is a lift, not a total: the standout lift's top
+  a summary in the plan's colour (`PlanTheme`). It opens with a block
+  painted in the plan's fill: the date and weekly
+  workout count, the plan name at display size, its block and week, then one
+  line saying what the workout took: duration, sets and reps, each figure
+  followed by its unit, spread across the width and wrapping for large text.
+  Text on the block is `onAccentColor`, and its quieter lines
+  `onAccentSoftColor`. The summary arrives once, on one controller: the
+  block settles in from 0.97 on the spring, its figures count up to what the
+  workout took, and the standout lift, the other lifts and the wordmark
+  follow, each fading and lifting into place. Screen readers hear the final
+  figures from the first frame. The main figure is a lift, not a total: the standout lift's top
   set at readout size, in the log's own notation (`125 kg × 10`). The
   standout is the workout's heaviest personal record, shown in the accent
   with the weight it replaced; with no record it is the heaviest set (then
@@ -1547,9 +1573,9 @@ signature:
   workout is one lift. When the columns would leave a name too little room
   (large text, a narrow phone) each lift stacks. Compact spacing keeps a
   six-lift summary on one phone screen; accessibility text and longer
-  workouts scroll. The wordmark signs the summary at the bottom. Figures
-  show final values immediately, so Share always exports accurate totals.
-  The header's
+  workouts scroll. The wordmark signs the summary at the bottom. Share lands
+  the arrival before it captures, so the image always holds the final
+  figures at full opacity. The header's
   Share action captures the complete summary as an opaque PNG after pending
   paint finishes, crossing to its progress in place while it works; that
   cross sits in the header, outside the image. Done returns to the log.
@@ -1593,7 +1619,8 @@ signature:
   place, a light impact when a plan card or exercise is picked up to drag, a
   medium impact when
   the workout clock starts, a heavy one for a new record or a logged workout.
-  Keypad keys keep their own selection clicks.
+  Keypad keys keep their own selection clicks. A selection tick also marks
+  the workout opening from Home, a cell opening the keypad, and a set added.
 - Create and Edit plan share the workout log's open exercise sections, hairline
   dividers, filled weight/rep cells, and optional RPE controls. Exercises start
   expanded and can be collapsed or reordered using the trailing grip; with two
@@ -2019,14 +2046,19 @@ Motion in OpenGym has four jobs, and nothing moves for any other reason:
 
 - **Continuity**: where something came from or went. A page pushed or popped,
   a sheet rising, a region folding open, a card reordered.
-- **Feedback**: a touch acknowledged. Ink on rows and buttons, a raised card
-  giving under the finger.
+- **Feedback**: a touch acknowledged. Ink on rows, a raised card, a filled
+  button or a keypad key giving under the finger and springing back, the
+  keypad's readout moving with a step key.
 - **Change**: a value that changed in place. A figure rolling, a segment thumb
   sliding, a loading state crossing to its content.
 - **Arrival**: content appearing for the first time, once.
 
 A motion that can't be justified in one sentence by one of these does not
-exist. The rules that follow from that:
+exist. Within those jobs the app is allowed to enjoy itself: feedback has
+some spring in it, and the things a user earns or finishes (a record, a
+logged workout) arrive with a little ceremony. That is
+`AppMotion.spring`, and it is kept for what the user did or won. The rules
+that follow:
 
 - Nothing waits on an animation. Content the user came for is laid out,
   tappable, findable and announced to screen readers from its first frame;
@@ -2080,7 +2112,8 @@ exist. The rules that follow from that:
   empty cell being typed into. Controllers are disposed.
 - Platform conventions win over novelty. Android keeps its predictive back
   preview, iOS its edge swipe, and Material ink stays the touch response for
-  rows, buttons and icon buttons.
+  rows, text buttons and icon buttons. Filled buttons and keypad keys take
+  the ink and also give (`PressGive`).
 
 ### Tokens
 
@@ -2088,6 +2121,7 @@ exist. The rules that follow from that:
 
 | Token | Value | For |
 | --- | --- | --- |
+| `AppMotion.press` | 90ms | A button or key giving as the finger lands (`PressGive`) |
 | `AppMotion.quick` | 150ms | A state flip, a press, one state crossing to another |
 | `AppMotion.standard` | 220ms | A region opening or closing, a track moving, a dialog arriving, a sheet leaving |
 | `AppMotion.enter` | 280ms | An arrival, a sheet rising, a scroll the reader should follow |
@@ -2097,10 +2131,12 @@ exist. The rules that follow from that:
 | `AppMotion.curve` | ease out cubic | Arriving, settling at a new value |
 | `AppMotion.move` | ease in-out cubic | Something already on screen travelling to another place on screen: an intro page turning, the tour spotlight, a plan card sliding to a new slot, a plan title flying into the workout header |
 | `AppMotion.exit` | ease in cubic | The reverse curve for leaving |
+| `AppMotion.spring` | ease out back | A settle that goes slightly past its place: a button let go, a tab chosen, a mark earned, the summary's block landing. Not for a value read while it moves, or for long travel |
 | `AppMotion.lift` | 8px | How far an arrival rises into place |
 | `AppMotion.shift` | 24px | How far a page travels sideways when it trades places with another (`PageSwitcher`) |
 | `AppMotion.swipeShift(width)` | a quarter of the width, 72 to 144px | How far a page travels when a swipe trades it for another: the workout's plan switch |
-| `AppMotion.scale` | 0.97 | A card giving under the finger, a dialog arriving |
+| `AppMotion.scale` | 0.97 | A card or button giving under the finger, a dialog arriving |
+| `AppMotion.keyScale` | 0.93 | A keypad key giving: small, so it gives further to be seen under a thumb |
 | `AppMotion.settle` | critically damped spring | Content that tracked a gesture springing back to rest, or carrying on out at the hand's speed |
 
 `AppMotion.of(context, duration)` returns the duration, or zero under reduced
@@ -2125,6 +2161,15 @@ handles reduced motion itself.
   recognizer, and can't swallow a tap, long press or drag. For raised cards and
   large tiles; `RaisedCard` applies it to every raised card with an action.
   Not for list rows, text buttons or icon buttons, whose response is ink.
+- `PressGive` (feedback) makes a filled button or a keypad key give: it
+  shrinks to 0.97 (a key to 0.93) over `press` the moment a finger lands, and
+  returns on `spring` over `standard` when let go. It only watches the
+  pointer, so it adds no recognizer and takes nothing from its child, and it
+  lets go once a press has travelled the touch slop and become a scroll.
+  `AppButton` applies it to every kind but text, Home's *Start workout*
+  among them; the keypad applies it to each key, and the summary's *Done*
+  to its button.
+  Pass `enabled: false` while the child is disabled.
 - `Entrance` (arrival) fades a child in and lifts it 8px into place on its
   first build, with an optional `index` to stagger a batch (at most six steps).
   It plays once per `State`, so a rebuild, a tab return or a popped route never
@@ -2252,8 +2297,10 @@ handles reduced motion itself.
 - The workout's set entry. Values land as they are typed, and a logged or
   added set is simply there. The keypad slides in once when entry starts, the
   active cell's wash eases across, and the table keeps the active row in
-  view, but nothing moves between keystrokes except the record badge's pop,
-  which never delays the next entry. A set deleted from its hold menu is the
+  view. A typed digit lands at once. The keys give under the thumb, a step
+  key (`+2.5`, `−1`) moves the keypad's readout the way the value went (up
+  from below for a plus, down from above for a minus, 8px on the spring),
+  and the record badge pops; none of these delays the next entry. A set deleted from its hold menu is the
   one row that moves: it folds away so the rows below rise into its place.
   Ink and haptics carry the feedback.
 - Changing week in the workout. The log swaps as tab content does while the
@@ -2277,11 +2324,13 @@ handles reduced motion itself.
   arrive or leave, and a merged or renamed exercise simply takes its new
   place in Manage exercises.
 - Main tabs. They change with a brief fade and no slide: they are peers, not a
-  stack, and swiping between them is navigation, not a carousel.
+  stack, and swiping between them is navigation, not a carousel. In the bar
+  the chosen tab's icon and label spring up from 0.88 as they take the
+  accent.
 - Rows, text buttons and icon buttons do not scale; ink is their response.
 - Figures below the headline. Only headline figures roll; the rest change in
-  place, and the workout summary shows final values at once so Share always
-  exports the right totals.
+  place. The workout summary's three totals count up once as it opens, and
+  Share lands that count before it captures.
 - Scroll jumps under reduced motion, and everything else in this section.
 
 ## Backup And Import

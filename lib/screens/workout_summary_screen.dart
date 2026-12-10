@@ -18,6 +18,7 @@ import '../services/pr_tracking_service.dart';
 import '../services/statistics_analytics_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
+import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
@@ -25,7 +26,9 @@ import '../utils/statistics_format.dart';
 import '../utils/workout_context.dart';
 import '../widgets/app_header.dart';
 import '../widgets/app_wordmark.dart';
+import '../widgets/motion/press_give.dart';
 import '../widgets/motion/state_switcher.dart';
+import '../widgets/plan_theme.dart';
 
 /// What a logged workout came to: the moment after Finish.
 ///
@@ -53,22 +56,56 @@ class WorkoutSummaryScreen extends StatefulWidget {
     this.now,
   });
 
+  /// [planColor] is the logged plan's stored colour: the summary wears it,
+  /// as the workout did.
   static Route<void> route({
     required WorkoutSession session,
     required List<PRResult> records,
+    int? planColor,
   }) => MaterialPageRoute<void>(
     fullscreenDialog: true,
-    builder: (_) => WorkoutSummaryScreen(session: session, records: records),
+    builder:
+        (_) => PlanTheme(
+          planColor: planColor,
+          child: WorkoutSummaryScreen(session: session, records: records),
+        ),
   );
 
   @override
   State<WorkoutSummaryScreen> createState() => _WorkoutSummaryScreenState();
 }
 
-class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
+class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
+    with SingleTickerProviderStateMixin {
   final _summaryKey = GlobalKey();
   final _shareKey = GlobalKey();
   bool _sharing = false;
+
+  /// The summary's one arrival: the workout's block settles in, its figures
+  /// count up and the lifts follow. It plays once, when the summary opens.
+  late final AnimationController _arrival = AnimationController(
+    vsync: this,
+    duration: _arrivalLength,
+  );
+  bool _arrived = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_arrived) return;
+    _arrived = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _arrival.value = 1;
+    } else {
+      _arrival.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _arrival.dispose();
+    super.dispose();
+  }
 
   List<WorkoutSession> get _history =>
       widget.history ??
@@ -78,8 +115,10 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      // Finish any pending layout/paint before reading the boundary. The
-      // figures themselves are final immediately; no animation enters the PNG.
+      // The shared image is the finished summary: land the arrival first,
+      // so no figure is caught counting and nothing is caught half faded,
+      // then finish any pending layout and paint before reading the boundary.
+      _arrival.value = 1;
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       final boundary =
@@ -217,6 +256,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       AppSpacing.lg,
                     ),
                     child: _SummaryContent(
+                      arrival: _arrival,
                       session: session,
                       totalSets: stats.totalSets,
                       totalReps: stats.totalReps,
@@ -249,18 +289,20 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
               ),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton(
-                  key: const ValueKey('summary-done'),
-                  onPressed: () => Navigator.pop(context),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accentFillColor(context),
-                    foregroundColor: onAccentColor(context),
-                    minimumSize: const Size.fromHeight(52),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.button,
+                child: PressGive(
+                  child: FilledButton(
+                    key: const ValueKey('summary-done'),
+                    onPressed: () => Navigator.pop(context),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accentFillColor(context),
+                      foregroundColor: onAccentColor(context),
+                      minimumSize: const Size.fromHeight(52),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.button,
+                      ),
                     ),
+                    child: const Text('Done'),
                   ),
-                  child: const Text('Done'),
                 ),
               ),
             ),
@@ -536,10 +578,75 @@ List<InlineSpan> _figureSpans(
   return spans;
 }
 
-/// A training result on the page ground: the workout and what it took, the
-/// standout lift carrying the emphasis, and every other lift open and
-/// readable below it.
+/// How long the summary's arrival runs, start to finish.
+const Duration _arrivalLength = Duration(milliseconds: 900);
+
+/// One part of the summary's arrival: [child] fades and lifts into place
+/// over the share of [arrival] from [from] to [to]. Every part hangs off the
+/// one controller, so landing it lands them all, which is what Share does
+/// before it captures the image.
+class _Arrive extends StatelessWidget {
+  final Animation<double> arrival;
+  final double from;
+  final double to;
+
+  /// Settles from slightly small on [AppMotion.spring] instead of lifting:
+  /// the workout's block, the one thing here that lands.
+  final bool land;
+  final Widget child;
+
+  const _Arrive({
+    required this.arrival,
+    required this.from,
+    required this.to,
+    this.land = false,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = CurveTween(
+      curve: Interval(from, to, curve: AppMotion.curve),
+    ).animate(arrival);
+    final move = CurveTween(
+      curve: Interval(
+        from,
+        to,
+        curve: land ? AppMotion.spring : AppMotion.curve,
+      ),
+    ).animate(arrival);
+    return FadeTransition(
+      opacity: fade,
+      alwaysIncludeSemantics: true,
+      child: AnimatedBuilder(
+        animation: move,
+        builder:
+            (context, child) =>
+                land
+                    ? Transform.scale(
+                      scale:
+                          AppMotion.scale + (1 - AppMotion.scale) * move.value,
+                      child: child,
+                    )
+                    : Transform.translate(
+                      offset: Offset(0, AppMotion.lift * 2 * (1 - move.value)),
+                      child: child,
+                    ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A training result: the workout and what it took on a block of the plan's
+/// colour, then the standout lift carrying the emphasis, and every other
+/// lift open and readable below it.
+///
+/// It arrives once, along [arrival]: the block lands, its figures count up
+/// to what the workout took, and the lifts follow. With [arrival] complete
+/// every figure is final and nothing moves.
 class _SummaryContent extends StatelessWidget {
+  final Animation<double> arrival;
   final WorkoutSession session;
   final int totalSets;
   final int totalReps;
@@ -549,6 +656,7 @@ class _SummaryContent extends StatelessWidget {
   final String unit;
 
   const _SummaryContent({
+    this.arrival = kAlwaysCompleteAnimation,
     required this.session,
     required this.totalSets,
     required this.totalReps,
@@ -561,87 +669,157 @@ class _SummaryContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final secondary = textSecondaryColor(context);
     final duration = knownDurationSeconds(session.durationSeconds);
     final standout = this.standout;
+    // The block is the plan's colour, as the launcher that started the
+    // workout was; everything on it is ink solved against that colour.
+    final ink = onAccentColor(context);
+    final soft = onAccentSoftColor(context);
+    // The figures count while the block settles and are done before the
+    // lifts have arrived.
+    final counting = CurveTween(
+      curve: const Interval(0.1, 0.75, curve: AppMotion.curve),
+    ).animate(arrival);
     return Column(
       key: const ValueKey('workout-summary-content'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: AppSpacing.lg,
-          runSpacing: AppSpacing.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              formatStatisticsDate(session.date),
-              style: textTheme.bodySmall,
+        _Arrive(
+          arrival: arrival,
+          from: 0,
+          to: 0.5,
+          land: true,
+          child: Container(
+            key: const ValueKey('workout-summary-block'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: accentFillColor(context),
+              borderRadius: AppRadius.card,
             ),
-            Text(
-              'Workout $workoutOfWeek this week',
-              style: textTheme.bodySmall?.copyWith(color: accentColor(context)),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Semantics(
-          header: true,
-          child: Text(
-            titleCase(session.planName),
-            style: textTheme.displayMedium?.copyWith(
-              height: 1.12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          workoutContext(session),
-          style: textTheme.bodyMedium?.copyWith(color: secondary),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Divider(height: 1, color: hairlineColor(context)),
-        const SizedBox(height: AppSpacing.md),
-        // What the workout took, on one line between two rules. The line
-        // spreads to both edges and wraps when large text needs it to.
-        SizedBox(
-          width: double.infinity,
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: AppSpacing.xl,
-            runSpacing: AppSpacing.sm,
-            children: [
-              if (duration != null)
-                _SummaryFact(
-                  label: 'Duration',
-                  value: formatStatisticsDuration(duration),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpacing.lg,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      formatStatisticsDate(session.date),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: soft,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'Workout $workoutOfWeek this week',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-              _SummaryFact(
-                label: 'Sets',
-                value: '$totalSets',
-                unit: totalSets == 1 ? 'set' : 'sets',
-              ),
-              _SummaryFact(
-                label: 'Reps',
-                value: '$totalReps',
-                unit: totalReps == 1 ? 'rep' : 'reps',
-              ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    titleCase(session.planName),
+                    style: textTheme.displayLarge?.copyWith(
+                      color: ink,
+                      height: 1.05,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  workoutContext(session),
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: soft,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                // What the workout took, on one line. It spreads to both
+                // edges and wraps when large text needs it to.
+                SizedBox(
+                  width: double.infinity,
+                  child: AnimatedBuilder(
+                    animation: counting,
+                    builder: (context, _) {
+                      int counted(int total) =>
+                          (total * counting.value).round();
+                      return Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: AppSpacing.xl,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          if (duration != null)
+                            _SummaryFact(
+                              label: 'Duration',
+                              value: formatStatisticsDuration(duration),
+                              shown: formatStatisticsDuration(
+                                // Never under a minute: the format has no
+                                // seconds, and a count from `0m` to `1m`
+                                // would read as nothing happening.
+                                math.max(60, counted(duration)),
+                              ),
+                              figureColor: ink,
+                              unitColor: soft,
+                            ),
+                          _SummaryFact(
+                            label: 'Sets',
+                            value: '$totalSets',
+                            shown: '${counted(totalSets)}',
+                            unit: totalSets == 1 ? 'set' : 'sets',
+                            figureColor: ink,
+                            unitColor: soft,
+                          ),
+                          _SummaryFact(
+                            label: 'Reps',
+                            value: '$totalReps',
+                            shown: '${counted(totalReps)}',
+                            unit: totalReps == 1 ? 'rep' : 'reps',
+                            figureColor: ink,
+                            unitColor: soft,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
-        Divider(height: 1, color: hairlineColor(context)),
         if (standout != null) ...[
           const SizedBox(height: AppSpacing.xl),
-          _StandoutLift(lift: standout, unit: unit),
+          _Arrive(
+            arrival: arrival,
+            from: 0.3,
+            to: 0.8,
+            child: _StandoutLift(lift: standout, unit: unit),
+          ),
         ],
         if (others.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xl),
-          _OtherLifts(lifts: others, unit: unit),
+          _Arrive(
+            arrival: arrival,
+            from: 0.45,
+            to: 0.95,
+            child: _OtherLifts(lifts: others, unit: unit),
+          ),
         ],
         const SizedBox(height: AppSpacing.xl),
-        const AppWordmark(fontSize: AppFontSize.labelLarge),
+        _Arrive(
+          arrival: arrival,
+          from: 0.55,
+          to: 1,
+          child: const AppWordmark(fontSize: AppFontSize.labelLarge),
+        ),
       ],
     );
   }
@@ -651,12 +829,26 @@ class _SummaryContent extends StatelessWidget {
 /// figure, so the line needs no labels; [label] names it for a screen reader.
 class _SummaryFact extends StatelessWidget {
   final String label;
+
+  /// The final figure, which a screen reader hears from the first frame.
   final String value;
+
+  /// The figure on screen right now, while it counts up to [value].
+  final String shown;
 
   /// The noun after a bare count. A duration carries its own units.
   final String? unit;
+  final Color figureColor;
+  final Color unitColor;
 
-  const _SummaryFact({required this.label, required this.value, this.unit});
+  const _SummaryFact({
+    required this.label,
+    required this.value,
+    required this.shown,
+    this.unit,
+    required this.figureColor,
+    required this.unitColor,
+  });
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -665,16 +857,16 @@ class _SummaryFact extends StatelessWidget {
     child: Text.rich(
       TextSpan(
         children: _figureSpans(
-          unit == null ? value : '$value $unit',
+          unit == null ? shown : '$shown $unit',
           figure: AppTypography.headlineFigures(
-            fontSize: AppFontSize.headlineSmall,
-            fontWeight: FontWeight.w700,
-            color: textPrimaryColor(context),
+            fontSize: AppFontSize.headlineLarge,
+            fontWeight: FontWeight.w800,
+            color: figureColor,
           ),
           unit: AppTypography.headlineFigures(
             fontSize: AppFontSize.bodyMedium,
-            fontWeight: FontWeight.w500,
-            color: textSecondaryColor(context),
+            fontWeight: FontWeight.w600,
+            color: unitColor,
           ),
         ),
       ),

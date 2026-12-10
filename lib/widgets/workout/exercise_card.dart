@@ -8,6 +8,7 @@ import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/haptics.dart';
 import '../../utils/weight_units.dart';
 import '../menu_action_label.dart';
 import 'exercise_reorder.dart';
@@ -280,7 +281,10 @@ class ExerciseCard extends StatelessWidget {
             ),
           if (!readOnly)
             TextButton.icon(
-              onPressed: () => onAddSet(exerciseIndex),
+              onPressed: () {
+                Haptics.selection();
+                onAddSet(exerciseIndex);
+              },
               icon: const Icon(LucideIcons.plus, size: 16),
               label: const Text('Add set'),
               style: TextButton.styleFrom(

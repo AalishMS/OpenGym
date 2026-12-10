@@ -341,6 +341,21 @@ Color onAccentColor(BuildContext context) {
   return scheme?.onAccent ?? onColor(accentColor(context));
 }
 
+/// Quieter ink on [accentFillColor]: the second line on a card painted in the
+/// accent, under a title in [onAccentColor]. A tone of the accent's own hue
+/// solved to 4.5:1 against the fill, on the side [onAccentColor] sits, so it
+/// reads as a shade of the card rather than a grey laid over it.
+Color onAccentSoftColor(BuildContext context) {
+  final fill = accentFillColor(context);
+  return solveForContrast(
+    seed: fill,
+    against: fill,
+    target: 4.5,
+    preferLighter:
+        onAccentColor(context).computeLuminance() > fill.computeLuminance(),
+  );
+}
+
 const double _meshHueSpread = 40 * math.pi / 180;
 const double _meshPeakDark = 0.85;
 const double _meshPeakLight = 0.14;

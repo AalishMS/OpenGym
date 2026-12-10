@@ -22,6 +22,7 @@ import '../theme/spacing.dart';
 import '../utils/format.dart';
 import '../utils/haptics.dart';
 import '../widgets/app_header.dart';
+import '../widgets/plan_theme.dart';
 import '../widgets/workout/exercise_reorder.dart';
 import '../widgets/workout/plan_swipe_region.dart';
 import '../widgets/workout/plan_switch_motion.dart';
@@ -269,7 +270,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           reduceMotion: reduceMotion,
           fromIndex: currentIndex,
           tabOffset: tabs != null && tabs.hasClients ? tabs.offset : 0,
-          builder: (_) => WorkoutScreen(plan: plan, planIndex: index),
+          builder:
+              (_) => PlanTheme(
+                planColor: plan.planColor,
+                child: WorkoutScreen(plan: plan, planIndex: index),
+              ),
         ),
       );
     }, leavesScreen: true);
@@ -314,6 +319,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             WorkoutSummaryScreen.route(
               session: result.session,
               records: result.personalRecords,
+              planColor: widget.plan.planColor,
             ),
           ),
         );

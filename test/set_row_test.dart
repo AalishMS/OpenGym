@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/semantic_colors.dart';
+import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 
 void main() {
@@ -176,8 +177,8 @@ void main() {
 
             final reps = find.bySemanticsLabel('Set 1 Reps');
             final effort = find.bySemanticsLabel('Set 1 RPE');
-            // Effort sits bare as its coloured `@7`; only the cell being
-            // edited gets a ground, so a resting one has no visible box.
+            // Effort is its coloured `@7` on the control fill, like the
+            // other cells that open the keypad, with no edge drawn round it.
             final effortText = find.descendant(
               of: effort,
               matching: find.text('@$rpe'),
@@ -208,7 +209,11 @@ void main() {
                         )
                         .decoration!
                     as BoxDecoration;
-            expect(ground.color!.a, 0);
+            expect(ground.color, controlFillColor(context));
+            expect(
+              contrastRatio(rpeColor(rpe, context), ground.color!),
+              greaterThanOrEqualTo(4.5),
+            );
             expect(ground.border, isNull);
             expect(tester.takeException(), isNull);
           }

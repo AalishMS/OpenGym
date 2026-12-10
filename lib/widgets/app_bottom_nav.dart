@@ -33,6 +33,9 @@ class AppBottomNav extends StatelessWidget {
 
   static const _labels = ['Home', 'History', 'Stats', 'Settings'];
 
+  /// How small a tab starts when it is chosen, before it springs to size.
+  static const double _popFrom = 0.88;
+
   @override
   Widget build(BuildContext context) {
     final accent = accentColor(context);
@@ -80,15 +83,25 @@ class AppBottomNav extends StatelessWidget {
                 selected: i == selected,
                 builder: (context, t) {
                   final color = Color.lerp(textSecondary, accent, t);
-                  return IconTheme.merge(
-                    data: IconThemeData(color: color),
-                    child: DefaultTextStyle.merge(
-                      style: label?.copyWith(
-                        color: color,
-                        fontWeight:
-                            i == selected ? FontWeight.w700 : FontWeight.w500,
+                  // The chosen tab's icon and label spring up into place as
+                  // they take the accent; the one left simply settles back.
+                  final pop =
+                      i == selected
+                          ? _popFrom +
+                              (1 - _popFrom) * AppMotion.spring.transform(t)
+                          : 1.0;
+                  return Transform.scale(
+                    scale: pop,
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: color),
+                      child: DefaultTextStyle.merge(
+                        style: label?.copyWith(
+                          color: color,
+                          fontWeight:
+                              i == selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                        child: destinations[i],
                       ),
-                      child: destinations[i],
                     ),
                   );
                 },
