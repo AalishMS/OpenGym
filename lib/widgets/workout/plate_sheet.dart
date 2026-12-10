@@ -22,13 +22,15 @@ import '../segment_track.dart';
 /// of the bar for a weight.
 ///
 /// [weights] are the exercise's set weights in stored kilograms, in set
-/// order. The sheet starts on the first one and offers the rest; nothing it
+/// order. The sheet starts on [initialWeight] (the set the keypad is on) or,
+/// without one, on the first set weight, and offers the rest; nothing it
 /// does changes a set. The bar is the one last chosen for [exerciseId].
 Future<void> showPlateSheet(
   BuildContext context, {
   required String exerciseName,
   required String exerciseId,
   required List<double> weights,
+  double? initialWeight,
 }) async {
   final unit = SettingsProvider.unitOf(context, listen: false);
   final bar = await PlatePreferences.barFor(exerciseId, unit);
@@ -43,6 +45,7 @@ Future<void> showPlateSheet(
           exerciseName: exerciseName,
           exerciseId: exerciseId,
           weights: weights,
+          initialWeight: initialWeight,
           unit: unit,
           initialBar: bar,
         ),
@@ -56,6 +59,10 @@ class PlateSheet extends StatefulWidget {
 
   /// Set weights in stored kilograms, in set order.
   final List<double> weights;
+
+  /// The stored kilograms to open on. Null or zero opens on the first set
+  /// weight, or on the bar alone when no set has one.
+  final double? initialWeight;
   final String unit;
   final double initialBar;
 
@@ -64,6 +71,7 @@ class PlateSheet extends StatefulWidget {
     required this.exerciseName,
     required this.exerciseId,
     required this.weights,
+    this.initialWeight,
     required this.unit,
     required this.initialBar,
   });
@@ -85,7 +93,11 @@ class _PlateSheetState extends State<PlateSheet> {
       if (weight > 0) weight,
   ];
 
-  late double _target = _setWeights.isEmpty ? _bar : _setWeights.first;
+  late double _target = () {
+    final asked = shownLoadTarget(widget.initialWeight ?? 0, widget.unit);
+    if (asked > 0) return asked;
+    return _setWeights.isEmpty ? _bar : _setWeights.first;
+  }();
 
   String get _unit => widget.unit;
 

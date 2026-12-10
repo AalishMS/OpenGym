@@ -245,6 +245,13 @@ class SetEntryTable extends StatefulWidget {
   /// or kilograms when none is in scope. Values in and out stay kilograms.
   final String? weightUnit;
 
+  /// Shows which plates load the given stored kilograms, completing when
+  /// that view is closed. When given, the keypad's bottom-right key is
+  /// *Plates* instead of the hide key: the table puts the keypad away, shows
+  /// the plates for the set in edit, and brings the keypad back on the same
+  /// cell afterwards.
+  final Future<void> Function(double kilograms)? onShowPlates;
+
   const SetEntryTable({
     super.key,
     required this.sets,
@@ -260,6 +267,7 @@ class SetEntryTable extends StatefulWidget {
     this.scrollWideTable = false,
     this.hostReservesSpace = false,
     this.weightUnit,
+    this.onShowPlates,
   });
 
   @override
@@ -369,6 +377,20 @@ class _SetEntryTableState extends State<SetEntryTable> {
       _keypadSheetHeight(Overlay.of(context).context) + 12;
 
   void _close() => _keypad?.history.remove();
+
+  /// The keypad's Plates key: the keypad sits above every route, so it steps
+  /// aside for the plates and returns to the cell it was on.
+  Future<void> _showPlates(int index, double kilograms) async {
+    final show = widget.onShowPlates;
+    if (show == null) return;
+    final field = _keyboardKey.currentState?._field ?? _SetField.weight;
+    _close();
+    await show(kilograms);
+    if (!mounted || _disposing || index >= sets.length) return;
+    // Another cell may have taken the keys while the plates were up.
+    if (_activeKeyboard != null) return;
+    _open(context, index, field);
+  }
 
   @override
   void didUpdateWidget(SetEntryTable oldWidget) {
@@ -607,6 +629,10 @@ class _SetEntryTableState extends State<SetEntryTable> {
                           initialIndex: session.index,
                           initialField: session.field,
                           onClose: owner._close,
+                          onPlates:
+                              owner.widget.onShowPlates == null
+                                  ? null
+                                  : owner._showPlates,
                           onEditingChanged: () {
                             if (owner.mounted) {
                               owner.setState(() {});
@@ -1566,6 +1592,9 @@ class _SetKeyboard extends StatefulWidget {
   final int initialIndex;
   final _SetField initialField;
   final VoidCallback onClose;
+
+  /// Shows the plates for a set's stored kilograms. Null keeps the hide key.
+  final void Function(int index, double kilograms)? onPlates;
   final VoidCallback onEditingChanged;
   final ValueChanged<int> onSelectionChanged;
   final void Function(int, double, int) onChanged;
@@ -1579,6 +1608,7 @@ class _SetKeyboard extends StatefulWidget {
     required this.initialIndex,
     required this.initialField,
     required this.onClose,
+    this.onPlates,
     required this.onEditingChanged,
     required this.onSelectionChanged,
     required this.onChanged,
@@ -2057,21 +2087,37 @@ class _SetKeyboardState extends State<_SetKeyboard> {
               child: _KeyLabel(_hasNext ? 'Next' : 'Done'),
             ),
           ),
-          (
-            1,
-            Semantics(
-              label: 'Hide keypad',
-              button: true,
-              excludeSemantics: true,
-              onTap: widget.onClose,
-              child: _key(
+          // The header's tick already closes the keypad, so where a host can
+          // show plates this key does that instead, for the set in edit
+          // whichever of its fields has the keys.
+          if (widget.onPlates case final onPlates?)
+            (
+              1,
+              _key(
                 context,
                 tone: _KeyTone.action,
-                onPressed: widget.onClose,
-                child: const Icon(Icons.keyboard_hide_outlined, size: 22),
+                onPressed: () => onPlates(_index, _set.weight),
+                semanticLabel: 'Plates',
+                semanticHint: 'Shows the plates for this set',
+                child: const _KeyLabel('Plates'),
+              ),
+            )
+          else
+            (
+              1,
+              Semantics(
+                label: 'Hide keypad',
+                button: true,
+                excludeSemantics: true,
+                onTap: widget.onClose,
+                child: _key(
+                  context,
+                  tone: _KeyTone.action,
+                  onPressed: widget.onClose,
+                  child: const Icon(Icons.keyboard_hide_outlined, size: 22),
+                ),
               ),
             ),
-          ),
         ]),
       ],
     );

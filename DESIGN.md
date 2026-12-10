@@ -1742,10 +1742,17 @@ signature:
   ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
   are rounded only for display; retyping the figure a cell showed keeps the
   stored kilograms exactly, so opening a pounds cell never drifts a value.
-- An exercise's menu opens the *Plate calculator* (`showPlateSheet`,
-  `lib/widgets/workout/plate_sheet.dart`): a sheet that says which plates go
-  on each side of the bar. It opens on the exercise's first set weight and
-  offers its other set weights as chips; *Lighter* and *Heavier* step to the
+- The workout's keypad and an exercise's menu open the *Plate calculator*
+  (`showPlateSheet`, `lib/widgets/workout/plate_sheet.dart`): a sheet that
+  says which plates go on each side of the bar. In the workout log the
+  keypad's bottom-right key is *Plates* in place of the hide key, since the
+  header's tick already closes the keypad; it keeps its place whichever
+  field has the keys and shows the set in edit. The keypad sits above every
+  route, so it steps aside for the sheet and comes back on the same cell
+  when the sheet closes (`SetEntryTable.onShowPlates`). A timed exercise,
+  the plan editor and History keep the hide key. From the menu the sheet
+  opens on the exercise's first set weight. Either way it offers the
+  exercise's other set weights as chips; *Lighter* and *Heavier* step to the
   next weight the plates can make. One end of the bar is drawn with the
   heaviest plate against the collar, each plate labelled and as tall as it is
   heavy, in the accent (the plan's colour in a workout), over the same plates

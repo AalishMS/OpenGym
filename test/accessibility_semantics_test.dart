@@ -175,7 +175,8 @@ void main() {
       'Decimal point',
       'Delete digit',
       'Next',
-      'Hide keypad',
+      // The workout's keypad shows plates where others hide the keys.
+      'Plates',
       'Close keypad',
       'Copy to set 2',
     ]) {
@@ -190,6 +191,11 @@ void main() {
       'Long press to clear',
     );
     expect(dataOf(tester, find.bySemanticsLabel('Next')).hint, 'Moves to reps');
+    expect(
+      dataOf(tester, find.bySemanticsLabel('Plates')).hint,
+      'Shows the plates for this set',
+    );
+    expect(named(tester, 'Hide keypad'), isEmpty);
     // Digits are named by their figure, once.
     for (final digit in '0123456789'.split('')) {
       expect(named(tester, digit), hasLength(1), reason: 'key $digit');

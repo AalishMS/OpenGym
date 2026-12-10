@@ -118,7 +118,7 @@ void main() {
       await tester.tap(find.text(key).last);
       await pumpWithStorage(tester);
     }
-    await tester.tap(find.bySemanticsLabel('Hide keypad'));
+    await tester.tap(find.bySemanticsLabel('Close keypad'));
     await pumpWithStorage(tester);
     final saved =
         HiveService.getSessionForPlanAndWeek('Push', 2, plan.splitId)!;
