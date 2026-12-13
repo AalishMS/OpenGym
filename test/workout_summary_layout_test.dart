@@ -92,6 +92,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('share headline can be removed without removing earned achievements', (tester) async {
+    final session = WorkoutSession(
+      id: 'first', date: DateTime(2026), planName: 'Pull', planId: 'p',
+      exercises: [Exercise(name: 'Row', sets: [gym.Set(weight: 50, reps: 8)])],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: WorkoutSummaryScreen(session: session, history: const [], records: const []),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('summary-headline-text')), findsOneWidget);
+    await tester.tap(find.byTooltip('Choose share headline'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No headline'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('summary-headline-text')), findsNothing);
+    expect(find.byKey(const ValueKey('summary-achievements')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a full summary fits the Nord without scrolling in both themes', (
     tester,
   ) async {

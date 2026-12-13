@@ -47,7 +47,8 @@ List<SummaryAchievement> summaryAchievements(
   String identity(Exercise e) => ExerciseCatalog.identity(e.name, e.exerciseId);
   String label(Exercise e) => ExerciseCatalog.label(e.name, e.exerciseId);
   bool timed(Exercise e) => ExerciseCatalog.isTimed(e.name, e.exerciseId);
-  Iterable<gym.Set> done(Exercise e) => e.sets.where((s) => s.reps > 0);
+  Iterable<gym.Set> done(Exercise e) =>
+      e.sets.where((s) => s.performed && s.reps > 0);
   String set(Exercise e, double weight, int reps) =>
       formatSetSummary(weight, reps, unit, timed: timed(e));
 
@@ -75,8 +76,7 @@ List<SummaryAchievement> summaryAchievements(
       if (a.type == RecordType.setVolume) continue;
       found.add(
         SummaryAchievement(
-          id:
-              'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}',
+          id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}',
           title: a.type.label(a.reps),
           detail:
               '$name · ${formatSetSummary(a.setWeight, a.setReps, unit, timed: a.type == RecordType.longestHold)}',
@@ -109,10 +109,9 @@ List<SummaryAchievement> summaryAchievements(
     return null;
   }
 
-  final milestones =
-      isPounds(unit)
-          ? const [95.0, 135.0, 185.0, 225.0, 275.0, 315.0, 365.0, 405.0, 495.0]
-          : const [40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0];
+  final milestones = isPounds(unit)
+      ? const [95.0, 135.0, 185.0, 225.0, 275.0, 315.0, 365.0, 405.0, 495.0]
+      : const [40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0];
   final seen = <String>{};
   for (final e in session.exercises) {
     final key = identity(e);
@@ -130,8 +129,8 @@ List<SummaryAchievement> summaryAchievements(
           .reduce(
             (a, b) =>
                 b.weight > a.weight || (b.weight == a.weight && b.reps > a.reps)
-                    ? b
-                    : a,
+                ? b
+                : a,
           );
       found.add(
         SummaryAchievement(
@@ -145,10 +144,9 @@ List<SummaryAchievement> summaryAchievements(
 
     // A round-number load crossed for the first time.
     final top = sets.map((s) => s.weight).reduce((a, b) => a > b ? a : b);
-    final pastTop =
-        before.isEmpty
-            ? null
-            : before.map((s) => s.weight).reduce((a, b) => a > b ? a : b);
+    final pastTop = before.isEmpty
+        ? null
+        : before.map((s) => s.weight).reduce((a, b) => a > b ? a : b);
     if (pastTop != null) {
       final shownTop = kilogramsToUnit(top, unit);
       final shownPast = kilogramsToUnit(pastTop, unit);
@@ -170,49 +168,78 @@ List<SummaryAchievement> summaryAchievements(
       }
     }
 
+    // A return to the same top load across five comparable workouts
+    // followed by a new high is a breakthrough even without an all-time PR.
+    final recentTops = <double>[];
+    for (final other in earlier) {
+      if (session.planId == null || other.planId != session.planId) continue;
+      final loads = [
+        for (final row in other.exercises)
+          if (identity(row) == key)
+            for (final s in done(row))
+              if (s.weight > 0) s.weight,
+      ];
+      if (loads.isEmpty) continue;
+      recentTops.add(loads.reduce((a, b) => a > b ? a : b));
+      if (recentTops.length == 5) break;
+    }
+    if (recentTops.length == 5 &&
+        top > recentTops.first + 0.001 &&
+        recentTops.every((w) => (w - recentTops.first).abs() < 0.001)) {
+      found.add(
+        SummaryAchievement(
+          id: 'breakthrough:$key',
+          title: 'First increase in six workouts',
+          detail:
+              '${label(e)} · ${formatWeightWithUnit(recentTops.first, unit)} → ${formatWeightWithUnit(top, unit)}',
+          rank: 88,
+        ),
+      );
+    }
+
     if (withRecord.contains(key)) continue;
     final last = lastComparable(key);
     if (last == null) continue;
-    // More reps, or the same work at less effort, at a load lifted last time.
     final previous = done(last).toList();
-    var repGain = 0;
-    gym.Set? repSet;
+    // Compare like for like. Comparing the first set to the previous
+    // workout's tired last set gives an achievement for identical workouts.
+    if (sets.length != previous.length) continue;
+    var gain = 0;
+    var sameReps = true;
+    var higherEffort = false;
     ({gym.Set now, gym.Set then})? easier;
-    for (final now in sets) {
-      for (final then in previous) {
-        if ((now.weight - then.weight).abs() > 0.001) continue;
-        final gain = now.reps - then.reps;
-        if (gain > repGain) {
-          repGain = gain;
-          repSet = now;
-        }
-        if (now.reps >= then.reps &&
-            now.rpe != null &&
-            then.rpe != null &&
-            now.rpe! < then.rpe! &&
-            easier == null) {
-          easier = (now: now, then: then);
-        }
+    var comparable = true;
+    for (final (i, now) in sets.indexed) {
+      final then = previous[i];
+      if ((now.weight - then.weight).abs() > 0.001) {
+        comparable = false;
+        break;
       }
+      gain += now.reps - then.reps;
+      if (now.reps != then.reps) sameReps = false;
+      if (now.rpe == null || then.rpe == null) continue;
+      if (now.rpe! > then.rpe!) higherEffort = true;
+      if (now.rpe! < then.rpe!) easier ??= (now: now, then: then);
     }
-    if (repSet != null) {
+    if (!comparable) continue;
+    if (gain > 0) {
       found.add(
         SummaryAchievement(
           id: 'reps:$key',
-          title: '+$repGain ${repGain == 1 ? 'rep' : 'reps'}',
+          title: '+$gain ${gain == 1 ? 'rep' : 'reps'}',
           detail:
-              '${label(e)} · ${set(e, repSet.weight, repSet.reps)} at the same load',
+              '${label(e)} · ${sets.length == 1 ? set(e, sets.first.weight, sets.first.reps) : '${sets.length} sets at the same loads'}',
           rank: 50,
         ),
       );
-    } else if (easier case final pair?) {
+    } else if (sameReps && !higherEffort && easier != null) {
       found.add(
         SummaryAchievement(
           id: 'effort:$key',
           title: 'Same work, less effort',
           detail:
-              '${label(e)} · ${set(e, pair.now.weight, pair.now.reps)} at RPE '
-              '${pair.now.rpe} (was ${pair.then.rpe})',
+              '${label(e)} · ${set(e, easier.now.weight, easier.now.reps)} at RPE '
+              '${easier.now.rpe} (was ${easier.then.rpe})',
           rank: 45,
         ),
       );
@@ -239,14 +266,13 @@ List<SummaryAchievement> summaryAchievements(
 
 String _ordinal(int n) {
   final tens = n % 100;
-  final suffix =
-      tens >= 11 && tens <= 13
-          ? 'th'
-          : switch (n % 10) {
-            1 => 'st',
-            2 => 'nd',
-            3 => 'rd',
-            _ => 'th',
-          };
+  final suffix = tens >= 11 && tens <= 13
+      ? 'th'
+      : switch (n % 10) {
+          1 => 'st',
+          2 => 'nd',
+          3 => 'rd',
+          _ => 'th',
+        };
   return '$n$suffix';
 }

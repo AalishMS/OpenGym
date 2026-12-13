@@ -89,6 +89,29 @@ void main() {
     expect(summaryAchievements(same, history, unit: 'kg'), isEmpty);
   });
 
+  test('identical sets earn no rep or effort gain against each other', () {
+    final session = log('a', 1, [
+      lift('Squat', 'builtin:squat', [
+        gym.Set(weight: 75, reps: 10, rpe: 7),
+        gym.Set(weight: 75, reps: 8, rpe: 9),
+      ]),
+    ]);
+    final same = session.copyWith(id: 'b', date: DateTime(2026, 11, 2));
+    expect(summaryAchievements(same, [session], unit: 'kg'), isEmpty);
+  });
+
+  test('a weight increase after five matching sessions is a breakthrough', () {
+    WorkoutSession squat(int day, double kg) => log('workout-$day', day, [
+      lift('Squat', 'builtin:squat', [gym.Set(weight: kg, reps: 5)]),
+    ]);
+    final history = [for (var i = 1; i <= 5; i++) squat(i, 75)];
+    final earned = summaryAchievements(squat(6, 77.5), history, unit: 'kg');
+    expect(
+      earned.map((a) => a.title),
+      contains('First increase in six workouts'),
+    );
+  });
+
   test('workout-count milestones', () {
     final history = [
       for (var i = 1; i <= 9; i++)
