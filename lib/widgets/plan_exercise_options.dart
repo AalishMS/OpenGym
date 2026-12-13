@@ -39,14 +39,13 @@ Future<PlanExerciseOptions?> showPlanExerciseOptions(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder:
-      (sheet) => _OptionsSheet(
-        exerciseName: exerciseName,
-        initial: initial,
-        canPair: canPair,
-        timed: timed,
-        unit: unit,
-      ),
+  builder: (sheet) => _OptionsSheet(
+    exerciseName: exerciseName,
+    initial: initial,
+    canPair: canPair,
+    timed: timed,
+    unit: unit,
+  ),
 );
 
 class _OptionsSheet extends StatefulWidget {
@@ -83,12 +82,41 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     final step = isPounds(widget.unit) ? 2.5 : 1.25;
     final next = (_shownIncrement + direction * step).clamp(step, 50.0);
     setState(
-      () =>
-          _rule = _rule.copyWith(
-            incrementKg: unitToKilograms(next, widget.unit),
-          ),
+      () => _rule = _rule.copyWith(
+        incrementKg: unitToKilograms(next, widget.unit),
+      ),
     );
   }
+
+  Widget _adjust(
+    String label,
+    int value,
+    int low,
+    int high,
+    ProgressionRule Function(int) change,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        IconButton(
+          tooltip: 'Decrease $label',
+          onPressed: value <= low
+              ? null
+              : () => setState(() => _rule = change(value - 1)),
+          icon: const Icon(LucideIcons.minus),
+        ),
+        Text('$value', style: Theme.of(context).textTheme.titleMedium),
+        IconButton(
+          tooltip: 'Increase $label',
+          onPressed: value >= high
+              ? null
+              : () => setState(() => _rule = change(value + 1)),
+          icon: const Icon(LucideIcons.plus),
+        ),
+      ],
+    ),
+  );
 
   Widget _heading(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(
@@ -99,9 +127,8 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     ),
     child: Text(
       text,
-      style: Theme.of(
-        context,
-      ).textTheme.titleSmall?.copyWith(color: textSecondaryColor(context)),
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: textSecondaryColor(context)),
     ),
   );
 
@@ -149,8 +176,41 @@ class _OptionsSheetState extends State<_OptionsSheet> {
                 selected: _rule.model == model,
                 title: model.label,
                 subtitle: model.description,
-                onTap:
-                    () => setState(() => _rule = _rule.copyWith(model: model)),
+                onTap: () =>
+                    setState(() => _rule = _rule.copyWith(model: model)),
+              ),
+            if (!widget.timed &&
+                _rule.model == ProgressionModel.doubleProgression) ...[
+              _adjust(
+                'Minimum reps',
+                _rule.repsMin ?? 8,
+                1,
+                (_rule.repsMax ?? 12) - 1,
+                (v) => _rule.copyWith(repsMin: v),
+              ),
+              _adjust(
+                'Maximum reps',
+                _rule.repsMax ?? 12,
+                (_rule.repsMin ?? 8) + 1,
+                999,
+                (v) => _rule.copyWith(repsMax: v),
+              ),
+            ],
+            if (!widget.timed && _rule.model == ProgressionModel.totalReps)
+              _adjust(
+                'Target total reps',
+                _rule.targetTotal ?? 24,
+                1,
+                999,
+                (v) => _rule.copyWith(targetTotal: v),
+              ),
+            if (!widget.timed && _rule.model == ProgressionModel.topSet)
+              _adjust(
+                'Back-off (%)',
+                _rule.backoffPercent,
+                0,
+                50,
+                (v) => _rule.copyWith(backoffPercent: v),
               ),
             if (_rule.model != ProgressionModel.manual && !widget.timed)
               Padding(
@@ -237,15 +297,14 @@ class _OptionsSheetState extends State<_OptionsSheet> {
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: AppButton.primary(
                 label: 'Done',
-                onPressed:
-                    () => Navigator.pop(
-                      context,
-                      PlanExerciseOptions(
-                        rule: _rule,
-                        loadMode: _mode,
-                        pairedWithNext: _paired,
-                      ),
-                    ),
+                onPressed: () => Navigator.pop(
+                  context,
+                  PlanExerciseOptions(
+                    rule: _rule,
+                    loadMode: _mode,
+                    pairedWithNext: _paired,
+                  ),
+                ),
               ),
             ),
           ],

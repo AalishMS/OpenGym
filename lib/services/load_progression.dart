@@ -73,8 +73,9 @@ class ProgressionRule {
     final increment = map['increment'];
     return ProgressionRule(
       model: ProgressionModel.parse(map['model']),
-      incrementKg:
-          increment is num && increment > 0 ? increment.toDouble() : 2.5,
+      incrementKg: increment is num && increment > 0
+          ? increment.toDouble()
+          : 2.5,
       repsMin: map['repsMin'] as int?,
       repsMax: map['repsMax'] as int?,
       targetTotal: map['targetTotal'] as int?,
@@ -83,28 +84,30 @@ class ProgressionRule {
   }
 
   /// Null for manual, so a manual plan stores nothing.
-  Map<String, dynamic>? toMap() =>
-      model == ProgressionModel.manual
-          ? null
-          : {
-            'model': model.key,
-            'increment': incrementKg,
-            if (repsMin != null) 'repsMin': repsMin,
-            if (repsMax != null) 'repsMax': repsMax,
-            if (targetTotal != null) 'targetTotal': targetTotal,
-            'backoffPercent': backoffPercent,
-          };
+  Map<String, dynamic>? toMap() => model == ProgressionModel.manual
+      ? null
+      : {
+          'model': model.key,
+          'increment': incrementKg,
+          if (repsMin != null) 'repsMin': repsMin,
+          if (repsMax != null) 'repsMax': repsMax,
+          if (targetTotal != null) 'targetTotal': targetTotal,
+          'backoffPercent': backoffPercent,
+        };
 
   ProgressionRule copyWith({
     ProgressionModel? model,
     double? incrementKg,
     int? backoffPercent,
+    int? repsMin,
+    int? repsMax,
+    int? targetTotal,
   }) => ProgressionRule(
     model: model ?? this.model,
     incrementKg: incrementKg ?? this.incrementKg,
-    repsMin: repsMin,
-    repsMax: repsMax,
-    targetTotal: targetTotal,
+    repsMin: repsMin ?? this.repsMin,
+    repsMax: repsMax ?? this.repsMax,
+    targetTotal: targetTotal ?? this.targetTotal,
     backoffPercent: backoffPercent ?? this.backoffPercent,
   );
 }
@@ -152,7 +155,7 @@ abstract final class LoadProgression {
     if (rule.model == ProgressionModel.manual || rowCount == 0) return null;
     final working = [
       for (final s in last)
-        if (s.reps > 0) s,
+        if (s.performed && s.reps > 0) s,
     ];
     if (working.isEmpty) return null;
     gym.Set at(int i) => working[math.min(i, working.length - 1)];
@@ -174,8 +177,23 @@ abstract final class LoadProgression {
       );
     }
 
+    // Never carry help over as added load or prescribe positive assistance.
+    if (working.any(
+      (s) => mode == LoadMode.assisted ? s.weight > 0 : s.weight < 0,
+    )) {
+      return null;
+    }
+    if (mode == LoadMode.assisted && working.every((s) => s.weight == 0)) {
+      return null;
+    }
+    if (working.length < rowCount && rule.model != ProgressionModel.topSet) {
+      return null;
+    }
+    final stepAction = mode == LoadMode.assisted
+        ? 'Reduce assistance'
+        : 'Add load';
     double harder(double kg) {
-      if (mode == LoadMode.assisted && kg < 0) {
+      if (mode == LoadMode.assisted) {
         return math.min(0, kg + rule.incrementKg);
       }
       return kg + rule.incrementKg;
@@ -189,10 +207,9 @@ abstract final class LoadProgression {
         rule.repsMax ??
         plan?.where((t) => t.hasRange).firstOrNull?.repsMax ??
         12;
-    int targetReps(int i) =>
-        plan != null && i < plan.length && plan[i].reps > 0
-            ? plan[i].reps
-            : at(i).reps;
+    int targetReps(int i) => plan != null && i < plan.length && plan[i].reps > 0
+        ? plan[i].reps
+        : at(i).reps;
     final lastLine = working
         .map((s) => '${weight(s.weight)} × ${unitWord(s.reps)}')
         .join(', ');
@@ -207,20 +224,19 @@ abstract final class LoadProgression {
             topped
                 ? gym.Set(reps: rangeMin, weight: harder(at(i).weight))
                 : gym.Set(
-                  reps: math.min(rangeMax, at(i).reps + 1),
-                  weight: at(i).weight,
-                ),
+                    reps: math.min(rangeMax, at(i).reps + 1),
+                    weight: at(i).weight,
+                  ),
         ];
         return ProgressionSuggestion(
           targets: targets,
           progresses: true,
           target: '${weight(targets.first.weight)} × ${targets.first.reps}',
-          reason:
-              topped
-                  ? 'Every set reached $rangeMax reps last time ($lastLine). '
-                      'Add load and start again at $rangeMin.'
-                  : 'Last time: $lastLine. Add a rep toward $rangeMax before '
-                      'adding load.',
+          reason: topped
+              ? 'Every set reached $rangeMax reps last time ($lastLine). '
+                    '$stepAction and start again at $rangeMin.'
+              : 'Last time: $lastLine. Add a rep toward $rangeMax before '
+                    'adding load.',
         );
       case ProgressionModel.linear:
         final hit = [
@@ -238,33 +254,37 @@ abstract final class LoadProgression {
           targets: targets,
           progresses: hit,
           target: '${weight(targets.first.weight)} × ${targets.first.reps}',
-          reason:
-              hit
-                  ? 'Every set reached its reps last time ($lastLine). Add '
-                      '${formatWeightWithUnit(rule.incrementKg, unit)}.'
-                  : 'Not every set reached its reps last time ($lastLine). '
-                      'Repeat the load.',
+          reason: hit
+              ? 'Every set reached its reps last time ($lastLine). $stepAction by '
+                    '${formatWeightWithUnit(rule.incrementKg, unit)}.'
+              : 'Not every set reached its reps last time ($lastLine). '
+                    'Repeat the load.',
         );
       case ProgressionModel.totalReps:
         final goal = rule.targetTotal ?? rowCount * rangeMax;
         final total = working.fold<int>(0, (sum, s) => sum + s.reps);
         final hit = total >= goal;
+        final easiest = working
+            .take(rowCount)
+            .map((s) => s.reps)
+            .reduce(math.min);
+        final addAt = working.indexWhere((s) => s.reps == easiest);
         final targets = [
           for (var i = 0; i < rowCount; i++)
             gym.Set(
-              reps: hit ? rangeMin : at(i).reps,
+              reps: hit ? rangeMin : at(i).reps + (i == addAt ? 1 : 0),
               weight: hit ? harder(at(i).weight) : at(i).weight,
             ),
         ];
         return ProgressionSuggestion(
           targets: targets,
           progresses: hit,
-          target: '$goal total reps at ${weight(targets.first.weight)}',
-          reason:
-              hit
-                  ? '$total of $goal total reps last time. Add load.'
-                  : '$total of $goal total reps last time. Beat $total at '
-                      'the same load.',
+          target:
+              '${targets.fold<int>(0, (n, s) => n + s.reps)} total reps at ${weight(targets.first.weight)}',
+          reason: hit
+              ? '$total of $goal total reps last time. $stepAction.'
+              : '$total of $goal total reps last time. Beat $total at '
+                    'the same load.',
         );
       case ProgressionModel.topSet:
         final top = working.first;
@@ -290,15 +310,14 @@ abstract final class LoadProgression {
           targets: targets,
           progresses: hit,
           target: 'Top set ${weight(topWeight)} × $goalReps',
-          reason:
-              hit
-                  ? 'Top set reached $goalReps reps last time '
-                      '(${weight(top.weight)} × ${top.reps}'
-                      '${top.rpe == null ? '' : ' @${top.rpe}'}). Add load; '
-                      'back-offs ${rule.backoffPercent}% lighter.'
-                  : 'Top set fell short last time (${weight(top.weight)} × '
-                      '${top.reps}${top.rpe == null ? '' : ' @${top.rpe}'}). '
-                      'Repeat it.',
+          reason: hit
+              ? 'Top set reached $goalReps reps last time '
+                    '(${weight(top.weight)} × ${top.reps}'
+                    '${top.rpe == null ? '' : ' @${top.rpe}'}). $stepAction. '
+                    'back-offs ${rule.backoffPercent}% lighter.'
+              : 'Top set fell short last time (${weight(top.weight)} × '
+                    '${top.reps}${top.rpe == null ? '' : ' @${top.rpe}'}). '
+                    'Repeat it.',
         );
     }
   }

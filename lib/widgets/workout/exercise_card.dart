@@ -251,7 +251,7 @@ class ExerciseCard extends StatelessWidget {
                       // Today only: what the next workout undoes.
                       if (live && actions != null) ...[
                         MenuActionLabel.divider,
-                        if (!skipped)
+                        if (!skipped && !(day?.deferred ?? false))
                           const PopupMenuItem(
                             value: _ExerciseAction.doLater,
                             height: 48,
@@ -344,7 +344,7 @@ class ExerciseCard extends StatelessWidget {
                     ],
               ),
             ),
-          if (day?.swappedFrom != null && actions != null)
+          if (live && day?.swappedFrom != null && actions != null)
             DayBanner(
               text:
                   'Swapped in for ${day!.swappedFrom} today. '
@@ -352,14 +352,14 @@ class ExerciseCard extends StatelessWidget {
               action: 'Undo',
               onAction: () => actions.onUndoSwap(exerciseIndex),
             ),
-          if (skipped && actions != null)
+          if (live && skipped && actions != null)
             DayBanner(
               text:
                   'Skipped today. Nothing here is logged; it returns next time.',
               action: 'Undo',
               onAction: () => actions.onSkip(exerciseIndex, false),
             ),
-          if (!skipped && (day?.deferred ?? false))
+          if (live && !skipped && (day?.deferred ?? false))
             const DayNote(
               icon: LucideIcons.clock,
               text: 'Moved to later today. Back in its place next time.',
@@ -444,6 +444,7 @@ class ExerciseCard extends StatelessWidget {
                               isRecord(exercise.sets[i], recordWeight)),
                       beatsPrevious:
                           !readOnly &&
+                          exercise.sets[i].performed &&
                           _beats(
                             exercise.sets[i],
                             i < previousSets.length ? previousSets[i] : null,

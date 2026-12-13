@@ -491,6 +491,31 @@ void main() {
       );
     }
 
+    locationTest('superset advances to a partner outside the list cache', (tester) async {
+      plan = plan.copyWith(exercises: [
+        for (final name in ['Bench Press', 'Barbell Row'])
+          ExerciseTemplate(
+            name: name,
+            supersetGroup: 'A',
+            sets: 18,
+            setTargets: List.generate(18, (_) => SetTemplate(reps: 8, weight: 40)),
+          ),
+      ]);
+      await tester.runAsync(() => HiveService.putPlanRaw(plan));
+      await open(tester);
+      expect(find.text('Barbell Row'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('set-done-0')).first);
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Barbell Row').hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('set-done-0')).hitTestable());
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Bench Press').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Round 2 of 18'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
     locationTest(
       'logging reveals the next week without reopening the workout',
       (tester) async {

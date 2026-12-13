@@ -265,6 +265,7 @@ class WorkoutController extends ChangeNotifier {
 
   void _loadSessionForCurrentWeek() {
     if (_weeks.isEmpty) return;
+    restAfterRound = null;
     _viewedWeekByBlock[selectedWeek.blockId] = currentWeek;
     final saved = savedSessionForWeek(currentWeek);
     if (saved != null) {
@@ -880,8 +881,9 @@ class WorkoutController extends ChangeNotifier {
     restAfterRound =
         done &&
                 run != null &&
+                next != null &&
                 WorkoutToday.roundComplete(session, exerciseIndex, setIndex)
-            ? run.last
+            ? next.exercise
             : null;
     _notify();
     return next;

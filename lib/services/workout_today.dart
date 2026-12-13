@@ -12,6 +12,9 @@ abstract final class TodayAdjustments {
   /// place, folded, until undone.
   static const skipped = 'skipped';
 
+  // Keep mixed prescriptions in order even when a middle row is omitted.
+  static const omittedRows = 'omittedRows';
+
   /// The exercise was moved to the end for later; the value is the index it
   /// held. It goes back there next time.
   static const deferredFrom = 'deferredFrom';
@@ -151,7 +154,20 @@ abstract final class WorkoutToday {
   ) {
     final run = supersetOf(session.exercises, exercise);
     if (run == null) return null;
-    return nextSet(session);
+    // Stay in the current pairing even with other unfinished exercises
+    // earlier in the list. Start with the round that was just tapped.
+    final rounds = run.map((i) => session.exercises[i].sets.length)
+        .reduce((a, b) => a > b ? a : b);
+    for (var offset = 0; offset < rounds; offset++) {
+      final round = (set + offset) % rounds;
+      for (final i in run) {
+        final sets = session.exercises[i].sets;
+        if (round < sets.length && !sets[round].performed) {
+          return (exercise: i, set: round);
+        }
+      }
+    }
+    return null;
   }
 
   /// Whether confirming the set at ([exercise], [set]) finished a superset
@@ -197,7 +213,8 @@ abstract final class WorkoutToday {
   static Exercise _finalizeExercise(Exercise e, bool confirmRemaining) {
     final kept = <gym.Set>[], left = <gym.Set>[...?e.unperformed];
     final skipped = isSkipped(e);
-    for (final set in e.sets) {
+    final omitted = <int>[];
+    for (final (index, set) in e.sets.indexed) {
       if (skipped) {
         left.add(set.copyWith(done: false));
       } else if (counts(set)) {
@@ -205,10 +222,13 @@ abstract final class WorkoutToday {
       } else if (confirmRemaining && set.reps > 0) {
         kept.add(set.copyWith(done: true));
       } else {
+        omitted.add(index);
         left.add(set);
       }
     }
-    return e.copyWith(sets: kept, unperformed: left.isEmpty ? null : left);
+    final logged = e.copyWith(sets: kept, unperformed: left.isEmpty ? null : left);
+    if (omitted.isEmpty || omitted.first >= kept.length) return logged;
+    return adjust(logged, TodayAdjustments.omittedRows, omitted);
   }
 
   /// Whether [a] and [b] have the same exercises and rows.
@@ -260,6 +280,16 @@ abstract final class WorkoutToday {
         } on Object {
           restored = e;
         }
+      }
+      final indexes = adj[TodayAdjustments.omittedRows];
+      final omitted = restored.unperformed;
+      if (indexes is List && omitted != null && omitted.length == indexes.length) {
+        final rows = [...restored.sets];
+        for (final (i, row) in omitted.indexed) {
+          final at = indexes[i];
+          rows.insert(at is int ? at.clamp(0, rows.length) : rows.length, row);
+        }
+        restored = restored.copyWith(sets: rows, unperformed: null);
       }
       list.add((
         exercise: restored.copyWith(adjustments: null),

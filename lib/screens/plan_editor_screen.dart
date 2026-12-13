@@ -510,16 +510,23 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
   /// Opens an exercise's progression, load type and superset options.
   Future<void> _exerciseOptions(int index) async {
     final exercise = _exercises[index];
-    final unit = SettingsProvider.unitOf(context);
+    final unit = SettingsProvider.unitOf(context, listen: false);
     final next = index + 1 < _exercises.length ? _exercises[index + 1] : null;
     final paired =
         exercise.supersetGroup != null &&
         next?.supersetGroup == exercise.supersetGroup;
+    final range = exercise.source?.setTargets?.where((t) => t.hasRange).firstOrNull;
+    final rule = ProgressionRule.fromMap(exercise.progression);
     final chosen = await showPlanExerciseOptions(
       context,
       exerciseName: exercise.name,
       initial: PlanExerciseOptions(
-        rule: ProgressionRule.fromMap(exercise.progression).copyWith(
+        rule: rule.copyWith(
+          repsMin: rule.repsMin ?? range?.repsMin,
+          repsMax: rule.repsMax ?? range?.repsMax,
+          targetTotal: rule.targetTotal ??
+              (exercise.sets.isEmpty ? 1 : exercise.sets.length) *
+                  (rule.repsMax ?? range?.repsMax ?? 12),
           incrementKg:
               exercise.progression == null
                   ? ProgressionRule.defaultIncrement(unit)

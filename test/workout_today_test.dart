@@ -110,24 +110,25 @@ void main() {
     });
 
     test('the next week keeps the intended set count after an omission', () {
-      final logged = WorkoutToday.finalize(
-        draft([
-          Exercise(
-            name: 'Bench Press',
-            exerciseId: 'builtin:bench-press',
-            sets: [done(80, 5), pending(80, 5), pending(80, 5)],
-          ),
-          Exercise(
-            name: 'Overhead Press',
-            exerciseId: 'builtin:overhead-press',
-            sets: [done(40, 8), done(40, 8)],
-          ),
-        ]),
-        confirmRemaining: false,
-      ).copyWith(
-        isCompleted: true,
-        planExerciseIds: plan.exercises.map((e) => e.exerciseId!).toList(),
-      );
+      final logged =
+          WorkoutToday.finalize(
+            draft([
+              Exercise(
+                name: 'Bench Press',
+                exerciseId: 'builtin:bench-press',
+                sets: [done(80, 5), pending(80, 5), pending(80, 5)],
+              ),
+              Exercise(
+                name: 'Overhead Press',
+                exerciseId: 'builtin:overhead-press',
+                sets: [done(40, 8), done(40, 8)],
+              ),
+            ]),
+            confirmRemaining: false,
+          ).copyWith(
+            isCompleted: true,
+            planExerciseIds: plan.exercises.map((e) => e.exerciseId!).toList(),
+          );
       final next = WorkoutSessionInitializer.initialize(
         plan: plan,
         week: week2,
@@ -159,6 +160,32 @@ void main() {
         sets: [pending(10, 12)],
       ),
     ]);
+
+    test('several deferrals restore the original order', () {
+      final first = WorkoutSessionEdits.deferToEnd(base, 0);
+      final second = WorkoutSessionEdits.deferToEnd(first, 1);
+      expect(
+        WorkoutToday.restore(second).exercises.map((e) => e.name),
+        base.exercises.map((e) => e.name),
+      );
+    });
+
+    test('omitting a middle set preserves the order of mixed loads', () {
+      final logged = WorkoutToday.finalize(
+        draft([
+          Exercise(
+            name: 'Row',
+            sets: [done(80, 3), pending(70, 5), done(60, 8)],
+          ),
+        ]),
+        confirmRemaining: false,
+      );
+      expect(logged.exercises.single.sets.map((s) => s.weight), [80, 60]);
+      expect(
+        WorkoutToday.restore(logged).exercises.single.sets.map((s) => s.weight),
+        [80, 70, 60],
+      );
+    });
 
     test('do later moves to the end and restores its place', () {
       final moved = WorkoutSessionEdits.deferToEnd(base, 0);
@@ -215,34 +242,38 @@ void main() {
     test(
       'a new week from a log with today changes uses the original lineup',
       () {
-        final logged = WorkoutToday.finalize(
-          WorkoutSessionEdits.withSkipped(
-            WorkoutSessionEdits.swapForToday(
-              draft([
-                Exercise(
-                  name: 'Bench Press',
-                  exerciseId: 'builtin:bench-press',
-                  sets: [done(80, 5), done(80, 5), done(80, 5)],
+        final logged =
+            WorkoutToday.finalize(
+              WorkoutSessionEdits.withSkipped(
+                WorkoutSessionEdits.swapForToday(
+                  draft([
+                    Exercise(
+                      name: 'Bench Press',
+                      exerciseId: 'builtin:bench-press',
+                      sets: [done(80, 5), done(80, 5), done(80, 5)],
+                    ),
+                    Exercise(
+                      name: 'Overhead Press',
+                      exerciseId: 'builtin:overhead-press',
+                      sets: [pending(40, 8), pending(40, 8)],
+                    ),
+                  ]),
+                  0,
+                  name: 'Dumbbell Press',
+                  exerciseId: 'builtin:dumbbell-press',
+                  history: const [],
                 ),
-                Exercise(
-                  name: 'Overhead Press',
-                  exerciseId: 'builtin:overhead-press',
-                  sets: [pending(40, 8), pending(40, 8)],
-                ),
-              ]),
-              0,
-              name: 'Dumbbell Press',
-              exerciseId: 'builtin:dumbbell-press',
-              history: const [],
-            ),
-            1,
-            true,
-          ),
-          confirmRemaining: false,
-        ).copyWith(
-          isCompleted: true,
-          planExerciseIds: ['builtin:bench-press', 'builtin:overhead-press'],
-        );
+                1,
+                true,
+              ),
+              confirmRemaining: false,
+            ).copyWith(
+              isCompleted: true,
+              planExerciseIds: [
+                'builtin:bench-press',
+                'builtin:overhead-press',
+              ],
+            );
         final next = WorkoutSessionInitializer.initialize(
           plan: plan,
           week: week2,
@@ -274,6 +305,18 @@ void main() {
       Exercise(name: 'C', sets: [pending(1, 1)]),
     ]);
 
+    test(
+      'advance stays inside the superset even with earlier pending sets',
+      () {
+        final session = draft([
+          paired.exercises.last,
+          ...paired.exercises.take(2),
+        ]);
+        final one = WorkoutSessionEdits.withSetDone(session, 1, 0, true);
+        expect(WorkoutToday.advanceAfter(one, 1, 0), (exercise: 2, set: 0));
+      },
+    );
+
     test('the next set alternates round by round', () {
       expect(WorkoutToday.nextSet(paired), (exercise: 0, set: 0));
       final one = WorkoutSessionEdits.withSetDone(paired, 0, 0, true);
@@ -293,59 +336,85 @@ void main() {
   });
 
   group('progression', () {
+    test('one completed set cannot earn a three-set increase', () {
+      expect(
+        LoadProgression.suggest(
+          rule: const ProgressionRule(
+            model: ProgressionModel.doubleProgression,
+          ),
+          last: [done(50, 12)],
+          rowCount: 3,
+          mode: LoadMode.weight,
+          unit: 'kg',
+        ),
+        isNull,
+      );
+    });
+
+    test('total reps gives an actionable target before the load step', () {
+      final result = LoadProgression.suggest(
+        rule: const ProgressionRule(
+          model: ProgressionModel.totalReps,
+          targetTotal: 24,
+        ),
+        last: [done(50, 10), done(50, 8)],
+        rowCount: 2,
+        mode: LoadMode.weight,
+        unit: 'kg',
+      );
+      expect(result!.targets.map((t) => t.reps), [10, 9]);
+      expect(result.target, contains('19 total reps'));
+    });
+
     test('double progression adds reps, then load at the top', () {
       const rule = ProgressionRule(
         model: ProgressionModel.doubleProgression,
         repsMin: 8,
         repsMax: 12,
       );
-      final reps =
-          LoadProgression.suggest(
-            rule: rule,
-            last: [done(40, 12), done(40, 10)],
-            rowCount: 2,
-            mode: LoadMode.weight,
-            unit: 'kg',
-          )!;
+      final reps = LoadProgression.suggest(
+        rule: rule,
+        last: [done(40, 12), done(40, 10)],
+        rowCount: 2,
+        mode: LoadMode.weight,
+        unit: 'kg',
+      )!;
       expect(reps.targets.map((s) => s.weight), [40, 40]);
       expect(reps.targets.map((s) => s.reps), [12, 11]);
-      final load =
-          LoadProgression.suggest(
-            rule: rule,
-            last: [done(40, 12), done(40, 12)],
-            rowCount: 2,
-            mode: LoadMode.weight,
-            unit: 'kg',
-          )!;
+      final load = LoadProgression.suggest(
+        rule: rule,
+        last: [done(40, 12), done(40, 12)],
+        rowCount: 2,
+        mode: LoadMode.weight,
+        unit: 'kg',
+      )!;
       expect(load.targets.map((s) => s.weight), [42.5, 42.5]);
       expect(load.targets.map((s) => s.reps), [8, 8]);
       expect(load.reason, contains('12'));
     });
 
     test('an assisted lift progresses by taking help away', () {
-      final s =
-          LoadProgression.suggest(
-            rule: const ProgressionRule(model: ProgressionModel.linear),
-            last: [done(-20, 8)],
-            rowCount: 1,
-            mode: LoadMode.assisted,
-            unit: 'kg',
-            plan: [SetTemplate(reps: 8, weight: -20)],
-          )!;
+      final s = LoadProgression.suggest(
+        rule: const ProgressionRule(model: ProgressionModel.linear),
+        last: [done(-20, 8)],
+        rowCount: 1,
+        mode: LoadMode.assisted,
+        unit: 'kg',
+        plan: [SetTemplate(reps: 8, weight: -20)],
+      )!;
       expect(s.targets.single.weight, -17.5);
       expect(s.target, contains('assist'));
     });
 
     test('holds progress by time, and manual suggests nothing', () {
-      final hold =
-          LoadProgression.suggest(
-            rule: const ProgressionRule(model: ProgressionModel.linear),
-            last: [done(0, 60)],
-            rowCount: 1,
-            mode: LoadMode.weight,
-            unit: 'kg',
-            timed: true,
-          )!;
+      final hold = LoadProgression.suggest(
+        rule: const ProgressionRule(model: ProgressionModel.linear),
+        last: [done(0, 60)],
+        rowCount: 1,
+        mode: LoadMode.weight,
+        unit: 'kg',
+        timed: true,
+      )!;
       expect(hold.targets.single.reps, 65);
       expect(
         LoadProgression.suggest(
@@ -360,20 +429,16 @@ void main() {
     });
 
     test('top set and back-offs', () {
-      final s =
-          LoadProgression.suggest(
-            rule: const ProgressionRule(
-              model: ProgressionModel.topSet,
-              backoffPercent: 10,
-            ),
-            last: [
-              gym.Set(weight: 100, reps: 5, rpe: 8, done: true),
-              done(90, 5),
-            ],
-            rowCount: 3,
-            mode: LoadMode.weight,
-            unit: 'kg',
-          )!;
+      final s = LoadProgression.suggest(
+        rule: const ProgressionRule(
+          model: ProgressionModel.topSet,
+          backoffPercent: 10,
+        ),
+        last: [gym.Set(weight: 100, reps: 5, rpe: 8, done: true), done(90, 5)],
+        rowCount: 3,
+        mode: LoadMode.weight,
+        unit: 'kg',
+      )!;
       expect(s.targets.map((t) => t.weight), [102.5, 92.5, 92.5]);
     });
 

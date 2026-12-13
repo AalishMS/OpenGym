@@ -34,15 +34,39 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
 
   GlobalKey cardKey(int index) => _cardKeys.putIfAbsent(index, GlobalKey.new);
 
-  void _scrollTo(int index) {
-    final target = _cardKeys[index]?.currentContext;
-    if (target == null) return;
-    Scrollable.ensureVisible(
-      target,
-      alignment: 0.1,
-      duration: AppMotion.of(context, AppMotion.standard),
-      curve: AppMotion.move,
-    );
+  int _scrollRequest = 0;
+
+  Future<void> _scrollTo(int from, int index) async {
+    final request = ++_scrollRequest;
+    final origin = _cardKeys[from]?.currentContext;
+    if (origin == null) return;
+    final position = Scrollable.maybeOf(origin)?.position;
+    if (position == null) return;
+    final week = workout.currentWeek;
+    final duration = AppMotion.of(context, AppMotion.standard);
+    // An unusually tall card can put even its neighbour outside the lazy
+    // list's cache. Bring the next viewport into layout before aligning it.
+    while (mounted && request == _scrollRequest &&
+        workout.weeks.isNotEmpty && workout.currentWeek == week) {
+      final target = _cardKeys[index]?.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(
+          target,
+          alignment: 0,
+          duration: duration,
+          curve: AppMotion.move,
+        );
+        return;
+      }
+      if (!position.hasContentDimensions || position.viewportDimension <= 0) return;
+      final step = position.viewportDimension * (index > from ? 0.8 : -0.8);
+      final offset = (position.pixels + step).clamp(
+        position.minScrollExtent, position.maxScrollExtent,
+      );
+      if (offset == position.pixels) return;
+      position.jumpTo(offset);
+      await WidgetsBinding.instance.endOfFrame;
+    }
   }
 
   void _undoable(String message, WorkoutSession before) {
@@ -73,7 +97,7 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
       if (next != null && next.exercise != exercise) {
         // A superset moves on to its next exercise once the frame is built.
         WidgetsBinding.instance.addPostFrameCallback(
-          (_) => mounted ? _scrollTo(next.exercise) : null,
+          (_) => mounted ? _scrollTo(exercise, next.exercise) : null,
         );
       }
     },
@@ -273,20 +297,10 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
           ),
     );
     if (chosen == null || chosen == current || !mounted) return;
-    final e = workout.currentSession().exercises[index];
-    // Rows keep their magnitude: switching to or from assisted flips the
-    // stored sign of every row, so 20 kg of help reads as 20 either way.
-    final flip =
-        (chosen == LoadMode.assisted) != (current == LoadMode.assisted);
-    workout.setLoadMode(index, chosen.stored ?? 'weight');
-    if (flip) {
-      for (var i = 0; i < e.sets.length; i++) {
-        final w = e.sets[i].weight;
-        if (w == 0) continue;
-        workout.changeSetValues(index, i, -w, e.sets[i].reps);
-      }
-      await workout.autoSave();
-    }
+    final latest = workout.currentSession();
+    if (latest.id != session.id || !WorkoutToday.sameRows(latest, session)) return;
+    final before = workout.setLoadMode(index, chosen.stored ?? 'weight');
+    _undoable('Load type changed to ${chosen.label}', before);
   }
 
   /// Finish's question. Null when the lifter cancels or there is nothing to

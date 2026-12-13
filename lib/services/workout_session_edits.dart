@@ -266,8 +266,16 @@ abstract final class WorkoutSessionEdits {
   static WorkoutSession deferToEnd(WorkoutSession session, int index) {
     final exercises = List<Exercise>.from(session.exercises);
     final exercise = exercises.removeAt(index);
-    final from =
-        exercise.adjustments?[TodayAdjustments.deferredFrom] as int? ?? index;
+    if (WorkoutToday.isDeferred(exercise)) return session;
+    // Earlier deferrals left gaps in the original lineup.
+    var from = index;
+    final gaps = [
+      for (final row in exercises)
+        if (row.adjustments?[TodayAdjustments.deferredFrom] case final int i) i,
+    ]..sort();
+    for (final gap in gaps) {
+      if (gap <= from) from++;
+    }
     exercises.add(
       WorkoutToday.adjust(exercise, TodayAdjustments.deferredFrom, from),
     );
@@ -369,7 +377,13 @@ abstract final class WorkoutSessionEdits {
   ) => _withExercise(
     session,
     index,
-    session.exercises[index].copyWith(loadMode: mode),
+    session.exercises[index].copyWith(
+      loadMode: mode,
+      sets: [
+        for (final row in session.exercises[index].sets)
+          row.copyWith(weight: mode == 'assisted' ? -row.weight.abs() : row.weight.abs()),
+      ],
+    ),
   );
 
   /// Replaces the pending rows of the exercise at [index] with [targets]
