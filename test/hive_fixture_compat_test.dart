@@ -5,7 +5,9 @@
 // open copies of them with whatever Hive the project now depends on and assert
 // every value equals what was written, then do the reverse: write with the
 // current Hive, close, reopen, and compare.
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,8 +22,10 @@ import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/services/block_program.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/workout_today.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -58,9 +62,165 @@ void _copyBoxes(String from, String to) {
   }
 }
 
-/// Every box the app opens, with what the fixture says it must hold.
-/// Boxes whose types gained Hive fields after the 2.2.3 fixtures were taken.
+/// Boxes whose types gained Hive fields after the 2.2.3 fixtures were taken
+/// (pending sets, plan guidance, supersets, progression, load modes, block
+/// programs). Their frames can't match the 2.2.3 bytes: a frame written now
+/// also carries the new fields, as nulls, so its field count, length and CRC
+/// differ. [_expectGrownBoxesMatch] checks them as closely as that allows.
 const _grownSince223 = {'workout_plans', 'workout_sessions'};
+
+/// One frame of a box file, as bytes: its key, and either its whole bytes (a
+/// delete) or the typeId byte its value starts with.
+List<String> _frames(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  final frames = <String>[];
+  var offset = 0;
+  while (offset < bytes.length) {
+    final length = data.getUint32(offset, Endian.little);
+    final keyLength = bytes[offset + 4] == 0 ? 5 : 2 + bytes[offset + 5];
+    final keyEnd = offset + 4 + keyLength;
+    final key = bytes.sublist(offset + 4, keyEnd).join(',');
+    frames.add(
+      length == 4 + keyLength + 4
+          ? 'delete $key: ${bytes.sublist(offset, offset + length).join(',')}'
+          : 'put $key: type ${bytes[keyEnd]}',
+    );
+    offset += length;
+  }
+  expect(offset, bytes.length, reason: 'a frame runs past the end');
+  return frames;
+}
+
+/// A model object as its adapter wrote it: field index to raw value.
+class _Raw<M> {
+  final int typeId;
+  final Map<int, Object?> fields;
+  const _Raw(this.typeId, this.fields);
+}
+
+/// Reads any generated adapter's frame without the model class, so two files
+/// can be compared field by field.
+class _RawAdapter<M> extends TypeAdapter<_Raw<M>> {
+  @override
+  final int typeId;
+  const _RawAdapter(this.typeId);
+
+  @override
+  _Raw<M> read(BinaryReader reader) {
+    final count = reader.readByte();
+    return _Raw(typeId, {
+      for (var i = 0; i < count; i++) reader.readByte(): reader.read(),
+    });
+  }
+
+  @override
+  void write(BinaryWriter writer, _Raw<M> obj) =>
+      throw UnsupportedError('read only');
+}
+
+/// [value] as plain, comparable data. Doubles and DateTimes are kept exact.
+Object? _plain(Object? value) => switch (value) {
+  _Raw(:final typeId, :final fields) => {
+    'typeId': typeId,
+    for (final e in fields.entries) 'field ${e.key}': _plain(e.value),
+  },
+  final List list => [for (final v in list) _plain(v)],
+  final Map map => {
+    for (final e in map.entries)
+      '${e.key.runtimeType}:${e.key}': _plain(e.value),
+  },
+  final double d => 'double:${(ByteData(8)..setFloat64(0, d)).getUint64(0)}',
+  final DateTime t => 'dt:${t.microsecondsSinceEpoch}${t.isUtc ? 'Z' : ''}',
+  final other => other,
+};
+
+/// [now] without the fields [then] never had and [now] holds as null: what a
+/// grown adapter adds to a value that predates its new fields.
+Object? _withoutNewNulls(Object? now, Object? then) {
+  if (now is Map && then is Map) {
+    final isModel = now.containsKey('typeId');
+    return {
+      for (final e in now.entries)
+        if (!(isModel &&
+            e.key.toString().startsWith('field ') &&
+            e.value == null &&
+            !then.containsKey(e.key)))
+          e.key: _withoutNewNulls(e.value, then[e.key]),
+    };
+  }
+  if (now is List && then is List && now.length == then.length) {
+    return [
+      for (var i = 0; i < now.length; i++) _withoutNewNulls(now[i], then[i]),
+    ];
+  }
+  return now;
+}
+
+/// Every box named [names] in [dir], read raw, by key.
+Future<Map<String, Object?>> _readRaw(
+  String dir,
+  Iterable<String> names,
+) async {
+  Hive.init(dir);
+  final out = <String, Object?>{};
+  for (final name in names) {
+    final box = await Hive.openBox<dynamic>(name);
+    out[name] = _plain(box.toMap());
+  }
+  await Hive.close();
+  return out;
+}
+
+/// Asserts the boxes [names] written into [written] are the 2.2.3 files in
+/// [fixtures] in everything but the new fields: the same frames in the same
+/// order (keys and deletes byte for byte, each value of the same type), and
+/// every value holding every field it held, with the same value, plus only
+/// new fields left null.
+Future<void> _expectGrownBoxesMatch(
+  String written,
+  String fixtures,
+  Iterable<String> names,
+) async {
+  for (final name in names) {
+    expect(
+      _frames(File('$written/$name.hive').readAsBytesSync()),
+      _frames(File('$fixtures/$name.hive').readAsBytesSync()),
+      reason: '$name.hive frames differ from the Hive 2.2.3 file',
+    );
+  }
+  final scratch = await Directory.systemTemp.createTemp('opengym_hive_raw_');
+  try {
+    _copyBoxes(fixtures, scratch.path);
+    // The grown models, each read raw under its own typeId.
+    Hive
+      ..registerAdapter(_RawAdapter<Set>(0), override: true)
+      ..registerAdapter(_RawAdapter<Exercise>(1), override: true)
+      ..registerAdapter(_RawAdapter<ExerciseTemplate>(2), override: true)
+      ..registerAdapter(_RawAdapter<WorkoutPlan>(3), override: true)
+      ..registerAdapter(_RawAdapter<WorkoutSession>(4), override: true)
+      ..registerAdapter(_RawAdapter<SetTemplate>(5), override: true);
+    final then = await _readRaw(scratch.path, names);
+    final now = await _readRaw(written, names);
+    for (final name in names) {
+      expect(then[name], isNotEmpty, reason: name);
+      expect(
+        _withoutNewNulls(now[name], then[name]),
+        equals(then[name]),
+        reason: '$name values differ from the Hive 2.2.3 file',
+      );
+    }
+  } finally {
+    await Hive.close();
+    Hive
+      ..registerAdapter(SetAdapter(), override: true)
+      ..registerAdapter(ExerciseAdapter(), override: true)
+      ..registerAdapter(ExerciseTemplateAdapter(), override: true)
+      ..registerAdapter(WorkoutPlanAdapter(), override: true)
+      ..registerAdapter(WorkoutSessionAdapter(), override: true)
+      ..registerAdapter(SetTemplateAdapter(), override: true);
+    scratch.deleteSync(recursive: true);
+  }
+}
 
 Map<String, Map<Object, Object?>> _expected() => {
   'splits': finalState(HiveFixtureData.splitOps()),
@@ -190,8 +350,8 @@ void main() {
       Hive.init(temp.path);
       await _openAll();
 
-      final session = Hive.box<WorkoutSession>('workout_sessions')
-          .get('session-full')!;
+      final session =
+          Hive.box<WorkoutSession>('workout_sessions').get('session-full')!;
       expect(session.isInBox, isTrue);
       expect(session.exercises.first.sets.first.weight, 102.5);
       expect(session.exercises.first.sets[2].weight, -22.5);
@@ -369,46 +529,174 @@ void main() {
       },
     );
 
-    test('write the same bytes on disk for the same writes as Hive 2.2.3', () async {
-      // The strongest compatibility statement: replay the fixture's writes with
-      // the current Hive and compare the files byte for byte. Frames embed a
-      // CRC, so equality means the encoding, key frames and ordering match.
+    test(
+      'write the same bytes on disk for the same writes as Hive 2.2.3',
+      () async {
+        // The strongest compatibility statement: replay the fixture's writes with
+        // the current Hive and compare the files byte for byte. Frames embed a
+        // CRC, so equality means the encoding, key frames and ordering match.
+        Hive.init(temp.path);
+        await _openAll();
+        await _writeFixtureData();
+        await Hive.close();
+
+        for (final name in _expected().keys) {
+          if (_grownSince223.contains(name)) continue;
+          expect(
+            File('${temp.path}/$name.hive').readAsBytesSync(),
+            File('$_fixtures/$name.hive').readAsBytesSync(),
+            reason: '$name.hive differs from the Hive 2.2.3 file',
+          );
+        }
+        await _expectGrownBoxesMatch(temp.path, _fixtures, _grownSince223);
+
+        // The boxes from before ids became keys: `add` with int keys.
+        final legacy = await Directory('${temp.path}/legacy').create();
+        Hive.init(legacy.path);
+        final plans = await Hive.openBox<WorkoutPlan>('workout_plans');
+        for (final plan in HiveFixtureData.legacyPlans()) {
+          await plans.add(plan);
+        }
+        final sessions = await Hive.openBox<WorkoutSession>('workout_sessions');
+        for (final session in HiveFixtureData.legacySessions()) {
+          await sessions.add(session);
+        }
+        await Hive.close();
+        await _expectGrownBoxesMatch(
+          legacy.path,
+          '$_fixtures/legacy_int_keys',
+          ['workout_plans', 'workout_sessions'],
+        );
+      },
+    );
+
+    test('leave a 2.2.3 file byte for byte as it was when only read', () async {
+      _copyBoxes(_fixtures, temp.path);
+      _copyBoxes('$_fixtures/legacy_int_keys', '${temp.path}/legacy');
       Hive.init(temp.path);
       await _openAll();
-      await _writeFixtureData();
+      _expectBoxesMatch(_expected());
+      await Hive.close();
+      Hive.init('${temp.path}/legacy');
+      await Hive.openBox<WorkoutPlan>('workout_plans');
+      await Hive.openBox<WorkoutSession>('workout_sessions');
       await Hive.close();
 
       for (final name in _expected().keys) {
-        // Plans and sessions have since gained fields (pending sets, plan
-        // guidance, supersets, progression, load modes, block programs).
-        // Their typeIds and existing field indexes are unchanged, so the
-        // 2.2.3 files still read back (tested above), but a frame written
-        // now carries the new fields and can't match byte for byte.
-        if (_grownSince223.contains(name)) continue;
         expect(
           File('${temp.path}/$name.hive').readAsBytesSync(),
           File('$_fixtures/$name.hive').readAsBytesSync(),
-          reason: '$name.hive differs from the Hive 2.2.3 file',
+          reason: 'reading rewrote $name.hive',
         );
       }
-
-      // The boxes from before ids became keys: `add` with int keys.
-      final legacy = await Directory('${temp.path}/legacy').create();
-      Hive.init(legacy.path);
-      final plans = await Hive.openBox<WorkoutPlan>('workout_plans');
-      for (final plan in HiveFixtureData.legacyPlans()) {
-        await plans.add(plan);
-      }
-      final sessions = await Hive.openBox<WorkoutSession>('workout_sessions');
-      for (final session in HiveFixtureData.legacySessions()) {
-        await sessions.add(session);
-      }
-      await Hive.close();
-      // Both legacy boxes hold grown types; see above. They must still be
-      // written and read back with int keys.
       for (final name in ['workout_plans', 'workout_sessions']) {
-        expect(File('${legacy.path}/$name.hive').existsSync(), isTrue);
+        expect(
+          File('${temp.path}/legacy/$name.hive').readAsBytesSync(),
+          File('$_fixtures/legacy_int_keys/$name.hive').readAsBytesSync(),
+          reason: 'reading rewrote legacy $name.hive',
+        );
       }
+    });
+
+    test('keep every field added since 2.2.3 across a reopen', () async {
+      final program = BlockProgram(
+        weeks: BlockProgram.buildAndDeload(3).weeks,
+        startLoadPercent: 2.5,
+        repeatOf: 'block-1',
+      );
+      final swappedOut = Exercise(
+        name: 'Bench Press',
+        exerciseId: 'ex-bench',
+        sets: [Set(reps: 8, weight: 80, done: true)],
+        supersetGroup: 'a',
+        loadMode: 'weight',
+      );
+      final plan = WorkoutPlan(
+        id: 'plan-new',
+        name: 'Push',
+        splitId: 'split',
+        exercises: [
+          ExerciseTemplate(
+            name: 'Bench Press',
+            exerciseId: 'ex-bench',
+            sets: 3,
+            setTargets: [
+              SetTemplate(reps: 8, weight: 80, rpe: 8, repsMin: 6, repsMax: 10),
+            ],
+            prescription: '3 x 6-10',
+            effort: 'RIR 2',
+            rest: '2-3 min',
+            supersetGroup: 'a',
+            progression: const {
+              'model': 'double',
+              'repsMin': 6,
+              'repsMax': 10,
+              'increment': 2.5,
+            },
+            loadMode: 'assisted',
+          ),
+        ],
+        blockPrograms: {'block-2': program.toMap()},
+      );
+      final session = WorkoutSession(
+        id: 'session-new',
+        date: kLocalStamp,
+        planName: 'Push',
+        planId: 'plan-new',
+        weekNumber: 1,
+        exercises: [
+          Exercise(
+            name: 'Dip',
+            exerciseId: 'ex-dip',
+            sets: [Set(reps: 10, weight: -20, done: true)],
+            unperformed: [Set(reps: 10, weight: -20, done: false)],
+            supersetGroup: 'a',
+            loadMode: 'assisted',
+            adjustments: {
+              TodayAdjustments.swappedFrom: WorkoutToday.snapshot(swappedOut),
+              TodayAdjustments.deferredFrom: 0,
+              TodayAdjustments.unlinked: true,
+              TodayAdjustments.progression: 'applied',
+            },
+          ),
+        ],
+      );
+      final planJson = jsonEncode(plan.toJson());
+      final sessionJson = jsonEncode(session.toJson());
+
+      Hive.init(temp.path);
+      await _openAll();
+      await Hive.box<WorkoutPlan>('workout_plans').put(plan.id, plan);
+      await Hive.box<WorkoutSession>(
+        'workout_sessions',
+      ).put(session.id, session);
+      await Hive.close();
+
+      Hive.init(temp.path);
+      await _openAll();
+      final readPlan = Hive.box<WorkoutPlan>('workout_plans').get('plan-new')!;
+      final readSession =
+          Hive.box<WorkoutSession>('workout_sessions').get('session-new')!;
+      expect(jsonEncode(readPlan.toJson()), planJson);
+      expect(jsonEncode(readSession.toJson()), sessionJson);
+
+      // Typed reads of the nested maps, which Hive hands back untyped.
+      final readProgram = BlockProgram.of(readPlan, 'block-2');
+      expect(readProgram.repeatOf, 'block-1');
+      expect(readProgram.startLoadPercent, 2.5);
+      expect(readProgram.toMap(), program.toMap());
+      final template = readPlan.exercises.single;
+      expect(template.setTargets!.single.repsMin, 6);
+      expect(template.setTargets!.single.repsMax, 10);
+      expect(template.progression!['increment'], 2.5);
+      final exercise = readSession.exercises.single;
+      expect(exercise.sets.single.done, isTrue);
+      expect(exercise.unperformed!.single.done, isFalse);
+      final restored = WorkoutToday.restore(readSession).exercises.single;
+      expect(restored.name, 'Bench Press');
+      expect(restored.exerciseId, 'ex-bench');
+      expect(restored.sets.single.done, isTrue);
+      expect(restored.adjustments, isNull);
     });
   });
 }
