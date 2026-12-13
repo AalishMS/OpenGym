@@ -192,12 +192,12 @@ The core model is intentionally small.
 
 | Model | Purpose |
 | --- | --- |
-| `Set` | One performed set: reps, weight, optional RPE, optional note |
+| `Set` | One set row: reps, weight, optional RPE, optional note, and `done` (null on legacy logs, which count as performed; false pending; true performed) |
 | `ExerciseDefinition` | Account-wide movement identity, library name, search aliases and optional merge redirect |
-| `Exercise` | One logged occurrence with an exercise ID, name snapshot and list of sets |
-| `SetTemplate` | One target set in a plan: reps, weight, and optional RPE |
-| `ExerciseTemplate` | Plan occurrence with an exercise ID, name snapshot, targets and optional guidance |
-| `WorkoutPlan` | Named plan with exercises, optional color, explicit order, and `splitId` |
+| `Exercise` | One logged occurrence with an exercise ID, name snapshot and list of sets, plus rows left unperformed, superset letter, load type and today-only adjustments |
+| `SetTemplate` | One target set in a plan: reps, weight, optional RPE and optional rep range |
+| `ExerciseTemplate` | Plan occurrence with an exercise ID, name snapshot, targets and optional guidance: preset prescription, effort, rest, superset letter, progression rule and load type |
+| `WorkoutPlan` | Named plan with exercises, optional color, explicit order, `splitId`, and each block's week program (`blockPrograms`) |
 | `WorkoutSession` | Draft/log with stable ID, date, exercises, timer, `trainingWeekId`, retained week label and optional completion evidence |
 | `TrainingBlock` | Split-wide named block with explicit order and intended week count |
 | `TrainingWeek` | Durable slot allocated when needed; labels are not identity |
@@ -552,6 +552,99 @@ screen, which saves on Save and can delete it. Live record marks on a
 log compare only against workouts logged before it, and edits never buzz.
 Session writes resolve the current label from the durable week ID, so a
 structural rebase cannot make an in-progress edit restore an obsolete label.
+
+## Logging a workout
+
+These behaviours are all stored inside the plan and session JSON, which sync
+as `data` blobs and back up as they are, so none needs a server column or a
+new backup version. New keys are written only when they carry something, so a
+legacy row round-trips unchanged.
+
+### Performed and pending rows
+
+A row the app fills in (plan targets, last week's values) is *pending*
+(`Set.done == false`); it is shown in secondary ink and does not count. Tapping
+the set number marks it performed, with an accent ground and a check; the next
+set to do carries an accent ring, and *Confirm exercise* marks every filled row
+of one exercise, both with an Undo snackbar. Rows with `done == null` are logs
+from before this existed and count as performed. Live record marks judge
+`WorkoutToday.performedView`, where pending rows weigh nothing.
+
+Finish (from the screen or the timer notification) asks only when rows are
+still pending: *Log N sets* keeps the performed rows, *Log all N* confirms
+every filled row. A workout with nothing performed or filled in is refused
+(*Nothing to log yet*), so no empty log is written. `WorkoutToday.finalize`
+moves every row not logged (empty rows, rows left pending, every row of an
+exercise skipped today) to `Exercise.unperformed`. Statistics, records and
+history read only `sets`; the next week copies `sets` + `unperformed`, all
+pending, so a short day does not shrink next week's prescription. A completed
+log edited later adds performed rows.
+
+### Today-only changes
+
+Recorded in `Exercise.adjustments` (`TodayAdjustments`): *Do later* moves an
+exercise to the end and remembers where it was, *Skip today* hides its table
+(undoable) and logs none of its rows, *Swap for today* replaces it with an
+alternative from the preset substitution map or earlier swaps in the split
+(or any exercise) and keeps the original, *Break superset today* unlinks it.
+`WorkoutToday.restore` undoes all of them on the source sessions before the
+next week is built, so the plan's lineup always comes back. Replace, Move and
+Delete stay permanent.
+
+### Guidance, load types and progression
+
+Installing a preset keeps its rep ranges (`SetTemplate.repsMin/Max`), its
+written prescription including mixed sets, effort (`RIR n`), rest and
+superset pairings; the plan editor and the workout show them as one line
+(`3 x 8-12 · RIR 2 · Rest 2-3 min`).
+
+Each plan exercise has *Exercise options*: progression model, increment
+(shown in the user's unit, stored in kg), load type and *Superset with the
+next exercise*. Load types (`LoadMode`) are weight, added load (bodyweight
+lifts) and assisted. The entry column shows a positive number labelled
+`+kg`/`Assist`; storage keeps the existing convention (added load positive,
+assistance negative kg), so analytics are unchanged.
+
+Progression (`LoadProgression.suggest`) is offline and manual by default:
+double progression (reps up the range, then load), linear (load each
+session), total reps, and top set with back-offs. It compares against the
+plan's last logged workout and offers a target with its reason; *Apply* writes
+it to pending rows only and *Keep today* records the choice. Timed lifts add
+seconds, assisted lifts reduce assistance.
+
+### Supersets
+
+Exercises sharing a `supersetGroup` letter form a run. The workout labels
+each (*Superset A · 1 of 2 · Round 2 of 3*), the next set goes round by round,
+confirming a set moves to the partner's next row, and the last exercise of a
+round says to rest. There is no countdown.
+
+### Summary achievements
+
+`summaryAchievements` builds the summary's *Earned* ledger from the record
+events (`StatisticsAnalyticsService.recordJudge`) plus a first unassisted set,
+round-number loads, more reps at the same load or the same work at lower
+effort than the plan's last workout, and split workout-count milestones.
+The header's heading button picks which one heads the share image, or none;
+without a choice the strongest leads, and with none the summary is as before.
+
+### Block programs
+
+A block can carry a week-by-week program per plan, stored in
+`WorkoutPlan.blockPrograms[blockId]` (`BlockProgram`): per week a focus,
+working-set count, load against the block's start and target RPE; *Build,
+then deload the last week* fills a common shape. The block menu's *Program
+weeks* saves it for this plan or every plan in the split. When a fresh week
+is built, `BlockProgramApplier` scales the pending loads by the ratio of this
+week's load to the source week's (rounded to 0.5 kg; bodyweight, assisted and
+timed rows untouched) and sets the working sets; a week after an override
+returns to the plan's count. Saved drafts and logs are never changed, and
+each plan still moves through weeks on its own, with weeks allocated lazily.
+*Repeat block* creates a new block of the same length whose programs record
+`repeatOf` and start a chosen percentage heavier. *Review block* lists each
+week's program and logged sets and volume beside the same week of the block
+it repeats (else the block before it), with the volume change and how many
+lifts got stronger.
 
 ## Local Persistence
 
