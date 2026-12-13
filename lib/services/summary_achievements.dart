@@ -71,6 +71,8 @@ List<SummaryAchievement> summaryAchievements(
       ExerciseCatalog.identity(event.exerciseName, event.exerciseId),
     );
     for (final a in event.achievements) {
+      // The summary reads lifts by their sets, never by volume.
+      if (a.type == RecordType.setVolume) continue;
       found.add(
         SummaryAchievement(
           id:
@@ -83,7 +85,7 @@ List<SummaryAchievement> summaryAchievements(
             RecordType.estimatedOneRepMax => 80,
             RecordType.repBest => 70,
             RecordType.mostReps || RecordType.longestHold => 65,
-            RecordType.setVolume => 60,
+            RecordType.setVolume => 0,
           },
         ),
       );
@@ -160,7 +162,8 @@ List<SummaryAchievement> summaryAchievements(
             id: 'milestone:$key:$crossed',
             title:
                 'First ${formatEntryValue(crossed)} ${weightUnitLabel(unit)}',
-            detail: label(e),
+            detail:
+                '${label(e)} · ${set(e, top, sets.where((s) => s.weight == top).map((s) => s.reps).reduce((a, b) => a > b ? a : b))}',
             rank: 85,
           ),
         );
