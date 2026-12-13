@@ -999,7 +999,11 @@ class WorkoutController extends ChangeNotifier {
     }
     ProgressionSuggestion? suggestion;
     final rule = ProgressionRule.fromMap(template?.progression);
+    final program = weekProgram;
+    final prescribedLoad = program != null &&
+        (program.isDeload || program.loadPercent != 0);
     if (live &&
+        !prescribedLoad &&
         !skipped &&
         rule.model != ProgressionModel.manual &&
         e.adjustments?[TodayAdjustments.progression] == null &&

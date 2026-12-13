@@ -373,8 +373,8 @@ after logging all read it, so they cannot disagree.
   (decided by the data, for library and custom lifts alike); its best is *most
   reps*, against the most reps in an earlier bodyweight set.
 - **Assisted lifts.** Assistance (an assisted pull-up on a counterweight) is a
-  negative weight in kg: -20 is 20 kg of help. Choose *Assisted* under *Load type* and enter the amount of help as a positive number. They are
-  decided by the data: weight below 0. Less assistance at the same reps is
+  negative weight in kg. Choose *Assisted* under *Load type* and enter a
+  positive amount of help. For example, 20 kg of help is stored as -20 kg. Less assistance at the same reps is
   progress, everywhere:
   - Trends: a lift whose sets are assisted or bodyweight (and at least one
     assisted) shows its **least assistance** in a workout under every
@@ -504,7 +504,8 @@ week moves progress to the nearest earlier reached week (else the nearest
 later one) at a fresh revision, so a completed slot shows *Continue* and
 reaching the deleted number again reuses the same week ID. Deleting a block
 the workout is viewing (not the one its progress is in, which is protected)
-returns the screen to the workout's active week. Long-pressing a logged week also offers *Repeat week*. It starts a new
+returns the screen to the workout's active week. Long-pressing a logged week
+also offers *Repeat week*. It starts a new
 pending session in the same slot or reopens its draft. The earlier workout
 remains in History and finishing a repeat does not advance the plan again.
 
@@ -565,7 +566,7 @@ legacy row round-trips unchanged.
 A row the app fills in (plan targets, last week's values) is *pending*
 (`Set.done == false`); it is shown in secondary ink and does not count. Tapping
 the set number marks it performed, with an accent ground and a check; the next
-set to do carries an accent ring, and *Confirm exercise* marks every filled row
+set to do carries an accent ring, and *Mark N sets done* marks every filled row
 of one exercise. Tap again to undo a single set or use Undo for the group. Rows with `done == null` are logs
 from before this existed and count as performed. Live record marks judge
 `WorkoutToday.performedView`, where pending rows weigh nothing.
@@ -610,7 +611,9 @@ double progression (reps up the range, then load), linear (load each
 session), total reps, and top set with back-offs. It compares against the
 plan's last logged workout and offers a target with its reason; *Apply* writes
 it to pending rows only and *Keep today* records the choice. Timed lifts add
-seconds, assisted lifts reduce assistance.
+seconds, assisted lifts reduce assistance. The plan editor lets the lifter
+choose a rep range, total target or back-off percentage for the relevant
+rule. A deload or explicit weekly load adjustment takes precedence.
 
 ### Supersets
 
@@ -623,7 +626,8 @@ round says to rest. There is no countdown.
 
 `summaryAchievements` builds the summary's *Earned* ledger from the record
 events (`StatisticsAnalyticsService.recordJudge`) plus a first unassisted set,
-round-number loads, more reps at the same load or the same work at lower
+round-number loads, a higher top load after five matching workouts,
+more total reps at matching loads or the same work at lower
 effort than the plan's last workout, and split workout-count milestones.
 The header's heading button picks which one heads the share image, or none;
 without a choice the strongest leads, and with none the summary is as before.
@@ -636,8 +640,9 @@ working-set count, load against the block's start and target RPE; *Build,
 then deload the last week* fills a common shape. The block menu's *Program
 weeks* saves it for this plan or every plan in the split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
-week's load to the source week's (rounded to half the chosen weight unit when adjusted, bodyweight, assisted and
-timed rows untouched) and sets the working sets; a week after an override
+week's load to the source week's. Adjusted weights round to half the chosen
+weight unit. Bodyweight, assisted and timed loads stay unchanged. The
+program also sets the working set count. A week after an override
 returns to the plan's count. Saved drafts and logs are never changed, and
 each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record

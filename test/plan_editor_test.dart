@@ -222,6 +222,48 @@ void main() {
     );
   });
 
+  testWidgets('exercise options persist progression, assistance and a pairing', (
+    tester,
+  ) async {
+    await pumpEditorWithProvider(tester, plan: WorkoutPlan(
+      id: 'pair',
+      name: 'Pull',
+      exercises: [
+        for (final name in ['Pull-ups', 'Bicep Curl'])
+          ExerciseTemplate(
+            name: name,
+            sets: 1,
+            setTargets: [SetTemplate(weight: 10, reps: 8)],
+          ),
+      ],
+    ));
+    Future<void> press(Finder choice) async {
+      await tester.ensureVisible(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+    }
+    await press(find.bySemanticsLabel('Exercise options').first);
+    await press(find.text('Double progression'));
+    await press(find.byTooltip('Increase Maximum reps'));
+    await press(find.text('Assisted'));
+    await press(find.text('Superset with the next exercise'));
+    await press(find.text('Done'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Hive.box<WorkoutPlan>(HiveService.plansBox).flush();
+    });
+    await tester.pumpAndSettle();
+    final exercises = HiveService.getPlanById('pair')!.exercises;
+    expect(exercises.first.progression?['model'], 'double');
+    expect(exercises.first.progression?['repsMax'], 13);
+    expect(exercises.first.setTargets!.first.weight, -10);
+    expect(exercises.first.loadMode, 'assisted');
+    expect(exercises.first.supersetGroup, isNotNull);
+    expect(exercises.last.supersetGroup, exercises.first.supersetGroup);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('footer actions have effective 48 pixel hit regions', (
     tester,
   ) async {

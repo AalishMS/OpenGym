@@ -210,6 +210,12 @@ abstract final class LoadProgression {
     int targetReps(int i) => plan != null && i < plan.length && plan[i].reps > 0
         ? plan[i].reps
         : at(i).reps;
+    String preview(List<gym.Set> targets) {
+      if (targets.every((s) => s.weight == targets.first.weight)) {
+        return '${weight(targets.first.weight)} × ${targets.map((s) => s.reps).join(', ')}';
+      }
+      return targets.map((s) => '${weight(s.weight)} × ${s.reps}').join(' · ');
+    }
     final lastLine = working
         .map((s) => '${weight(s.weight)} × ${unitWord(s.reps)}')
         .join(', ');
@@ -231,7 +237,7 @@ abstract final class LoadProgression {
         return ProgressionSuggestion(
           targets: targets,
           progresses: true,
-          target: '${weight(targets.first.weight)} × ${targets.first.reps}',
+          target: preview(targets),
           reason: topped
               ? 'Every set reached $rangeMax reps last time ($lastLine). '
                     '$stepAction and start again at $rangeMin.'
@@ -253,7 +259,7 @@ abstract final class LoadProgression {
         return ProgressionSuggestion(
           targets: targets,
           progresses: hit,
-          target: '${weight(targets.first.weight)} × ${targets.first.reps}',
+          target: preview(targets),
           reason: hit
               ? 'Every set reached its reps last time ($lastLine). $stepAction by '
                     '${formatWeightWithUnit(rule.incrementKg, unit)}.'
@@ -309,7 +315,7 @@ abstract final class LoadProgression {
         return ProgressionSuggestion(
           targets: targets,
           progresses: hit,
-          target: 'Top set ${weight(topWeight)} × $goalReps',
+          target: 'Top set and back-offs · ${preview(targets)}',
           reason: hit
               ? 'Top set reached $goalReps reps last time '
                     '(${weight(top.weight)} × ${top.reps}'

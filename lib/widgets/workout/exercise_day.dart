@@ -208,8 +208,10 @@ class SuggestionPanel extends StatelessWidget {
             ExcludeSemantics(
               child: Text(suggestion.reason, style: text.bodySmall),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
               children: [
                 TextButton(
                   onPressed: onKeep,
@@ -219,7 +221,6 @@ class SuggestionPanel extends StatelessWidget {
                   ),
                   child: const Text('Keep today'),
                 ),
-                const SizedBox(width: AppSpacing.xs),
                 AppButton.tonal(label: 'Apply', onPressed: onApply),
               ],
             ),
