@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../models/training_block.dart';
 import '../../models/training_week.dart';
 import '../../models/workout_progress.dart';
+import '../../providers/settings_provider.dart';
 import '../../providers/workout_controller.dart';
+import '../../providers/workout_plan_provider.dart';
+import '../../services/block_program.dart';
+import '../../services/hive_service.dart';
 import '../../theme/app_theme.dart';
 import '../motion/app_modals.dart';
+import 'block_program_sheets.dart';
 import 'training_block_dialogs.dart';
 import 'training_block_strip.dart';
 import 'training_boundary_prompt.dart';
@@ -41,8 +48,84 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       onAddWeek: _addWeek,
       onDeleteWeek: workout.plan.id == null ? null : _showWeekActions,
       onCreateBlock: _createBlock,
+      onProgramBlock: workout.plan.id == null ? null : _programBlock,
+      onReviewBlock: workout.plan.id == null ? null : _reviewBlock,
+      onRepeatBlock: workout.plan.id == null ? null : _repeatBlock,
     ),
   );
+
+  TrainingBlock? _block(String blockId) =>
+      workout.blocks.where((b) => b.id == blockId).firstOrNull;
+
+  int _lengthOf(TrainingBlock block) => trainingBlockLength(
+    block,
+    workout.training.weeksByBlock[block.id] ?? const <TrainingWeek>[],
+  );
+
+  Future<void> _programBlock(String blockId) async {
+    final block = _block(blockId);
+    if (block == null) return;
+    final plans = context.read<WorkoutPlanProvider>();
+    final edit = await showBlockProgramEditor(
+      context,
+      block: block,
+      weekCount: _lengthOf(block),
+      initial: BlockProgram.of(workout.livePlan, blockId),
+      planName: workout.livePlan.name,
+    );
+    if (edit == null || !mounted) return;
+    await workout.saveBlockProgram(
+      blockId,
+      edit.program,
+      allPlans: edit.allPlans,
+      plans: plans,
+    );
+    if (mounted) _showWeekMessage('Program saved. It applies to new weeks.');
+  }
+
+  Future<void> _reviewBlock(String blockId) async {
+    final block = _block(blockId);
+    if (block == null) return;
+    final plan = workout.livePlan;
+    await showBlockReview(
+      context,
+      block: block,
+      compared: BlockReview.comparedWith(plan, block, workout.blocks),
+      weeks: BlockReview.build(
+        plan: plan,
+        block: block,
+        blocks: workout.blocks,
+        weeksByBlock: workout.training.weeksByBlock,
+        sessions: HiveService.getCompletedSessions(splitId: plan.splitId),
+        weekCount: _lengthOf(block),
+      ),
+      unit: SettingsProvider.unitOf(context, listen: false),
+      planName: plan.name,
+    );
+  }
+
+  Future<void> _repeatBlock(String blockId) async {
+    final block = _block(blockId);
+    if (block == null) return;
+    final plans = context.read<WorkoutPlanProvider>();
+    final weekCount = _lengthOf(block);
+    final choice = await showRepeatBlockDialog(
+      context,
+      block: block,
+      weekCount: weekCount,
+    );
+    if (choice == null || !mounted) return;
+    final created = await workout.repeatBlock(
+      block,
+      name: choice.name,
+      weekCount: weekCount,
+      loadPercent: choice.loadPercent,
+      plans: plans,
+    );
+    if (!mounted) return;
+    final first = workout.weeksByBlock[created.id]?.firstOrNull;
+    if (first != null) await workout.selectWeek(first.id);
+  }
 
   Future<void> _createBlock() async {
     final result = await TrainingBlockDialogs.create(

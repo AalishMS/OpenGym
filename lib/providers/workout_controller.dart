@@ -14,6 +14,7 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../navigation/workout_destination.dart';
 import '../repositories/training_block_repository.dart';
+import '../services/block_program.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/live_record_tracker.dart';
@@ -383,18 +384,97 @@ class WorkoutController extends ChangeNotifier {
   /// starts from the previous week's logged sets. Saved drafts and logs are
   /// never changed.
   WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
+    if (existingSession != null) return existingSession;
     final planId = plan.id;
-    return WorkoutSessionInitializer.initialize(
+    final source = planId == null ? null : training.source(planId, currentWeek);
+    final built = WorkoutSessionInitializer.initialize(
       plan: livePlan,
       week: selectedWeek,
-      existingSession: existingSession,
-      previousSession:
-          planId == null ? null : training.source(planId, currentWeek),
+      previousSession: source,
       lastSession:
           planId == null
               ? null
               : training.previous(planId, currentWeek).firstOrNull,
     );
+    // The block's program for this week: loads scaled from the week the rows
+    // were copied from, and its working sets.
+    final sourceWeekId =
+        source != null && source.isCompleted && source.deletedAt == null
+            ? source.trainingWeekId
+            : null;
+    return BlockProgramApplier.apply(
+      built,
+      plan: livePlan,
+      week: selectedWeek,
+      source:
+          sourceWeekId == null
+              ? null
+              : _weekById[sourceWeekId] ??
+                  HiveService.getTrainingWeekById(sourceWeekId),
+    );
+  }
+
+  /// This week's program for the plan, if the block has one.
+  WeekProgram? get weekProgram {
+    final week = _weekById[currentWeek];
+    if (week == null) return null;
+    return BlockProgram.of(livePlan, week.blockId).week(week.number);
+  }
+
+  /// Saves [program] for [blockId] in this plan, or in every plan of the
+  /// split when [allPlans]. Plans keep their own programs otherwise.
+  Future<void> saveBlockProgram(
+    String blockId,
+    BlockProgram program, {
+    required bool allPlans,
+    required WorkoutPlanProvider plans,
+  }) => SyncService.instance.runExclusiveLocalMutation(() async {
+    final targets =
+        allPlans
+            ? HiveService.getPlans(
+              splitId: plan.splitId,
+            ).where((p) => p.deletedAt == null).toList()
+            : [?savedPlan];
+    for (final target in targets) {
+      final updated =
+          BlockProgram.store(target, blockId, program)
+            ..updatedAt = SyncClock.now()
+            ..dirty = true;
+      await plans.updatePlan(updated);
+    }
+  });
+
+  /// Repeats [source] as a new block with the same length and each
+  /// plan's program copied, starting [loadPercent] heavier. Only Week 1 is
+  /// allocated; no log or progress changes.
+  Future<TrainingBlock> repeatBlock(
+    TrainingBlock source, {
+    required String name,
+    required int weekCount,
+    required double loadPercent,
+    required WorkoutPlanProvider plans,
+  }) async {
+    final created = await createBlock(name, weekCount);
+    await SyncService.instance.runExclusiveLocalMutation(() async {
+      for (final target in HiveService.getPlans(splitId: plan.splitId)) {
+        if (target.deletedAt != null) continue;
+        final from = BlockProgram.of(target, source.id);
+        final copy = BlockProgram(
+          weeks: from.weeks,
+          startLoadPercent:
+              ((1 + from.startLoadPercent / 100) * (1 + loadPercent / 100) -
+                  1) *
+              100,
+          repeatOf: source.id,
+        );
+        final updated =
+            BlockProgram.store(target, created.id, copy)
+              ..updatedAt = SyncClock.now()
+              ..dirty = true;
+        await plans.updatePlan(updated);
+      }
+    });
+    return created;
   }
 
   /// Replaces the selected week's workout with an edited copy, unsaved.

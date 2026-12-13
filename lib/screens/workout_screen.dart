@@ -663,6 +663,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     onDragCancel: _settlePlanSwipe,
                     child: page(
                       WorkoutExerciseList(
+                        weekNote: switch (_c.weekProgram) {
+                          final p? when !p.isEmpty => p.describe(),
+                          _ => null,
+                        },
                         session: session,
                         weekId: _c.currentWeek,
                         accent: accent,

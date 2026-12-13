@@ -54,6 +54,9 @@ class WorkoutExerciseList extends StatelessWidget {
   /// A key for each card, so a superset can scroll to its next exercise.
   final GlobalKey Function(int index)? cardKey;
 
+  /// This week's program line from the block, shown above the first exercise.
+  final String? weekNote;
+
   const WorkoutExerciseList({
     super.key,
     required this.session,
@@ -75,6 +78,7 @@ class WorkoutExerciseList extends StatelessWidget {
     this.dayFor,
     this.dayActions,
     this.cardKey,
+    this.weekNote,
   });
 
   /// The rows an [ExerciseReorderScope] lifts while an exercise is dragged.
@@ -98,6 +102,23 @@ class WorkoutExerciseList extends StatelessWidget {
         parent: AlwaysScrollableScrollPhysics(),
       ),
       slivers: [
+        if (weekNote case final note?)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              0,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: DayNote(
+                key: const ValueKey('week-program'),
+                icon: LucideIcons.calendarRange,
+                text: note,
+                accent: true,
+              ),
+            ),
+          ),
         // One gutter keeps the exercise tables aligned as a log.
         // No top inset, and the first exercise drops its own:
         // its title sits snug under the plan tabs' rule.

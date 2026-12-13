@@ -37,6 +37,12 @@ class TrainingBlockStrip extends StatefulWidget {
   final VoidCallback onCreateBlock;
   final ValueChanged<String> onAddWeek;
 
+  /// The block's week-by-week program, repeating it, and its review. Hidden
+  /// when null.
+  final ValueChanged<String>? onProgramBlock;
+  final ValueChanged<String>? onRepeatBlock;
+  final ValueChanged<String>? onReviewBlock;
+
   /// Holding a week tab asks to delete that week.
   final ValueChanged<String>? onDeleteWeek;
 
@@ -60,6 +66,9 @@ class TrainingBlockStrip extends StatefulWidget {
     required this.onReorderBlocks,
     required this.onCreateBlock,
     required this.onAddWeek,
+    this.onProgramBlock,
+    this.onRepeatBlock,
+    this.onReviewBlock,
     this.onDeleteWeek,
     this.activeWeekId,
     this.enabled = true,
@@ -174,6 +183,18 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip> {
           onCreateBlock: widget.onCreateBlock,
           onEditBlock: () => widget.onEditBlock(block.id),
           onReorderBlocks: widget.onReorderBlocks,
+          onProgramBlock:
+              widget.onProgramBlock == null
+                  ? null
+                  : () => widget.onProgramBlock!(block.id),
+          onRepeatBlock:
+              widget.onRepeatBlock == null
+                  ? null
+                  : () => widget.onRepeatBlock!(block.id),
+          onReviewBlock:
+              widget.onReviewBlock == null
+                  ? null
+                  : () => widget.onReviewBlock!(block.id),
         ),
       ),
     );
@@ -677,6 +698,9 @@ class _BlockMenu extends StatefulWidget {
   final VoidCallback onCreateBlock;
   final VoidCallback onEditBlock;
   final VoidCallback onReorderBlocks;
+  final VoidCallback? onProgramBlock;
+  final VoidCallback? onRepeatBlock;
+  final VoidCallback? onReviewBlock;
 
   const _BlockMenu({
     required this.blocks,
@@ -686,6 +710,9 @@ class _BlockMenu extends StatefulWidget {
     required this.onCreateBlock,
     required this.onEditBlock,
     required this.onReorderBlocks,
+    this.onProgramBlock,
+    this.onRepeatBlock,
+    this.onReviewBlock,
   });
 
   @override
@@ -787,6 +814,24 @@ class _BlockMenuState extends State<_BlockMenu> {
         label: 'Edit block',
         onTap: () => _close(widget.onEditBlock),
       ),
+      if (widget.onProgramBlock != null)
+        _BlockMenuAction(
+          icon: LucideIcons.calendarRange,
+          label: 'Program weeks',
+          onTap: () => _close(widget.onProgramBlock!),
+        ),
+      if (widget.onReviewBlock != null)
+        _BlockMenuAction(
+          icon: LucideIcons.chartColumn,
+          label: 'Review block',
+          onTap: () => _close(widget.onReviewBlock!),
+        ),
+      if (widget.onRepeatBlock != null)
+        _BlockMenuAction(
+          icon: LucideIcons.copy,
+          label: 'Repeat block',
+          onTap: () => _close(widget.onRepeatBlock!),
+        ),
       _BlockMenuAction(
         icon: LucideIcons.arrowUpDown,
         label: 'Reorder blocks',
