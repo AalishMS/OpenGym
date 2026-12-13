@@ -16,6 +16,7 @@ import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/pr_tracking_service.dart';
 import '../services/statistics_analytics_service.dart';
+import '../services/summary_achievements.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/motion.dart';
@@ -26,6 +27,7 @@ import '../utils/statistics_format.dart';
 import '../utils/workout_context.dart';
 import '../widgets/app_header.dart';
 import '../widgets/app_wordmark.dart';
+import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/press_give.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/plan_theme.dart';
@@ -80,6 +82,82 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
   final _summaryKey = GlobalKey();
   final _shareKey = GlobalKey();
   bool _sharing = false;
+
+  /// What the workout earned, worked out once.
+  List<SummaryAchievement>? _achievements;
+
+  /// The achievement the shared image leads with: null is the strongest,
+  /// an empty string none.
+  String? _headlineId;
+
+  SummaryAchievement? get _headline {
+    final all = _achievements ?? const [];
+    if (_headlineId == '') return null;
+    return all.where((a) => a.id == _headlineId).firstOrNull ?? all.firstOrNull;
+  }
+
+  Future<void> _chooseHeadline() async {
+    final all = _achievements ?? const <SummaryAchievement>[];
+    final current = _headline?.id ?? '';
+    final chosen = await showAppSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder:
+          (sheet) => SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      0,
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                    ),
+                    child: Text(
+                      'Share headline',
+                      style: Theme.of(sheet).textTheme.titleLarge,
+                    ),
+                  ),
+                  for (final option in [
+                    const SummaryAchievement(
+                      id: '',
+                      title: 'No headline',
+                      detail: 'Share the summary as it is',
+                      rank: 0,
+                    ),
+                    ...all,
+                  ])
+                    Semantics(
+                      selected: option.id == current,
+                      inMutuallyExclusiveGroup: true,
+                      child: ListTile(
+                        minTileHeight: 56,
+                        onTap: () => Navigator.pop(sheet, option.id),
+                        leading: Icon(
+                          option.id == current
+                              ? LucideIcons.circleCheck
+                              : LucideIcons.circle,
+                          color:
+                              option.id == current
+                                  ? accentColor(sheet)
+                                  : textSecondaryColor(sheet),
+                        ),
+                        title: Text(option.title),
+                        subtitle: Text(option.detail),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ),
+            ),
+          ),
+    );
+    if (chosen != null && mounted) setState(() => _headlineId = chosen);
+  }
 
   /// The summary's one arrival: the workout's block settles in, its figures
   /// count up and the lifts follow. It plays once, when the summary opens.
@@ -200,6 +278,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
         1;
     final lifts = _liftsOf(session, history, widget.records);
     final standout = _standoutOf(lifts);
+    final achievements =
+        _achievements ??= summaryAchievements(session, history, unit: unit);
 
     return Scaffold(
       backgroundColor: backgroundColor(context),
@@ -207,6 +287,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
         leading: AppBackButton(onPressed: () => Navigator.pop(context)),
         title: const Text('Workout logged'),
         actions: [
+          if (achievements.isNotEmpty)
+            IconButton(
+              key: const ValueKey('summary-headline'),
+              tooltip: 'Choose share headline',
+              onPressed: _sharing ? null : _chooseHeadline,
+              icon: const Icon(LucideIcons.heading, size: 20),
+            ),
           IconButton(
             key: _shareKey,
             tooltip: 'Share workout',
@@ -267,6 +354,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
                           if (!identical(lift, standout)) lift,
                       ],
                       unit: unit,
+                      headline: _headline,
+                      achievements: achievements,
                     ),
                   ),
                 ),
@@ -655,6 +744,10 @@ class _SummaryContent extends StatelessWidget {
   final List<_Lift> others;
   final String unit;
 
+  /// Leads the block and the shared image; null leaves the block as it was.
+  final SummaryAchievement? headline;
+  final List<SummaryAchievement> achievements;
+
   const _SummaryContent({
     this.arrival = kAlwaysCompleteAnimation,
     required this.session,
@@ -664,12 +757,15 @@ class _SummaryContent extends StatelessWidget {
     required this.standout,
     required this.others,
     required this.unit,
+    this.headline,
+    this.achievements = const [],
   });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final duration = knownDurationSeconds(session.durationSeconds);
+    final headline = this.headline;
     final standout = this.standout;
     // The block is the plan's colour, as the launcher that started the
     // workout was; everything on it is ink solved against that colour.
@@ -722,6 +818,29 @@ class _SummaryContent extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
+                if (headline != null) ...[
+                  Row(
+                    key: const ValueKey('summary-headline-text'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(LucideIcons.trophy, size: 18, color: ink),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          headline.headline,
+                          style: textTheme.titleMedium?.copyWith(
+                            color: ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 Semantics(
                   header: true,
                   child: Text(
@@ -802,6 +921,15 @@ class _SummaryContent extends StatelessWidget {
             from: 0.3,
             to: 0.8,
             child: _StandoutLift(lift: standout, unit: unit),
+          ),
+        ],
+        if (achievements.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xl),
+          _Arrive(
+            arrival: arrival,
+            from: 0.4,
+            to: 0.9,
+            child: _Achievements(achievements: achievements),
           ),
         ],
         if (others.isNotEmpty) ...[
@@ -1218,6 +1346,82 @@ class _OtherLifts extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// What the workout earned, as a ledger: the title in ink, its detail
+/// beneath, a hairline between rows.
+class _Achievements extends StatelessWidget {
+  final List<SummaryAchievement> achievements;
+
+  const _Achievements({required this.achievements});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      key: const ValueKey('summary-achievements'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Achievements',
+            style: text.titleSmall?.copyWith(
+              color: textSecondaryColor(context),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        for (final (i, a) in achievements.indexed)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            decoration: BoxDecoration(
+              border:
+                  i == 0
+                      ? null
+                      : Border(top: BorderSide(color: hairlineColor(context))),
+            ),
+            child: MergeSemantics(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      a.rank >= 60
+                          ? LucideIcons.trophy
+                          : LucideIcons.trendingUp,
+                      size: 16,
+                      color: accentColor(context),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.title,
+                          style: text.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          a.detail,
+                          style: text.bodySmall?.copyWith(
+                            color: textSecondaryColor(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
