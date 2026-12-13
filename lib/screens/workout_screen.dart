@@ -74,7 +74,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         WorkoutDayActions<WorkoutScreen>
     implements WorkoutNavigationTarget {
   @override
-  String unitForDay(BuildContext context) => SettingsProvider.unitOf(context);
+  String unitForDay(BuildContext context) => SettingsProvider.unitOf(context, listen: false);
 
   @override
   Future<void> leaveRoute() => _handleBack();
@@ -302,20 +302,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         return;
       }
       _c.loggingConfirmed();
-      // Only performed rows are logged. The rest stay with the exercise as
-      // next time's prescription; a failed log puts the draft back as it was.
-      final before = _c.currentSession();
-      final finalized = WorkoutToday.finalize(
-        before,
-        confirmRemaining: choice == FinishChoice.confirmAll,
-      );
-      if (!WorkoutToday.sameRows(before, finalized)) {
-        _c.updateSession(finalized);
-      }
-
       try {
-        final result = await _c.complete(_c.currentSession());
-        if (result == null && mounted) _c.undo(before);
+        final result = await _c.complete(
+          draft,
+          confirmRemaining: choice == FinishChoice.confirmAll,
+        );
         if (result == null || !mounted) return;
         Haptics.celebrate();
         // Said once, here. The notice left on the log is not a live region,
@@ -340,7 +331,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         );
       } catch (_) {
         if (!mounted) return;
-        _c.undo(before);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -436,6 +426,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (_c.saveError != null) _shownSaveError = _c.saveError;
     final liveRecords = _c.recordMarks(session);
     final nextSet = WorkoutToday.nextSet(session);
+    final unit = SettingsProvider.unitOf(context);
     final accent = accentColor(context);
 
     final planProvider = context.watch<WorkoutPlanProvider>();
@@ -691,7 +682,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                             (index) => _c.dayFor(
                               session,
                               index,
-                              unit: unitForDay(context),
+                              unit: unit,
                               next: nextSet,
                             ),
                         dayActions: dayActions,

@@ -3,6 +3,7 @@ import '../models/workout_session.dart';
 import 'hive_service.dart';
 import 'pr_tracking_service.dart';
 import 'statistics_analytics_service.dart';
+import 'workout_today.dart';
 
 class WorkoutCompletionResult {
   final WorkoutSession session;
@@ -33,6 +34,7 @@ class WorkoutCompletionService {
   static Future<WorkoutCompletionResult> complete(
     WorkoutSession draft, {
     DateTime? now,
+    bool confirmRemaining = false,
     List<WorkoutSession>? history,
     Future<void> Function(WorkoutSession session)? upsert,
   }) async {
@@ -53,7 +55,11 @@ class WorkoutCompletionService {
       (history ?? HiveService.getCompletedSessions(splitId: draft.splitId))
           .where((session) => session.id != draft.id),
     );
-    final completed = draft.copyWith(
+    // Keep the stored draft intact until this single completion write succeeds.
+    final completed = WorkoutToday.finalize(
+      draft,
+      confirmRemaining: confirmRemaining,
+    ).copyWith(
       isCompleted: true,
       timerStartedAt: null,
       durationSeconds: finalDuration,

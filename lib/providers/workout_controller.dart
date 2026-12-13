@@ -773,6 +773,10 @@ class WorkoutController extends ChangeNotifier {
   /// Marks set [setIndex] of exercise [exerciseIndex] performed or pending.
   /// Returns where a superset goes next once it is performed, if anywhere.
   SetPointer? setDone(int exerciseIndex, int setIndex, bool done) {
+    if (done && currentSession().exercises[exerciseIndex].sets[setIndex].reps <= 0) {
+      showMessage('Enter reps or seconds before marking this set done.');
+      return null;
+    }
     final edited = WorkoutSessionEdits.withSetDone(
       currentSession(),
       exerciseIndex,
@@ -800,12 +804,15 @@ class WorkoutController extends ChangeNotifier {
 
   /// Puts back [before], the workout as an edit found it, unless the workout
   /// has since become another one (a week change, a log).
-  void undo(WorkoutSession before) {
+  void undo(WorkoutSession before, {required WorkoutSession after}) {
+    if (_disposed || timerAction != null || _weeks.isEmpty) return;
     final current = currentSession();
+    // Undo should never rewind another set, the timer or a sync update.
+    if (!WorkoutToday.sameRows(current, after)) return;
     if (current.id != before.id || current.isCompleted != before.isCompleted) {
       return;
     }
-    updateSession(before);
+    updateSession(current.copyWith(exercises: before.exercises));
     autoSave();
   }
 

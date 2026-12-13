@@ -51,6 +51,76 @@ void main() {
       authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
     );
   });
+  for (final includeAll in [false, true]) {
+    testWidgets('tap a set and finish with includeAll=$includeAll', (
+      tester,
+    ) async {
+      await tester.runAsync(harness.open);
+      try {
+        final plan = WorkoutPlan(
+          id: 'check-sets',
+          name: 'Push',
+          exercises: [ExerciseTemplate(name: 'Bench Press', sets: 2)],
+        );
+        await tester.runAsync(() async {
+          await HiveService.putSessionRaw(
+            WorkoutSession(
+              id: 'pending',
+              planId: plan.id,
+              planName: plan.name,
+              date: DateTime(2026),
+              isCompleted: false,
+              startedAt: DateTime(2026),
+              durationSeconds: 90,
+              exercises: [
+                Exercise(
+                  name: 'Bench Press',
+                  sets: [
+                    gym.Set(weight: 60, reps: 8, done: false),
+                    gym.Set(weight: 80, reps: 5, done: false),
+                  ],
+                ),
+              ],
+            ),
+          );
+          await harness.prepareTraining([plan]);
+        });
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<WorkoutPlanProvider>(
+                create: (_) => _Plans(plan),
+              ),
+              ChangeNotifierProvider<WorkoutSessionProvider>(
+                create: (_) => _Sessions(),
+              ),
+            ],
+            child: MaterialApp(home: WorkoutScreen(plan: plan, planIndex: 0)),
+          ),
+        );
+        await pumpWithStorage(tester);
+        await tester.tap(find.byKey(const ValueKey('set-done-0')));
+        await pumpWithStorage(tester);
+        final draft = HiveService.getSessionById('pending')!;
+        expect(draft.exercises.single.sets.map((s) => s.done), [true, false]);
+        await tester.tap(find.byKey(const ValueKey('finish-workout')));
+        await tester.pumpAndSettle();
+        expect(find.text('Log 1 set'), findsOneWidget);
+        expect(find.text('Log all 2'), findsOneWidget);
+        await tester.tap(find.text(includeAll ? 'Log all 2' : 'Log 1 set'));
+        await pumpWithStorage(tester);
+        expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+        final log = HiveService.getSessionById('pending')!;
+        expect(log.isCompleted, isTrue);
+        final lift = log.exercises.single;
+        expect(lift.sets.map((s) => s.weight), includeAll ? [60, 80] : [60]);
+        expect(lift.unperformed?.single.weight, includeAll ? null : 80);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await closeStorageWithFrames(tester, harness.close);
+      }
+    });
+  }
   for (final fails in [false, true]) {
     testWidgets(
       fails

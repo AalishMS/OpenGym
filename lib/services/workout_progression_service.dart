@@ -13,6 +13,7 @@ import 'supabase_service.dart';
 import 'sync_service.dart';
 import 'training_block_graph.dart';
 import 'workout_completion_service.dart';
+import 'workout_today.dart';
 
 /// Session evidence and progress are separate durable writes. A successful
 /// completion stays successful when its progress write needs recovery.
@@ -202,7 +203,11 @@ class WorkoutProgressionService {
     return week;
   }
 
-  Future<WorkoutCompletionResult> complete(String sessionId) =>
+  Future<WorkoutCompletionResult> complete(
+    String sessionId, {
+    WorkoutSession? expectedDraft,
+    bool confirmRemaining = false,
+  }) =>
       SyncService.instance.runExclusiveLocalMutation(() async {
         final draft = _session(sessionId);
         if (draft.isCompleted) {
@@ -218,6 +223,11 @@ class WorkoutProgressionService {
             personalRecords: const [],
             progressPending: pending,
           );
+        }
+        // The choice at Finish only covers the rows the lifter reviewed.
+        // A concurrent sync must not silently add work to that choice.
+        if (expectedDraft != null && !WorkoutToday.sameRows(expectedDraft, draft)) {
+          throw StateError('Workout changed while confirming. Reopen it.');
         }
         await replayUnderGate();
         final plan =
@@ -250,6 +260,7 @@ class WorkoutProgressionService {
                 : null;
         final result = await WorkoutCompletionService.complete(
           draft,
+          confirmRemaining: confirmRemaining,
           now: now,
           upsert:
               (completed) => _writeSession(

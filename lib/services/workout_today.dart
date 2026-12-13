@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/workout_session.dart';
@@ -198,7 +200,7 @@ abstract final class WorkoutToday {
     for (final set in e.sets) {
       if (skipped) {
         left.add(set.copyWith(done: false));
-      } else if (set.performed) {
+      } else if (counts(set)) {
         kept.add(set);
       } else if (confirmRemaining && set.reps > 0) {
         kept.add(set.copyWith(done: true));
@@ -214,8 +216,7 @@ abstract final class WorkoutToday {
       a.exercises.length == b.exercises.length &&
       [
         for (var i = 0; i < a.exercises.length; i++)
-          a.exercises[i].toJson().toString() ==
-              b.exercises[i].toJson().toString(),
+          jsonEncode(a.exercises[i]) == jsonEncode(b.exercises[i]),
       ].every((same) => same);
 
   /// [session] as the record rules should judge it while it is live: pending

@@ -39,34 +39,6 @@ abstract final class WorkoutConfirmDialogs {
       ) ==
       true;
 
-  /// Finish: records the draft with its elapsed [duration], formatted.
-  static Future<bool> logWorkout(
-    BuildContext context, {
-    required String duration,
-  }) async {
-    return await showAppDialog<bool>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                title: const Text('Log workout?'),
-                content: Text(
-                  'Record this workout with a duration of $duration?',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                    child: const Text('Log workout'),
-                  ),
-                ],
-              ),
-        ) ==
-        true;
-  }
-
   /// Discard workout: removes [draft]'s sets and elapsed time.
   static Future<bool> discard(
     BuildContext context,

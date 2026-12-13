@@ -167,11 +167,18 @@ extension WorkoutTimerActions on WorkoutController {
   /// screen. Returns null when nothing was logged because the save failed,
   /// the workout can no longer be finished here or the screen has gone.
   /// Throws when logging fails.
-  Future<WorkoutCompletionResult?> complete(WorkoutSession draft) async {
+  Future<WorkoutCompletionResult?> complete(
+    WorkoutSession draft, {
+    required bool confirmRemaining,
+  }) async {
     final provider = _sessions();
     if (!await autoSave() || _disposed) return null;
     if (!canUseTimer(draft)) return null;
-    final result = await progression.complete(draft.id!);
+    final result = await progression.complete(
+      draft.id!,
+      expectedDraft: draft,
+      confirmRemaining: confirmRemaining,
+    );
     provider.loadSessions();
     training.reload();
     SyncService.instance.scheduleSync();

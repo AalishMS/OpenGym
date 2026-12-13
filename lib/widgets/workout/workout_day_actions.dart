@@ -46,6 +46,7 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   }
 
   void _undoable(String message, WorkoutSession before) {
+    final after = workout.currentSession();
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -53,7 +54,9 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
         content: Text(message),
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () => workout.undo(before),
+          onPressed: () {
+            if (mounted) workout.undo(before, after: after);
+          },
         ),
       ),
     );
@@ -301,7 +304,7 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     }
     final later = [
       for (final e in session.exercises)
-        if (WorkoutToday.isDeferred(e) &&
+        if (!WorkoutToday.isSkipped(e) && WorkoutToday.isDeferred(e) &&
             e.sets.any((s) => !s.performed && s.reps > 0))
           ExerciseCatalog.label(e.name, e.exerciseId),
     ];
@@ -310,6 +313,7 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
       context: context,
       builder:
           (dialog) => AlertDialog(
+            scrollable: true,
             title: const Text('Log workout?'),
             content: Text(
               [
