@@ -90,14 +90,81 @@ class WorkoutPresetExercise {
   List<String> get substitutions =>
       workoutPresetSubstitutions[name] ?? const <String>[];
 
-  ExerciseTemplate toTemplate() => ExerciseTemplate(
-    name: name,
-    sets: seedReps.length,
-    note: note,
-    setTargets: [
-      for (final reps in seedReps) SetTemplate(reps: reps, weight: 0),
-    ],
-  );
+  /// The plan exercise this installs as. The program's prescription, rep
+  /// ranges (set by set, so `1 x 1 + 1 x 3 + 1 x 5` keeps its mix), effort,
+  /// rest and cue all travel with it, so the editor and the workout can show
+  /// them; [seedReps] stay the starting reps.
+  ExerciseTemplate toTemplate({String? supersetGroup}) {
+    final ranges = prescriptionRanges(prescription);
+    return ExerciseTemplate(
+      name: name,
+      sets: seedReps.length,
+      note: note,
+      prescription: prescription,
+      effort: rir.isEmpty ? null : 'RIR $rir',
+      rest: rest.isEmpty ? null : rest,
+      supersetGroup: supersetGroup,
+      setTargets: [
+        for (final (i, reps) in seedReps.indexed)
+          SetTemplate(
+            reps: reps,
+            weight: 0,
+            repsMin: i < ranges.length ? ranges[i].$1 : null,
+            repsMax: i < ranges.length ? ranges[i].$2 : null,
+          ),
+      ],
+    );
+  }
+
+  /// The exercise this one is paired with, from its cue
+  /// (`Superset with Tricep Pushdown.`).
+  String? get supersetPartner {
+    final match = RegExp(r'Superset with ([^.]+)\.').firstMatch(cue ?? '');
+    return match?.group(1)?.trim();
+  }
+}
+
+/// Each set's rep range in a written prescription, in order: `3 x 8-12` is
+/// three sets of (8, 12); `1 x 1 + 1 x 3` is (1, 1) then (3, 3). Unreadable
+/// parts give nothing.
+List<(int, int)> prescriptionRanges(String prescription) {
+  final ranges = <(int, int)>[];
+  for (final part in prescription.split('+')) {
+    final match = RegExp(
+      r'^\s*(\d+)\s*[x×]\s*(\d+)(?:\s*[-–]\s*(\d+))?',
+    ).firstMatch(part);
+    if (match == null) continue;
+    final count = int.parse(match.group(1)!);
+    final low = int.parse(match.group(2)!);
+    final high = int.tryParse(match.group(3) ?? '') ?? low;
+    for (var i = 0; i < count; i++) {
+      ranges.add((low, high));
+    }
+  }
+  return ranges;
+}
+
+/// [plan]'s exercises as plan templates, with each superset the program
+/// names paired under one group letter.
+List<ExerciseTemplate> presetTemplates(WorkoutPresetPlan plan) {
+  final groups = <int, String>{};
+  var letter = 0;
+  for (final (i, exercise) in plan.exercises.indexed) {
+    final partner = exercise.supersetPartner;
+    if (partner == null) continue;
+    final j = plan.exercises.indexWhere((e) => e.name == partner);
+    if (j < 0) continue;
+    final group =
+        groups[i] ??
+        groups[j] ??
+        String.fromCharCode('A'.codeUnitAt(0) + letter++);
+    groups[i] = group;
+    groups[j] = group;
+  }
+  return [
+    for (final (i, exercise) in plan.exercises.indexed)
+      exercise.toTemplate(supersetGroup: groups[i]),
+  ];
 }
 
 const Map<String, List<String>> workoutPresetSubstitutions = {

@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 
 import '../data/plan_colors.dart';
 import '../models/exercise_template.dart';
-import '../models/set_template.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import '../navigation/open_workout.dart';
@@ -809,22 +808,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         exercises:
                             plan.exercises
                                 .map(
-                                  (e) => ExerciseTemplate(
-                                    name: e.name,
-                                    exerciseId: e.exerciseId,
-                                    sets: e.sets,
-                                    note: e.note,
-                                    setTargets:
-                                        e.setTargets
-                                            ?.map(
-                                              (t) => SetTemplate(
-                                                reps: t.reps,
-                                                weight: t.weight,
-                                                rpe: t.rpe,
-                                              ),
-                                            )
-                                            .toList(),
-                                  ),
+                                  // A fresh copy of every field, guidance,
+                                  // pairing and progression included.
+                                  (e) => ExerciseTemplate.fromJson(e.toJson()),
                                 )
                                 .toList(),
                         planColor: plan.planColor,

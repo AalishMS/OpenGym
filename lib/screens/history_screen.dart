@@ -652,12 +652,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
   void _replaceSets(int exerciseIndex, List<gym.Set> sets) {
     final exercises = List<Exercise>.of(_session.exercises);
     final old = exercises[exerciseIndex];
-    exercises[exerciseIndex] = Exercise(
-      name: old.name,
-      exerciseId: old.exerciseId,
-      sets: sets,
-      note: old.note,
-    );
+    exercises[exerciseIndex] = old.copyWith(sets: sets);
     setState(() => _session = _session.copyWith(exercises: exercises));
   }
 

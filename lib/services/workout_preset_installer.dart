@@ -62,9 +62,7 @@ class WorkoutPresetInstaller {
             name: source.name,
             position: index,
             planColor: kPlanColors[source.colorSlot],
-            exercises: [
-              for (final exercise in source.exercises) exercise.toTemplate(),
-            ],
+            exercises: [...presetTemplates(source)],
           );
         }
 

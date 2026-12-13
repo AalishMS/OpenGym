@@ -132,23 +132,8 @@ class CoachExercise {
   ExerciseTemplate toTemplate({ExerciseTemplate? effortSource}) {
     final stored = this.stored;
     if (stored != null) {
-      return ExerciseTemplate(
-        name: stored.name,
-        exerciseId: stored.exerciseId,
-        sets: stored.sets,
-        setTargets:
-            stored.setTargets == null
-                ? null
-                : [
-                  for (final target in stored.setTargets!)
-                    SetTemplate(
-                      reps: target.reps,
-                      weight: target.weight,
-                      rpe: target.rpe,
-                    ),
-                ],
-        note: stored.note,
-      );
+      // Unchanged by the Coach: a fresh copy of every field it had.
+      return ExerciseTemplate.fromJson(stored.toJson());
     }
     return ExerciseTemplate(
       name: name,
@@ -163,6 +148,10 @@ class CoachExercise {
           ),
       ],
       note: note,
+      // How the user trains the slot stays: pairing, progression, load type.
+      supersetGroup: effortSource?.supersetGroup,
+      progression: effortSource?.progression,
+      loadMode: effortSource?.loadMode,
     );
   }
 }

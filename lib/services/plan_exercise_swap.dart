@@ -92,6 +92,9 @@ abstract final class PlanExerciseSwap {
               name: name,
               exerciseId: to,
               sets: replaced.sets,
+              // The slot keeps its pairing; the old movement's guidance and
+              // progression stay with it.
+              supersetGroup: replaced.supersetGroup,
               // A plan saved before targets existed keeps having none.
               setTargets:
                   replaced.setTargets == null && history.isEmpty
