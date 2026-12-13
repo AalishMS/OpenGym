@@ -58,12 +58,12 @@ void main() {
     // Number, weight with its unit, reps, effort and what it was last time.
     expect(
       row.label,
-      'Set 2, 82.5 kilograms, 6 reps, RPE 9\nPrevious set 2: 82.5 × 6',
+      'Set 2, not done yet, 82.5 kilograms, 6 reps, RPE 9\nPrevious set 2: 82.5 × 6',
     );
     // A set with no effort says nothing about effort.
     expect(
       dataOf(tester, find.byKey(const ValueKey('set_entry_row_2')).first).label,
-      startsWith('Set 3, 100.5 kilograms, 12 reps\n'),
+      startsWith('Set 3, not done yet, 100.5 kilograms, 12 reps\n'),
     );
 
     // Its cells are the controls, each naming its set and column.
@@ -632,7 +632,7 @@ void main() {
 
       await tester.tap(find.bySemanticsLabel('Finish workout'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Log workout'));
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
       await pumpWithStorage(tester);
       // The seeded block's last week: the one announcement says both.
       expect(said, ['Workout logged. Block complete.']);

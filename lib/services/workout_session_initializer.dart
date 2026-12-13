@@ -7,6 +7,7 @@ import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import 'exercise_catalog.dart';
+import 'workout_today.dart';
 
 /// Builds a session only when the caller has no saved data for the requested
 /// plan and week.
@@ -51,13 +52,12 @@ class WorkoutSessionInitializer {
         s.splitId == plan.splitId &&
         s.isCompleted &&
         s.deletedAt == null;
-    final setSource = usable(previousSession) ? previousSession : null;
+    // Today-only changes (skips, swaps, moves for later, a broken superset)
+    // are undone first, so the next workout starts from the original lineup.
+    final setSource =
+        usable(previousSession) ? WorkoutToday.restore(previousSession!) : null;
     final last =
-        usable(lastSession)
-            ? lastSession
-            : usable(previousSession)
-            ? previousSession
-            : null;
+        usable(lastSession) ? WorkoutToday.restore(lastSession!) : setSource;
 
     final planKeys = [
       for (final t in plan.exercises)
@@ -196,8 +196,12 @@ class WorkoutSessionInitializer {
   ) {
     final carried = entry.carried;
     final List<gym.Set> sets;
-    if (setSource != null && setSource.sets.isNotEmpty) {
-      sets = _copy(setSource.sets);
+    final sourceSets =
+        setSource == null
+            ? const <gym.Set>[]
+            : WorkoutToday.prescription(setSource);
+    if (sourceSets.isNotEmpty) {
+      sets = _copy(sourceSets);
     } else if (template != null) {
       sets = List.generate(template.sets, (i) {
         final target = template.targetAt(i);
@@ -205,10 +209,13 @@ class WorkoutSessionInitializer {
           reps: target?.reps ?? 0,
           weight: target?.weight ?? 0,
           rpe: target?.rpe,
+          done: false,
         );
       });
     } else {
-      sets = _copy(carried?.sets ?? const []);
+      sets = _copy(
+        carried == null ? const [] : WorkoutToday.prescription(carried),
+      );
     }
     final guidance = template?.note;
     return Exercise(
@@ -224,13 +231,19 @@ class WorkoutSessionInitializer {
               ? guidance
               : carried?.note,
       sets: sets,
+      // The plan decides pairing and load mode; an exercise the plan does not
+      // have keeps what it carried.
+      supersetGroup:
+          template != null ? template.supersetGroup : carried?.supersetGroup,
+      loadMode: template?.loadMode ?? carried?.loadMode,
     );
   }
 
-  /// Values only: past set notes are not inherited.
+  /// Values only, as pending rows to confirm: past set notes are not
+  /// inherited.
   static List<gym.Set> _copy(List<gym.Set> sets) => [
     for (final set in sets)
-      gym.Set(reps: set.reps, weight: set.weight, rpe: set.rpe),
+      gym.Set(reps: set.reps, weight: set.weight, rpe: set.rpe, done: false),
   ];
 
   /// Keys each repeat of an identity apart: `id#0`, `id#1`, …

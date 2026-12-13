@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/navigation/workout_destination.dart';
@@ -54,7 +55,11 @@ void main() {
     name: 'Push day',
     planColor: 4,
     exercises: [
-      ExerciseTemplate(name: 'Bench Press', sets: 4),
+      ExerciseTemplate(
+        name: 'Bench Press',
+        sets: 4,
+        setTargets: [for (var i = 0; i < 4; i++) SetTemplate(reps: 8, weight: 70)],
+      ),
       ExerciseTemplate(name: 'Incline Dumbbell Press', sets: 3),
       ExerciseTemplate(name: 'Overhead Press', sets: 3),
     ],
@@ -918,7 +923,7 @@ void main() {
 
       await tester.tap(finish);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Log workout'));
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
       await pumpWithStorage(tester);
       expect(writes.single.isCompleted, isTrue);
       expect(find.byTooltip('Workout actions'), findsNothing);

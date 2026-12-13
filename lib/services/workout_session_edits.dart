@@ -6,6 +6,7 @@ import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import 'exercise_catalog.dart';
 import 'plan_exercise_swap.dart';
+import 'workout_today.dart';
 
 /// A swap made in the workout that the plan could make too: the plan's
 /// [occurrence]th listing of movement [from] becomes [to].
@@ -123,6 +124,10 @@ abstract final class WorkoutSessionEdits {
       exerciseId: exercise.exerciseId,
       sets: exercise.sets,
       note: note,
+      unperformed: exercise.unperformed,
+      supersetGroup: exercise.supersetGroup,
+      adjustments: exercise.adjustments,
+      loadMode: exercise.loadMode,
     );
     return session.copyWith(exercises: updatedExercises);
   }
@@ -138,23 +143,27 @@ abstract final class WorkoutSessionEdits {
     final exercise = session.exercises[index];
 
     // Duplicate the last set's values, or fall back to defaults.
+    // A row added to a draft is pending until confirmed; one added to a log
+    // is a set that was performed.
+    final bool? done = session.isCompleted ? null : false;
     final gym.Set newSet;
     if (exercise.sets.isNotEmpty) {
       final last = exercise.sets.last;
-      newSet = gym.Set(reps: last.reps, weight: last.weight, rpe: last.rpe);
+      newSet = gym.Set(
+        reps: last.reps,
+        weight: last.weight,
+        rpe: last.rpe,
+        done: done,
+      );
     } else {
       final planSet = lastLogged();
-      newSet = gym.Set(reps: planSet?.reps ?? 8, weight: planSet?.weight ?? 0);
+      newSet = gym.Set(
+        reps: planSet?.reps ?? 8,
+        weight: planSet?.weight ?? 0,
+        done: done,
+      );
     }
-
-    final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[index] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: [...exercise.sets, newSet],
-      note: exercise.note,
-    );
-    return session.copyWith(exercises: updatedExercises);
+    return _withSets(session, index, [...exercise.sets, newSet]);
   }
 
   /// Removes set [setIndex] of the exercise at [index].
@@ -179,12 +188,7 @@ abstract final class WorkoutSessionEdits {
     final sets = session.exercises[index].sets;
     final set = sets[setIndex];
     final updatedSets = List<gym.Set>.from(sets);
-    updatedSets[setIndex] = gym.Set(
-      reps: reps,
-      weight: weight,
-      rpe: set.rpe,
-      note: set.note,
-    );
+    updatedSets[setIndex] = set.copyWith(reps: reps, weight: weight);
     return _withSets(session, index, updatedSets);
   }
 
@@ -198,12 +202,7 @@ abstract final class WorkoutSessionEdits {
     final sets = session.exercises[index].sets;
     final set = sets[setIndex];
     final updatedSets = List<gym.Set>.from(sets);
-    updatedSets[setIndex] = gym.Set(
-      reps: set.reps,
-      weight: set.weight,
-      rpe: rpe,
-      note: set.note,
-    );
+    updatedSets[setIndex] = set.copyWith(rpe: rpe);
     return _withSets(session, index, updatedSets);
   }
 
@@ -213,15 +212,207 @@ abstract final class WorkoutSessionEdits {
     List<gym.Set> sets,
   ) {
     final exercise = session.exercises[index];
+    return _withExercise(session, index, exercise.copyWith(sets: sets));
+  }
+
+  static WorkoutSession _withExercise(
+    WorkoutSession session,
+    int index,
+    Exercise exercise,
+  ) {
     final updatedExercises = List<Exercise>.from(session.exercises);
-    updatedExercises[index] = Exercise(
-      name: exercise.name,
-      exerciseId: exercise.exerciseId,
-      sets: sets,
-      note: exercise.note,
-    );
+    updatedExercises[index] = exercise;
     return session.copyWith(exercises: updatedExercises);
   }
+
+  /// Marks set [setIndex] performed, or pending again.
+  static WorkoutSession withSetDone(
+    WorkoutSession session,
+    int index,
+    int setIndex,
+    bool done,
+  ) {
+    final sets = List<gym.Set>.from(session.exercises[index].sets);
+    sets[setIndex] = sets[setIndex].copyWith(done: done);
+    return _withSets(session, index, sets);
+  }
+
+  /// Confirms every pending row of the exercise at [index] that has values.
+  static WorkoutSession confirmExercise(WorkoutSession session, int index) {
+    final sets = [
+      for (final set in session.exercises[index].sets)
+        !set.performed && set.reps > 0 ? set.copyWith(done: true) : set,
+    ];
+    return _withSets(session, index, sets);
+  }
+
+  /// Skips the exercise at [index] for today, or takes the skip back.
+  static WorkoutSession withSkipped(
+    WorkoutSession session,
+    int index,
+    bool skipped,
+  ) => _withExercise(
+    session,
+    index,
+    WorkoutToday.adjust(
+      session.exercises[index],
+      TodayAdjustments.skipped,
+      skipped ? true : null,
+    ),
+  );
+
+  /// Moves the exercise at [index] to the end for later today. Next time it
+  /// is back in its place.
+  static WorkoutSession deferToEnd(WorkoutSession session, int index) {
+    final exercises = List<Exercise>.from(session.exercises);
+    final exercise = exercises.removeAt(index);
+    final from =
+        exercise.adjustments?[TodayAdjustments.deferredFrom] as int? ?? index;
+    exercises.add(
+      WorkoutToday.adjust(exercise, TodayAdjustments.deferredFrom, from),
+    );
+    return session.copyWith(exercises: exercises);
+  }
+
+  /// Breaks the superset of the exercise at [index] for today, or rejoins
+  /// it. The whole run breaks together.
+  static WorkoutSession withUnlinked(
+    WorkoutSession session,
+    int index,
+    bool unlinked,
+  ) {
+    final group = session.exercises[index].supersetGroup;
+    if (group == null) return session;
+    return session.copyWith(
+      exercises: [
+        for (final e in session.exercises)
+          e.supersetGroup == group
+              ? WorkoutToday.adjust(
+                e,
+                TodayAdjustments.unlinked,
+                unlinked ? true : null,
+              )
+              : e,
+      ],
+    );
+  }
+
+  /// Swaps [name] in for the exercise at [index] for today only. Its pending
+  /// rows take [history], the new movement's latest logged sets, else the
+  /// replaced rows' reps at no load. Next time the original is back.
+  static WorkoutSession swapForToday(
+    WorkoutSession session,
+    int index, {
+    required String name,
+    required String exerciseId,
+    required List<gym.Set> history,
+  }) {
+    final replaced = session.exercises[index];
+    final original =
+        replaced.adjustments?[TodayAdjustments.swappedFrom] is Map
+            ? replaced.adjustments![TodayAdjustments.swappedFrom]
+            : WorkoutToday.snapshot(replaced);
+    final deferred = replaced.adjustments?[TodayAdjustments.deferredFrom];
+    final count = math.max(1, replaced.sets.length);
+    final swapped = Exercise(
+      name: name,
+      exerciseId: exerciseId,
+      sets: [
+        for (var i = 0; i < count; i++)
+          history.isEmpty
+              ? gym.Set(
+                weight: 0,
+                reps: i < replaced.sets.length ? replaced.sets[i].reps : 8,
+                done: false,
+              )
+              : gym.Set(
+                weight: history[math.min(i, history.length - 1)].weight,
+                reps: history[math.min(i, history.length - 1)].reps,
+                done: false,
+              ),
+      ],
+      supersetGroup: replaced.supersetGroup,
+      adjustments: {
+        TodayAdjustments.swappedFrom: original,
+        TodayAdjustments.deferredFrom: ?deferred,
+      },
+    );
+    return _withExercise(session, index, swapped);
+  }
+
+  /// Takes back today's swap at [index]: the original exercise returns.
+  static WorkoutSession undoSwap(WorkoutSession session, int index) {
+    final restored =
+        WorkoutToday.restore(
+          session.copyWith(exercises: [session.exercises[index]]),
+        ).exercises.single;
+    final deferred =
+        session.exercises[index].adjustments?[TodayAdjustments.deferredFrom];
+    return _withExercise(
+      session,
+      index,
+      deferred == null
+          ? restored
+          : WorkoutToday.adjust(
+            restored,
+            TodayAdjustments.deferredFrom,
+            deferred,
+          ),
+    );
+  }
+
+  /// Sets how the exercise at [index] reads its weight column.
+  static WorkoutSession withLoadMode(
+    WorkoutSession session,
+    int index,
+    String? mode,
+  ) => _withExercise(
+    session,
+    index,
+    session.exercises[index].copyWith(loadMode: mode),
+  );
+
+  /// Replaces the pending rows of the exercise at [index] with [targets]
+  /// (by row), leaving performed rows alone, and records the answer.
+  static WorkoutSession applyTargets(
+    WorkoutSession session,
+    int index,
+    List<gym.Set> targets,
+  ) {
+    final exercise = session.exercises[index];
+    final sets = [
+      for (var i = 0; i < exercise.sets.length; i++)
+        exercise.sets[i].performed || i >= targets.length
+            ? exercise.sets[i]
+            : exercise.sets[i].copyWith(
+              weight: targets[i].weight,
+              reps: targets[i].reps,
+            ),
+      for (var i = exercise.sets.length; i < targets.length; i++)
+        targets[i].copyWith(done: false),
+    ];
+    return _withExercise(
+      session,
+      index,
+      WorkoutToday.adjust(
+        exercise.copyWith(sets: sets),
+        TodayAdjustments.progression,
+        'applied',
+      ),
+    );
+  }
+
+  /// Keeps today's values and records that the suggestion was declined.
+  static WorkoutSession keepTargets(WorkoutSession session, int index) =>
+      _withExercise(
+        session,
+        index,
+        WorkoutToday.adjust(
+          session.exercises[index],
+          TodayAdjustments.progression,
+          'kept',
+        ),
+      );
 
   /// Moves the exercise at [oldIndex] to [newIndex]. Null when either is out
   /// of range or the move changes nothing. [newIndex] may be one past the
@@ -264,12 +455,19 @@ abstract final class WorkoutSessionEdits {
       sets: [
         for (var i = 0; i < replaced.sets.length; i++)
           history.isEmpty
-              ? gym.Set(weight: 0, reps: replaced.sets[i].reps)
+              ? gym.Set(
+                weight: 0,
+                reps: replaced.sets[i].reps,
+                done: session.isCompleted ? null : false,
+              )
               : gym.Set(
                 weight: history[math.min(i, history.length - 1)].weight,
                 reps: history[math.min(i, history.length - 1)].reps,
+                done: session.isCompleted ? null : false,
               ),
       ],
+      supersetGroup: replaced.supersetGroup,
+      loadMode: replaced.loadMode,
     );
     // Which listing of the movement this was, for a plan that has it twice.
     final occurrence =

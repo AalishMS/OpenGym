@@ -16,13 +16,51 @@ class SetTemplate extends HiveObject {
   @HiveField(2)
   final int? rpe;
 
-  SetTemplate({required this.reps, required this.weight, this.rpe});
+  /// The prescribed rep range, when the plan gives one (`8–12`). [reps] stays
+  /// the starting value inside it. Null on plans saved before ranges existed
+  /// and on a fixed prescription.
+  @HiveField(3)
+  final int? repsMin;
 
-  Map<String, dynamic> toJson() => {'reps': reps, 'weight': weight, 'rpe': rpe};
+  @HiveField(4)
+  final int? repsMax;
+
+  SetTemplate({
+    required this.reps,
+    required this.weight,
+    this.rpe,
+    this.repsMin,
+    this.repsMax,
+  });
+
+  /// A range only when both ends are known and differ.
+  bool get hasRange =>
+      repsMin != null && repsMax != null && repsMax! > repsMin!;
+
+  /// `8–12`, or the fixed reps.
+  String get repsLabel => hasRange ? '$repsMin–$repsMax' : '$reps';
+
+  SetTemplate copyWith({int? reps, double? weight, int? rpe}) => SetTemplate(
+    reps: reps ?? this.reps,
+    weight: weight ?? this.weight,
+    rpe: rpe ?? this.rpe,
+    repsMin: repsMin,
+    repsMax: repsMax,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'reps': reps,
+    'weight': weight,
+    'rpe': rpe,
+    if (repsMin != null) 'repsMin': repsMin,
+    if (repsMax != null) 'repsMax': repsMax,
+  };
 
   factory SetTemplate.fromJson(Map<String, dynamic> json) => SetTemplate(
     reps: json['reps'] as int,
     weight: (json['weight'] as num).toDouble(),
     rpe: json['rpe'] as int?,
+    repsMin: json['repsMin'] as int?,
+    repsMax: json['repsMax'] as int?,
   );
 }

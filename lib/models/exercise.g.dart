@@ -21,13 +21,17 @@ class ExerciseAdapter extends TypeAdapter<Exercise> {
       sets: (fields[1] as List).cast<Set>(),
       note: fields[2] as String?,
       exerciseId: fields[3] as String?,
+      unperformed: (fields[4] as List?)?.cast<Set>(),
+      supersetGroup: fields[5] as String?,
+      adjustments: (fields[6] as Map?)?.cast<String, dynamic>(),
+      loadMode: fields[7] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Exercise obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.name)
       ..writeByte(1)
@@ -35,7 +39,15 @@ class ExerciseAdapter extends TypeAdapter<Exercise> {
       ..writeByte(2)
       ..write(obj.note)
       ..writeByte(3)
-      ..write(obj.exerciseId);
+      ..write(obj.exerciseId)
+      ..writeByte(4)
+      ..write(obj.unperformed)
+      ..writeByte(5)
+      ..write(obj.supersetGroup)
+      ..writeByte(6)
+      ..write(obj.adjustments)
+      ..writeByte(7)
+      ..write(obj.loadMode);
   }
 
   @override

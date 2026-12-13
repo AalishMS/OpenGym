@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../data/workout_presets.dart';
 import '../models/exercise.dart';
+import '../models/exercise_template.dart';
 import '../models/set.dart' as gym;
 import '../models/training_block.dart';
 import '../models/training_week.dart';
@@ -14,6 +17,8 @@ import '../repositories/training_block_repository.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/live_record_tracker.dart';
+import '../services/load_mode.dart';
+import '../services/load_progression.dart';
 import '../services/running_timer_conflicts.dart';
 import '../services/sync_service.dart';
 import '../services/workout_completion_service.dart';
@@ -21,8 +26,10 @@ import '../services/workout_progression_service.dart';
 import '../services/workout_session_edits.dart';
 import '../services/workout_session_initializer.dart';
 import '../services/workout_timer_notification_service.dart';
+import '../services/workout_today.dart';
 import '../utils/haptics.dart';
 import '../utils/set_history.dart';
+import '../widgets/workout/exercise_day.dart';
 import 'training_block_provider.dart';
 import 'workout_plan_provider.dart';
 import 'workout_session_provider.dart';
@@ -679,6 +686,261 @@ class WorkoutController extends ChangeNotifier {
       ),
     );
     // Persist once entry closes, matching weight and rep edits.
+  }
+
+  // Performed and pending rows, and today-only changes.
+
+  /// Marks set [setIndex] of exercise [exerciseIndex] performed or pending.
+  /// Returns where a superset goes next once it is performed, if anywhere.
+  SetPointer? setDone(int exerciseIndex, int setIndex, bool done) {
+    final edited = WorkoutSessionEdits.withSetDone(
+      currentSession(),
+      exerciseIndex,
+      setIndex,
+      done,
+    );
+    updateSession(edited);
+    autoSave();
+    if (done) {
+      Haptics.confirm();
+      celebrateNewRecords();
+      return WorkoutToday.advanceAfter(edited, exerciseIndex, setIndex);
+    }
+    return null;
+  }
+
+  /// Applies [edit] to the workout and saves; returns the workout as it was,
+  /// for an undo.
+  WorkoutSession _edit(WorkoutSession Function(WorkoutSession) edit) {
+    final before = currentSession();
+    updateSession(edit(before));
+    autoSave();
+    return before;
+  }
+
+  /// Puts back [before], the workout as an edit found it, unless the workout
+  /// has since become another one (a week change, a log).
+  void undo(WorkoutSession before) {
+    final current = currentSession();
+    if (current.id != before.id || current.isCompleted != before.isCompleted) {
+      return;
+    }
+    updateSession(before);
+    autoSave();
+  }
+
+  WorkoutSession confirmExercise(int index) {
+    final before = _edit((s) => WorkoutSessionEdits.confirmExercise(s, index));
+    Haptics.confirm();
+    celebrateNewRecords();
+    return before;
+  }
+
+  WorkoutSession skipToday(int index, bool skipped) =>
+      _edit((s) => WorkoutSessionEdits.withSkipped(s, index, skipped));
+
+  WorkoutSession doLater(int index) =>
+      _edit((s) => WorkoutSessionEdits.deferToEnd(s, index));
+
+  WorkoutSession unlinkToday(int index, bool unlinked) =>
+      _edit((s) => WorkoutSessionEdits.withUnlinked(s, index, unlinked));
+
+  WorkoutSession setLoadMode(int index, String? mode) =>
+      _edit((s) => WorkoutSessionEdits.withLoadMode(s, index, mode));
+
+  WorkoutSession applyTargets(int index, List<gym.Set> targets) =>
+      _edit((s) => WorkoutSessionEdits.applyTargets(s, index, targets));
+
+  WorkoutSession keepTargets(int index) =>
+      _edit((s) => WorkoutSessionEdits.keepTargets(s, index));
+
+  WorkoutSession undoSwap(int index) =>
+      _edit((s) => WorkoutSessionEdits.undoSwap(s, index));
+
+  /// Swaps [name] in for today only; next time the original is back.
+  WorkoutSession swapToday(
+    int index, {
+    required String name,
+    required String exerciseId,
+  }) {
+    final history = previousExerciseSets(
+      HiveService.getCompletedSessions(splitId: plan.splitId),
+      exerciseId,
+      splitId: plan.splitId,
+      excludingSessionId: currentSession().id,
+    );
+    return _edit(
+      (s) => WorkoutSessionEdits.swapForToday(
+        s,
+        index,
+        name: name,
+        exerciseId: exerciseId,
+        history: history,
+      ),
+    );
+  }
+
+  /// The last exercise of a superset whose round the lifter just finished,
+  /// until the next set is confirmed or undone.
+  int? restAfterRound;
+
+  /// Marks a set and moves the superset on (see [setDone]); remembers a
+  /// finished round so the card can say to rest.
+  SetPointer? toggleSet(int exerciseIndex, int setIndex, bool done) {
+    final next = setDone(exerciseIndex, setIndex, done);
+    final session = currentSession();
+    final run = WorkoutToday.supersetOf(session.exercises, exerciseIndex);
+    restAfterRound =
+        done &&
+                run != null &&
+                WorkoutToday.roundComplete(session, exerciseIndex, setIndex)
+            ? run.last
+            : null;
+    _notify();
+    return next;
+  }
+
+  /// What the exercise at [index] of [session] shows beyond its rows.
+  ExerciseDay dayFor(
+    WorkoutSession session,
+    int index, {
+    required String unit,
+    SetPointer? next,
+  }) {
+    final e = session.exercises[index];
+    final live = !session.isCompleted;
+    final template = templateFor(session, index);
+    final skipped = WorkoutToday.isSkipped(e);
+    final mode = LoadMode.resolve(
+      name: e.name,
+      exerciseId: e.exerciseId,
+      stored: e.loadMode,
+      weights: [...e.sets.map((s) => s.weight)],
+    );
+    final run = WorkoutToday.supersetOf(session.exercises, index);
+    String? label;
+    if (run != null) {
+      final rounds = run
+          .map((i) => session.exercises[i].sets.length)
+          .fold<int>(0, math.max);
+      var round = rounds;
+      for (var r = 0; r < rounds; r++) {
+        if (run.any((i) {
+          final sets = session.exercises[i].sets;
+          return r < sets.length && !sets[r].performed;
+        })) {
+          round = r + 1;
+          break;
+        }
+      }
+      final position = run.indexOf(index) + 1;
+      label =
+          live && rounds > 0
+              ? 'Superset ${e.supersetGroup} · $position of ${run.length} · '
+                  'Round ${math.min(round, rounds)} of $rounds'
+              : 'Superset ${e.supersetGroup} · $position of ${run.length}';
+    }
+    ProgressionSuggestion? suggestion;
+    final rule = ProgressionRule.fromMap(template?.progression);
+    if (live &&
+        !skipped &&
+        rule.model != ProgressionModel.manual &&
+        e.adjustments?[TodayAdjustments.progression] == null &&
+        e.sets.any((s) => !s.performed)) {
+      final found = LoadProgression.suggest(
+        rule: rule,
+        last: previousFor(ExerciseCatalog.identity(e.name, e.exerciseId)),
+        rowCount: e.sets.length,
+        mode: mode,
+        unit: unit,
+        timed: ExerciseCatalog.isTimed(e.name, e.exerciseId),
+        plan: template?.setTargets,
+      );
+      if (found != null && LoadProgression.changes(found, e.sets)) {
+        suggestion = found;
+      }
+    }
+    return ExerciseDay(
+      guidance: template?.guidanceLine,
+      supersetLabel: label,
+      restAfterRound: live && restAfterRound == index,
+      nextSet: next?.exercise == index ? next!.set : null,
+      suggestion: suggestion,
+      loadMode: mode,
+      live: live,
+      skipped: skipped,
+      deferred: WorkoutToday.isDeferred(e),
+      swappedFrom: WorkoutToday.swappedFromName(e),
+      unlinked: WorkoutToday.isUnlinked(e),
+      inPlanSuperset: e.supersetGroup != null,
+    );
+  }
+
+  /// Movements to swap in for [exercise] today: the substitutions presets
+  /// list for it, and what was swapped in for it before in this split.
+  List<({String name, String exerciseId})> swapAlternatives(Exercise exercise) {
+    final key = ExerciseCatalog.identity(exercise.name, exercise.exerciseId);
+    final label = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
+    final found = <String, String>{};
+    for (final session in HiveService.getCompletedSessions(
+      splitId: plan.splitId,
+    )) {
+      for (final e in session.exercises) {
+        final from = e.adjustments?[TodayAdjustments.swappedFrom];
+        if (from is! Map) continue;
+        final fromKey = ExerciseCatalog.identity(
+          '${from['name'] ?? ''}',
+          from['exerciseId'] as String?,
+        );
+        if (fromKey != key) continue;
+        found.putIfAbsent(
+          ExerciseCatalog.identity(e.name, e.exerciseId),
+          () => ExerciseCatalog.label(e.name, e.exerciseId),
+        );
+      }
+    }
+    final mapped = <String>[
+      ...?workoutPresetSubstitutions[label],
+      for (final entry in workoutPresetSubstitutions.entries)
+        if (entry.value.contains(label)) entry.key,
+    ];
+    for (final name in mapped) {
+      final definition = ExerciseCatalog.findByName(name);
+      if (definition == null) continue;
+      found.putIfAbsent(definition.id, () => definition.name);
+    }
+    found.remove(key);
+    final inWorkout = {
+      for (final e in currentSession().exercises)
+        ExerciseCatalog.identity(e.name, e.exerciseId),
+    };
+    return [
+      for (final entry in found.entries)
+        if (!inWorkout.contains(entry.key))
+          (name: entry.value, exerciseId: entry.key),
+    ];
+  }
+
+  /// The plan's template for the exercise at [index] in [session], matched
+  /// by identity and occurrence, or null when the plan does not list it.
+  ExerciseTemplate? templateFor(WorkoutSession session, int index) {
+    final key = ExerciseCatalog.identity(
+      session.exercises[index].name,
+      session.exercises[index].exerciseId,
+    );
+    final occurrence =
+        session.exercises
+            .take(index)
+            .where((e) => ExerciseCatalog.identity(e.name, e.exerciseId) == key)
+            .length;
+    var seen = 0;
+    for (final template in livePlan.exercises) {
+      if (ExerciseCatalog.identity(template.name, template.exerciseId) != key) {
+        continue;
+      }
+      if (seen++ == occurrence) return template;
+    }
+    return null;
   }
 
   void reorderExercises(int oldIndex, int newIndex) {

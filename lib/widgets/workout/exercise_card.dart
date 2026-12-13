@@ -5,12 +5,14 @@ import '../../models/exercise.dart';
 import '../../models/set.dart' as gym;
 import '../../providers/settings_provider.dart';
 import '../../services/exercise_catalog.dart';
+import '../../services/load_mode.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/haptics.dart';
 import '../../utils/weight_units.dart';
 import '../menu_action_label.dart';
+import 'exercise_day.dart';
 import 'exercise_reorder.dart';
 import 'plate_sheet.dart';
 import 'set_entry_table.dart';
@@ -18,7 +20,12 @@ import 'set_entry_table.dart';
 enum _ExerciseAction {
   note,
   plates,
+  loadMode,
   rename,
+  doLater,
+  skip,
+  swapToday,
+  unlink,
   replace,
   moveUp,
   moveDown,
@@ -61,6 +68,11 @@ class ExerciseCard extends StatelessWidget {
   /// is exactly what Finish, History and Stats will report.
   final Set<int>? recordSetIndexes;
 
+  /// Today's state in a live workout or a log: guidance, superset, the
+  /// suggestion, performed rows and today's changes. Null in other hosts.
+  final ExerciseDay? day;
+  final ExerciseDayActions? dayActions;
+
   const ExerciseCard({
     super.key,
     required this.exercise,
@@ -83,6 +95,8 @@ class ExerciseCard extends StatelessWidget {
     required this.onDeleteExercise,
     this.recordWeight,
     this.recordSetIndexes,
+    this.day,
+    this.dayActions,
   });
 
   /// Whether [set] would be a record if logged as entered. Matches Finish:
@@ -116,6 +130,16 @@ class ExerciseCard extends StatelessWidget {
         onAddNote(exerciseIndex);
       case _ExerciseAction.plates:
         _showPlates(context);
+      case _ExerciseAction.loadMode:
+        dayActions?.onChooseLoadMode(exerciseIndex);
+      case _ExerciseAction.doLater:
+        dayActions?.onDoLater(exerciseIndex);
+      case _ExerciseAction.skip:
+        dayActions?.onSkip(exerciseIndex, !(day?.skipped ?? false));
+      case _ExerciseAction.swapToday:
+        dayActions?.onSwapToday(exerciseIndex);
+      case _ExerciseAction.unlink:
+        dayActions?.onUnlink(exerciseIndex, !(day?.unlinked ?? false));
       case _ExerciseAction.rename:
         onRename(exerciseIndex);
       case _ExerciseAction.replace:
@@ -145,6 +169,22 @@ class ExerciseCard extends StatelessWidget {
     final weightUnit = SettingsProvider.unitOf(context);
     final isTimed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
     final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
+    final day = this.day;
+    final actions = dayActions;
+    final live = day?.live ?? false;
+    final mode =
+        day?.loadMode ??
+        LoadMode.resolve(
+          name: exercise.name,
+          exerciseId: exercise.exerciseId,
+          stored: exercise.loadMode,
+          weights: exercise.sets.map((s) => s.weight),
+        );
+    final skipped = day?.skipped ?? false;
+    final pendingFilled =
+        live
+            ? exercise.sets.where((s) => !s.performed && s.reps > 0).length
+            : 0;
     final title = Semantics(
       header: true,
       // Its own node: without it the set table's words merge into the name.
@@ -166,6 +206,7 @@ class ExerciseCard extends StatelessWidget {
             title
           else
             SetEntryHeading(
+              numberIsAction: live && actions != null,
               title: _reorderHold(child: title),
               action: PopupMenuButton<_ExerciseAction>(
                 tooltip: 'Exercise actions for $name',
@@ -198,6 +239,61 @@ class ExerciseCard extends StatelessWidget {
                             label: 'Plate calculator',
                           ),
                         ),
+                      if (!isTimed && actions != null)
+                        const PopupMenuItem(
+                          value: _ExerciseAction.loadMode,
+                          height: 48,
+                          child: MenuActionLabel(
+                            icon: LucideIcons.scale,
+                            label: 'Load type',
+                          ),
+                        ),
+                      // Today only: what the next workout undoes.
+                      if (live && actions != null) ...[
+                        MenuActionLabel.divider,
+                        if (!skipped)
+                          const PopupMenuItem(
+                            value: _ExerciseAction.doLater,
+                            height: 48,
+                            child: MenuActionLabel(
+                              icon: LucideIcons.clock,
+                              label: 'Do later',
+                            ),
+                          ),
+                        PopupMenuItem(
+                          value: _ExerciseAction.skip,
+                          height: 48,
+                          child: MenuActionLabel(
+                            icon: LucideIcons.skipForward,
+                            label: skipped ? 'Undo skip' : 'Skip today',
+                          ),
+                        ),
+                        if (!skipped)
+                          const PopupMenuItem(
+                            value: _ExerciseAction.swapToday,
+                            height: 48,
+                            child: MenuActionLabel(
+                              icon: LucideIcons.arrowLeftRight,
+                              label: 'Swap for today',
+                            ),
+                          ),
+                        if (day?.inPlanSuperset ?? false)
+                          PopupMenuItem(
+                            value: _ExerciseAction.unlink,
+                            height: 48,
+                            child: MenuActionLabel(
+                              icon:
+                                  day!.unlinked
+                                      ? LucideIcons.link
+                                      : LucideIcons.unlink,
+                              label:
+                                  day.unlinked
+                                      ? 'Rejoin superset'
+                                      : 'Break superset today',
+                            ),
+                          ),
+                        MenuActionLabel.divider,
+                      ],
                       const PopupMenuItem(
                         value: _ExerciseAction.rename,
                         height: 48,
@@ -248,7 +344,43 @@ class ExerciseCard extends StatelessWidget {
                     ],
               ),
             ),
-          if (exercise.note?.trim().isNotEmpty ?? false)
+          if (day?.swappedFrom != null && actions != null)
+            DayBanner(
+              text:
+                  'Swapped in for ${day!.swappedFrom} today. '
+                  '${day.swappedFrom} returns next time.',
+              action: 'Undo',
+              onAction: () => actions.onUndoSwap(exerciseIndex),
+            ),
+          if (skipped && actions != null)
+            DayBanner(
+              text:
+                  'Skipped today. Nothing here is logged; it returns next time.',
+              action: 'Undo',
+              onAction: () => actions.onSkip(exerciseIndex, false),
+            ),
+          if (!skipped && (day?.deferred ?? false))
+            const DayNote(
+              icon: LucideIcons.clock,
+              text: 'Moved to later today. Back in its place next time.',
+            ),
+          if (!skipped && day?.supersetLabel != null)
+            DayNote(
+              icon: LucideIcons.link,
+              text: day!.supersetLabel!,
+              accent: true,
+            ),
+          if (day?.guidance != null)
+            DayNote(icon: LucideIcons.info, text: day!.guidance!),
+          if (!skipped && day?.suggestion != null && actions != null)
+            SuggestionPanel(
+              suggestion: day!.suggestion!,
+              onApply: () => actions.onApplySuggestion(exerciseIndex),
+              onKeep: () => actions.onKeepSuggestion(exerciseIndex),
+            ),
+          if (skipped)
+            const SizedBox.shrink()
+          else if (exercise.note?.trim().isNotEmpty ?? false)
             _reorderHold(
               anchor: false,
               child: Padding(
@@ -262,7 +394,9 @@ class ExerciseCard extends StatelessWidget {
                 ),
               ),
             ),
-          if (exercise.sets.isEmpty)
+          if (skipped)
+            const SizedBox.shrink()
+          else if (exercise.sets.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Text(
@@ -286,14 +420,22 @@ class ExerciseCard extends StatelessWidget {
                     readOnly
                         ? null
                         : (index) => onDeleteSet(exerciseIndex, index),
+                onToggleDone:
+                    live && actions != null && !readOnly
+                        ? (index, done) =>
+                            actions.onToggleDone(exerciseIndex, index, done)
+                        : null,
+                weightLabel: mode.columnLabel(weightUnit),
                 sets: [
                   for (var i = 0; i < exercise.sets.length; i++)
                     SetEntry(
-                      weight: exercise.sets[i].weight,
+                      weight: mode.shown(exercise.sets[i].weight),
                       reps: exercise.sets[i].reps,
+                      pending: live && !exercise.sets[i].performed,
+                      next: live && day?.nextSet == i,
                       previous:
                           i < previousSets.length && previousSets[i].reps > 0
-                              ? '${formatEntryWeight(previousSets[i].weight, weightUnit)} × ${previousSets[i].reps}${isTimed ? ' s' : ''}'
+                              ? '${formatEntryWeight(mode.shown(previousSets[i].weight), weightUnit)} × ${previousSets[i].reps}${isTimed ? ' s' : ''}'
                               : null,
                       rpe: exercise.sets[i].rpe,
                       record:
@@ -309,28 +451,50 @@ class ExerciseCard extends StatelessWidget {
                     ),
                 ],
                 onChanged:
-                    (index, weight, reps) =>
-                        onSetChanged?.call(exerciseIndex, index, weight, reps),
+                    (index, weight, reps) => onSetChanged?.call(
+                      exerciseIndex,
+                      index,
+                      mode.toStored(weight),
+                      reps,
+                    ),
                 onRpeChanged:
                     (index, rpe) => onSetRpeChanged(exerciseIndex, index, rpe),
               ),
             ),
-          if (!readOnly)
-            TextButton.icon(
-              onPressed: () {
-                Haptics.selection();
-                onAddSet(exerciseIndex);
-              },
-              icon: const Icon(LucideIcons.plus, size: 16),
-              label: const Text('Add set'),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                minimumSize: const Size(96, 48),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: AppRadius.button,
+          if (!skipped && (day?.restAfterRound ?? false))
+            const DayNote(
+              icon: LucideIcons.timer,
+              text: 'Round done. Rest, then start the next round.',
+              accent: true,
+            ),
+          if (!readOnly && !skipped)
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                TextButton.icon(
+                  onPressed: () {
+                    Haptics.selection();
+                    onAddSet(exerciseIndex);
+                  },
+                  icon: const Icon(LucideIcons.plus, size: 16),
+                  label: const Text('Add set'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: accent,
+                    minimumSize: const Size(96, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                    ),
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.button,
+                    ),
+                  ),
                 ),
-              ),
+                if (pendingFilled > 0 && actions != null)
+                  ConfirmExerciseButton(
+                    pending: pendingFilled,
+                    onPressed: () => actions.onConfirmExercise(exerciseIndex),
+                  ),
+              ],
             ),
         ],
       ),

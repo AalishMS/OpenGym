@@ -217,6 +217,10 @@ void main() {
     expect(labels, [
       'Exercise note',
       'Plate calculator',
+      'Load type',
+      'Do later',
+      'Skip today',
+      'Swap for today',
       'Rename exercise',
       'Replace exercise',
       'Move down',
@@ -234,8 +238,8 @@ void main() {
           find.descendant(of: find.byWidget(row), matching: find.byType(Icon)),
         ),
     ];
-    expect(icons, hasLength(6));
-    for (final icon in icons.take(5)) {
+    expect(icons, hasLength(10));
+    for (final icon in icons.take(9)) {
       expect(icon.size, 18);
       expect(icon.color, accentColor(context));
     }
@@ -244,13 +248,14 @@ void main() {
       tester.widget<Text>(find.text('Delete exercise')).style?.color,
       errorColor(context),
     );
-    expect(find.byType(PopupMenuDivider), findsOneWidget);
+    // Rules set today's changes apart, then Delete.
+    expect(find.byType(PopupMenuDivider), findsNWidgets(3));
     expect(
-      tester.getTopLeft(find.byType(PopupMenuDivider)).dy,
+      tester.getTopLeft(find.byType(PopupMenuDivider).last).dy,
       lessThan(tester.getTopLeft(find.text('Delete exercise')).dy),
     );
     expect(
-      tester.getTopLeft(find.byType(PopupMenuDivider)).dy,
+      tester.getTopLeft(find.byType(PopupMenuDivider).last).dy,
       greaterThan(tester.getTopLeft(find.text('Move down')).dy),
     );
   });

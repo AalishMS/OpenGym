@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym_set;
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/split.dart' as gym;
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
@@ -400,7 +401,13 @@ void main() {
         id: 'p',
         splitId: 's',
         name: 'Push',
-        exercises: [ExerciseTemplate(name: 'Squat', sets: 1)],
+        exercises: [
+          ExerciseTemplate(
+            name: 'Squat',
+            sets: 1,
+            setTargets: [SetTemplate(reps: 5, weight: 60)],
+          ),
+        ],
       );
       await HiveService.putPlanRaw(plan);
     });
@@ -469,7 +476,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Finish workout'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Log workout'));
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
       // Logging opens the summary over the workout; Done returns to it.
       final done = find.byKey(const ValueKey('summary-done'));
       await waitFor(tester, () => done.evaluate().isNotEmpty);
@@ -507,7 +514,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           return week;
@@ -551,7 +563,12 @@ void main() {
             isCompleted: false,
             startedAt: now,
             durationSeconds: 60,
-            exercises: [],
+            exercises: [
+              Exercise(
+                name: 'Squat',
+                sets: [gym_set.Set(reps: 5, weight: 60)],
+              ),
+            ],
           ),
         );
       });
@@ -600,7 +617,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
         });
@@ -649,7 +671,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           final service = WorkoutProgressionService(ownerId: () => null);
@@ -706,7 +733,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           await WorkoutProgressionService(
@@ -1083,7 +1115,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           await service.complete('done-$number');

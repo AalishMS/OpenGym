@@ -22,13 +22,19 @@ class ExerciseTemplateAdapter extends TypeAdapter<ExerciseTemplate> {
       sets: (fields[1] as num).toInt(),
       setTargets: (fields[2] as List?)?.cast<SetTemplate>(),
       note: fields[3] as String?,
+      prescription: fields[5] as String?,
+      effort: fields[6] as String?,
+      rest: fields[7] as String?,
+      supersetGroup: fields[8] as String?,
+      progression: (fields[9] as Map?)?.cast<String, dynamic>(),
+      loadMode: fields[10] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, ExerciseTemplate obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.name)
       ..writeByte(1)
@@ -38,7 +44,19 @@ class ExerciseTemplateAdapter extends TypeAdapter<ExerciseTemplate> {
       ..writeByte(3)
       ..write(obj.note)
       ..writeByte(4)
-      ..write(obj.exerciseId);
+      ..write(obj.exerciseId)
+      ..writeByte(5)
+      ..write(obj.prescription)
+      ..writeByte(6)
+      ..write(obj.effort)
+      ..writeByte(7)
+      ..write(obj.rest)
+      ..writeByte(8)
+      ..write(obj.supersetGroup)
+      ..writeByte(9)
+      ..write(obj.progression)
+      ..writeByte(10)
+      ..write(obj.loadMode);
   }
 
   @override

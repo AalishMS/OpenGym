@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import 'exercise_card.dart';
+import 'exercise_day.dart';
 import 'exercise_reorder.dart';
 import 'set_entry_table.dart';
 
@@ -45,6 +46,14 @@ class WorkoutExerciseList extends StatelessWidget {
   final void Function(int)? onReplace;
   final void Function(int) onDeleteExercise;
 
+  /// Today's state of each exercise, and its handlers. Null leaves the
+  /// cards as plain logs.
+  final ExerciseDay Function(int index)? dayFor;
+  final ExerciseDayActions? dayActions;
+
+  /// A key for each card, so a superset can scroll to its next exercise.
+  final GlobalKey Function(int index)? cardKey;
+
   const WorkoutExerciseList({
     super.key,
     required this.session,
@@ -63,6 +72,9 @@ class WorkoutExerciseList extends StatelessWidget {
     required this.onRename,
     required this.onReplace,
     required this.onDeleteExercise,
+    this.dayFor,
+    this.dayActions,
+    this.cardKey,
   });
 
   /// The rows an [ExerciseReorderScope] lifts while an exercise is dragged.
@@ -129,6 +141,9 @@ class WorkoutExerciseList extends StatelessWidget {
                   ),
                 ),
                 child: ExerciseCard(
+                  key: cardKey?.call(index),
+                  day: dayFor?.call(index),
+                  dayActions: dayActions,
                   exercise: exercise,
                   exerciseIndex: index,
                   first: index == 0,

@@ -1,0 +1,427 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/exercise_template.dart';
+import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/set_template.dart';
+import 'package:gymapp/models/training_week.dart';
+import 'package:gymapp/models/workout_plan.dart';
+import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/services/load_mode.dart';
+import 'package:gymapp/services/load_progression.dart';
+import 'package:gymapp/services/workout_session_edits.dart';
+import 'package:gymapp/services/workout_session_initializer.dart';
+import 'package:gymapp/services/workout_today.dart';
+
+gym.Set pending(double weight, int reps) =>
+    gym.Set(weight: weight, reps: reps, done: false);
+gym.Set done(double weight, int reps) =>
+    gym.Set(weight: weight, reps: reps, done: true);
+
+WorkoutSession draft(List<Exercise> exercises, {bool completed = false}) =>
+    WorkoutSession(
+      id: 'd',
+      date: DateTime(2026, 12, 1),
+      planName: 'Push',
+      planId: 'plan',
+      splitId: 'split',
+      exercises: exercises,
+      isCompleted: completed,
+    );
+
+void main() {
+  final week2 = TrainingWeek(
+    id: 'w2',
+    splitId: 'split',
+    blockId: 'b',
+    number: 2,
+    createdAt: DateTime(2026),
+  );
+  final plan = WorkoutPlan(
+    id: 'plan',
+    name: 'Push',
+    splitId: 'split',
+    exercises: [
+      ExerciseTemplate(
+        name: 'Bench Press',
+        exerciseId: 'builtin:bench-press',
+        sets: 3,
+      ),
+      ExerciseTemplate(
+        name: 'Overhead Press',
+        exerciseId: 'builtin:overhead-press',
+        sets: 2,
+      ),
+    ],
+  );
+
+  group('performed and pending rows', () {
+    test('legacy sets without a state count as performed', () {
+      final set = gym.Set(weight: 60, reps: 5);
+      expect(set.performed, isTrue);
+      expect(set.toJson().containsKey('done'), isFalse);
+      expect(gym.Set.fromJson(set.toJson()).done, isNull);
+      expect(gym.Set.fromJson(pending(1, 2).toJson()).done, isFalse);
+    });
+
+    test('finish logs only performed rows unless the rest are confirmed', () {
+      final session = draft([
+        Exercise(
+          name: 'Bench Press',
+          exerciseId: 'builtin:bench-press',
+          sets: [done(80, 5), pending(80, 5), pending(0, 0)],
+        ),
+      ]);
+      expect(WorkoutToday.finishCounts(session).performed, 1);
+      expect(WorkoutToday.finishCounts(session).populatedPending, 1);
+
+      final only = WorkoutToday.finalize(session, confirmRemaining: false);
+      expect(only.exercises.single.sets, hasLength(1));
+      expect(only.exercises.single.unperformed, hasLength(2));
+
+      final all = WorkoutToday.finalize(session, confirmRemaining: true);
+      expect(all.exercises.single.sets, hasLength(2));
+      expect(all.exercises.single.sets.every((s) => s.performed), isTrue);
+      // The empty row is never logged.
+      expect(all.exercises.single.unperformed, hasLength(1));
+    });
+
+    test('a skipped exercise logs nothing and keeps its rows', () {
+      final session = WorkoutSessionEdits.withSkipped(
+        draft([
+          Exercise(name: 'Bench Press', sets: [done(80, 5), pending(80, 5)]),
+        ]),
+        0,
+        true,
+      );
+      expect(WorkoutToday.finishCounts(session).performed, 0);
+      final logged = WorkoutToday.finalize(session, confirmRemaining: true);
+      expect(logged.exercises.single.sets, isEmpty);
+      expect(logged.exercises.single.unperformed, hasLength(2));
+    });
+
+    test('pending rows are never live records', () {
+      final view = WorkoutToday.performedView(
+        draft([
+          Exercise(name: 'Bench Press', sets: [done(80, 5), pending(200, 5)]),
+        ]),
+      );
+      expect(view.exercises.single.sets[1].reps, 0);
+      expect(view.exercises.single.sets[0].weight, 80);
+    });
+
+    test('the next week keeps the intended set count after an omission', () {
+      final logged = WorkoutToday.finalize(
+        draft([
+          Exercise(
+            name: 'Bench Press',
+            exerciseId: 'builtin:bench-press',
+            sets: [done(80, 5), pending(80, 5), pending(80, 5)],
+          ),
+          Exercise(
+            name: 'Overhead Press',
+            exerciseId: 'builtin:overhead-press',
+            sets: [done(40, 8), done(40, 8)],
+          ),
+        ]),
+        confirmRemaining: false,
+      ).copyWith(
+        isCompleted: true,
+        planExerciseIds: plan.exercises.map((e) => e.exerciseId!).toList(),
+      );
+      final next = WorkoutSessionInitializer.initialize(
+        plan: plan,
+        week: week2,
+        previousSession: logged,
+        lastSession: logged,
+      );
+      final bench = next.exercises.first;
+      expect(bench.sets, hasLength(3));
+      expect(bench.sets.every((s) => s.done == false), isTrue);
+      expect(bench.sets.map((s) => s.weight), [80, 80, 80]);
+    });
+  });
+
+  group('today only', () {
+    final base = draft([
+      Exercise(
+        name: 'Bench Press',
+        exerciseId: 'builtin:bench-press',
+        sets: [pending(80, 5)],
+      ),
+      Exercise(
+        name: 'Overhead Press',
+        exerciseId: 'builtin:overhead-press',
+        sets: [pending(40, 8)],
+      ),
+      Exercise(
+        name: 'Lateral Raise',
+        exerciseId: 'builtin:lateral-raise',
+        sets: [pending(10, 12)],
+      ),
+    ]);
+
+    test('do later moves to the end and restores its place', () {
+      final moved = WorkoutSessionEdits.deferToEnd(base, 0);
+      expect(moved.exercises.last.name, 'Bench Press');
+      expect(WorkoutToday.isDeferred(moved.exercises.last), isTrue);
+      final restored = WorkoutToday.restore(moved);
+      expect(restored.exercises.map((e) => e.name), [
+        'Bench Press',
+        'Overhead Press',
+        'Lateral Raise',
+      ]);
+      expect(restored.exercises.every((e) => e.adjustments == null), isTrue);
+    });
+
+    test('a swap for today gives the original back next time', () {
+      final swapped = WorkoutSessionEdits.swapForToday(
+        base,
+        1,
+        name: 'Arnold Press',
+        exerciseId: 'builtin:arnold-press',
+        history: [gym.Set(weight: 20, reps: 10)],
+      );
+      expect(swapped.exercises[1].name, 'Arnold Press');
+      expect(swapped.exercises[1].sets.single.weight, 20);
+      expect(
+        WorkoutToday.swappedFromName(swapped.exercises[1]),
+        'Overhead Press',
+      );
+      final restored = WorkoutToday.restore(swapped);
+      expect(restored.exercises[1].name, 'Overhead Press');
+      expect(restored.exercises[1].sets.single.weight, 40);
+
+      final undone = WorkoutSessionEdits.undoSwap(swapped, 1);
+      expect(undone.exercises[1].name, 'Overhead Press');
+      expect(undone.exercises[1].adjustments, isNull);
+    });
+
+    test('adjustments survive JSON, as a synced or backed-up draft', () {
+      final swapped = WorkoutSessionEdits.deferToEnd(
+        WorkoutSessionEdits.swapForToday(
+          base,
+          0,
+          name: 'Dumbbell Press',
+          exerciseId: 'builtin:dumbbell-press',
+          history: const [],
+        ),
+        0,
+      );
+      final copy = WorkoutSession.fromJson(swapped.toJson());
+      final restored = WorkoutToday.restore(copy);
+      expect(restored.exercises.first.name, 'Bench Press');
+    });
+
+    test(
+      'a new week from a log with today changes uses the original lineup',
+      () {
+        final logged = WorkoutToday.finalize(
+          WorkoutSessionEdits.withSkipped(
+            WorkoutSessionEdits.swapForToday(
+              draft([
+                Exercise(
+                  name: 'Bench Press',
+                  exerciseId: 'builtin:bench-press',
+                  sets: [done(80, 5), done(80, 5), done(80, 5)],
+                ),
+                Exercise(
+                  name: 'Overhead Press',
+                  exerciseId: 'builtin:overhead-press',
+                  sets: [pending(40, 8), pending(40, 8)],
+                ),
+              ]),
+              0,
+              name: 'Dumbbell Press',
+              exerciseId: 'builtin:dumbbell-press',
+              history: const [],
+            ),
+            1,
+            true,
+          ),
+          confirmRemaining: false,
+        ).copyWith(
+          isCompleted: true,
+          planExerciseIds: ['builtin:bench-press', 'builtin:overhead-press'],
+        );
+        final next = WorkoutSessionInitializer.initialize(
+          plan: plan,
+          week: week2,
+          previousSession: logged,
+          lastSession: logged,
+        );
+        expect(next.exercises.map((e) => e.name), [
+          'Bench Press',
+          'Overhead Press',
+        ]);
+        expect(next.exercises[1].sets, hasLength(2));
+        expect(next.exercises.every((e) => e.adjustments == null), isTrue);
+      },
+    );
+  });
+
+  group('supersets', () {
+    final paired = draft([
+      Exercise(
+        name: 'A',
+        supersetGroup: 'A',
+        sets: [pending(1, 1), pending(1, 1)],
+      ),
+      Exercise(
+        name: 'B',
+        supersetGroup: 'A',
+        sets: [pending(1, 1), pending(1, 1)],
+      ),
+      Exercise(name: 'C', sets: [pending(1, 1)]),
+    ]);
+
+    test('the next set alternates round by round', () {
+      expect(WorkoutToday.nextSet(paired), (exercise: 0, set: 0));
+      final one = WorkoutSessionEdits.withSetDone(paired, 0, 0, true);
+      expect(WorkoutToday.advanceAfter(one, 0, 0), (exercise: 1, set: 0));
+      final two = WorkoutSessionEdits.withSetDone(one, 1, 0, true);
+      expect(WorkoutToday.roundComplete(two, 1, 0), isTrue);
+      expect(WorkoutToday.nextSet(two), (exercise: 0, set: 1));
+    });
+
+    test('breaking the pairing for today runs them one after the other', () {
+      final broken = WorkoutSessionEdits.withUnlinked(paired, 0, true);
+      expect(WorkoutToday.supersetOf(broken.exercises, 0), isNull);
+      final one = WorkoutSessionEdits.withSetDone(broken, 0, 0, true);
+      expect(WorkoutToday.nextSet(one), (exercise: 0, set: 1));
+      expect(WorkoutToday.restore(broken).exercises.first.adjustments, isNull);
+    });
+  });
+
+  group('progression', () {
+    test('double progression adds reps, then load at the top', () {
+      const rule = ProgressionRule(
+        model: ProgressionModel.doubleProgression,
+        repsMin: 8,
+        repsMax: 12,
+      );
+      final reps =
+          LoadProgression.suggest(
+            rule: rule,
+            last: [done(40, 12), done(40, 10)],
+            rowCount: 2,
+            mode: LoadMode.weight,
+            unit: 'kg',
+          )!;
+      expect(reps.targets.map((s) => s.weight), [40, 40]);
+      expect(reps.targets.map((s) => s.reps), [12, 11]);
+      final load =
+          LoadProgression.suggest(
+            rule: rule,
+            last: [done(40, 12), done(40, 12)],
+            rowCount: 2,
+            mode: LoadMode.weight,
+            unit: 'kg',
+          )!;
+      expect(load.targets.map((s) => s.weight), [42.5, 42.5]);
+      expect(load.targets.map((s) => s.reps), [8, 8]);
+      expect(load.reason, contains('12'));
+    });
+
+    test('an assisted lift progresses by taking help away', () {
+      final s =
+          LoadProgression.suggest(
+            rule: const ProgressionRule(model: ProgressionModel.linear),
+            last: [done(-20, 8)],
+            rowCount: 1,
+            mode: LoadMode.assisted,
+            unit: 'kg',
+            plan: [SetTemplate(reps: 8, weight: -20)],
+          )!;
+      expect(s.targets.single.weight, -17.5);
+      expect(s.target, contains('assist'));
+    });
+
+    test('holds progress by time, and manual suggests nothing', () {
+      final hold =
+          LoadProgression.suggest(
+            rule: const ProgressionRule(model: ProgressionModel.linear),
+            last: [done(0, 60)],
+            rowCount: 1,
+            mode: LoadMode.weight,
+            unit: 'kg',
+            timed: true,
+          )!;
+      expect(hold.targets.single.reps, 65);
+      expect(
+        LoadProgression.suggest(
+          rule: ProgressionRule.manual,
+          last: [done(40, 8)],
+          rowCount: 1,
+          mode: LoadMode.weight,
+          unit: 'kg',
+        ),
+        isNull,
+      );
+    });
+
+    test('top set and back-offs', () {
+      final s =
+          LoadProgression.suggest(
+            rule: const ProgressionRule(
+              model: ProgressionModel.topSet,
+              backoffPercent: 10,
+            ),
+            last: [
+              gym.Set(weight: 100, reps: 5, rpe: 8, done: true),
+              done(90, 5),
+            ],
+            rowCount: 3,
+            mode: LoadMode.weight,
+            unit: 'kg',
+          )!;
+      expect(s.targets.map((t) => t.weight), [102.5, 92.5, 92.5]);
+    });
+
+    test('applying targets never overwrites a confirmed row', () {
+      final session = draft([
+        Exercise(name: 'Bench Press', sets: [done(80, 5), pending(80, 5)]),
+      ]);
+      final applied = WorkoutSessionEdits.applyTargets(session, 0, [
+        gym.Set(weight: 85, reps: 5),
+        gym.Set(weight: 85, reps: 5),
+      ]);
+      expect(applied.exercises.single.sets.map((s) => s.weight), [80, 85]);
+      expect(
+        applied.exercises.single.adjustments?[TodayAdjustments.progression],
+        'applied',
+      );
+    });
+
+    test('rules round-trip and manual stores nothing', () {
+      expect(ProgressionRule.manual.toMap(), isNull);
+      final rule = ProgressionRule.fromMap(
+        const ProgressionRule(
+          model: ProgressionModel.totalReps,
+          incrementKg: 1.25,
+          targetTotal: 40,
+        ).toMap(),
+      );
+      expect(rule.model, ProgressionModel.totalReps);
+      expect(rule.incrementKg, 1.25);
+      expect(rule.targetTotal, 40);
+    });
+  });
+
+  group('load modes', () {
+    test('assistance is entered and shown positive, stored negative', () {
+      expect(LoadMode.assisted.toStored(20), -20);
+      expect(LoadMode.assisted.shown(-20), 20);
+      expect(LoadMode.added.describe(0, 'kg'), 'BW');
+      expect(LoadMode.added.describe(10, 'kg'), 'BW + 10 kg');
+      expect(LoadMode.assisted.describe(-20, 'lbs'), contains('assist'));
+      expect(
+        LoadMode.resolve(name: 'Pull-ups', weights: const [-10]),
+        LoadMode.assisted,
+      );
+      expect(
+        LoadMode.resolve(name: 'Pull-ups', stored: 'weight'),
+        LoadMode.weight,
+      );
+    });
+  });
+}

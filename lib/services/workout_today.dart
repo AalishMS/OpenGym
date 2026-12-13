@@ -1,0 +1,297 @@
+import '../models/exercise.dart';
+import '../models/set.dart' as gym;
+import '../models/workout_session.dart';
+
+/// The keys of `Exercise.adjustments`: changes made for one workout only.
+/// The next workout is built from this one with all of them undone
+/// ([WorkoutToday.restore]), so next week starts from the original lineup.
+abstract final class TodayAdjustments {
+  /// The exercise is skipped today: none of its rows count, and it stays in
+  /// place, folded, until undone.
+  static const skipped = 'skipped';
+
+  /// The exercise was moved to the end for later; the value is the index it
+  /// held. It goes back there next time.
+  static const deferredFrom = 'deferredFrom';
+
+  /// The exercise stands in today for another; the value is that exercise's
+  /// JSON, which next time restores.
+  static const swappedFrom = 'swappedFrom';
+
+  /// The exercise's superset is broken for today only.
+  static const unlinked = 'unlinked';
+
+  /// The answer to today's progression suggestion: `applied` or `kept`.
+  static const progression = 'progression';
+}
+
+/// Where the next set to do is: [exercise] and [set] indexes.
+typedef SetPointer = ({int exercise, int set});
+
+/// What Finish found in a draft.
+class FinishCounts {
+  /// Sets confirmed as performed.
+  final int performed;
+
+  /// Pending rows that have values and could be confirmed at Finish.
+  final int populatedPending;
+
+  const FinishCounts(this.performed, this.populatedPending);
+}
+
+/// Pure rules for a workout's performed and pending rows and for the
+/// changes it makes for today only.
+abstract final class WorkoutToday {
+  static Map<String, dynamic> _adj(Exercise e) =>
+      e.adjustments == null
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(e.adjustments!);
+
+  static bool isSkipped(Exercise e) =>
+      e.adjustments?[TodayAdjustments.skipped] == true;
+
+  static bool isDeferred(Exercise e) =>
+      e.adjustments?[TodayAdjustments.deferredFrom] is int;
+
+  static bool isSwapped(Exercise e) =>
+      e.adjustments?[TodayAdjustments.swappedFrom] is Map;
+
+  /// The name of the exercise this one stands in for today, if any.
+  static String? swappedFromName(Exercise e) {
+    final from = e.adjustments?[TodayAdjustments.swappedFrom];
+    return from is Map ? from['name'] as String? : null;
+  }
+
+  static bool isUnlinked(Exercise e) =>
+      e.adjustments?[TodayAdjustments.unlinked] == true;
+
+  /// [e] with today's adjustment [key] set to [value], or removed when null.
+  static Exercise adjust(Exercise e, String key, Object? value) {
+    final map = _adj(e);
+    if (value == null) {
+      map.remove(key);
+    } else {
+      map[key] = value;
+    }
+    return e.copyWith(adjustments: map.isEmpty ? null : map);
+  }
+
+  /// A row is counted once it is performed and has reps (or seconds).
+  static bool counts(gym.Set set) => set.performed && set.reps > 0;
+
+  /// The superset group the exercise belongs to today, if it still has one.
+  static String? groupOf(Exercise e) =>
+      e.supersetGroup == null || isUnlinked(e) || isSkipped(e)
+          ? null
+          : e.supersetGroup;
+
+  /// Runs of neighbouring exercises in the same group, as index lists. An
+  /// exercise on its own is a run of one.
+  static List<List<int>> runs(List<Exercise> exercises) {
+    final result = <List<int>>[];
+    for (var i = 0; i < exercises.length; i++) {
+      final group = groupOf(exercises[i]);
+      if (group != null &&
+          result.isNotEmpty &&
+          groupOf(exercises[result.last.last]) == group) {
+        result.last.add(i);
+      } else {
+        result.add([i]);
+      }
+    }
+    return result;
+  }
+
+  /// The run [index] is in, when it is a superset of two or more.
+  static List<int>? supersetOf(List<Exercise> exercises, int index) {
+    for (final run in runs(exercises)) {
+      if (run.contains(index)) return run.length > 1 ? run : null;
+    }
+    return null;
+  }
+
+  /// The first pending row with values, in the order the workout is done:
+  /// a superset round by round, everything else exercise by exercise.
+  /// Skipped exercises are passed over. Null when nothing is pending.
+  static SetPointer? nextSet(WorkoutSession session) {
+    if (session.isCompleted) return null;
+    final exercises = session.exercises;
+    for (final run in runs(exercises)) {
+      final rounds = run
+          .map((i) => exercises[i].sets.length)
+          .fold<int>(0, (a, b) => a > b ? a : b);
+      if (run.length == 1) {
+        final i = run.single;
+        if (isSkipped(exercises[i])) continue;
+        final set = exercises[i].sets.indexWhere((s) => !s.performed);
+        if (set >= 0) return (exercise: i, set: set);
+        continue;
+      }
+      for (var round = 0; round < rounds; round++) {
+        for (final i in run) {
+          final sets = exercises[i].sets;
+          if (round < sets.length && !sets[round].performed) {
+            return (exercise: i, set: round);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Where the workout goes after the set at ([exercise], [set]) is
+  /// confirmed: in a superset, the same round of the next exercise in it,
+  /// else the next exercise's first pending row. Null when it stays.
+  static SetPointer? advanceAfter(
+    WorkoutSession session,
+    int exercise,
+    int set,
+  ) {
+    final run = supersetOf(session.exercises, exercise);
+    if (run == null) return null;
+    return nextSet(session);
+  }
+
+  /// Whether confirming the set at ([exercise], [set]) finished a superset
+  /// round: every exercise in the run has that round performed.
+  static bool roundComplete(WorkoutSession session, int exercise, int set) {
+    final run = supersetOf(session.exercises, exercise);
+    if (run == null) return false;
+    return run.every((i) {
+      final sets = session.exercises[i].sets;
+      return set >= sets.length || sets[set].performed;
+    });
+  }
+
+  static FinishCounts finishCounts(WorkoutSession session) {
+    var performed = 0, pending = 0;
+    for (final e in session.exercises) {
+      if (isSkipped(e)) continue;
+      for (final s in e.sets) {
+        if (counts(s)) {
+          performed++;
+        } else if (!s.performed && s.reps > 0) {
+          pending++;
+        }
+      }
+    }
+    return FinishCounts(performed, pending);
+  }
+
+  /// The draft as it is logged. Performed rows stay; pending rows with
+  /// values are confirmed when [confirmRemaining], and otherwise (with empty
+  /// rows and every row of a skipped exercise) move to
+  /// `Exercise.unperformed`, which no statistic reads but the next workout
+  /// starts from.
+  static WorkoutSession finalize(
+    WorkoutSession session, {
+    required bool confirmRemaining,
+  }) => session.copyWith(
+    exercises: [
+      for (final e in session.exercises) _finalizeExercise(e, confirmRemaining),
+    ],
+  );
+
+  static Exercise _finalizeExercise(Exercise e, bool confirmRemaining) {
+    final kept = <gym.Set>[], left = <gym.Set>[...?e.unperformed];
+    final skipped = isSkipped(e);
+    for (final set in e.sets) {
+      if (skipped) {
+        left.add(set.copyWith(done: false));
+      } else if (set.performed) {
+        kept.add(set);
+      } else if (confirmRemaining && set.reps > 0) {
+        kept.add(set.copyWith(done: true));
+      } else {
+        left.add(set);
+      }
+    }
+    return e.copyWith(sets: kept, unperformed: left.isEmpty ? null : left);
+  }
+
+  /// Whether [a] and [b] have the same exercises and rows.
+  static bool sameRows(WorkoutSession a, WorkoutSession b) =>
+      a.exercises.length == b.exercises.length &&
+      [
+        for (var i = 0; i < a.exercises.length; i++)
+          a.exercises[i].toJson().toString() ==
+              b.exercises[i].toJson().toString(),
+      ].every((same) => same);
+
+  /// [session] as the record rules should judge it while it is live: pending
+  /// rows read as empty, so only performed work can be a record. Set indexes
+  /// are kept, so marks still point at the right rows.
+  static WorkoutSession performedView(WorkoutSession session) {
+    if (session.isCompleted) return session;
+    return session.copyWith(
+      exercises: [
+        for (final e in session.exercises)
+          e.copyWith(
+            sets: [
+              for (final s in e.sets)
+                s.performed && !isSkipped(e) ? s : gym.Set(reps: 0, weight: 0),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// The prescription [e] leaves for next time: its rows, then those it left
+  /// unperformed.
+  static List<gym.Set> prescription(Exercise e) => [
+    ...e.sets,
+    ...?e.unperformed,
+  ];
+
+  /// [session] with today's changes undone: swaps give back the exercise
+  /// they replaced, moved exercises go back to their place, skips and
+  /// broken supersets are forgotten. The next workout is built from this.
+  static WorkoutSession restore(WorkoutSession session) {
+    if (!session.exercises.any((e) => e.adjustments != null)) return session;
+    final list = <({Exercise exercise, int? from})>[];
+    for (final e in session.exercises) {
+      final adj = e.adjustments ?? const {};
+      var restored = e;
+      final original = adj[TodayAdjustments.swappedFrom];
+      if (original is Map) {
+        try {
+          restored = Exercise.fromJson(_stringMap(original));
+        } on Object {
+          restored = e;
+        }
+      }
+      list.add((
+        exercise: restored.copyWith(adjustments: null),
+        from: adj[TodayAdjustments.deferredFrom] as int?,
+      ));
+    }
+    final inPlace = [
+      for (final item in list)
+        if (item.from == null) item.exercise,
+    ];
+    final moved = [
+      for (final item in list)
+        if (item.from != null) item,
+    ]..sort((a, b) => a.from!.compareTo(b.from!));
+    for (final item in moved) {
+      final at = item.from!.clamp(0, inPlace.length);
+      inPlace.insert(at, item.exercise);
+    }
+    return session.copyWith(exercises: inPlace);
+  }
+
+  static Map<String, dynamic> _stringMap(Map map) => {
+    for (final entry in map.entries)
+      '${entry.key}': switch (entry.value) {
+        final Map inner => _stringMap(inner),
+        final List list => [
+          for (final item in list) item is Map ? _stringMap(item) : item,
+        ],
+        final value => value,
+      },
+  };
+
+  /// JSON of [e] safe to keep inside another exercise's adjustments.
+  static Map<String, dynamic> snapshot(Exercise e) =>
+      _stringMap(e.copyWith(adjustments: null).toJson());
+}

@@ -10,11 +10,13 @@ import '../models/workout_plan.dart';
 import '../models/workout_progress.dart';
 import '../navigation/app_navigation_observer.dart';
 import '../navigation/workout_destination.dart';
+import '../providers/settings_provider.dart';
 import '../providers/training_block_provider.dart';
 import '../providers/workout_controller.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/workout_timer_notification_service.dart';
+import '../services/workout_today.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/motion.dart';
@@ -29,6 +31,7 @@ import '../widgets/workout/plan_switch_motion.dart';
 import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/training_boundary_sheet.dart';
 import '../widgets/workout/workout_confirm_dialogs.dart';
+import '../widgets/workout/workout_day_actions.dart';
 import '../widgets/workout/workout_dialogs.dart';
 import '../widgets/workout/workout_exercise_actions.dart';
 import '../widgets/workout/workout_exercise_list.dart';
@@ -67,8 +70,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         TickerProviderStateMixin,
         AppRouteParticipant<WorkoutScreen>,
         WorkoutWeekActions<WorkoutScreen>,
-        WorkoutExerciseActions<WorkoutScreen>
+        WorkoutExerciseActions<WorkoutScreen>,
+        WorkoutDayActions<WorkoutScreen>
     implements WorkoutNavigationTarget {
+  @override
+  String unitForDay(BuildContext context) => SettingsProvider.unitOf(context);
+
   @override
   Future<void> leaveRoute() => _handleBack();
 
@@ -289,18 +296,26 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final duration = formatDuration(draft.elapsedSeconds());
     _c.beginLogging();
     try {
-      final confirmed = await WorkoutConfirmDialogs.logWorkout(
-        context,
-        duration: duration,
-      );
-      if (!confirmed || !mounted) {
+      final choice = await askFinish(duration);
+      if (choice == null || !mounted) {
         await WorkoutTimerNotificationService.instance.acknowledgeStop();
         return;
       }
       _c.loggingConfirmed();
+      // Only performed rows are logged. The rest stay with the exercise as
+      // next time's prescription; a failed log puts the draft back as it was.
+      final before = _c.currentSession();
+      final finalized = WorkoutToday.finalize(
+        before,
+        confirmRemaining: choice == FinishChoice.confirmAll,
+      );
+      if (!WorkoutToday.sameRows(before, finalized)) {
+        _c.updateSession(finalized);
+      }
 
       try {
-        final result = await _c.complete(draft);
+        final result = await _c.complete(_c.currentSession());
+        if (result == null && mounted) _c.undo(before);
         if (result == null || !mounted) return;
         Haptics.celebrate();
         // Said once, here. The notice left on the log is not a live region,
@@ -325,6 +340,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         );
       } catch (_) {
         if (!mounted) return;
+        _c.undo(before);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -419,6 +435,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final session = _c.currentSession();
     if (_c.saveError != null) _shownSaveError = _c.saveError;
     final liveRecords = _c.recordMarks(session);
+    final nextSet = WorkoutToday.nextSet(session);
     final accent = accentColor(context);
 
     final planProvider = context.watch<WorkoutPlanProvider>();
@@ -666,6 +683,15 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         onRename: renameExercise,
                         onReplace: session.isCompleted ? null : replaceExercise,
                         onDeleteExercise: deleteExercise,
+                        dayFor:
+                            (index) => _c.dayFor(
+                              session,
+                              index,
+                              unit: unitForDay(context),
+                              next: nextSet,
+                            ),
+                        dayActions: dayActions,
+                        cardKey: cardKey,
                       ),
                     ),
                   ),
