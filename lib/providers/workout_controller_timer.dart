@@ -208,7 +208,7 @@ extension WorkoutTimerActions on WorkoutController {
         await WorkoutTimerNotificationService.instance.dismiss();
       }
     }
-    final clean = _initializeSession();
+    final clean = _loggedIn(currentWeek) ?? _initializeSession();
     _weekSessions[currentWeek] = clean;
     _hasUnsavedChanges = false;
     _notify();

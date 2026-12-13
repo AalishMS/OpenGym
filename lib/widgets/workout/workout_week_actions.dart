@@ -74,12 +74,18 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       planName: workout.livePlan.name,
     );
     if (edit == null || !mounted) return;
-    await workout.saveBlockProgram(
-      blockId,
-      edit.program,
-      allPlans: edit.allPlans,
-      plans: plans,
-    );
+    try {
+      await workout.saveBlockProgram(
+        blockId,
+        edit.program,
+        allPlans: edit.allPlans,
+        plans: plans,
+      );
+    } catch (error) {
+      debugPrint('Saving program failed: $error');
+      if (mounted) _showWeekMessage('Could not save the program. Try again.');
+      return;
+    }
     if (mounted) _showWeekMessage('Program saved. It applies to new weeks.');
   }
 
@@ -115,13 +121,20 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       weekCount: weekCount,
     );
     if (choice == null || !mounted) return;
-    final created = await workout.repeatBlock(
-      block,
-      name: choice.name,
-      weekCount: weekCount,
-      loadPercent: choice.loadPercent,
-      plans: plans,
-    );
+    final TrainingBlock created;
+    try {
+      created = await workout.repeatBlock(
+        block,
+        name: choice.name,
+        weekCount: weekCount,
+        loadPercent: choice.loadPercent,
+        plans: plans,
+      );
+    } catch (error) {
+      debugPrint('Repeating block failed: $error');
+      if (mounted) _showWeekMessage('Could not finish copying the block. Check your blocks.');
+      return;
+    }
     if (!mounted) return;
     final first = workout.weeksByBlock[created.id]?.firstOrNull;
     if (first != null) await workout.selectWeek(first.id);
@@ -232,6 +245,9 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       context,
       week: week.number,
       blockName: workout.blocks.firstWhere((b) => b.id == week.blockId).name,
+      onRepeat: workout.canRepeatWeek(weekId)
+          ? () => workout.repeatWeek(weekId)
+          : null,
       onDelete: () => _deleteWeek(weekId),
     );
   }

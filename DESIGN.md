@@ -373,8 +373,7 @@ after logging all read it, so they cannot disagree.
   (decided by the data, for library and custom lifts alike); its best is *most
   reps*, against the most reps in an earlier bodyweight set.
 - **Assisted lifts.** Assistance (an assisted pull-up on a counterweight) is a
-  negative weight in kg: -20 is 20 kg of help. Nothing in the logger enters a
-  negative weight yet, so such sets arrive through backups and sync. They are
+  negative weight in kg: -20 is 20 kg of help. Choose *Assisted* under *Load type* and enter the amount of help as a positive number. They are
   decided by the data: weight below 0. Less assistance at the same reps is
   progress, everywhere:
   - Trends: a lift whose sets are assisted or bodyweight (and at least one
@@ -505,8 +504,9 @@ week moves progress to the nearest earlier reached week (else the nearest
 later one) at a fresh revision, so a completed slot shows *Continue* and
 reaching the deleted number again reuses the same week ID. Deleting a block
 the workout is viewing (not the one its progress is in, which is protected)
-returns the screen to the workout's active week. Week rename/reorder, Skip, Repeat, block prescriptions and block-based
-analytics are outside V1.
+returns the screen to the workout's active week. Long-pressing a logged week also offers *Repeat week*. It starts a new
+pending session in the same slot or reopens its draft. The earlier workout
+remains in History and finishing a repeat does not advance the plan again.
 
 The workout's bottom navigation always fills the available width. The selected
 week's block name stays at the left and Add week (+) stays at the right; only
@@ -566,17 +566,17 @@ A row the app fills in (plan targets, last week's values) is *pending*
 (`Set.done == false`); it is shown in secondary ink and does not count. Tapping
 the set number marks it performed, with an accent ground and a check; the next
 set to do carries an accent ring, and *Confirm exercise* marks every filled row
-of one exercise, both with an Undo snackbar. Rows with `done == null` are logs
+of one exercise. Tap again to undo a single set or use Undo for the group. Rows with `done == null` are logs
 from before this existed and count as performed. Live record marks judge
 `WorkoutToday.performedView`, where pending rows weigh nothing.
 
-Finish (from the screen or the timer notification) asks only when rows are
-still pending: *Log N sets* keeps the performed rows, *Log all N* confirms
+Finish (from the screen or the timer notification) asks for confirmation. When rows are
+still pending, *Log N sets* keeps the performed rows, *Log all N* confirms
 every filled row. A workout with nothing performed or filled in is refused
 (*Nothing to log yet*), so no empty log is written. `WorkoutToday.finalize`
 moves every row not logged (empty rows, rows left pending, every row of an
 exercise skipped today) to `Exercise.unperformed`. Statistics, records and
-history read only `sets`; the next week copies `sets` + `unperformed`, all
+history read only `sets`; the next week restores omitted rows at their original indexes, all
 pending, so a short day does not shrink next week's prescription. A completed
 log edited later adds performed rows.
 
@@ -636,15 +636,16 @@ working-set count, load against the block's start and target RPE; *Build,
 then deload the last week* fills a common shape. The block menu's *Program
 weeks* saves it for this plan or every plan in the split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
-week's load to the source week's (rounded to 0.5 kg; bodyweight, assisted and
+week's load to the source week's (rounded to half the chosen weight unit when adjusted, bodyweight, assisted and
 timed rows untouched) and sets the working sets; a week after an override
 returns to the plan's count. Saved drafts and logs are never changed, and
 each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record
 `repeatOf` and start a chosen percentage heavier. *Review block* lists each
 week's program and logged sets and volume beside the same week of the block
-it repeats (else the block before it), with the volume change and how many
-lifts got stronger.
+it repeats (else the block before it). The review lists skipped exercises,
+changes in volume, and movements with higher, unchanged or lower estimated
+maxes. The latest log represents a week with more than one workout for a plan.
 
 ## Local Persistence
 

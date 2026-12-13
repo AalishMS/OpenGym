@@ -275,6 +275,7 @@ class WorkoutDialogs {
     BuildContext context, {
     required int week,
     required String blockName,
+    VoidCallback? onRepeat,
     required VoidCallback onDelete,
   }) {
     final error = errorColor(context);
@@ -322,6 +323,16 @@ class WorkoutDialogs {
                     ),
                   ),
                   Divider(height: 1, thickness: 1, color: borderColor(sheet)),
+                  if (onRepeat != null)
+                    ListTile(
+                      leading: Icon(LucideIcons.repeat, color: accentColor(sheet)),
+                      title: const Text('Repeat week'),
+                      subtitle: const Text('Keep the original log and your current progress.'),
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        onRepeat();
+                      },
+                    ),
                   InkWell(
                     onTap: () {
                       Navigator.pop(sheet);

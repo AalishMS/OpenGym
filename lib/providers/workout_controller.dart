@@ -54,6 +54,7 @@ class WorkoutController extends ChangeNotifier {
   WorkoutDestination? destination;
 
   final WorkoutSessionProvider Function() _sessions;
+  final String Function()? weightUnit;
 
   /// Shows a short message to the user.
   final void Function(String message) showMessage;
@@ -72,6 +73,7 @@ class WorkoutController extends ChangeNotifier {
   WorkoutController({
     required this.plan,
     this.destination,
+    this.weightUnit,
     TrainingBlockProvider? provided,
     required this._sessions,
     required this.showMessage,
@@ -163,6 +165,8 @@ class WorkoutController extends ChangeNotifier {
       '${_blocks.firstWhere((b) => b.id == selectedWeek.blockId).name} · Week ${selectedWeek.number}';
   bool canUseTimer(WorkoutSession session) =>
       activeSlot ||
+      (!session.isCompleted && session.trainingWeekId == currentWeek &&
+          _loggedIn(currentWeek) != null) ||
       (destination?.sessionId == session.id &&
           session.id != null &&
           session.hasStarted);
@@ -327,6 +331,47 @@ class WorkoutController extends ChangeNotifier {
     });
   }
 
+  WorkoutSession? _loggedIn(String weekId) {
+    final planId = plan.id;
+    if (planId == null) return null;
+    final slot = training.sessionsForSlot(planId, weekId);
+    return slot.where((s) => s.isCompleted).firstOrNull;
+  }
+
+  bool canRepeatWeek(String weekId) =>
+      _loggedIn(weekId) != null &&
+      (progress?.activeWeekId != weekId ||
+          progress?.state == WorkoutProgressState.awaitingBoundary);
+
+  /// Keep the existing log and its progress evidence. A second session in
+  /// the same slot has a fresh identity, starts pending and owns its timer.
+  Future<void> repeatWeek(String weekId) async {
+    if (busy || !canRepeatWeek(weekId)) return;
+    await selectWeek(weekId);
+    if (_disposed || currentWeek != weekId || !canRepeatWeek(weekId)) return;
+    final latest = training.destination(plan.id!, weekId);
+    if (latest == null) return;
+    final selected = currentSession();
+    if (!selected.isCompleted) return;
+    if (!latest.isCompleted) {
+      _weekSessions[weekId] = latest;
+      _loadSessionForCurrentWeek();
+      _notify();
+      return;
+    }
+    final repeat = WorkoutSessionInitializer.initialize(
+      plan: livePlan,
+      week: selectedWeek,
+      previousSession: selected,
+      lastSession: selected,
+    );
+    updateSession(repeat);
+    if (await autoSave() && !_disposed) {
+      _loadSessionForCurrentWeek();
+      _notify();
+    }
+  }
+
   /// Shows the week last viewed in [blockId], or its first.
   Future<void> selectBlock(String blockId) async {
     final weeks = _weeksByBlock[blockId] ?? <TrainingWeek>[];
@@ -387,7 +432,18 @@ class WorkoutController extends ChangeNotifier {
   WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
     if (existingSession != null) return existingSession;
     final planId = plan.id;
-    final source = planId == null ? null : training.source(planId, currentWeek);
+    final repeatOf = BlockProgram.of(livePlan, selectedWeek.blockId).repeatOf;
+    final original = selectedWeek.number == 1 && repeatOf != null
+        ? training.weeksByBlock[repeatOf]?.firstOrNull
+        : null;
+    final source = planId == null
+        ? null
+        : original == null
+            ? training.source(planId, currentWeek)
+            : training.sessionsForSlot(planId, original.id)
+                .where((s) => s.isCompleted)
+                .fold<WorkoutSession?>(null, (last, s) =>
+                    last == null || s.date.isAfter(last.date) ? s : last);
     final built = WorkoutSessionInitializer.initialize(
       plan: livePlan,
       week: selectedWeek,
@@ -405,6 +461,7 @@ class WorkoutController extends ChangeNotifier {
             : null;
     return BlockProgramApplier.apply(
       built,
+      unit: weightUnit?.call() ?? 'kg',
       plan: livePlan,
       week: selectedWeek,
       source:
@@ -430,6 +487,9 @@ class WorkoutController extends ChangeNotifier {
     required bool allPlans,
     required WorkoutPlanProvider plans,
   }) => SyncService.instance.runExclusiveLocalMutation(() async {
+    if (savedPlan == null || training.blockById[blockId] == null) {
+      throw StateError('The plan or block was deleted.');
+    }
     final targets =
         allPlans
             ? HiveService.getPlans(
@@ -442,6 +502,14 @@ class WorkoutController extends ChangeNotifier {
             ..updatedAt = SyncClock.now()
             ..dirty = true;
       await plans.updatePlan(updated);
+    }
+    // Only invalidate unsaved previews. An existing draft may already
+    // contain a lifter's changes, even if its timer hasn't been started.
+    if (!_disposed && !_hasUnsavedChanges && !isSaving) {
+      _weekSessions.removeWhere((id, s) =>
+          _weekById[id]?.blockId == blockId && !s.isCompleted && s.id != null &&
+          HiveService.getSessionById(s.id!) == null);
+      _notify();
     }
   });
 

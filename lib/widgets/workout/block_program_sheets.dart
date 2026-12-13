@@ -27,13 +27,12 @@ Future<ProgramEdit?> showBlockProgramEditor(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder:
-      (_) => _ProgramEditor(
-        block: block,
-        weekCount: weekCount,
-        initial: initial,
-        planName: planName,
-      ),
+  builder: (_) => _ProgramEditor(
+    block: block,
+    weekCount: weekCount,
+    initial: initial,
+    planName: planName,
+  ),
 );
 
 class _ProgramEditor extends StatefulWidget {
@@ -84,15 +83,14 @@ class _ProgramEditorState extends State<_ProgramEditor> {
   void _toggleDeload(int i) {
     final week = _weeks[i];
     setState(() {
-      _weeks[i] =
-          week.isDeload
-              ? const WeekProgram()
-              : const WeekProgram(
-                focus: 'Deload',
-                sets: 2,
-                loadPercent: -10,
-                rpe: 6,
-              );
+      _weeks[i] = week.isDeload
+          ? const WeekProgram()
+          : const WeekProgram(
+              focus: 'Deload',
+              sets: 2,
+              loadPercent: -10,
+              rpe: 6,
+            );
       _focus[i].text = _weeks[i].focus ?? '';
     });
   }
@@ -164,10 +162,9 @@ class _ProgramEditorState extends State<_ProgramEditor> {
       key: ValueKey('program-week-${i + 1}'),
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       decoration: BoxDecoration(
-        border:
-            i == 0
-                ? null
-                : Border(top: BorderSide(color: hairlineColor(context))),
+        border: i == 0
+            ? null
+            : Border(top: BorderSide(color: hairlineColor(context))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,8 +182,8 @@ class _ProgramEditorState extends State<_ProgramEditor> {
                     counterText: '',
                     isDense: true,
                   ),
-                  onChanged:
-                      (value) => _weeks[i] = _weeks[i].copyWith(focus: value),
+                  onChanged: (value) =>
+                      _weeks[i] = _weeks[i].copyWith(focus: value),
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -205,72 +202,56 @@ class _ProgramEditorState extends State<_ProgramEditor> {
             children: [
               _stepper(
                 label: 'load',
-                value:
-                    load == 0
-                        ? '±0%'
-                        : '${load > 0 ? '+' : '−'}${formatAnalyticsNumber(load.abs(), decimals: 1)}%',
-                onMinus:
-                    load <= -50
-                        ? null
-                        : () => setState(
-                          () =>
-                              _weeks[i] = week.copyWith(
-                                loadPercent: load - 2.5,
-                              ),
-                        ),
-                onPlus:
-                    load >= 50
-                        ? null
-                        : () => setState(
-                          () =>
-                              _weeks[i] = week.copyWith(
-                                loadPercent: load + 2.5,
-                              ),
-                        ),
+                value: load == 0
+                    ? '±0%'
+                    : '${load > 0 ? '+' : '−'}${formatAnalyticsNumber(load.abs(), decimals: 1)}%',
+                onMinus: load <= -50
+                    ? null
+                    : () => setState(
+                        () =>
+                            _weeks[i] = week.copyWith(loadPercent: load - 2.5),
+                      ),
+                onPlus: load >= 50
+                    ? null
+                    : () => setState(
+                        () =>
+                            _weeks[i] = week.copyWith(loadPercent: load + 2.5),
+                      ),
               ),
               _stepper(
                 label: 'working sets',
                 value: week.sets == null ? 'Plan' : '${week.sets}',
-                onMinus:
-                    week.sets == null
-                        ? null
-                        : () => setState(
-                          () =>
-                              _weeks[i] = week.copyWith(
-                                sets: week.sets! <= 1 ? null : week.sets! - 1,
-                              ),
+                onMinus: week.sets == null
+                    ? null
+                    : () => setState(
+                        () => _weeks[i] = week.copyWith(
+                          sets: week.sets! <= 1 ? null : week.sets! - 1,
                         ),
-                onPlus:
-                    (week.sets ?? 0) >= 10
-                        ? null
-                        : () => setState(
-                          () =>
-                              _weeks[i] = week.copyWith(
-                                sets: (week.sets ?? 2) + 1,
-                              ),
+                      ),
+                onPlus: (week.sets ?? 0) >= 10
+                    ? null
+                    : () => setState(
+                        () => _weeks[i] = week.copyWith(
+                          sets: (week.sets ?? 2) + 1,
                         ),
+                      ),
               ),
               _stepper(
                 label: 'target RPE',
                 value: week.rpe == null ? '—' : '${week.rpe}',
-                onMinus:
-                    week.rpe == null
-                        ? null
-                        : () => setState(
-                          () =>
-                              _weeks[i] = week.copyWith(
-                                rpe: week.rpe! <= 5 ? null : week.rpe! - 1,
-                              ),
+                onMinus: week.rpe == null
+                    ? null
+                    : () => setState(
+                        () => _weeks[i] = week.copyWith(
+                          rpe: week.rpe! <= 5 ? null : week.rpe! - 1,
                         ),
-                onPlus:
-                    (week.rpe ?? 0) >= 10
-                        ? null
-                        : () => setState(
-                          () =>
-                              _weeks[i] = week.copyWith(
-                                rpe: (week.rpe ?? 6) + 1,
-                              ),
-                        ),
+                      ),
+                onPlus: (week.rpe ?? 0) >= 10
+                    ? null
+                    : () => setState(
+                        () =>
+                            _weeks[i] = week.copyWith(rpe: (week.rpe ?? 6) + 1),
+                      ),
               ),
             ],
           ),
@@ -331,15 +312,14 @@ class _ProgramEditorState extends State<_ProgramEditor> {
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                   child: AppButton.primary(
                     label: 'Save program',
-                    onPressed:
-                        () => Navigator.pop(context, (
-                          program: BlockProgram(
-                            weeks: _weeks,
-                            startLoadPercent: widget.initial.startLoadPercent,
-                            repeatOf: widget.initial.repeatOf,
-                          ),
-                          allPlans: _allPlans,
-                        )),
+                    onPressed: () => Navigator.pop(context, (
+                      program: BlockProgram(
+                        weeks: _weeks,
+                        startLoadPercent: widget.initial.startLoadPercent,
+                        repeatOf: widget.initial.repeatOf,
+                      ),
+                      allPlans: _allPlans,
+                    )),
                   ),
                 ),
               ],
@@ -361,82 +341,80 @@ Future<RepeatChoice?> showRepeatBlockDialog(
   required TrainingBlock block,
   required int weekCount,
 }) {
-  final name = TextEditingController(text: '${block.name} 2');
+  var name = '${block.name} 2';
   var load = 2.5;
   return showAppDialog<RepeatChoice>(
     context: context,
-    builder:
-        (dialog) => StatefulBuilder(
-          builder:
-              (dialog, setState) => AlertDialog(
-                title: Text('Repeat ${block.name}?'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'A new $weekCount-week block with the same program. '
-                        'Logged workouts stay where they are.',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      TextField(
-                        controller: name,
-                        maxLength: 40,
-                        decoration: const InputDecoration(labelText: 'Name'),
-                      ),
-                      Row(
-                        children: [
-                          const Expanded(child: Text('Starting load')),
-                          IconButton(
-                            tooltip: 'Lighter start',
-                            onPressed:
-                                load <= -20
-                                    ? null
-                                    : () => setState(() => load -= 2.5),
-                            icon: const Icon(LucideIcons.minus),
-                          ),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              '${load >= 0 ? '+' : '−'}${formatAnalyticsNumber(load.abs(), decimals: 1)}%',
-                              style: Theme.of(dialog).textTheme.titleMedium,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Heavier start',
-                            onPressed:
-                                load >= 20
-                                    ? null
-                                    : () => setState(() => load += 2.5),
-                            icon: const Icon(LucideIcons.plus),
-                          ),
-                        ],
-                      ),
-                    ],
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, setState) => AlertDialog(
+        title: Text('Repeat ${block.name}?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'A new $weekCount-week block with the same program. '
+                'Logged workouts stay where they are.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                initialValue: name,
+                onChanged: (value) => setState(() => name = value),
+                maxLength: 40,
+                decoration: const InputDecoration(labelText: 'Name'),
+              ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Starting load')),
+                  IconButton(
+                    tooltip: 'Lighter start',
+                    onPressed: load <= -20
+                        ? null
+                        : () => setState(() => load -= 2.5),
+                    icon: const Icon(LucideIcons.minus),
                   ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accentFillColor(dialog),
-                      foregroundColor: onAccentColor(dialog),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      '${load >= 0 ? '+' : '−'}${formatAnalyticsNumber(load.abs(), decimals: 1)}%',
+                      style: Theme.of(dialog).textTheme.titleMedium,
                     ),
-                    onPressed: () {
-                      final trimmed = name.text.trim();
-                      if (trimmed.isEmpty) return;
-                      Navigator.pop(dialog, (name: trimmed, loadPercent: load));
-                    },
-                    child: const Text('Repeat block'),
+                  ),
+                  IconButton(
+                    tooltip: 'Heavier start',
+                    onPressed: load >= 20
+                        ? null
+                        : () => setState(() => load += 2.5),
+                    icon: const Icon(LucideIcons.plus),
                   ),
                 ],
               ),
+            ],
+          ),
         ),
-  ).whenComplete(name.dispose);
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: accentFillColor(dialog),
+              foregroundColor: onAccentColor(dialog),
+            ),
+            onPressed: name.trim().isEmpty || name.trim().length > 40
+                ? null
+                : () => Navigator.pop(dialog, (
+                    name: name.trim(),
+                    loadPercent: load,
+                  )),
+            child: const Text('Repeat block'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The block review: each week of the plan in [block], its program and what
@@ -509,14 +487,16 @@ Future<void> showBlockReview(
                           !before.logged
                               ? '${compared?.name ?? 'Before'}: not logged'
                               : [
-                                '${compared?.name ?? 'Before'}: ${before.sets} sets · ${formatVolumeLoad(before.volume, unit)}',
-                                if (week.volumeChange case final change?)
-                                  '${change >= 0 ? '+' : '−'}${formatAnalyticsNumber(change.abs())}% volume',
-                                if (week.liftsBetter.compared > 0)
-                                  '${week.liftsBetter.better} of ${week.liftsBetter.compared} lifts stronger',
-                              ].join(' · '),
+                                  '${compared?.name ?? 'Before'}: ${before.sets} sets · ${formatVolumeLoad(before.volume, unit)}',
+                                  if (week.volumeChange case final change?)
+                                    '${change >= 0 ? '+' : '−'}${formatAnalyticsNumber(change.abs())}% volume',
+                                  if (week.liftsBetter.compared > 0)
+                                    '${week.liftsBetter.better} of ${week.liftsBetter.compared} lifts stronger',
+                                ].join(' · '),
                           style: quiet,
                         ),
+                      for (final change in week.changes)
+                        Text(change, style: quiet),
                     ],
                   ),
                 ),

@@ -134,6 +134,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     _c = WorkoutController(
       plan: widget.plan,
       destination: widget.destination,
+      weightUnit: () => SettingsProvider.unitOf(context, listen: false),
       provided: context.read<TrainingBlockProvider?>(),
       sessions: () => context.read<WorkoutSessionProvider>(),
       showMessage: _showMessage,

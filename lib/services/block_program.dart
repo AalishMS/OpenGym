@@ -5,6 +5,7 @@ import '../models/training_block.dart';
 import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
+import '../utils/weight_units.dart';
 import 'exercise_catalog.dart';
 import 'statistics_analytics_service.dart';
 
@@ -70,10 +71,9 @@ class WeekProgram {
   ].join(' · ');
 }
 
-String _percent(double value) =>
-    value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(1);
+String _percent(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : value.toStringAsFixed(1);
 
 const Object _keep = Object();
 
@@ -143,24 +143,27 @@ class BlockProgram {
       for (var n = 1; n <= weekCount; n++)
         n == weekCount && weekCount > 1
             ? WeekProgram(
-              focus: 'Deload',
-              sets: deloadSets,
-              loadPercent: deloadPercent,
-              rpe: 6,
-            )
+                focus: 'Deload',
+                sets: deloadSets,
+                loadPercent: deloadPercent,
+                rpe: 6,
+              )
             : WeekProgram(
-              focus: n == 1 ? 'Build' : (n == weekCount - 1 ? 'Peak' : 'Build'),
-              loadPercent: stepPercent * (n - 1),
-              rpe: targetRpe == null ? null : (targetRpe - 2 + n).clamp(6, 10),
-            ),
+                focus: n == 1
+                    ? 'Build'
+                    : (n == weekCount - 1 ? 'Peak' : 'Build'),
+                loadPercent: stepPercent * (n - 1),
+                rpe: targetRpe == null
+                    ? null
+                    : (targetRpe - 2 + n).clamp(6, 10),
+              ),
     ],
   );
 
   /// The program of [blockId] in [plan].
-  static BlockProgram of(WorkoutPlan plan, String? blockId) =>
-      blockId == null
-          ? empty
-          : BlockProgram.fromMap(plan.blockPrograms?[blockId]);
+  static BlockProgram of(WorkoutPlan plan, String? blockId) => blockId == null
+      ? empty
+      : BlockProgram.fromMap(plan.blockPrograms?[blockId]);
 
   /// [plan] with [program] stored for [blockId], or removed when empty.
   static WorkoutPlan store(
@@ -190,6 +193,7 @@ abstract final class BlockProgramApplier {
     required WorkoutPlan plan,
     required TrainingWeek week,
     TrainingWeek? source,
+    String unit = kWeightUnitKg,
   }) {
     final program = BlockProgram.of(plan, week.blockId);
     final from = source == null ? null : BlockProgram.of(plan, source.blockId);
@@ -211,6 +215,7 @@ abstract final class BlockProgramApplier {
         for (final e in session.exercises)
           _apply(
             e,
+            unit: unit,
             ratio: ratio,
             count:
                 sets ??
@@ -222,13 +227,18 @@ abstract final class BlockProgramApplier {
     );
   }
 
-  static Exercise _apply(Exercise e, {required double ratio, int? count}) {
+  static Exercise _apply(
+    Exercise e, {
+    required double ratio,
+    required String unit,
+    int? count,
+  }) {
     final timed = ExerciseCatalog.isTimed(e.name, e.exerciseId);
     var rows = [
       for (final s in e.sets)
-        s.performed || timed || s.weight <= 0
+        s.performed || timed || s.weight <= 0 || (ratio - 1).abs() < 0.0001
             ? s
-            : s.copyWith(weight: _round(s.weight * ratio)),
+            : s.copyWith(weight: _round(s.weight * ratio, unit)),
     ];
     if (count != null && count > 0 && rows.isNotEmpty) {
       if (rows.length > count) {
@@ -242,8 +252,10 @@ abstract final class BlockProgramApplier {
     return e.copyWith(sets: rows);
   }
 
-  /// To the nearest half kilogram.
-  static double _round(double kg) => (kg * 2).round() / 2;
+  static double _round(double kg, String unit) {
+    final shown = kilogramsToUnit(kg, unit);
+    return unitToKilograms((shown * 2).round() / 2, unit);
+  }
 }
 
 /// One week of a plan in a block, for the block review.
@@ -283,6 +295,32 @@ class ReviewWeek {
     return (volume - before.volume) / before.volume * 100;
   }
 
+  /// Compare only estimates for loaded sets, never missing estimates.
+  List<String> get changes {
+    final previous = equivalent;
+    final lines = <String>[];
+    if (session == null) return lines;
+    for (final e in session!.exercises) {
+      final name = ExerciseCatalog.label(e.name, e.exerciseId);
+      if (!e.sets.any((s) => s.reps > 0)) {
+        lines.add('$name · Skipped');
+        continue;
+      }
+      final id = ExerciseCatalog.identity(e.name, e.exerciseId);
+      final current = bests[id];
+      final before = previous?.bests[id];
+      if (current == null || before == null) continue;
+      final difference = current - before;
+      final label = difference.abs() < 0.001
+          ? 'Unchanged'
+          : difference > 0
+          ? 'Improved'
+          : 'Lower';
+      lines.add('$name · $label');
+    }
+    return lines.toSet().toList();
+  }
+
   /// Lifts whose best set beat the equivalent week's, and how many were
   /// compared.
   ({int better, int compared}) get liftsBetter {
@@ -320,7 +358,11 @@ abstract final class BlockReview {
         (index > 0 ? ordered[index - 1] : null);
     final logs = [
       for (final s in sessions)
-        if (s.isCompleted && s.deletedAt == null && s.planId == plan.id) s,
+        if (s.isCompleted &&
+            s.deletedAt == null &&
+            s.planId == plan.id &&
+            s.splitId == plan.splitId)
+          s,
     ];
     ReviewWeek weekOf(TrainingBlock b, int number, {ReviewWeek? equivalent}) {
       final weekIds = {
@@ -337,9 +379,11 @@ abstract final class BlockReview {
       for (final e in log?.exercises ?? const <Exercise>[]) {
         for (final s in e.sets.where((s) => s.reps > 0)) {
           sets++;
+          if (ExerciseCatalog.isTimed(e.name, e.exerciseId)) continue;
           volume += s.weight > 0 ? s.weight * s.reps : 0;
           final key = ExerciseCatalog.identity(e.name, e.exerciseId);
           final e1rm = StatisticsAnalyticsService.estimatedOneRepMax(s);
+          if (e1rm <= 0) continue;
           bests[key] = math.max(bests[key] ?? e1rm, e1rm);
         }
       }
