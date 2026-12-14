@@ -140,6 +140,11 @@ import '../services/hive_service.dart';
 ### Widgets
 - Use `const` constructors where possible
 - Extract widgets into separate files in `lib/widgets/workout/` subdirectory
+- Build a form sheet from `lib/widgets/sheet_kit.dart`: `showFormSheet`,
+  `SheetFrame` (scrolling header and body, pinned actions), `SheetHeader`,
+  `SettingGroup` with `SettingStepper`/`SettingSwitch`, `ChoiceRow`, and
+  `SheetActions` (Cancel and the answer). One short description line at
+  most; a setting's label says what it does without a subtitle
 - Follow the clean, approachable product direction in `DESIGN.md`
 - Prioritize readable hierarchy and familiar controls for a broad gym audience
 - Keep personality restrained: use plan markers, accent details, and data

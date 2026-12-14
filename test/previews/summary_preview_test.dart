@@ -123,12 +123,11 @@ void main() {
                             accent: true,
                           ),
                           const DayNote(
-                            icon: LucideIcons.info,
                             text: '3 x 8-12 · RIR 2 · Rest 2-3 min',
                           ),
                           DayBanner(
                             icon: LucideIcons.skipForward,
-                            text: 'Skipped today, not logged',
+                            text: 'Skipped today',
                             action: 'Undo',
                             onAction: () {},
                           ),
@@ -140,8 +139,7 @@ void main() {
                           ),
                           const DayNote(
                             icon: LucideIcons.clock,
-                            text:
-                                'Moved to later today. Back in its place next time.',
+                            text: 'Moved to later',
                           ),
                           const SizedBox(height: 8),
                           SuggestionPanel(

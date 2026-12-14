@@ -417,23 +417,19 @@ class ExerciseCard extends StatelessWidget {
           if (live && skipped && actions != null)
             DayBanner(
               icon: LucideIcons.skipForward,
-              text: 'Skipped today, not logged',
+              text: 'Skipped today',
               action: 'Undo',
               onAction: () => actions.onSkip(exerciseIndex, false),
             ),
           if (live && !skipped && (day?.deferred ?? false))
-            const DayNote(
-              icon: LucideIcons.clock,
-              text: 'Moved to later today. Back in its place next time.',
-            ),
+            const DayNote(icon: LucideIcons.clock, text: 'Moved to later'),
           if (!skipped && day?.supersetLabel != null)
             DayNote(
               icon: LucideIcons.link,
               text: day!.supersetLabel!,
               accent: true,
             ),
-          if (day?.guidance != null)
-            DayNote(icon: LucideIcons.info, text: day!.guidance!),
+          if (day?.guidance != null) DayNote(text: day!.guidance!),
           if (!skipped && day?.suggestion != null && actions != null)
             SuggestionPanel(
               suggestion: day!.suggestion!,
@@ -522,7 +518,7 @@ class ExerciseCard extends StatelessWidget {
           if (!skipped && (day?.restAfterRound ?? false))
             const DayNote(
               icon: LucideIcons.timer,
-              text: 'Round done. Rest, then start the next round.',
+              text: 'Round done. Rest, then go again.',
               accent: true,
             ),
           if (!readOnly && !skipped)

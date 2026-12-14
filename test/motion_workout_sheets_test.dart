@@ -200,11 +200,18 @@ void main() {
         findsNothing,
       );
       expect(
-        find.descendant(of: captured, matching: find.byTooltip('Share workout')),
+        find.descendant(
+          of: captured,
+          matching: find.byTooltip('Share workout'),
+        ),
         findsNothing,
       );
       expect(find.byKey(const ValueKey('summary-sharing')), findsNothing);
       await tester.tap(find.byTooltip('Share workout'));
+      await tester.pumpAndSettle();
+      // A workout that earned something asks for the image's headline first.
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Share'));
+      await tester.pump();
       await tester.pump();
       // The progress is there at once, while the icon gives way in place.
       expect(find.byKey(const ValueKey('summary-sharing')), findsOneWidget);

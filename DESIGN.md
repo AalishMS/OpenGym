@@ -631,8 +631,7 @@ number of empty rows, so nothing is logged until values are entered, and
 seconds never become reps. Replacing an exercise that was swapped in or moved
 for today keeps that, so the plan's exercise still comes back in its place.
 A swapped or skipped exercise says so in one quiet line under its name, like
-the guidance line (*Swapped in for Bench Press today*, *Skipped today, not
-logged*), with *Undo* in accent ink at its right; there is no ground behind
+the guidance line (*Swapped in for Bench Press today*, *Skipped today*), with *Undo* in accent ink at its right; there is no ground behind
 it. A skipped exercise's name turns to secondary ink. The other changes offer
 Undo in a snackbar for five seconds; it is withdrawn when the workout is
 logged or the screen goes, and an Undo that arrives after the workout was
@@ -653,9 +652,10 @@ written prescription including mixed sets, effort (`RIR n`), rest and
 superset pairings; the plan editor and the workout show them as one line
 (`3 x 8-12 · RIR 2 · Rest 2-3 min`).
 
-Each plan exercise has *Exercise options*: progression model, increment
-(shown in the user's unit, stored in kg), load type and *Superset with the
-next exercise*. Load types (`LoadMode`) are weight, added load (bodyweight
+Each plan exercise has *Exercise options*, a form sheet: the progression
+model as checked choices, the chosen model's steppers (rep range, total,
+back-off, and the increment shown in the user's unit, stored in kg), load type
+as a segmented control, and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
 lifts) and assisted. The entry column shows a positive number labelled
 `+kg`/`Assist`; storage keeps the existing convention (added load positive,
 assistance negative kg), so analytics are unchanged.
@@ -668,8 +668,9 @@ block's Week 1, or a repeated week's own log), the same listing of a lift
 listed twice, and offers a target with its reason; *Apply* writes it to
 pending rows only and *Keep today* records the choice. The suggestion
 is a raised rounded panel (`raisedDecoration`), the look of the workout's
-other prompts with actions such as the gestures hint: the target in bold,
-the reason in secondary ink, *Keep today* as a text button and *Apply* tonal. Timed lifts add
+other prompts with actions such as the gestures hint: a trend mark, *Suggested*
+in accent ink before the target, the reason on one quiet line, and *Keep
+today* (text) and *Apply* (tonal) at its right. Timed lifts add
 seconds, assisted lifts reduce assistance. A set without a rep range holds
 its own reps at both ends, so double progression then works like linear and
 the total-reps target defaults to the plan's own total. The plan editor lets
@@ -687,32 +688,33 @@ round says to rest. There is no countdown.
 
 ### Summary achievements
 
-`summaryAchievements` builds the summary's *Earned* ledger from the record
+`summaryAchievements` builds the summary's *Achievements* list from the record
 events (`StatisticsAnalyticsService.recordJudge`) plus a first unassisted set,
 round-number loads (`First +40 kg` for load added to bodyweight), a higher
 top load after five matching workouts when it is not already a new heaviest
 weight, more total reps at matching loads or the same work at lower effort
 (every set rated both times) than the plan's last workout, and split
 workout-count milestones.
-The header's heading button picks which one heads the share image, or none;
-without a choice the strongest leads, and with none the summary is as before.
+Achievements about the same set share one row: the strongest leads with the
+set beneath it and the others after it in accent ink, so a set is named
+once. When there are achievements, *Share* first opens a *Share workout*
+sheet to choose the headline of the share image, or none; without a choice
+the strongest leads, and with none the summary is as before.
 
 ### Block programs
 
 A block can carry a week-by-week program per plan, stored in
 `WorkoutPlan.blockPrograms[blockId]` (`BlockProgram`): per week a focus,
 working-set count, load against the block's start and target RPE. The block
-menu's *Program weeks* sheet lists the weeks as hairline-ruled rows, each
-`Week 3` with its program on one line in secondary ink (`Build · +5% · 4 sets ·
-RPE 8`, or *As planned* for a week that changes nothing) and a chevron. A row
-folds its week open in place (`Collapsible`), closing any other, so one
-week's controls are on screen at a time; the week shown on the workout (else
-the plan's active week, else Week 1) starts open. An open week has its Focus
-field with a *Deload* quick action, then *Load*, *Working sets* and *Target
-RPE*, each labelled on the left with its stepper in one right-aligned column.
-*Build, then deload the last week* above the weeks fills a common shape, and
-*Use for every plan in this split* and *Save program* stay pinned below them,
-in reach with the keyboard open. It saves for this plan or every plan in the
+menu's *Program weeks* sheet (`<block> program`) draws the block's shape as a
+row of week tiles, each a bar as tall as that week's load with the week number
+beneath, so build, peak and deload read at a glance; the chosen week's bar is
+in the accent fill. The week shown on the workout (else the plan's active
+week, else Week 1) starts chosen. Under the tiles sit the chosen week's
+*Focus* field and one settings group: *Deload week*, *Load*, *Sets* (quiet
+*Plan* while the plan's own count applies) and *RPE*. *Auto-fill* in the
+header builds the weeks up and deloads the last; *All plans in this split*
+sits at the end, and Cancel and Save stay pinned below, in reach with the keyboard open. It saves for this plan or every plan in the
 split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
 week's load to the source week's. Adjusted weights round to the exercise's
@@ -726,15 +728,16 @@ each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record
 `repeatOf` and start a chosen percentage heavier. *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it) as a ruled ledger, one section per week with no cards: the week and its
-focus, its program in secondary ink, then two rows named after the blocks,
-this block's over the compared one's, with sets and volume as tabular
-`figures` in columns that line up down the sheet. The change in volume sits
-under this block's name, worded with its direction (`−19% vs Hypertrophy`).
-One line counts the lifts with a higher estimated max (`5 of 5 lifts
-stronger`); only lifts that are unchanged, lower or skipped are listed
-beneath it, each with its status as a trailing word. A week not logged yet
-says *Not logged yet* over the compared block's row, if it has one. Each week
+it). A legend names the two blocks once (this block in the accent fill, the
+compared one in the muted wash), two readouts give the weeks logged and the
+volume change over the weeks both logged, and each week below is a pair of
+bars on one scale with its volume and sets in columns that line up down the
+sheet. The week's header carries its program in secondary ink and the volume
+change as a neutral pill (less volume in a strength block is not a failure).
+One quiet line counts the lifts with a higher estimated max (`5 of 5 lifts
+stronger`), and one more lists only those unchanged, lower or skipped. A week
+not logged has an empty bar and a dash, or *Not logged* when neither block
+has it. Each week
 is read aloud as one sentence. The latest log represents a week with more
 than one workout for a plan.
 

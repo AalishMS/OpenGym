@@ -1359,7 +1359,7 @@ class _Achievements extends StatelessWidget {
   const _Achievements({required this.achievements});
 
   /// Achievements about the same set share one row: the strongest leads and
-  /// the rest ride along as tags, so `Bench Press · 100 kg × 3` is said once.
+  /// the rest follow in accent ink, so `Bench Press · 100 kg × 3` is said once.
   List<List<SummaryAchievement>> get _groups {
     final byDetail = <String, List<SummaryAchievement>>{};
     for (final a in achievements) {
@@ -1399,20 +1399,16 @@ class _Achievements extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: accentMutedColor(context),
-                      shape: BoxShape.circle,
-                    ),
-                    child: SizedBox.square(
-                      dimension: 36,
-                      child: Icon(
-                        group.first.rank >= 60
-                            ? LucideIcons.trophy
-                            : LucideIcons.trendingUp,
-                        size: 16,
-                        color: accentOnMutedColor(context),
-                      ),
+                  // No ground of its own: the workout's block is the summary's
+                  // one ground.
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                    child: Icon(
+                      group.first.rank >= 60
+                          ? LucideIcons.trophy
+                          : LucideIcons.trendingUp,
+                      size: 20,
+                      color: accentColor(context),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
@@ -1435,14 +1431,15 @@ class _Achievements extends StatelessWidget {
                           ),
                         ),
                         if (group.length > 1) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            children: [
-                              for (final also in group.skip(1))
-                                _AchievementTag(also.title),
-                            ],
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            [
+                              for (final also in group.skip(1)) also.title,
+                            ].join(' · '),
+                            style: text.bodySmall?.copyWith(
+                              color: accentColor(context),
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
                       ],
@@ -1455,32 +1452,4 @@ class _Achievements extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Another achievement earned by the same set, as a small tonal tag.
-class _AchievementTag extends StatelessWidget {
-  final String label;
-
-  const _AchievementTag(this.label);
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: accentMutedColor(context),
-      borderRadius: AppRadius.pill,
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xxs,
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: accentOnMutedColor(context),
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    ),
-  );
 }
