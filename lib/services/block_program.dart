@@ -1,12 +1,16 @@
 import 'dart:math' as math;
 
 import '../models/exercise.dart';
+import '../models/exercise_template.dart';
+import '../models/set.dart' as gym;
 import '../models/training_block.dart';
 import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import '../utils/weight_units.dart';
 import 'exercise_catalog.dart';
+import 'load_mode.dart';
+import 'load_progression.dart';
 import 'statistics_analytics_service.dart';
 
 /// One week of a block's program. Every field is optional: what is left out
@@ -183,45 +187,86 @@ class BlockProgram {
 
 /// Applies a block's program to a workout built for a new week.
 abstract final class BlockProgramApplier {
+  /// How much heavier [week] is than [source] under [plan]'s programs: 1
+  /// when they are equally heavy or there is no source.
+  static double ratio({
+    required WorkoutPlan plan,
+    required TrainingWeek week,
+    TrainingWeek? source,
+  }) {
+    if (source == null) return 1;
+    return BlockProgram.of(plan, week.blockId).multiplier(week.number) /
+        BlockProgram.of(plan, source.blockId).multiplier(source.number);
+  }
+
   /// [session], just built for [week], with this week's program applied to
   /// its pending rows: loads scaled from the week it was copied from to this
   /// one, and the working sets set. [source] is the week the rows came from
-  /// (null when they came from the plan's targets). Assisted, bodyweight and
-  /// timed rows keep their values; performed rows are never touched.
+  /// (null when they came from the plan's targets). Assisted, bodyweight
+  /// (added load included) and timed rows keep their values; performed rows
+  /// are never touched.
+  ///
+  /// Loads round to the exercise's progression step, else the default step
+  /// for [unit]. So that rounding does not compound week after week, a row
+  /// still at the load the program gave it is worked out again from
+  /// [baseline], the block's first logged week ([baselineWeek]); a load the
+  /// lifter changed is scaled from what they lifted.
   static WorkoutSession apply(
     WorkoutSession session, {
     required WorkoutPlan plan,
     required TrainingWeek week,
     TrainingWeek? source,
+    WorkoutSession? baseline,
+    TrainingWeek? baselineWeek,
     String unit = kWeightUnitKg,
   }) {
     final program = BlockProgram.of(plan, week.blockId);
     final from = source == null ? null : BlockProgram.of(plan, source.blockId);
-    final ratio =
-        program.multiplier(week.number) /
-        (from == null || source == null ? 1 : from.multiplier(source.number));
+    final ratio = BlockProgramApplier.ratio(
+      plan: plan,
+      week: week,
+      source: source,
+    );
     final sets = program.week(week.number)?.sets;
     // A week that set its own count hands the next week back to the plan's.
     final sourceSets = source == null ? null : from?.week(source.number)?.sets;
     if ((ratio - 1).abs() < 0.0001 && sets == null && sourceSets == null) {
       return session;
     }
-    final templates = {
-      for (final t in plan.exercises)
-        ExerciseCatalog.identity(t.name, t.exerciseId): t.sets,
-    };
+    final templates = _byOccurrence(
+      plan.exercises,
+      (t) => (t.name, t.exerciseId),
+    );
+    final starts = baseline == null || baselineWeek == null || source == null
+        ? const <String, Exercise>{}
+        : _byOccurrence(baseline.exercises, (e) => (e.name, e.exerciseId));
+    // The source week and this one against the block's first week.
+    final startToSource = baselineWeek == null || source == null
+        ? null
+        : BlockProgramApplier.ratio(
+            plan: plan,
+            week: source,
+            source: baselineWeek,
+          );
+    final fromStart = startToSource == null
+        ? null
+        : (week: startToSource * ratio, source: startToSource);
+    final keys = _occurrenceKeys([
+      for (final e in session.exercises) (e.name, e.exerciseId),
+    ]);
     return session.copyWith(
       exercises: [
-        for (final e in session.exercises)
+        for (final (i, e) in session.exercises.indexed)
           _apply(
             e,
             unit: unit,
             ratio: ratio,
+            template: templates[keys[i]],
+            weekMultiplier: program.multiplier(week.number),
+            start: starts[keys[i]],
+            fromStart: fromStart,
             count:
-                sets ??
-                (sourceSets != null
-                    ? templates[ExerciseCatalog.identity(e.name, e.exerciseId)]
-                    : null),
+                sets ?? (sourceSets != null ? templates[keys[i]]?.sets : null),
           ),
       ],
     );
@@ -231,30 +276,94 @@ abstract final class BlockProgramApplier {
     Exercise e, {
     required double ratio,
     required String unit,
+    required double weekMultiplier,
+    ExerciseTemplate? template,
+    Exercise? start,
+    ({double week, double source})? fromStart,
     int? count,
   }) {
-    final timed = ExerciseCatalog.isTimed(e.name, e.exerciseId);
+    final mode = LoadMode.resolve(
+      name: e.name,
+      exerciseId: e.exerciseId,
+      stored: e.loadMode,
+      weights: [for (final s in e.sets) s.weight],
+    );
+    // Only plain loads scale: bodyweight with added load, assistance and
+    // holds stay as they are.
+    final scales =
+        mode == LoadMode.weight &&
+        !ExerciseCatalog.isTimed(e.name, e.exerciseId);
+    final step = template?.progression != null
+        ? ProgressionRule.fromMap(template!.progression).incrementKg
+        : ProgressionRule.defaultIncrement(unit);
+    double round(double kg) => step <= 0 ? kg : (kg / step).round() * step;
+    double scaled(int index, gym.Set s) {
+      // The block's first week, when this row still holds what the program
+      // made of it: scaling that again would compound the rounding.
+      final first = start == null || index >= start.sets.length
+          ? null
+          : start.sets[index];
+      if (fromStart != null &&
+          first != null &&
+          first.performed &&
+          first.weight > 0 &&
+          (round(first.weight * fromStart.source) - s.weight).abs() < 0.001) {
+        return round(first.weight * fromStart.week);
+      }
+      return round(s.weight * ratio);
+    }
+
     var rows = [
-      for (final s in e.sets)
-        s.performed || timed || s.weight <= 0 || (ratio - 1).abs() < 0.0001
+      for (final (i, s) in e.sets.indexed)
+        s.performed || !scales || s.weight <= 0 || (ratio - 1).abs() < 0.0001
             ? s
-            : s.copyWith(weight: _round(s.weight * ratio, unit)),
+            : s.copyWith(weight: scaled(i, s)),
     ];
     if (count != null && count > 0 && rows.isNotEmpty) {
       if (rows.length > count) {
         rows = rows.take(count).toList();
       } else {
         while (rows.length < count) {
-          rows.add(rows.last.copyWith(done: false, note: null));
+          // A set a short week left out comes back as the plan has it, at
+          // this week's load.
+          final target = template?.targetAt(rows.length);
+          rows.add(
+            target == null || (scales && target.weight <= 0)
+                ? rows.last.copyWith(done: false, note: null)
+                : gym.Set(
+                    reps: target.reps,
+                    weight: scales
+                        ? round(target.weight * weekMultiplier)
+                        : target.weight,
+                    rpe: target.rpe,
+                    done: false,
+                  ),
+          );
         }
       }
     }
     return e.copyWith(sets: rows);
   }
 
-  static double _round(double kg, String unit) {
-    final shown = kilogramsToUnit(kg, unit);
-    return unitToKilograms((shown * 2).round() / 2, unit);
+  /// Keys each repeat of an identity apart (`id#0`, `id#1`, …), as the
+  /// session initializer does, so a lift listed twice keeps each listing's
+  /// targets.
+  static List<String> _occurrenceKeys(List<(String, String?)> names) {
+    final seen = <String, int>{};
+    return [
+      for (final (name, id) in names)
+        switch (ExerciseCatalog.identity(name, id)) {
+          final key => '$key#${seen[key] = (seen[key] ?? -1) + 1}',
+        },
+    ];
+  }
+
+  static Map<String, T> _byOccurrence<T>(
+    List<T> items,
+    (String, String?) Function(T) name,
+  ) {
+    final keys = _occurrenceKeys([for (final item in items) name(item)]);
+    return {for (final (i, item) in items.indexed) keys[i]: item};
   }
 }
 

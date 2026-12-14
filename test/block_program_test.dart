@@ -3,13 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/block_program.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
+import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/utils/weight_units.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
 
 import 'support/test_fonts.dart';
@@ -248,6 +251,165 @@ void main() {
     expect(first.liftsBetter, (better: 1, compared: 1));
     expect(review[1].logged, isFalse);
     expect(review[2].program!.isDeload, isTrue);
+  });
+
+  group('scaled loads', () {
+    final climb = BlockProgram(
+      weeks: const [
+        WeekProgram(),
+        WeekProgram(loadPercent: 2.5),
+        WeekProgram(loadPercent: 5),
+      ],
+    );
+    WorkoutPlan planOf(ExerciseTemplate template, [BlockProgram? p]) =>
+        BlockProgram.store(
+          WorkoutPlan(
+            id: 'plan',
+            name: 'Push',
+            splitId: 's',
+            exercises: [template],
+          ),
+          'a',
+          p ?? climb,
+        );
+    final bench = ExerciseTemplate(
+      name: 'Bench Press',
+      exerciseId: 'builtin:bench-press',
+      sets: 1,
+    );
+    double scaled(
+      double kg, {
+      String unit = 'kg',
+      ExerciseTemplate? template,
+    }) => BlockProgramApplier.apply(
+      session([gym.Set(weight: kg, reps: 5, done: false)]),
+      plan: planOf(template ?? bench),
+      week: week('a', 2),
+      source: week('a', 1),
+      unit: unit,
+    ).exercises.single.sets.single.weight;
+
+    test('round to the load step, not to half a unit', () {
+      expect(
+        kilogramsToUnit(scaled(unitToKilograms(135, 'lb'), unit: 'lb'), 'lb'),
+        closeTo(140, 0.001),
+      );
+      expect(scaled(60), 62.5);
+      expect(scaled(22.5), 22.5, reason: 'no 23 kg dumbbell');
+      expect(
+        scaled(
+          60,
+          template: bench.copyWith(
+            progression: const ProgressionRule(
+              model: ProgressionModel.linear,
+              incrementKg: 1.25,
+            ).toMap(),
+          ),
+        ),
+        61.25,
+        reason: 'the exercise\'s own step',
+      );
+    });
+
+    test('a later week scales from the block\'s start, not last week', () {
+      final plan = planOf(bench);
+      final start = session(
+        [gym.Set(weight: unitToKilograms(135, 'lb'), reps: 5, done: true)],
+        weekId: 'a-w1',
+        completed: true,
+      );
+      WorkoutSession built(double lb) => session([
+        gym.Set(weight: unitToKilograms(lb, 'lb'), reps: 5, done: false),
+      ]);
+      double week3(double fromWeek2) => kilogramsToUnit(
+        BlockProgramApplier.apply(
+          built(fromWeek2),
+          plan: plan,
+          week: week('a', 3),
+          source: week('a', 2),
+          baseline: start,
+          baselineWeek: week('a', 1),
+          unit: 'lb',
+        ).exercises.single.sets.single.weight,
+        'lb',
+      );
+      // Week 2 was 135 × 1.025, rounded to 140. Week 3 is 135 × 1.05 =
+      // 141.75, so 140, where scaling 140 again would give 145.
+      expect(week3(140), closeTo(140, 0.001));
+      // A load the lifter changed is scaled from what they lifted.
+      expect(week3(145), closeTo(150, 0.001));
+    });
+
+    test('bodyweight lifts with added load keep their values', () {
+      final pullUps = ExerciseTemplate(
+        name: 'Pull-ups',
+        exerciseId: 'builtin:pull-ups',
+        sets: 1,
+      );
+      final applied = BlockProgramApplier.apply(
+        WorkoutSession(
+          id: 'draft',
+          date: DateTime(2026, 12, 1),
+          planName: 'Push',
+          planId: 'plan',
+          splitId: 's',
+          isCompleted: false,
+          exercises: [
+            Exercise(
+              name: 'Pull-ups',
+              exerciseId: 'builtin:pull-ups',
+              sets: [gym.Set(weight: 10, reps: 8, done: false)],
+            ),
+            Exercise(
+              name: 'Bench Press',
+              exerciseId: 'builtin:bench-press',
+              loadMode: 'added',
+              sets: [gym.Set(weight: 20, reps: 8, done: false)],
+            ),
+          ],
+        ),
+        plan: planOf(pullUps),
+        week: week('a', 2),
+        source: week('a', 1),
+      );
+      expect(applied.exercises.first.sets.single.weight, 10);
+      expect(applied.exercises.last.sets.single.weight, 20);
+    });
+
+    test('sets a deload cut come back from the plan\'s own targets', () {
+      final ramp = ExerciseTemplate(
+        name: 'Bench Press',
+        exerciseId: 'builtin:bench-press',
+        sets: 3,
+        setTargets: [
+          SetTemplate(reps: 1, weight: 120),
+          SetTemplate(reps: 3, weight: 110),
+          SetTemplate(reps: 5, weight: 100),
+        ],
+      );
+      final plan = planOf(
+        ramp,
+        BlockProgram(
+          weeks: const [
+            WeekProgram(),
+            WeekProgram(focus: 'Deload', sets: 2, loadPercent: -10),
+            WeekProgram(loadPercent: 2.5),
+          ],
+        ),
+      );
+      final after = BlockProgramApplier.apply(
+        session([
+          gym.Set(weight: 108, reps: 1, done: false),
+          gym.Set(weight: 99, reps: 3, done: false),
+        ]),
+        plan: plan,
+        week: week('a', 3),
+        source: week('a', 2),
+      ).exercises.single.sets;
+      expect(after, hasLength(3));
+      expect(after.last.reps, 5);
+      expect(after.last.weight, 102.5, reason: '100 kg × 1.025');
+    });
   });
 
   group('program weeks sheet', () {

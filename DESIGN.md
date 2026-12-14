@@ -674,10 +674,13 @@ RPE*, each labelled on the left with its stepper in one right-aligned column.
 in reach with the keyboard open. It saves for this plan or every plan in the
 split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
-week's load to the source week's. Adjusted weights round to half the chosen
-weight unit. Bodyweight, assisted and timed loads stay unchanged. The
-program also sets the working set count. A week after an override
-returns to the plan's count. Saved drafts and logs are never changed, and
+week's load to the source week's. Adjusted weights round to the exercise's
+progression step, else the default step (2.5 kg or 5 lb); a row still at the
+load the program gave it is worked out from the block's first logged week, so
+rounding does not build up week on week. Bodyweight (added load included),
+assisted and timed loads stay unchanged. The program also sets the working
+set count. A week after an override returns to the plan's count, the sets it
+left out coming back from the plan's own targets at this week's load. Saved drafts and logs are never changed, and
 each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record
 `repeatOf` and start a chosen percentage heavier. *Review block* compares
