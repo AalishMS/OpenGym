@@ -261,35 +261,38 @@ class SuggestionPanel extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.sm,
-              children: [
-                TextButton(
-                  onPressed: onKeep,
-                  style: TextButton.styleFrom(
-                    foregroundColor: textPrimaryColor(context),
-                    minimumSize: const Size(64, 40),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                  ),
-                  child: const Text('Keep today'),
-                ),
-                PressGive(
-                  child: ElevatedButton(
-                    onPressed: onApply,
-                    style: tonalButtonStyle(context).copyWith(
-                      minimumSize: const WidgetStatePropertyAll(Size(80, 40)),
-                      padding: const WidgetStatePropertyAll(
-                        EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                children: [
+                  TextButton(
+                    onPressed: onKeep,
+                    style: TextButton.styleFrom(
+                      foregroundColor: textPrimaryColor(context),
+                      minimumSize: const Size(64, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
                       ),
                     ),
-                    child: const Text('Apply'),
+                    child: const Text('Keep today'),
                   ),
-                ),
-              ],
+                  PressGive(
+                    child: ElevatedButton(
+                      onPressed: onApply,
+                      style: tonalButtonStyle(context).copyWith(
+                        minimumSize: const WidgetStatePropertyAll(Size(80, 40)),
+                        padding: const WidgetStatePropertyAll(
+                          EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                        ),
+                      ),
+                      child: const Text('Apply'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

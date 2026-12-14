@@ -1358,6 +1358,16 @@ class _Achievements extends StatelessWidget {
 
   const _Achievements({required this.achievements});
 
+  /// Achievements about the same set share one row: the strongest leads and
+  /// the rest ride along as tags, so `Bench Press · 100 kg × 3` is said once.
+  List<List<SummaryAchievement>> get _groups {
+    final byDetail = <String, List<SummaryAchievement>>{};
+    for (final a in achievements) {
+      (byDetail[a.detail] ??= []).add(a);
+    }
+    return byDetail.values.toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -1376,7 +1386,7 @@ class _Achievements extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        for (final (i, a) in achievements.indexed)
+        for (final (i, group) in _groups.indexed)
           Container(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             decoration: BoxDecoration(
@@ -1387,6 +1397,7 @@ class _Achievements extends StatelessWidget {
             ),
             child: MergeSemantics(
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -1396,7 +1407,7 @@ class _Achievements extends StatelessWidget {
                     child: SizedBox.square(
                       dimension: 36,
                       child: Icon(
-                        a.rank >= 60
+                        group.first.rank >= 60
                             ? LucideIcons.trophy
                             : LucideIcons.trendingUp,
                         size: 16,
@@ -1410,7 +1421,7 @@ class _Achievements extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          a.title,
+                          group.first.title,
                           style: text.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: textPrimaryColor(context),
@@ -1418,11 +1429,22 @@ class _Achievements extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.xxs),
                         Text(
-                          a.detail,
+                          group.first.detail,
                           style: text.bodySmall?.copyWith(
                             color: textSecondaryColor(context),
                           ),
                         ),
+                        if (group.length > 1) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Wrap(
+                            spacing: AppSpacing.xs,
+                            runSpacing: AppSpacing.xs,
+                            children: [
+                              for (final also in group.skip(1))
+                                _AchievementTag(also.title),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1433,4 +1455,32 @@ class _Achievements extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Another achievement earned by the same set, as a small tonal tag.
+class _AchievementTag extends StatelessWidget {
+  final String label;
+
+  const _AchievementTag(this.label);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: accentMutedColor(context),
+      borderRadius: AppRadius.pill,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xxs,
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: accentOnMutedColor(context),
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
 }

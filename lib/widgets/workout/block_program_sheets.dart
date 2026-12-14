@@ -363,12 +363,10 @@ class _WeekTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The deload reads from the bar's height; a second colour made it look
+    // like the week to watch.
     final Color bar =
-        selected
-            ? accentFillColor(context)
-            : week.isDeload
-            ? accentDimColor(context)
-            : accentMutedColor(context);
+        selected ? accentFillColor(context) : accentMutedColor(context);
     return Semantics(
       button: true,
       selected: selected,
