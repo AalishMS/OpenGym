@@ -814,6 +814,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 )
                                 .toList(),
                         planColor: plan.planColor,
+                        // Its own copy of each block's program.
+                        blockPrograms:
+                            WorkoutPlan.fromJson(plan.toJson()).blockPrograms,
                       );
                       final provider = context.read<WorkoutPlanProvider>();
                       // The dialog reports a failed save itself.

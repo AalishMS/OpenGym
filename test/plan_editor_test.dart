@@ -264,6 +264,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  Future<void> press(WidgetTester tester, Finder choice) async {
+    await tester.ensureVisible(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a fixed rep count prefills the plan\'s own total', (
+    tester,
+  ) async {
+    await pumpEditorWithProvider(tester, plan: WorkoutPlan(
+      id: 'fixed',
+      name: 'Legs',
+      exercises: [
+        ExerciseTemplate(
+          name: 'Squat',
+          sets: 3,
+          setTargets: [
+            for (var i = 0; i < 3; i++) SetTemplate(weight: 100, reps: 5),
+          ],
+        ),
+      ],
+    ));
+    await press(tester, find.bySemanticsLabel('Exercise options').first);
+    await press(tester, find.text('Total reps'));
+    final row = find.ancestor(
+      of: find.text('Target total reps'),
+      matching: find.byType(Row),
+    );
+    expect(
+      find.descendant(of: row.first, matching: find.text('15')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('guidance follows the set count', (tester) async {
+    await pumpEditorWithProvider(tester, plan: WorkoutPlan(
+      id: 'ranged',
+      name: 'Legs',
+      exercises: [
+        ExerciseTemplate(
+          name: 'Squat',
+          sets: 3,
+          prescription: '3 x 8-12',
+          effort: 'RIR 2',
+          progression: const {
+            'model': 'total',
+            'increment': 2.5,
+            'targetTotal': 36,
+            'backoffPercent': 10,
+          },
+          setTargets: [
+            for (var i = 0; i < 3; i++)
+              SetTemplate(weight: 60, reps: 8, repsMin: 8, repsMax: 12),
+          ],
+        ),
+      ],
+    ));
+    expect(find.textContaining('3 x 8-12 · RIR 2'), findsOneWidget);
+    await press(tester, find.bySemanticsLabel('Add set').first);
+    expect(find.textContaining('3 x 8-12'), findsNothing);
+    expect(find.textContaining('4 x 8–12 · RIR 2'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Hive.box<WorkoutPlan>(HiveService.plansBox).flush();
+    });
+    await tester.pumpAndSettle();
+    final saved = HiveService.getPlanById('ranged')!.exercises.single;
+    expect(saved.sets, 4);
+    expect(saved.prescription, isNot('3 x 8-12'));
+    expect(saved.guidanceLine, startsWith('4 x 8–12'));
+    expect(saved.targetAt(3)?.repsMax, 12);
+    expect(saved.progression?['targetTotal'], isNull);
+  });
+
   testWidgets('footer actions have effective 48 pixel hit regions', (
     tester,
   ) async {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -525,8 +527,11 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
           repsMin: rule.repsMin ?? range?.repsMin,
           repsMax: rule.repsMax ?? range?.repsMax,
           targetTotal: rule.targetTotal ??
-              (exercise.sets.isEmpty ? 1 : exercise.sets.length) *
-                  (rule.repsMax ?? range?.repsMax ?? 12),
+              LoadProgression.defaultTargetTotal(
+                plan: exercise.toTemplate().setTargets,
+                rowCount: exercise.sets.isEmpty ? 1 : exercise.sets.length,
+                repsMax: rule.repsMax,
+              ),
           incrementKg:
               exercise.progression == null
                   ? ProgressionRule.defaultIncrement(unit)
@@ -604,6 +609,7 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
           rpe: lastSet.rpe,
         ),
       );
+      _exercises[exerciseIndex].setCountChanged();
     });
   }
 
@@ -616,7 +622,10 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
       return;
     }
     _dismissStarterUndo();
-    setState(() => sets.removeAt(setIndex));
+    setState(() {
+      sets.removeAt(setIndex);
+      _exercises[exerciseIndex].setCountChanged();
+    });
   }
 
   void _onReorder(int oldIndex, int newIndex) {
@@ -1175,13 +1184,35 @@ class _EditorExercise {
     weights: [for (final set in sets) set.weight],
   );
 
+  /// The source's written prescription while it still describes these
+  /// sets. Once sets are added or removed it would state the old count, and
+  /// the guidance line is rebuilt from the sets' ranges instead.
+  String? get _prescription =>
+      source?.sets == sets.length ? source?.prescription : null;
+
+  /// The source's rep range for set [index]; a set added after its last
+  /// target takes the last one's.
+  SetTemplate? _rangeAt(int index) {
+    final targets = source?.setTargets;
+    if (targets == null || targets.isEmpty) return null;
+    return targets[math.min(index, targets.length - 1)];
+  }
+
+  /// A chosen total reps target counted the old sets: once the count
+  /// changes it is forgotten, and the rule works it out from the sets.
+  void setCountChanged() {
+    final rule = progression;
+    if (rule == null || !rule.containsKey('targetTotal')) return;
+    progression = {...rule}..remove('targetTotal');
+  }
+
   /// The card as a plan template, keeping its source's guidance.
   ExerciseTemplate toTemplate() => ExerciseTemplate(
     name: name,
     exerciseId: exerciseId,
     sets: sets.length,
     note: note,
-    prescription: source?.prescription,
+    prescription: _prescription,
     effort: source?.effort,
     rest: source?.rest,
     supersetGroup: supersetGroup,
@@ -1193,8 +1224,8 @@ class _EditorExercise {
           reps: set.reps,
           weight: set.weight,
           rpe: set.rpe,
-          repsMin: source?.targetAt(i)?.repsMin,
-          repsMax: source?.targetAt(i)?.repsMax,
+          repsMin: _rangeAt(i)?.repsMin,
+          repsMax: _rangeAt(i)?.repsMax,
         ),
     ],
   );
@@ -1202,7 +1233,9 @@ class _EditorExercise {
   /// Guidance as one line, from the source and the rule.
   String? get guidance {
     final parts = [
-      ?source?.copyWith(sets: sets.length).guidanceLine,
+      ?source
+          ?.copyWith(sets: sets.length, prescription: _prescription)
+          .guidanceLine,
       if (ProgressionRule.fromMap(progression).model != ProgressionModel.manual)
         ProgressionRule.fromMap(progression).model.label,
     ];
