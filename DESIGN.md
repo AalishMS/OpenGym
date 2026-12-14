@@ -577,10 +577,18 @@ Undo. Rows with `done == null` are logs from before this existed and count as
 performed. Live record marks judge `WorkoutToday.performedView`, where pending
 rows weigh nothing.
 
-Finish (from the screen or the timer notification) asks for confirmation. When rows are
-still pending, *Log N sets* keeps the performed rows, *Log all N* confirms
-every filled row. A workout with nothing performed or filled in is refused
-(*Nothing to log yet*), so no empty log is written. `WorkoutToday.finalize`
+Finish (from the screen or the timer notification) asks for confirmation. A
+lifter who ticked nothing, or ticked every filled-in row, gets the plain
+confirm (*Log workout?*, *Duration 42:10 · 13 sets.*, *Cancel* and *Log
+workout*), which logs every filled-in row. Only a mix asks which: *8 of 13
+sets are marked done. Sets you leave out stay planned for next time.* The
+filled default is *Log 8 sets*, the ticked rows only, because logging sets
+that were not done would corrupt records and statistics, while a missed set
+shows at once on the summary; *Log all 13* confirms every filled row first.
+Stacked on a narrow phone, the default is on top. An exercise moved to later
+that still has rows not done adds one line (*Left for later: …*). A workout
+with nothing performed or filled in is refused (*Nothing to log yet*), so no
+empty log is written. `WorkoutToday.finalize`
 moves every row not logged (empty rows, rows left pending, every row of an
 exercise skipped today) to `Exercise.unperformed`. Statistics, records and
 history read only `sets`; the next week restores omitted rows at their original indexes, all
@@ -597,7 +605,10 @@ alternative from the preset substitution map or earlier swaps in the split
 A swapped or skipped exercise says so in one quiet line under its name, like
 the guidance line (*Swapped in for Bench Press today*, *Skipped today, not
 logged*), with *Undo* in accent ink at its right; there is no ground behind
-it. A skipped exercise's name turns to secondary ink.
+it. A skipped exercise's name turns to secondary ink. The other changes offer
+Undo in a snackbar for five seconds; it is withdrawn when the workout is
+logged or the screen goes, and an Undo that arrives after the workout was
+logged or replaced changes nothing (`WorkoutController.undo`).
 `WorkoutToday.restore` undoes all of them on the source sessions before the
 next week is built, so the plan's lineup always comes back. Replace, Move and
 Delete stay permanent.

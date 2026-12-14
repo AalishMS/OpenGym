@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -69,21 +71,56 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     }
   }
 
+  /// The Undo on screen for a today-only change, until it times out or is
+  /// withdrawn.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undo;
+  ScaffoldMessengerState? _undoMessenger;
+
   void _undoable(String message, WorkoutSession before) {
     final after = workout.currentSession();
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    // The queue is cleared and the showing snackbar removed rather than
+    // hidden, so this Undo shows at once and stays the current snackbar:
+    // withdrawing it then hides it, not whatever came after.
+    final messenger =
+        ScaffoldMessenger.of(context)
+          ..clearSnackBars()
+          ..removeCurrentSnackBar();
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> undo;
+    undo = messenger.showSnackBar(
       SnackBar(
         content: Text(message),
+        // The messenger outlives this screen: an Undo that persisted would
+        // follow the lifter onto the summary and Home, still live.
+        persist: false,
+        duration: const Duration(seconds: 5),
         action: SnackBarAction(
           label: 'Undo',
+          textColor: accentColor(context),
           onPressed: () {
-            if (mounted) workout.undo(before, after: after);
+            // A withdrawn Undo stays tappable while it fades out.
+            if (!mounted || !identical(_undo, undo)) return;
+            workout.undo(before, after: after);
           },
         ),
       ),
     );
+    _undo = undo;
+    _undoMessenger = messenger;
+    undo.closed.then((_) {
+      if (identical(_undo, undo)) _undo = null;
+    });
+  }
+
+  /// Takes a today-only Undo off screen: the workout was logged or the
+  /// screen is going. Safe to call from `dispose`.
+  void withdrawDayUndo() {
+    final messenger = _undoMessenger;
+    if (_undo == null || messenger == null) return;
+    _undo = null;
+    // Not while the tree is locked for disposal.
+    scheduleMicrotask(() {
+      if (messenger.mounted) messenger.hideCurrentSnackBar();
+    });
   }
 
   String _name(int index) {
@@ -304,7 +341,13 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   }
 
   /// Finish's question. Null when the lifter cancels or there is nothing to
-  /// log; [FinishChoice.performedOnly] needs at least one set done.
+  /// log.
+  ///
+  /// A lifter who ticks nothing, or ticks every filled-in row, gets the plain
+  /// confirm and every filled-in row is logged. Only a mix asks which: the
+  /// ticked rows are the default, because logging sets that were not done
+  /// corrupts records and statistics, while a missed set shows at once on
+  /// the summary.
   Future<FinishChoice?> askFinish(String duration) async {
     final session = workout.currentSession();
     final counts = WorkoutToday.finishCounts(session);
@@ -318,61 +361,71 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     }
     final later = [
       for (final e in session.exercises)
-        if (!WorkoutToday.isSkipped(e) && WorkoutToday.isDeferred(e) &&
+        if (!WorkoutToday.isSkipped(e) &&
+            WorkoutToday.isDeferred(e) &&
             e.sets.any((s) => !s.performed && s.reps > 0))
           ExerciseCatalog.label(e.name, e.exerciseId),
     ];
     String sets(int n) => n == 1 ? '1 set' : '$n sets';
+    final all = counts.performed + counts.populatedPending;
+    final mixed = counts.performed > 0 && counts.populatedPending > 0;
+    final laterLine =
+        later.isEmpty ? null : 'Left for later: ${later.join(', ')}.';
     return showAppDialog<FinishChoice>(
       context: context,
-      builder:
-          (dialog) => AlertDialog(
-            scrollable: true,
-            title: const Text('Log workout?'),
-            content: Text(
-              [
-                'Duration $duration. ${sets(counts.performed)} marked done.',
-                if (counts.populatedPending > 0)
-                  '${sets(counts.populatedPending)} filled in but not marked '
-                      'done. Include them if you did them; otherwise they '
-                      'stay planned for next time and are not logged.',
-                if (later.isNotEmpty)
-                  'Still waiting from later: ${later.join(', ')}.',
-              ].join('\n\n'),
+      builder: (dialog) {
+        final primary = FilledButton.styleFrom(
+          backgroundColor: accentFillColor(dialog),
+          foregroundColor: onAccentColor(dialog),
+        );
+        return AlertDialog(
+          scrollable: true,
+          title: const Text('Log workout?'),
+          content: Text(
+            [
+              if (mixed)
+                '${counts.performed} of ${sets(all)} are marked done. Sets '
+                    'you leave out stay planned for next time.'
+              else
+                'Duration $duration · ${sets(all)}.',
+              ?laterLine,
+            ].join('\n\n'),
+          ),
+          // Stacked on a narrow phone or at large text, the default sits on
+          // top and Cancel at the bottom.
+          actionsOverflowDirection: VerticalDirection.up,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
             ),
-            actions: [
+            if (mixed) ...[
               TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('Cancel'),
+                key: const ValueKey('finish-log'),
+                onPressed:
+                    () => Navigator.pop(dialog, FinishChoice.confirmAll),
+                child: Text('Log all $all'),
               ),
-              if (counts.populatedPending > 0 && counts.performed > 0)
-                TextButton(
-                  key: const ValueKey('finish-performed-only'),
-                  onPressed:
-                      () => Navigator.pop(dialog, FinishChoice.performedOnly),
-                  child: Text('Log ${sets(counts.performed)}'),
-                ),
+              FilledButton(
+                key: const ValueKey('finish-performed-only'),
+                style: primary,
+                onPressed:
+                    () => Navigator.pop(dialog, FinishChoice.performedOnly),
+                child: Text('Log ${sets(counts.performed)}'),
+              ),
+            ] else
               FilledButton(
                 key: const ValueKey('finish-log'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: accentFillColor(dialog),
-                  foregroundColor: onAccentColor(dialog),
-                ),
+                style: primary,
+                // Nothing ticked logs every filled-in row; everything ticked
+                // logs the same rows either way.
                 onPressed:
-                    () => Navigator.pop(
-                      dialog,
-                      counts.populatedPending > 0
-                          ? FinishChoice.confirmAll
-                          : FinishChoice.performedOnly,
-                    ),
-                child: Text(
-                  counts.populatedPending > 0
-                      ? 'Log all ${counts.performed + counts.populatedPending}'
-                      : 'Log workout',
-                ),
+                    () => Navigator.pop(dialog, FinishChoice.confirmAll),
+                child: const Text('Log workout'),
               ),
-            ],
-          ),
+          ],
+        );
+      },
     );
   }
 }

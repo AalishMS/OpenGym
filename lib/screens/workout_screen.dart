@@ -175,6 +175,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   void dispose() {
+    // A today-only Undo would otherwise outlive the workout it changes.
+    withdrawDayUndo();
     _sessionProvider?.removeListener(_c.reloadFromSessions);
     _c
       ..removeListener(_onChanged)
@@ -303,6 +305,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         return;
       }
       _c.loggingConfirmed();
+      // Undo belongs to the draft; the log is not undone that way.
+      withdrawDayUndo();
       try {
         final result = await _c.complete(
           draft,
