@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/split.dart' as gym_split;
 import 'package:gymapp/models/workout_plan.dart';
+import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
+import 'package:gymapp/services/workout_today.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +22,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
+
+gym.Set pending(double weight, int reps) =>
+    gym.Set(weight: weight, reps: reps, done: false);
+gym.Set done(double weight, int reps) =>
+    gym.Set(weight: weight, reps: reps, done: true);
 
 /// Today-only changes and performed rows on the workout screen.
 void main() {
@@ -123,6 +132,45 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Squat'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  screenTest('a log shows a skipped exercise and what it left', (tester) async {
+    final week = await activeWeek(tester);
+    await tester.runAsync(
+      () => HiveService.putSessionRaw(
+        WorkoutSession(
+          id: 'log',
+          splitId: 's',
+          planId: 'p',
+          planName: 'Push',
+          trainingWeekId: week,
+          date: now,
+          isCompleted: true,
+          durationSeconds: 60,
+          exercises: [
+            // Logged before logs dropped the skip, then given a set.
+            Exercise(
+              name: 'Squat',
+              sets: [gym.Set(weight: 80, reps: 5)],
+              unperformed: [pending(70, 5)],
+              adjustments: {TodayAdjustments.skipped: true},
+            ),
+            Exercise(
+              name: 'Lunge',
+              sets: const [],
+              unperformed: [pending(20, 10), pending(20, 10)],
+            ),
+          ],
+        ),
+      ),
+    );
+    await open(tester);
+    expect(find.byKey(const ValueKey('set_entry_row_0')), findsOneWidget);
+    expect(
+      find.text('Not logged. 2 sets stay planned for next time.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

@@ -1083,7 +1083,8 @@ class WorkoutController extends ChangeNotifier {
     final e = session.exercises[index];
     final live = !session.isCompleted;
     final template = templateFor(session, index);
-    final skipped = WorkoutToday.isSkipped(e);
+    // A log may still carry a skip from before logs dropped them.
+    final skipped = live && WorkoutToday.isSkipped(e);
     final mode = LoadMode.resolve(
       name: e.name,
       exerciseId: e.exerciseId,

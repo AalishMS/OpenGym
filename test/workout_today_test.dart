@@ -698,6 +698,36 @@ void main() {
       expect(extra.exercises[1].sets, hasLength(3));
     });
 
+    test('a log keeps only what next week needs', () {
+      final session = draft([
+        bench(
+          [pending(80, 5), pending(80, 5), pending(80, 5)],
+          adjustments: {
+            TodayAdjustments.skipped: true,
+            TodayAdjustments.progression: 'kept',
+          },
+        ),
+        press([done(40, 8), done(40, 8)]).copyWith(
+          supersetGroup: 'A',
+          adjustments: {
+            TodayAdjustments.unlinked: true,
+            TodayAdjustments.progression: 'applied',
+            TodayAdjustments.deferredFrom: 0,
+          },
+        ),
+      ]);
+      final log = logged(session);
+      expect(log.exercises[0].adjustments, isNull);
+      expect(log.exercises[1].adjustments, {TodayAdjustments.deferredFrom: 0});
+      final next = nextWeek(log);
+      expect(next.exercises.map((e) => e.name), [
+        'Overhead Press',
+        'Bench Press',
+      ]);
+      expect(next.exercises[1].sets, hasLength(3));
+      expect(next.exercises.every((e) => e.adjustments == null), isTrue);
+    });
+
     test('replacing a swapped-in exercise still gives the original back', () {
       final swapped = WorkoutSessionEdits.deferToEnd(
         WorkoutSessionEdits.swapForToday(

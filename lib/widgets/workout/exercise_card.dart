@@ -192,6 +192,7 @@ class ExerciseCard extends StatelessWidget {
     // Skip and Swap would set the sets marked done aside: leaving the other
     // rows unticked finishes the exercise instead.
     final anyDone = live && WorkoutToday.hasPerformed(exercise);
+    final leftOver = live ? 0 : exercise.unperformed?.length ?? 0;
     final title = Semantics(
       header: true,
       // Its own node: without it the set table's words merge into the name.
@@ -425,7 +426,9 @@ class ExerciseCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Text(
-                'No sets added yet',
+                leftOver > 0
+                    ? 'Not logged. ${leftOver == 1 ? '1 set stays' : '$leftOver sets stay'} planned for next time.'
+                    : 'No sets added yet',
                 style: TextStyle(color: textSecondaryColor(context)),
               ),
             )

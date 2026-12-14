@@ -201,11 +201,12 @@ abstract final class WorkoutToday {
     return FinishCounts(performed, pending);
   }
 
-  /// The draft as it is logged. Performed rows stay; pending rows with
-  /// values are confirmed when [confirmRemaining], and otherwise (with empty
-  /// rows and every row of a skipped exercise) move to
-  /// `Exercise.unperformed`, which no statistic reads but the next workout
-  /// starts from.
+  /// The draft as it is logged. Performed rows stay, even in a skipped
+  /// exercise; pending rows with values are confirmed when
+  /// [confirmRemaining], and otherwise (with empty rows and the pending rows
+  /// of a skipped exercise) move to `Exercise.unperformed`, which no
+  /// statistic reads but the next workout starts from. Of today's changes
+  /// the log keeps only what the next workout needs to undo them.
   static WorkoutSession finalize(
     WorkoutSession session, {
     required bool confirmRemaining,
@@ -229,9 +230,29 @@ abstract final class WorkoutToday {
         left.add(skipped ? set.copyWith(done: false) : set);
       }
     }
-    final logged = e.copyWith(sets: kept, unperformed: left.isEmpty ? null : left);
+    final logged = e.copyWith(
+      sets: kept,
+      unperformed: left.isEmpty ? null : left,
+      adjustments: _forNextTime(e.adjustments),
+    );
     if (omitted.isEmpty || omitted.first >= kept.length) return logged;
     return adjust(logged, TodayAdjustments.omittedRows, omitted);
+  }
+
+  /// The adjustments a log keeps: a swap and a move for later, which the
+  /// next workout undoes, and where left-out rows sat. A skip, a broken
+  /// superset and the answer to the suggestion were for today only.
+  static Map<String, dynamic>? _forNextTime(Map<String, dynamic>? adjustments) {
+    if (adjustments == null) return null;
+    final kept = {
+      for (final key in const [
+        TodayAdjustments.swappedFrom,
+        TodayAdjustments.deferredFrom,
+        TodayAdjustments.omittedRows,
+      ])
+        if (adjustments.containsKey(key)) key: adjustments[key],
+    };
+    return kept.isEmpty ? null : kept;
   }
 
   /// [e], a logged exercise, with [set] added. When the log left rows for
