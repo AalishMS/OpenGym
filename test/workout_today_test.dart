@@ -544,6 +544,18 @@ void main() {
       exerciseId: 'builtin:overhead-press',
       sets: sets,
     );
+    WorkoutSession logged(WorkoutSession session) =>
+        WorkoutToday.finalize(session, confirmRemaining: false).copyWith(
+          isCompleted: true,
+          planExerciseIds: ['builtin:bench-press', 'builtin:overhead-press'],
+        );
+    WorkoutSession nextWeek(WorkoutSession log) =>
+        WorkoutSessionInitializer.initialize(
+          plan: plan,
+          week: week2,
+          previousSession: log,
+          lastSession: log,
+        );
 
     test('swap for today leaves an exercise with sets done as it is', () {
       final session = draft([
@@ -649,6 +661,41 @@ void main() {
         ],
         [(0.0, 0, false), (0.0, 0, false)],
       );
+    });
+
+    test('a set added to a log takes one left for next time', () {
+      final log = logged(
+        draft([
+          bench([done(80, 5), done(80, 5), pending(80, 5)]),
+          press([done(40, 8), done(40, 8)]),
+        ]),
+      );
+      final added = WorkoutSessionEdits.addSet(log, 0, lastLogged: () => null);
+      expect(added.exercises.first.sets, hasLength(3));
+      expect(added.exercises.first.unperformed, isNull);
+      expect(nextWeek(added).exercises.first.sets, hasLength(3));
+    });
+
+    test('a set added to a log keeps the left-out rows in place', () {
+      final log = logged(
+        draft([
+          bench([done(80, 5), pending(70, 5), done(60, 8)]),
+          press([done(40, 8), pending(40, 8)]),
+        ]),
+      );
+      final added = WorkoutSessionEdits.addSet(log, 1, lastLogged: () => null);
+      expect(added.exercises[1].sets, hasLength(2));
+      expect(added.exercises[1].unperformed, isNull);
+      final next = nextWeek(added);
+      expect(next.exercises[0].sets.map((s) => s.weight), [80, 70, 60]);
+      expect(next.exercises[1].sets, hasLength(2));
+      // A row added to a log with nothing left over is extra work.
+      final extra = WorkoutSessionEdits.addSet(
+        added,
+        1,
+        lastLogged: () => null,
+      );
+      expect(extra.exercises[1].sets, hasLength(3));
     });
 
     test('replacing a swapped-in exercise still gives the original back', () {

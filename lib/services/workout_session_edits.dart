@@ -134,7 +134,9 @@ abstract final class WorkoutSessionEdits {
 
   /// Adds a set to the exercise at [index], copying its last set's weight,
   /// reps and RPE. An exercise with no sets starts from [lastLogged], the
-  /// movement's last set logged in this plan before, or 8 reps at 0.
+  /// movement's last set logged in this plan before, or 8 reps at 0. On a
+  /// log that left rows for next time, the set is the first of them, done
+  /// late (see [WorkoutToday.withLoggedSet]).
   static WorkoutSession addSet(
     WorkoutSession session,
     int index, {
@@ -146,8 +148,11 @@ abstract final class WorkoutSessionEdits {
     // A row added to a draft is pending until confirmed; one added to a log
     // is a set that was performed.
     final bool? done = session.isCompleted ? null : false;
+    final left = session.isCompleted ? exercise.unperformed?.firstOrNull : null;
     final gym.Set newSet;
-    if (exercise.sets.isNotEmpty) {
+    if (left != null && left.reps > 0) {
+      newSet = gym.Set(reps: left.reps, weight: left.weight, rpe: left.rpe);
+    } else if (exercise.sets.isNotEmpty) {
       final last = exercise.sets.last;
       newSet = gym.Set(
         reps: last.reps,
@@ -161,6 +166,13 @@ abstract final class WorkoutSessionEdits {
         reps: planSet?.reps ?? 8,
         weight: planSet?.weight ?? 0,
         done: done,
+      );
+    }
+    if (session.isCompleted) {
+      return _withExercise(
+        session,
+        index,
+        WorkoutToday.withLoggedSet(exercise, newSet),
       );
     }
     return _withSets(session, index, [...exercise.sets, newSet]);

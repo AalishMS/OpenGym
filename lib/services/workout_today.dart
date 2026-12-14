@@ -234,6 +234,37 @@ abstract final class WorkoutToday {
     return adjust(logged, TodayAdjustments.omittedRows, omitted);
   }
 
+  /// [e], a logged exercise, with [set] added. When the log left rows for
+  /// next time, the set added is the first of them done late: it leaves
+  /// `unperformed`, so the next workout still has the plan's count.
+  static Exercise withLoggedSet(Exercise e, gym.Set set) {
+    final sets = [...e.sets, set];
+    final left = e.unperformed;
+    if (left == null || left.isEmpty) return e.copyWith(sets: sets);
+    final rest = left.sublist(1);
+    final omitted = omittedRowsOf(e);
+    return adjust(
+      e.copyWith(sets: sets, unperformed: rest.isEmpty ? null : rest),
+      TodayAdjustments.omittedRows,
+      omitted.length > 1 ? omitted.sublist(1) : null,
+    );
+  }
+
+  /// Where the rows a log left out sat among its rows, when it saved them.
+  /// Empty when they all came after the logged ones.
+  static List<int> omittedRowsOf(Exercise e) {
+    final indexes = e.adjustments?[TodayAdjustments.omittedRows];
+    if (indexes is! List || indexes.length != (e.unperformed?.length ?? 0)) {
+      return const [];
+    }
+    final rows = <int>[];
+    for (final i in indexes) {
+      if (i is! int) return const [];
+      rows.add(i);
+    }
+    return rows;
+  }
+
   /// Whether [a] and [b] have the same exercises and rows.
   static bool sameRows(WorkoutSession a, WorkoutSession b) =>
       a.exercises.length == b.exercises.length &&
