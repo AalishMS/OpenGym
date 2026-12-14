@@ -1081,7 +1081,9 @@ class WorkoutController extends ChangeNotifier {
     SetPointer? next,
   }) {
     final e = session.exercises[index];
-    final live = !session.isCompleted;
+    // Rows are confirmed only in a workout that can be logged now: a week
+    // that cannot start has no ticks to save into a draft never finished.
+    final live = !session.isCompleted && canUseTimer(session);
     final template = templateFor(session, index);
     // A log may still carry a skip from before logs dropped them.
     final skipped = live && WorkoutToday.isSkipped(e);

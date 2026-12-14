@@ -192,6 +192,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  screenTest('a week that cannot start has no ticks', (tester) async {
+    await activeWeek(tester);
+    await tester.runAsync(
+      () => TrainingBlockRepository(
+        ownerId: () => null,
+      ).createBlock(splitId: 's', name: 'Next', weekCount: 2),
+    );
+    await open(tester);
+    expect(find.byKey(const ValueKey('set-done-0')), findsOneWidget);
+
+    await tester.tap(find.text('Block 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Next'));
+    await pumpWithStorage(tester);
+    expect(find.text('Next · Week 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-done-0')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   screenTest('a log shows a skipped exercise and what it left', (tester) async {
     final week = await activeWeek(tester);
     await tester.runAsync(

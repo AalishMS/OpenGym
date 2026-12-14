@@ -26,7 +26,8 @@ class ExerciseDay {
   final ProgressionSuggestion? suggestion;
   final LoadMode loadMode;
 
-  /// Rows can be confirmed: a draft, not a log.
+  /// Rows can be confirmed: a draft that can be logged now, not a log or a
+  /// week that cannot start.
   final bool live;
   final bool skipped;
   final bool deferred;
