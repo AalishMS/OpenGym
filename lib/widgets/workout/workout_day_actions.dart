@@ -288,107 +288,125 @@ const ({String name, String exerciseId}) kSearchAllExercises = (
   exerciseId: '',
 );
 
-/// The swap-for-today sheet: the usual alternatives, then a search over the
-/// whole library, which returns [kSearchAllExercises].
+/// The swap-for-today sheet: the usual alternatives as a ledger, then a
+/// search over the whole library, which returns [kSearchAllExercises].
 Future<({String name, String exerciseId})?> showSwapTodaySheet(
   BuildContext context, {
   required String name,
   required List<({String name, String exerciseId})> options,
 }) => showFormSheet<({String name, String exerciseId})>(
   context,
-  (sheet) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SheetHeader(
-            title: 'Swap for today',
-            description: '$name returns next time.',
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          if (options.isNotEmpty) ...[
-            SettingGroup(
-              children: [
-                for (final option in options)
-                  _SheetRow(
-                    label: option.name,
-                    icon: LucideIcons.chevronRight,
-                    onTap: () => Navigator.pop(sheet, option),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          SettingGroup(
-            children: [
-              _SheetRow(
-                label: 'Search all exercises',
-                icon: LucideIcons.search,
-                leading: true,
-                onTap: () => Navigator.pop(sheet, kSearchAllExercises),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      ),
+  (sheet) => _ListSheet(
+    header: SheetHeader(
+      title: 'Swap for today',
+      description: '$name returns next time.',
     ),
-  ),
-);
-
-/// A tappable row of a [SettingGroup] with an icon, at the right for a
-/// destination and at the left for an action.
-class _SheetRow extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool leading;
-  final VoidCallback onTap;
-
-  const _SheetRow({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-    this.leading = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final glyph = Icon(
-      icon,
-      size: 20,
-      color: leading ? textPrimaryColor(context) : textSecondaryColor(context),
-    );
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadius.card,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              if (leading) ...[glyph, const SizedBox(width: AppSpacing.md)],
-              Expanded(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: textPrimaryColor(context),
-                  ),
-                ),
+    children: [
+      if (options.isNotEmpty) ...[
+        SettingGroup(
+          children: [
+            for (final option in options)
+              _SwapRow(
+                label: option.name,
+                onTap: () => Navigator.pop(sheet, option),
               ),
-              if (!leading) glyph,
-            ],
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+      // The search meets the gutter, as Home's New plan does; the button's
+      // own inset reaches into the margin instead.
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Transform.translate(
+          offset: Offset(
+            Directionality.of(sheet) == TextDirection.rtl
+                ? AppSpacing.md
+                : -AppSpacing.md,
+            0,
+          ),
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: accentColor(sheet),
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+            ),
+            icon: const Icon(LucideIcons.search, size: 18),
+            label: const Text('Search all exercises'),
+            onPressed: () => Navigator.pop(sheet, kSearchAllExercises),
           ),
         ),
       ),
-    );
-  }
+    ],
+  ),
+);
+
+/// A sheet that answers with a tap: its header over a short ledger.
+class _ListSheet extends StatelessWidget {
+  final Widget header;
+  final List<Widget> children;
+
+  const _ListSheet({required this.header, required this.children});
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        kSheetGutter,
+        0,
+        kSheetGutter,
+        AppSpacing.lg,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [header, const SizedBox(height: AppSpacing.lg), ...children],
+      ),
+    ),
+  );
+}
+
+/// An alternative in the swap ledger, the swap glyph before its name.
+class _SwapRow extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _SwapRow({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: AppRadius.card,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Row(
+          children: [
+            Icon(
+              LucideIcons.arrowLeftRight,
+              size: 18,
+              color: textSecondaryColor(context),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: textPrimaryColor(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The load type chooser: tapping a row answers at once.
@@ -398,34 +416,25 @@ Future<LoadMode?> showLoadTypeSheet(
   required LoadMode current,
 }) => showFormSheet<LoadMode>(
   context,
-  (sheet) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
+  (sheet) => _ListSheet(
+    header: SheetHeader(title: 'Load type', description: name),
+    children: [
+      SettingGroup(
         children: [
-          SheetHeader(title: 'Load type', description: name),
-          const SizedBox(height: AppSpacing.xl),
-          SettingGroup(
-            children: [
-              for (final mode in LoadMode.values)
-                ChoiceRow(
-                  title: mode.label,
-                  detail: switch (mode) {
-                    LoadMode.weight => null,
-                    LoadMode.added => '0 is bodyweight',
-                    LoadMode.assisted => 'Enter the help',
-                  },
-                  selected: mode == current,
-                  onTap: () => Navigator.pop(sheet, mode),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
+          for (final mode in LoadMode.values)
+            ChoiceRow(
+              title: mode.label,
+              detail: switch (mode) {
+                LoadMode.weight => null,
+                LoadMode.added => '0 is bodyweight',
+                LoadMode.assisted => 'Enter the help',
+              },
+              selected: mode == current,
+              onTap: () => Navigator.pop(sheet, mode),
+            ),
         ],
       ),
-    ),
+    ],
   ),
 );
 

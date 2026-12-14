@@ -37,6 +37,64 @@ void main() {
             ),
       );
     });
+    for (final figure in ['repsMax', 'step']) {
+      testWidgets('plan options tunes $figure ($mode)', (tester) async {
+        await previewSurface(
+          tester,
+          name: 'options_tune_$figure',
+          brightness: brightness,
+          open:
+              (context) => showPlanExerciseOptions(
+                context,
+                exerciseName: 'Incline Dumbbell Press',
+                initial: const PlanExerciseOptions(
+                  rule: ProgressionRule(
+                    model: ProgressionModel.doubleProgression,
+                    repsMin: 8,
+                    repsMax: 12,
+                  ),
+                  loadMode: LoadMode.added,
+                  pairedWithNext: true,
+                ),
+                canPair: true,
+                timed: false,
+                unit: figure == 'step' ? 'lbs' : 'kg',
+              ),
+          interact: () async {
+            await tester.tap(find.byKey(ValueKey('exercise-option-$figure')));
+            await tester.pump();
+            await tester.tap(
+              find.bySemanticsLabel(
+                figure == 'step' ? 'Bigger step' : 'More maximum reps',
+              ),
+            );
+          },
+        );
+      });
+    }
+    testWidgets('plan options model menu ($mode)', (tester) async {
+      await previewSurface(
+        tester,
+        name: 'options_menu',
+        brightness: brightness,
+        open:
+            (context) => showPlanExerciseOptions(
+              context,
+              exerciseName: 'Incline Dumbbell Press',
+              initial: const PlanExerciseOptions(
+                rule: ProgressionRule(model: ProgressionModel.topSet),
+                loadMode: LoadMode.weight,
+                pairedWithNext: false,
+              ),
+              canPair: true,
+              timed: false,
+              unit: 'kg',
+            ),
+        interact: () async {
+          await tester.tap(find.byKey(const ValueKey('progression-model')));
+        },
+      );
+    });
     testWidgets('plan options, timed ($mode)', (tester) async {
       await previewSurface(
         tester,
@@ -191,6 +249,23 @@ void main() {
     expect(find.text('Less help'), findsOneWidget);
     expect(find.text('Enter the help'), findsOneWidget);
     expect(find.text('Superset with next'), findsNothing);
+    // The model's dropdown is one control a screen reader can open.
+    final semantics = tester.ensureSemantics();
+    tester.semantics.tap(find.semantics.byLabel(RegExp('^Progression')));
+    await tester.pumpAndSettle();
+    expect(find.text('Repeat last time'), findsOneWidget);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    // A figure opens its tuner in place of the actions, and back closes it.
+    await tester.tap(find.bySemanticsLabel('Back-off, 10%'));
+    await tester.pumpAndSettle();
+    expect(find.text('+1%'), findsOneWidget);
+    expect(find.text('Done'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('+1%'), findsNothing);
+    expect(find.text('Done'), findsOneWidget);
+    semantics.dispose();
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(result?.loadMode, LoadMode.assisted);

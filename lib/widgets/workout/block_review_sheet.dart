@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -11,10 +13,11 @@ import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
 import '../motion/app_modals.dart';
 import '../sheet_kit.dart';
-import 'block_program_sheets.dart' show programSummary;
+import '../statistics/trend_line.dart' show niceAxisCeiling;
 
-/// The block review: each week of the plan in [block], its program and what
-/// was logged, beside the equivalent week of [compared].
+/// The block review: each week of the plan in [block], what was logged,
+/// beside the equivalent week of [compared]. A chart of volume by week on top,
+/// then one ledger row per week, the way History lists workouts.
 Future<void> showBlockReview(
   BuildContext context, {
   required TrainingBlock block,
@@ -27,185 +30,235 @@ Future<void> showBlockReview(
   useSafeArea: true,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (sheet) {
-    var scale = 0.0;
-    for (final week in weeks) {
-      scale = [
-        scale,
-        week.volume,
-        week.equivalent?.volume ?? 0,
-      ].reduce((a, b) => a > b ? a : b);
-    }
-    final comparable = [
-      for (final week in weeks)
-        if (week.logged && (week.equivalent?.logged ?? false)) week,
-    ];
-    final now = comparable.fold<double>(0, (sum, w) => sum + w.volume);
-    final then = comparable.fold<double>(
+  builder: (sheet) => ListView(
+    shrinkWrap: true,
+    padding: const EdgeInsets.fromLTRB(
+      kSheetGutter,
       0,
-      (sum, w) => sum + w.equivalent!.volume,
-    );
-    final change = compared != null && then > 0
-        ? (now - then) / then * 100
-        : null;
-    return ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(
-        kSheetGutter,
-        0,
-        kSheetGutter,
-        AppSpacing.xl,
+      kSheetGutter,
+      AppSpacing.xl,
+    ),
+    children: [
+      SheetHeader(
+        title: '${block.name} review',
+        description: compared == null
+            ? planName
+            : '$planName against ${compared.name}',
       ),
-      children: [
-        SheetHeader(
-          title: '${block.name} review',
-          description: compared == null
-              ? planName
-              : '$planName · vs ${compared.name}',
+      const SizedBox(height: AppSpacing.lg),
+      _VolumeChart(
+        weeks: weeks,
+        blockName: block.name,
+        comparedName: compared?.name,
+        unit: unit,
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      for (final (i, week) in weeks.indexed)
+        _ReviewWeekSection(
+          key: ValueKey('review-week-${week.number}'),
+          week: week,
+          blockName: block.name,
+          comparedName: compared?.name ?? 'Before',
+          unit: unit,
+          ruled: i > 0,
         ),
-        if (compared != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          _Legend(blockName: block.name, comparedName: compared.name),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        _Summary(
-          logged: weeks.where((w) => w.logged).length,
-          total: weeks.length,
-          change: change,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        for (final week in weeks)
-          _ReviewWeekSection(
-            key: ValueKey('review-week-${week.number}'),
-            week: week,
-            blockName: block.name,
-            comparedName: compared?.name ?? 'Before',
-            unit: unit,
-            scale: scale,
-          ),
-      ],
-    );
-  },
+    ],
+  ),
 );
 
+String _sets(int sets) => '$sets ${sets == 1 ? 'set' : 'sets'}';
+
 String _signed(double change) =>
-    '${change >= 0 ? '+' : '\u2212'}${formatAnalyticsNumber(change.abs())}%';
+    formatSignedChange(change, (v) => '${formatAnalyticsNumber(v)}%');
 
-/// Which colour is which block, said once for every week below.
-class _Legend extends StatelessWidget {
+/// The compared block's bar, behind this block's: the quieter accent step.
+Color _ghostColor(BuildContext context) => accentMutedColor(context);
+
+/// Volume by week on one scale, drawn the way Stats draws weekly training:
+/// a round top guide with its value, a baseline and week numbers under it.
+/// Each week of the compared block is a wide quiet bar, and this block's week
+/// a narrower solid bar standing in it, so a shortfall reads as the gap.
+class _VolumeChart extends StatelessWidget {
+  final List<ReviewWeek> weeks;
   final String blockName;
-  final String comparedName;
+  final String? comparedName;
+  final String unit;
 
-  const _Legend({required this.blockName, required this.comparedName});
+  const _VolumeChart({
+    required this.weeks,
+    required this.blockName,
+    required this.comparedName,
+    required this.unit,
+  });
 
-  Widget _entry(BuildContext context, Color color, String name) {
-    return Flexible(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  static const double _plotHeight = 128;
+
+  /// The compared block's bar and, with one, this block's inside it; alone,
+  /// this block's bar is as wide as Stats' weekly bars.
+  static const double _ghostWidth = 30;
+  static const double _barWidth = 16;
+  static const double _soloWidth = 26;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final quiet = textSecondaryColor(context);
+    final compare = comparedName != null;
+    var peak = 0.0;
+    for (final week in weeks) {
+      if (week.logged) peak = math.max(peak, week.volume);
+      if (week.equivalent case final before? when before.logged && compare) {
+        peak = math.max(peak, before.volume);
+      }
+    }
+    // The top guide is a round figure in the unit it is read in, as in Stats.
+    final ratio = displayWeight(1, unit);
+    final maximum = niceAxisCeiling(math.max(1.0, peak * 1.05) * ratio) / ratio;
+    final labelHeight = scaler.scale(32);
+    double height(double volume) => math.max(3, volume / maximum * _plotHeight);
+    Widget bar(double width, double height, Color color) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(color: color, borderRadius: AppRadius.barCap),
+    );
+    final label = AppTypography.figures(
+      fontSize: AppFontSize.labelSmall,
+      color: quiet,
+    );
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: compare
+          ? 'Volume by week, $blockName against $comparedName'
+          : 'Volume by week',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 16,
-            height: 6,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: AppRadius.pill,
-            ),
+          Text(
+            formatVolumeLoad(maximum, unit),
+            textAlign: TextAlign.end,
+            style: label,
           ),
-          const SizedBox(width: AppSpacing.xs),
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: textSecondaryColor(context)),
-            ),
+          const SizedBox(height: AppSpacing.xs),
+          Stack(
+            children: [
+              Positioned.fill(
+                bottom: labelHeight,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (var i = 0; i < 3; i++)
+                      Container(height: 1, color: hairlineColor(context)),
+                  ],
+                ),
+              ),
+              // Every bar grows in once, together, as the sheet arrives.
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: AppMotion.of(context, AppMotion.long),
+                curve: AppMotion.curve,
+                builder: (context, grown, _) => Row(
+                  children: [
+                    for (final week in weeks)
+                      Expanded(
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: _plotHeight,
+                              child: Stack(
+                                alignment: Alignment.bottomCenter,
+                                children: [
+                                  if (week.equivalent case final before?
+                                      when compare && before.logged)
+                                    bar(
+                                      _ghostWidth,
+                                      height(before.volume) * grown,
+                                      _ghostColor(context),
+                                    ),
+                                  if (week.logged)
+                                    bar(
+                                      compare ? _barWidth : _soloWidth,
+                                      height(week.volume) * grown,
+                                      accentFillColor(context),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            SizedBox(
+                              height: labelHeight,
+                              child: Center(
+                                child: Text(
+                                  '${week.number}',
+                                  style: label.copyWith(
+                                    fontWeight: week.logged
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                    color: week.logged
+                                        ? textPrimaryColor(context)
+                                        : quiet,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          if (compare) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.lg,
+              runSpacing: AppSpacing.sm,
+              children: [
+                _legendItem(context, accentFillColor(context), blockName),
+                _legendItem(context, _ghostColor(context), comparedName!),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Row(
+  /// A key in the Stats heatmap's manner: a small square and its name.
+  Widget _legendItem(BuildContext context, Color color, String name) => Row(
+    mainAxisSize: MainAxisSize.min,
     children: [
-      _entry(context, accentFillColor(context), blockName),
-      const SizedBox(width: AppSpacing.lg),
-      _entry(context, accentMutedColor(context), comparedName),
+      Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(color: color, borderRadius: AppRadius.micro),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: textSecondaryColor(context)),
+        ),
+      ),
     ],
   );
 }
 
-/// The two readouts above the weeks: how many are logged and how the logged
-/// ones compare, volume summed over the weeks both blocks logged.
-class _Summary extends StatelessWidget {
-  final int logged;
-  final int total;
-  final double? change;
-
-  const _Summary({
-    required this.logged,
-    required this.total,
-    required this.change,
-  });
-
-  Widget _figure(BuildContext context, String value, String label) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.headlineFigures(
-              fontSize: AppFontSize.headlineMedium,
-              fontWeight: FontWeight.w800,
-              color: textPrimaryColor(context),
-            ),
-          ),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: textSecondaryColor(context)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label:
-          '$logged of $total weeks logged'
-          '${change == null ? '' : ', ${formatAnalyticsNumber(change!.abs())}% '
-                    '${change! >= 0 ? 'more' : 'less'} volume'}',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _figure(context, '$logged of $total', 'weeks logged'),
-          if (change case final change?)
-            _figure(context, _signed(change), 'volume change'),
-        ],
-      ),
-    );
-  }
-}
-
-/// One week of the review: its program, this block's volume against the
-/// compared block's as two bars on one scale, and the lifts that did not
-/// improve. Read aloud as one sentence.
+/// One week of the review as a History-style ledger row: the week number and
+/// its focus in the index column, this block's volume against the compared
+/// block's same week, and how many lifts got stronger at the right. Read
+/// aloud as one sentence.
 class _ReviewWeekSection extends StatelessWidget {
   final ReviewWeek week;
   final String blockName;
   final String comparedName;
   final String unit;
 
-  /// The largest volume in any week of either block: the full bar.
-  final double scale;
+  /// Whether a hairline separates this row from the one above.
+  final bool ruled;
 
   const _ReviewWeekSection({
     super.key,
@@ -213,16 +266,12 @@ class _ReviewWeekSection extends StatelessWidget {
     required this.blockName,
     required this.comparedName,
     required this.unit,
-    required this.scale,
+    required this.ruled,
   });
 
-  /// Widths of the volume column (`12.3 t`, `12,345 lb`) and the sets column
-  /// (`100 sets`), the same in every week so the figures line up.
-  static const double _volumeWidth = 64;
-  static const double _setsWidth = 52;
-  static const double _barHeight = 8;
-
-  String _sets(int sets) => '$sets ${sets == 1 ? 'set' : 'sets'}';
+  /// The index column: room for a week number and a short focus such as
+  /// `Deload` at the row's small text size.
+  static const double _indexWidth = 56;
 
   /// The program without its focus, for the spoken sentence.
   String? get _program {
@@ -233,10 +282,10 @@ class _ReviewWeekSection extends StatelessWidget {
   }
 
   /// `Bench Press · Lower` lines from [ReviewWeek.changes], without the lifts
-  /// that improved: the summary line already counts those.
+  /// that improved: the count at the right already says how many did.
   List<(String, String)> get _notImproved => [
     for (final line in week.changes)
-      if (line.lastIndexOf(' \u00b7 ') case final at when at > 0)
+      if (line.lastIndexOf(' · ') case final at when at > 0)
         if (line.substring(at + 3) != 'Improved')
           (line.substring(0, at), line.substring(at + 3)),
   ];
@@ -272,185 +321,174 @@ class _ReviewWeekSection extends StatelessWidget {
     return '${parts.join('. ')}.';
   }
 
-  Widget _bar(
-    BuildContext context, {
-    required ReviewWeek? of,
-    required bool primary,
-  }) {
-    final textScaler = MediaQuery.textScalerOf(context);
-    final shown = of != null && of.logged;
-    final fill = primary ? accentFillColor(context) : accentMutedColor(context);
-    final fraction = shown && scale > 0
-        ? (of.volume / scale).clamp(0.0, 1.0)
-        : 0.0;
-    final figure = AppTypography.figures(
-      fontSize: AppFontSize.bodyMedium,
-      fontWeight: primary ? FontWeight.w700 : FontWeight.w500,
-      color: primary ? textPrimaryColor(context) : textSecondaryColor(context),
-    );
-    return Row(
-      children: [
-        Expanded(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: fraction),
-            duration: AppMotion.of(context, AppMotion.long),
-            curve: AppMotion.curve,
-            builder: (context, value, _) => Container(
-              height: _barHeight,
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: controlFillColor(context),
-                borderRadius: AppRadius.pill,
-              ),
-              child: FractionallySizedBox(
-                widthFactor: value,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: fill,
-                    borderRadius: AppRadius.pill,
-                  ),
-                  child: const SizedBox(height: _barHeight),
-                ),
-              ),
-            ),
-          ),
-        ),
-        SizedBox(
-          width: textScaler.scale(_volumeWidth),
-          child: Text(
-            shown ? formatVolumeLoad(of.volume, unit) : '\u2014',
-            maxLines: 1,
-            textAlign: TextAlign.end,
-            style: figure,
-          ),
-        ),
-        SizedBox(
-          width: textScaler.scale(_setsWidth),
-          child: Text(
-            shown ? _sets(of.sets) : '',
-            maxLines: 1,
-            textAlign: TextAlign.end,
-            style: AppTypography.figures(
-              fontSize: AppFontSize.bodySmall,
-              fontWeight: FontWeight.w500,
-              color: textSecondaryColor(context),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final quiet = text.bodySmall?.copyWith(color: textSecondaryColor(context));
+    final primary = textPrimaryColor(context);
+    final quiet = textSecondaryColor(context);
+    final details = AppTypography.figures(
+      fontSize: AppFontSize.bodySmall,
+      fontWeight: FontWeight.w500,
+      height: 1.45,
+      color: quiet,
+    );
     final before = week.equivalent;
+    final was = before != null && before.logged
+        ? 'was ${formatVolumeLoad(before.volume, unit)}'
+        : null;
+    final change = week.volumeChange;
     final lifts = week.liftsBetter;
     final notImproved = _notImproved;
-    final program = week.program;
-    final change = week.volumeChange;
-    final hasBars = week.logged || (before?.logged ?? false);
+    final focus = week.program?.focus?.trim() ?? '';
+    final indexWidth = MediaQuery.textScalerOf(context).scale(_indexWidth);
+
+    Widget line(Widget? index, Widget body) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        SizedBox(width: indexWidth, child: index),
+        Expanded(child: body),
+      ],
+    );
+
+    final headline = week.logged
+        ? Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: formatVolumeLoad(week.volume, unit),
+                  style: AppTypography.figures(
+                    fontSize: AppFontSize.titleMedium,
+                    fontWeight: FontWeight.w700,
+                    color: primary,
+                  ),
+                ),
+                if (change != null)
+                  TextSpan(
+                    text: '  ${_signed(change)}',
+                    style: AppTypography.figures(
+                      fontSize: AppFontSize.titleMedium,
+                      fontWeight: FontWeight.w600,
+                      color: quiet,
+                    ),
+                  ),
+              ],
+            ),
+          )
+        : Text(
+            'Not logged',
+            style: text.titleMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: quiet,
+            ),
+          );
+    final detail = week.logged ? [_sets(week.sets), ?was].join(' · ') : was;
+
     return Semantics(
       container: true,
       label: _spoken,
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: hairlineColor(context))),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+        decoration: ruled
+            ? BoxDecoration(
+                border: Border(top: BorderSide(color: hairlineColor(context))),
+              )
+            : null,
+        child: Row(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'Week ${week.number}',
-                          style: text.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (program != null && !program.isEmpty)
-                          TextSpan(
-                            text: '   ${programSummary(program)}',
-                            style: quiet,
-                          ),
-                      ],
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (change != null) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.xxs,
-                    ),
-                    decoration: BoxDecoration(
-                      color: controlFillColor(context),
-                      borderRadius: AppRadius.pill,
-                    ),
-                    child: Text(
-                      _signed(change),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  line(
+                    Text(
+                      '${week.number}',
                       style: AppTypography.figures(
-                        fontSize: AppFontSize.labelMedium,
+                        fontSize: AppFontSize.titleLarge,
                         fontWeight: FontWeight.w700,
-                        color: textPrimaryColor(context),
+                        color: primary,
                       ),
                     ),
+                    headline,
                   ),
-                ],
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            if (hasBars) ...[
-              _bar(context, of: week, primary: true),
-              if (before != null && before.logged) ...[
-                const SizedBox(height: AppSpacing.xs),
-                _bar(context, of: before, primary: false),
-              ],
-            ] else
-              Text('Not logged', style: quiet),
-            if (lifts.compared > 0) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Icon(
-                    LucideIcons.trendingUp,
-                    size: 14,
-                    color: textSecondaryColor(context),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      '${lifts.better} of ${lifts.compared} lifts stronger',
-                      style: quiet,
+                  if (focus.isNotEmpty || detail != null) ...[
+                    const SizedBox(height: AppSpacing.xxs),
+                    line(
+                      focus.isEmpty
+                          ? null
+                          : Text(
+                              focus,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: details,
+                            ),
+                      Text(detail ?? '', style: details),
                     ),
-                  ),
+                  ],
+                  if (notImproved.isNotEmpty)
+                    line(
+                      null,
+                      Text(
+                        [
+                          for (final (name, status) in notImproved)
+                            '$name ${status.toLowerCase()}',
+                        ].join(' · '),
+                        style: details,
+                      ),
+                    ),
                 ],
               ),
-            ],
-            if (notImproved.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                [
-                  for (final (name, status) in notImproved)
-                    '$name ${status.toLowerCase()}',
-                ].join(' \u00b7 '),
-                style: quiet,
-              ),
+            ),
+            if (lifts.compared > 0) ...[
+              const SizedBox(width: AppSpacing.md),
+              _LiftsMark(better: lifts.better, compared: lifts.compared),
             ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How many lifts got stronger than in the compared week, as accent ink on
+/// no ground, the way History marks a workout's records.
+class _LiftsMark extends StatelessWidget {
+  final int better;
+  final int compared;
+
+  const _LiftsMark({required this.better, required this.compared});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = accentColor(context);
+    // Mirrors the week column on the left: the figure, then what it counts.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.trendingUp, size: 16, color: color),
+            const SizedBox(width: AppSpacing.xs),
+            Text(
+              '$better of $compared',
+              style: AppTypography.figures(
+                fontSize: AppFontSize.labelLarge,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          'stronger',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: textSecondaryColor(context)),
+        ),
+      ],
     );
   }
 }

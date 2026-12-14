@@ -1319,7 +1319,18 @@ class _ShareSheetState extends State<_ShareSheet> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SheetSectionLabel('Headline'),
+          // A form label, as the exercise options name their load type.
+          Semantics(
+            header: true,
+            child: Text(
+              'Headline',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: textPrimaryColor(context),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
           SettingGroup(
             children: [
               ChoiceRow(

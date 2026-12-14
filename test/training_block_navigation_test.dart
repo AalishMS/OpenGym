@@ -963,69 +963,130 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    locationTest('program, review and repeat a block without advancing progress', (tester) async {
-      await open(tester);
-      final initial = HiveService.progressForPlan('s', 'p')!;
-      final block = HiveService.blocksForSplit('s').single;
-      Future<void> choose(String action) async {
-        await tester.tap(find.text('Block 1'));
-        await tester.pumpAndSettle();
-        await tapVisible(tester, find.text(action));
-        await tester.pumpAndSettle();
-      }
-      await choose('Program weeks');
-      await tapVisible(tester, find.text('Deload week'));
-      await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Save'));
-      await waitFor(tester, () => HiveService.getPlanById('p')!.blockPrograms != null);
-      expect(BlockProgram.of(HiveService.getPlanById('p')!, block.id).week(1)!.isDeload, isTrue);
-      expect(find.byKey(const ValueKey('week-program')), findsOneWidget);
-      await choose('Review block');
-      expect(find.byKey(const ValueKey('review-week-1')), findsOneWidget);
-      expect(find.textContaining('Deload'), findsWidgets);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await choose('Repeat block');
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Repeat'));
-      await waitFor(tester, () => (HiveService.getPlanById('p')!.blockPrograms?.length ?? 0) == 2);
-      final copy = HiveService.blocksForSplit('s').last;
-      expect(BlockProgram.of(HiveService.getPlanById('p')!, copy.id).repeatOf, block.id);
-      expect(HiveService.progressForPlan('s', 'p')!.activeWeekId, initial.activeWeekId);
-      expect(HiveService.getAllSessionsRaw(), isEmpty);
-      expect(tester.takeException(), isNull);
-    });
+    locationTest(
+      'program, review and repeat a block without advancing progress',
+      (tester) async {
+        await open(tester);
+        final initial = HiveService.progressForPlan('s', 'p')!;
+        final block = HiveService.blocksForSplit('s').single;
+        Future<void> choose(String action) async {
+          await tester.tap(find.text('Block 1'));
+          await tester.pumpAndSettle();
+          await tapVisible(tester, find.text(action));
+          await tester.pumpAndSettle();
+        }
 
-    locationTest('repeat week creates a separate pending workout and preserves progress', (tester) async {
-      await tester.runAsync(() async {
-        await TrainingBlockMigration().normalize(ownerId: null);
-        final slot = HiveService.progressForPlan('s', 'p')!.activeWeekId;
-        await HiveService.putSessionRaw(WorkoutSession(
-          id: 'original', planId: 'p', splitId: 's', planName: 'Push',
-          trainingWeekId: slot, date: now, startedAt: now,
-          isCompleted: false, durationSeconds: 30,
-          exercises: [Exercise(name: 'Squat', sets: [gym_set.Set(weight: 50, reps: 5)])],
-        ));
-      });
-      await open(tester);
-      await finishWorkout(tester);
-      final original = HiveService.getSessionById('original')!;
-      final revision = HiveService.progressForPlan('s', 'p')!.revision;
-      await tester.longPress(find.byKey(ValueKey('training-week-${original.trainingWeekId}')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Repeat week'));
-      await waitFor(tester, () => HiveService.getAllSessionsRaw().length == 2);
-      final repeat = HiveService.getAllSessionsRaw().singleWhere((s) => !s.isCompleted);
-      expect(repeat.id, isNot(original.id));
-      expect(repeat.exercises.single.sets.single.done, isFalse);
-      expect(repeat.exercises.single.sets.single.weight, 50);
-      await tester.tap(find.bySemanticsLabel('Start workout'));
-      await waitFor(tester, () => find.byTooltip('Finish workout').evaluate().isNotEmpty);
-      await finishWorkout(tester);
-      expect(HiveService.getAllSessionsRaw().where((s) => s.isCompleted), hasLength(2));
-      expect(HiveService.getSessionById('original')!.toJson(), original.toJson());
-      expect(HiveService.progressForPlan('s','p')!.revision, revision);
-      expect(tester.takeException(), isNull);
-    });
+        await choose('Program weeks');
+        await tapVisible(
+          tester,
+          find.byKey(const ValueKey('program-week-1-focus')),
+        );
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.widgetWithText(TextButton, 'Deload'));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.byTooltip('Done'));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.text('Save'));
+        await waitFor(
+          tester,
+          () => HiveService.getPlanById('p')!.blockPrograms != null,
+        );
+        expect(
+          BlockProgram.of(
+            HiveService.getPlanById('p')!,
+            block.id,
+          ).week(1)!.isDeload,
+          isTrue,
+        );
+        expect(find.byKey(const ValueKey('week-program')), findsOneWidget);
+        await choose('Review block');
+        expect(find.byKey(const ValueKey('review-week-1')), findsOneWidget);
+        expect(find.textContaining('Deload'), findsWidgets);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await choose('Repeat block');
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Repeat'));
+        await waitFor(
+          tester,
+          () => (HiveService.getPlanById('p')!.blockPrograms?.length ?? 0) == 2,
+        );
+        final copy = HiveService.blocksForSplit('s').last;
+        expect(
+          BlockProgram.of(HiveService.getPlanById('p')!, copy.id).repeatOf,
+          block.id,
+        );
+        expect(
+          HiveService.progressForPlan('s', 'p')!.activeWeekId,
+          initial.activeWeekId,
+        );
+        expect(HiveService.getAllSessionsRaw(), isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    locationTest(
+      'repeat week creates a separate pending workout and preserves progress',
+      (tester) async {
+        await tester.runAsync(() async {
+          await TrainingBlockMigration().normalize(ownerId: null);
+          final slot = HiveService.progressForPlan('s', 'p')!.activeWeekId;
+          await HiveService.putSessionRaw(
+            WorkoutSession(
+              id: 'original',
+              planId: 'p',
+              splitId: 's',
+              planName: 'Push',
+              trainingWeekId: slot,
+              date: now,
+              startedAt: now,
+              isCompleted: false,
+              durationSeconds: 30,
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(weight: 50, reps: 5)],
+                ),
+              ],
+            ),
+          );
+        });
+        await open(tester);
+        await finishWorkout(tester);
+        final original = HiveService.getSessionById('original')!;
+        final revision = HiveService.progressForPlan('s', 'p')!.revision;
+        await tester.longPress(
+          find.byKey(ValueKey('training-week-${original.trainingWeekId}')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Repeat week'));
+        await waitFor(
+          tester,
+          () => HiveService.getAllSessionsRaw().length == 2,
+        );
+        final repeat = HiveService.getAllSessionsRaw().singleWhere(
+          (s) => !s.isCompleted,
+        );
+        expect(repeat.id, isNot(original.id));
+        expect(repeat.exercises.single.sets.single.done, isFalse);
+        expect(repeat.exercises.single.sets.single.weight, 50);
+        await tester.tap(find.bySemanticsLabel('Start workout'));
+        await waitFor(
+          tester,
+          () => find.byTooltip('Finish workout').evaluate().isNotEmpty,
+        );
+        await finishWorkout(tester);
+        expect(
+          HiveService.getAllSessionsRaw().where((s) => s.isCompleted),
+          hasLength(2),
+        );
+        expect(
+          HiveService.getSessionById('original')!.toJson(),
+          original.toJson(),
+        );
+        expect(HiveService.progressForPlan('s', 'p')!.revision, revision);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     locationTest(
       'deleting the block being viewed falls back to the active week',

@@ -6,7 +6,10 @@ import '../theme/app_typography.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
+import '../utils/haptics.dart';
 import 'motion/app_modals.dart';
+import 'motion/press_give.dart';
+import 'motion/state_switcher.dart';
 
 /// The parts every form sheet is built from, so the block sheets, the week
 /// program, the review and the exercise options read as one family: a large
@@ -103,28 +106,6 @@ class SheetHeader extends StatelessWidget {
   }
 }
 
-/// A quiet label over a group of settings or choices.
-class SheetSectionLabel extends StatelessWidget {
-  final String text;
-
-  const SheetSectionLabel(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-    child: Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: textSecondaryColor(context),
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    ),
-  );
-}
-
 /// Two equal buttons at the foot of a sheet, the quiet one first, tall
 /// enough to be the obvious end of the sheet.
 class SheetActions extends StatelessWidget {
@@ -155,7 +136,8 @@ class SheetActions extends StatelessWidget {
 
 /// A form sheet's layout: [header] and [body] scroll, [footer] and
 /// [actions] stay pinned at the foot so the answer is always in reach, the
-/// keyboard open or not.
+/// keyboard open or not. While a figure is being tuned, [dock] takes the
+/// foot instead, the way the keypad takes the workout's.
 class SheetFrame extends StatelessWidget {
   final Widget header;
   final Widget body;
@@ -164,12 +146,16 @@ class SheetFrame extends StatelessWidget {
   final Widget? footer;
   final Widget actions;
 
+  /// A [FigureDock], in place of [footer] and [actions].
+  final Widget? dock;
+
   const SheetFrame({
     super.key,
     required this.header,
     required this.body,
     required this.actions,
     this.footer,
+    this.dock,
   });
 
   @override
@@ -190,23 +176,34 @@ class SheetFrame extends StatelessWidget {
             ),
           ),
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            kSheetGutter,
-            footer == null ? AppSpacing.lg : AppSpacing.sm,
-            kSheetGutter,
-            kSheetGutter + MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (footer != null) ...[
-                footer!,
-                const SizedBox(height: AppSpacing.md),
-              ],
-              actions,
-            ],
-          ),
+        StateSwitcher(
+          animateSize: true,
+          alignment: AlignmentDirectional.bottomStart,
+          child:
+              dock == null
+                  ? Padding(
+                    key: const ValueKey('sheet-actions'),
+                    padding: EdgeInsets.fromLTRB(
+                      kSheetGutter,
+                      footer == null ? AppSpacing.lg : AppSpacing.sm,
+                      kSheetGutter,
+                      kSheetGutter + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (footer != null) ...[
+                          footer!,
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        actions,
+                      ],
+                    ),
+                  )
+                  : KeyedSubtree(
+                    key: const ValueKey('sheet-dock'),
+                    child: dock!,
+                  ),
         ),
       ],
     ),
@@ -234,127 +231,24 @@ ButtonStyle stepperKeyStyle(BuildContext context, {double size = 48}) =>
       shape: const CircleBorder(),
     );
 
-/// Settings on one control fill, a hairline between them: one control, not
-/// a stack of boxes.
+/// Rows as a ledger, a hairline between them and no ground of their own, the
+/// way History and Home list things: rows on the sheet, not boxes on it.
 class SettingGroup extends StatelessWidget {
   final List<Widget> children;
 
   const SettingGroup({super.key, required this.children});
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: controlFillColor(context),
-      borderRadius: AppRadius.card,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, child) in children.indexed) ...[
-          if (i > 0)
-            Divider(
-              height: 1,
-              thickness: 1,
-              indent: AppSpacing.lg,
-              endIndent: AppSpacing.lg,
-              color: hairlineColor(context),
-            ),
-          child,
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, child) in children.indexed) ...[
+        if (i > 0)
+          Divider(height: 1, thickness: 1, color: hairlineColor(context)),
+        child,
       ],
-    ),
+    ],
   );
-}
-
-/// One setting in a [SettingGroup]: its name on the left, round − and +
-/// keys either side of its value on the right. Values share one width, so
-/// a group of steppers lines up. [noun] names the keys, `Less load` and
-/// `More load`.
-class SettingStepper extends StatelessWidget {
-  final String label;
-  final String noun;
-  final String value;
-  final VoidCallback? onMinus;
-  final VoidCallback? onPlus;
-
-  /// A dimmer value, for one that means "as the plan has it".
-  final bool quiet;
-
-  const SettingStepper({
-    super.key,
-    required this.label,
-    required this.noun,
-    required this.value,
-    required this.onMinus,
-    required this.onPlus,
-    this.quiet = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final style = stepperKeyStyle(context, size: 40);
-    return Semantics(
-      container: true,
-      label: '$label $value',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.sm,
-          AppSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: ExcludeSemantics(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: textPrimaryColor(context),
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Less $noun',
-              style: style,
-              onPressed: onMinus,
-              icon: const Icon(LucideIcons.minus, size: 18),
-            ),
-            ExcludeSemantics(
-              child: SizedBox(
-                width: 72,
-                child: AnimatedDefaultTextStyle(
-                  duration: AppMotion.of(context, AppMotion.quick),
-                  style: AppTypography.figures(
-                    fontSize: AppFontSize.titleMedium,
-                    fontWeight: quiet ? FontWeight.w500 : FontWeight.w700,
-                    color:
-                        quiet
-                            ? textSecondaryColor(context)
-                            : textPrimaryColor(context),
-                  ),
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'More $noun',
-              style: style,
-              onPressed: onPlus,
-              icon: const Icon(LucideIcons.plus, size: 18),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// A setting in a [SettingGroup] switched on or off.
@@ -376,12 +270,7 @@ class SettingSwitch extends StatelessWidget {
       onTap: onChanged == null ? null : () => onChanged!(!value),
       borderRadius: AppRadius.card,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.sm,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Row(
           children: [
             Expanded(
@@ -432,12 +321,7 @@ class ChoiceRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.md,
-              AppSpacing.sm,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: Row(
               children: [
                 Expanded(
@@ -482,6 +366,294 @@ class ChoiceRow extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A figure in a sheet's table. It sits bare until chosen, then lifts into
+/// the accent wash the set table's chosen cell wears, while a [FigureDock]
+/// tunes it.
+class FigureCell extends StatelessWidget {
+  final Widget child;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// What the cell says aloud: `Week 3 load, +5%`.
+  final String semanticLabel;
+  final AlignmentGeometry alignment;
+
+  /// The room inside the wash; a heading over a start-aligned column moves
+  /// in by the same so the two line up.
+  static const double inset = AppSpacing.sm;
+
+  const FigureCell({
+    super.key,
+    required this.child,
+    required this.selected,
+    required this.onTap,
+    required this.semanticLabel,
+    this.alignment = Alignment.center,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: semanticLabel,
+    // Its own tap: the InkWell's is excluded with the rest of the subtree.
+    onTap: onTap,
+    excludeSemantics: true,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.field,
+      child: AnimatedContainer(
+        duration: AppMotion.of(context, AppMotion.quick),
+        curve: AppMotion.curve,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: FigureCell.inset),
+        alignment: alignment,
+        decoration: BoxDecoration(
+          color:
+              selected
+                  ? accentMutedColor(context)
+                  : accentMutedColor(context).withAlpha(0),
+          borderRadius: AppRadius.field,
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// How a [DockKey] reads: a step in accent ink, a plain choice in primary
+/// ink, or the choice already made on the accent wash.
+enum DockKeyTone { step, plain, chosen }
+
+/// One key of a [FigureDock].
+class DockKey {
+  final String label;
+  final VoidCallback? onPressed;
+  final DockKeyTone tone;
+
+  /// Read in place of [label], for keys like `+2.5%`.
+  final String? semanticLabel;
+
+  const DockKey(
+    this.label, {
+    required this.onPressed,
+    this.tone = DockKeyTone.plain,
+    this.semanticLabel,
+  });
+}
+
+/// The tuner a sheet docks at its foot while one of its figures is chosen,
+/// built like the workout keypad: what is being tuned (`Week 3 · Load`), the
+/// value large enough to read at arm's length, a row of keys, and a tick
+/// that closes it. A step moves the value the way it went.
+class FigureDock extends StatelessWidget {
+  /// `Week 3`, in primary ink.
+  final String subject;
+
+  /// `Load`, after it.
+  final String field;
+
+  /// The value as it reads now; ignored when [editor] is given.
+  final String value;
+
+  /// In place of the value: a field to type into, for a name.
+  final Widget? editor;
+
+  /// Counts the steps, so each one plays; [nudgeUp] says which way.
+  final int nudges;
+  final bool nudgeUp;
+
+  final List<DockKey> keys;
+  final VoidCallback onDone;
+
+  const FigureDock({
+    super.key,
+    required this.subject,
+    required this.field,
+    required this.keys,
+    required this.onDone,
+    this.value = '',
+    this.editor,
+    this.nudges = 0,
+    this.nudgeUp = true,
+  });
+
+  /// The tray: the page in dark mode, a control grey in light, so the keys
+  /// stand one step above it as the keypad's do.
+  static Color trayColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? backgroundColor(context)
+          : controlFillColor(context);
+
+  static Color keyColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? controlFillColor(context)
+          : surfaceColor(context);
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget readout = Text(
+      value,
+      maxLines: 1,
+      softWrap: false,
+      style: AppTypography.figures(
+        fontSize: AppFontSize.displayMedium,
+        fontWeight: FontWeight.w700,
+        color: textPrimaryColor(context),
+      ),
+    );
+    if (nudges > 0 && !MediaQuery.disableAnimationsOf(context)) {
+      readout = TweenAnimationBuilder<double>(
+        key: ValueKey(nudges),
+        tween: Tween(begin: nudgeUp ? AppMotion.lift : -AppMotion.lift, end: 0),
+        duration: AppMotion.standard,
+        curve: AppMotion.spring,
+        builder:
+            (context, offset, child) =>
+                Transform.translate(offset: Offset(0, offset), child: child),
+        child: readout,
+      );
+    }
+    return Material(
+      color: trayColor(context),
+      borderRadius: AppRadius.sheet,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.md + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: subject,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: textPrimaryColor(context),
+                              ),
+                            ),
+                            TextSpan(text: '  ·  $field'),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelMedium!.copyWith(
+                          color: textSecondaryColor(context),
+                        ),
+                      ),
+                      if (editor != null)
+                        editor!
+                      else
+                        // The cell is what is announced; reading the
+                        // readout too would say every step twice.
+                        ExcludeSemantics(child: readout),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Done',
+                  onPressed: onDone,
+                  color: accentColor(context),
+                  icon: const Icon(LucideIcons.check, size: 24),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                for (final (i, key) in keys.indexed) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: _DockKeyButton(dockKey: key)),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DockKeyButton extends StatelessWidget {
+  final DockKey dockKey;
+
+  const _DockKeyButton({required this.dockKey});
+
+  @override
+  Widget build(BuildContext context) {
+    final (ground, ink) = switch (dockKey.tone) {
+      DockKeyTone.step => (FigureDock.keyColor(context), accentColor(context)),
+      DockKeyTone.plain => (
+        FigureDock.keyColor(context),
+        textPrimaryColor(context),
+      ),
+      DockKeyTone.chosen => (
+        accentMutedColor(context),
+        textPrimaryColor(context),
+      ),
+    };
+    final enabled = dockKey.onPressed != null;
+    return PressGive(
+      enabled: enabled,
+      scale: AppMotion.keyScale,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        selected: dockKey.tone == DockKeyTone.chosen,
+        label: dockKey.semanticLabel ?? dockKey.label,
+        excludeSemantics: true,
+        child: TextButton(
+          onPressed:
+              enabled
+                  ? () {
+                    Haptics.selection();
+                    dockKey.onPressed!();
+                  }
+                  : null,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 52),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            backgroundColor: ground,
+            foregroundColor: ink,
+            // A key that can't be pressed sinks into the tray, as the
+            // keypad's do.
+            disabledBackgroundColor: FigureDock.trayColor(context),
+            disabledForegroundColor: textSecondaryColor(context),
+            side:
+                enabled
+                    ? BorderSide.none
+                    : BorderSide(color: hairlineColor(context)),
+            shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+            textStyle: AppTypography.figures(
+              fontSize: AppFontSize.titleMedium,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(dockKey.label, maxLines: 1),
           ),
         ),
       ),

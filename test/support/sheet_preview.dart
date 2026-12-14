@@ -29,6 +29,7 @@ Future<void> previewSurface(
   Color accent = const Color(0xFFE5709B),
   Size size = const Size(390, 844),
   double textScale = 1,
+  Future<void> Function()? interact,
 }) async {
   if (kCaptureSheets && !_fontsLoaded) {
     await _loadPreviewFonts();
@@ -73,6 +74,12 @@ Future<void> previewSurface(
   // Let the sheet or dialog finish arriving.
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 100));
+  }
+  if (interact != null) {
+    await interact();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
   }
   expect(tester.takeException(), isNull);
   if (!kCaptureSheets) return;

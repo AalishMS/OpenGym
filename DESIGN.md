@@ -652,10 +652,15 @@ written prescription including mixed sets, effort (`RIR n`), rest and
 superset pairings; the plan editor and the workout show them as one line
 (`3 x 8-12 · RIR 2 · Rest 2-3 min`).
 
-Each plan exercise has *Exercise options*, a form sheet: the progression
-model as checked choices, the chosen model's steppers (rep range, total,
-back-off, and the increment shown in the user's unit, stored in kg), load type
-as a segmented control, and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
+Each plan exercise has *Exercise options*, a form sheet. *Progression* is a
+row with the chosen model in an accent dropdown, Stats' range control, and one
+quiet line under it saying what the model does. The model's own numbers (rep
+range, total, back-off, and the step shown in the user's unit, stored in kg)
+sit beneath as a row of bare figures under quiet heads, the set table's look.
+Tapping one marks it and docks a tuner where Cancel and Done were, the
+workout keypad's pattern: its name, the value large, and keys that step it;
+the check or back closes it. Then hairline rules, *Load type* as a labelled
+segmented control and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
 lifts) and assisted. The entry column shows a positive number labelled
 `+kg`/`Assist`; storage keeps the existing convention (added load positive,
 assistance negative kg), so analytics are unchanged.
@@ -706,15 +711,21 @@ the strongest leads, and with none the summary is as before.
 A block can carry a week-by-week program per plan, stored in
 `WorkoutPlan.blockPrograms[blockId]` (`BlockProgram`): per week a focus,
 working-set count, load against the block's start and target RPE. The block
-menu's *Program weeks* sheet (`<block> program`) draws the block's shape as a
-row of week tiles, each a bar as tall as that week's load with the week number
-beneath, so build, peak and deload read at a glance; the chosen week's bar is
-in the accent fill. The week shown on the workout (else the plan's active
-week, else Week 1) starts chosen. Under the tiles sit the chosen week's
-*Focus* field and one settings group: *Deload week*, *Load*, *Sets* (quiet
-*Plan* while the plan's own count applies) and *RPE*. *Auto-fill* in the
-header builds the weeks up and deloads the last; *All plans in this split*
-sits at the end, and Cancel and Save stay pinned below, in reach with the keyboard open. It saves for this plan or every plan in the
+menu's *Program weeks* sheet (`<block> program`) is the program as a table,
+the set table's idiom: a row per week under quiet column heads (*Week*,
+*Focus*, *Load*, *Sets*, *RPE*), every value a bare figure. The load is a
+signed percentage against the block's start, `0%` and a dash for the plan's
+own set count stay quiet, and the RPE is `@8` in its effort colour, so build,
+peak and deload read down the columns. The week shown on the workout (else the
+plan's active week, else Week 1) has its number in accent ink. Tapping a
+figure marks it in the accent wash and docks a tuner in place of Cancel and
+Save, the keypad's pattern: *Week 3 · Load*, the value large, and keys that
+step it (load in 2.5% steps, sets and RPE by one, each with a key to clear
+it); the focus is typed in the tuner, with *Build*, *Peak* and *Deload* as
+keys, *Deload* setting the deload week's sets, load and RPE in one tap. The
+check or back closes the tuner before back closes the sheet. *Auto-fill* in
+the header builds the weeks up and deloads the last; *All plans in this
+split* sits under the table. It saves for this plan or every plan in the
 split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
 week's load to the source week's. Adjusted weights round to the exercise's
@@ -728,16 +739,16 @@ each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record
 `repeatOf` and start a chosen percentage heavier. *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it). A legend names the two blocks once (this block in the accent fill, the
-compared one in the muted wash), two readouts give the weeks logged and the
-volume change over the weeks both logged, and each week below is a pair of
-bars on one scale with its volume and sets in columns that line up down the
-sheet. The week's header carries its program in secondary ink and the volume
-change as a neutral pill (less volume in a strength block is not a failure).
-One quiet line counts the lifts with a higher estimated max (`5 of 5 lifts
-stronger`), and one more lists only those unchanged, lower or skipped. A week
-not logged has an empty bar and a dash, or *Not logged* when neither block
-has it. Each week
+it), as Stats draws volume: a bar per week on one scale with its maximum
+labelled and two gridlines, this block's bar in the accent fill standing in
+the compared block's wider bar in the muted wash, and a square legend naming
+the two once. Below, the weeks read as History's ledger: the week number and
+its focus in a left column, then the volume with its change in quiet ink
+(less volume in a strength block is not a failure), the sets and the compared
+volume, and one quiet line listing only the lifts unchanged, lower or
+skipped. On the right, in accent ink as History marks records, the lifts with
+a higher estimated max (`1 of 2`, *stronger* under it). A week neither block
+logged reads *Not logged*. Each week
 is read aloud as one sentence. The latest log represents a week with more
 than one workout for a plan.
 

@@ -5,11 +5,10 @@ import '../../models/training_block.dart';
 import '../../services/block_program.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
-import '../../theme/motion.dart';
 import '../../theme/radii.dart';
+import '../../theme/semantic_colors.dart';
 import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
-import '../motion/state_switcher.dart';
 import '../sheet_kit.dart';
 
 /// The program editor's answer.
@@ -81,353 +80,500 @@ class _ProgramEditor extends StatefulWidget {
   State<_ProgramEditor> createState() => _ProgramEditorState();
 }
 
+/// A column of the program table.
+enum _Column {
+  focus('Focus'),
+  load('Load'),
+  sets('Sets'),
+  rpe('RPE');
+
+  final String label;
+  const _Column(this.label);
+}
+
+/// The week a deload makes: two sets, ten percent lighter, easy.
+const _deload = WeekProgram(focus: 'Deload', sets: 2, loadPercent: -10, rpe: 6);
+
 class _ProgramEditorState extends State<_ProgramEditor> {
   late List<WeekProgram> _weeks = [
     for (var n = 1; n <= widget.weekCount; n++)
       widget.initial.week(n) ?? const WeekProgram(),
   ];
-  late final List<TextEditingController> _focus = [
-    for (final w in _weeks) TextEditingController(text: w.focus ?? ''),
-  ];
-  late final List<GlobalKey> _tileKeys = [for (final _ in _weeks) GlobalKey()];
   bool _allPlans = true;
 
-  /// The week being edited, by index.
-  late int _open = switch (widget.openWeek) {
-    final n? when n >= 1 && n <= widget.weekCount => n - 1,
-    _ => 0,
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _reveal(animate: false),
-    );
-  }
+  /// The figure the dock is tuning; null while the dock is closed.
+  ({int week, _Column column})? _cell;
+  late final TextEditingController _focus = TextEditingController();
+  int _nudges = 0;
+  bool _nudgeUp = true;
 
   @override
   void dispose() {
-    for (final c in _focus) {
-      c.dispose();
-    }
+    _focus.dispose();
     super.dispose();
   }
+
+  /// The week the workout is on, marked in the table.
+  int? get _current => switch (widget.openWeek) {
+    final n? when n >= 1 && n <= widget.weekCount => n - 1,
+    _ => null,
+  };
 
   void _fill() {
     final made = BlockProgram.buildAndDeload(widget.weekCount);
     setState(() {
       _weeks = [...made.weeks];
-      for (var i = 0; i < _weeks.length; i++) {
-        _focus[i].text = _weeks[i].focus ?? '';
+      if (_cell case final cell?) _focus.text = _weeks[cell.week].focus ?? '';
+    });
+  }
+
+  void _choose(int week, _Column column) {
+    final same = _cell?.week == week && _cell?.column == column;
+    if (!same && column == _Column.focus) {
+      _focus.text = _weeks[week].focus ?? '';
+    }
+    if (!same || column != _Column.focus) FocusScope.of(context).unfocus();
+    setState(() {
+      _cell = same ? null : (week: week, column: column);
+      _nudges = 0;
+    });
+  }
+
+  void _close() {
+    FocusScope.of(context).unfocus();
+    setState(() => _cell = null);
+  }
+
+  /// Changes the week being tuned; [up] says which way a step went.
+  void _edit(WeekProgram Function(WeekProgram week) change, {bool? up}) {
+    final cell = _cell;
+    if (cell == null) return;
+    setState(() {
+      _weeks[cell.week] = change(_weeks[cell.week]);
+      if (up != null) {
+        _nudges++;
+        _nudgeUp = up;
       }
     });
   }
 
-  void _toggleDeload(int i) {
-    final week = _weeks[i];
-    setState(() {
-      _weeks[i] =
-          week.isDeload
-              ? const WeekProgram()
-              : const WeekProgram(
-                focus: 'Deload',
-                sets: 2,
-                loadPercent: -10,
-                rpe: 6,
-              );
-      _focus[i].text = _weeks[i].focus ?? '';
-    });
+  /// A focus key: Deload sets the whole week; pressed again it clears it.
+  void _setFocus(String focus) {
+    final cell = _cell!;
+    final week = _weeks[cell.week];
+    final WeekProgram next;
+    if (focus == 'Deload') {
+      next = week.isDeload ? const WeekProgram() : _deload;
+    } else {
+      next = week.copyWith(focus: week.focus == focus ? null : focus);
+    }
+    setState(() => _weeks[cell.week] = next);
+    _focus.text = next.focus ?? '';
   }
 
-  void _select(int i) {
-    if (i == _open) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _open = i);
-    _reveal(animate: true);
-  }
+  String _load(double value) => value == 0 ? '0%' : _signedPercent(value);
 
-  /// A long block scrolls its tiles; keep the chosen one in view.
-  void _reveal({required bool animate}) {
-    final tile = _tileKeys[_open].currentContext;
-    if (tile == null || !mounted) return;
-    Scrollable.ensureVisible(
-      tile,
-      alignment: .5,
-      duration:
-          animate ? AppMotion.of(context, AppMotion.standard) : Duration.zero,
-      curve: AppMotion.curve,
-    );
-  }
-
-  void _edit(WeekProgram Function(WeekProgram week) change) =>
-      setState(() => _weeks[_open] = change(_weeks[_open]));
-
-  Widget _picker() {
-    final loads = [for (final w in _weeks) w.loadPercent];
-    final low = loads.reduce((a, b) => a < b ? a : b);
-    final high = loads.reduce((a, b) => a > b ? a : b);
-    return LayoutBuilder(
-      builder: (context, box) {
-        // Equal tiles that fill the row, or a scrolling row once they would
-        // fall under a comfortable tap width.
-        final width = box.maxWidth / _weeks.length;
-        final scrolls = width < _WeekTile.minWidth;
-        final tiles = [
-          for (var i = 0; i < _weeks.length; i++)
-            SizedBox(
-              width: scrolls ? _WeekTile.minWidth : width,
-              child: _WeekTile(
-                key: ValueKey('program-week-${i + 1}'),
-                anchor: _tileKeys[i],
-                number: i + 1,
-                week: _weeks[i],
-                share: high == low ? .5 : (loads[i] - low) / (high - low),
-                selected: i == _open,
-                onTap: () => _select(i),
-              ),
+  Widget _dock() {
+    final cell = _cell!;
+    final week = _weeks[cell.week];
+    final subject = 'Week ${cell.week + 1}';
+    switch (cell.column) {
+      case _Column.focus:
+        final focus = week.focus?.trim() ?? '';
+        DockKey preset(String name) => DockKey(
+          name,
+          tone:
+              focus.toLowerCase() == name.toLowerCase()
+                  ? DockKeyTone.chosen
+                  : DockKeyTone.plain,
+          onPressed: () => _setFocus(name),
+        );
+        return FigureDock(
+          subject: subject,
+          field: 'Focus',
+          onDone: _close,
+          editor: TextField(
+            key: const ValueKey('program-focus-field'),
+            controller: _focus,
+            maxLength: 24,
+            textCapitalization: TextCapitalization.sentences,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontSize: AppFontSize.displaySmall,
+              fontWeight: FontWeight.w700,
+              color: textPrimaryColor(context),
             ),
-        ];
-        return scrolls
-            ? SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: tiles),
-            )
-            : Row(children: tiles);
-      },
-    );
-  }
-
-  Widget _editor() {
-    final week = _weeks[_open];
-    final load = week.loadPercent;
-    final sets = week.sets;
-    final rpe = week.rpe;
-    return Column(
-      key: ValueKey('program-editor-${_open + 1}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _focus[_open],
-          maxLength: 24,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Focus',
-            counterText: '',
+            decoration: const InputDecoration(
+              hintText: 'Name this week',
+              counterText: '',
+              filled: false,
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+            ),
+            onChanged: (value) {
+              final i = cell.week;
+              setState(() => _weeks[i] = _weeks[i].copyWith(focus: value));
+            },
           ),
-          onChanged: (value) {
-            final i = _open;
-            setState(() => _weeks[i] = _weeks[i].copyWith(focus: value));
-          },
-        ),
-        const SizedBox(height: AppSpacing.md),
-        SettingGroup(
-          children: [
-            SettingSwitch(
-              label: 'Deload week',
-              value: week.isDeload,
-              onChanged: (_) => _toggleDeload(_open),
-            ),
-            SettingStepper(
-              label: 'Load',
-              noun: 'load',
-              value: load == 0 ? '0%' : _signedPercent(load),
-              quiet: load == 0,
-              onMinus:
+          keys: [preset('Build'), preset('Peak'), preset('Deload')],
+        );
+      case _Column.load:
+        final load = week.loadPercent;
+        return FigureDock(
+          subject: subject,
+          field: 'Load',
+          value: _load(load),
+          nudges: _nudges,
+          nudgeUp: _nudgeUp,
+          onDone: _close,
+          keys: [
+            DockKey(
+              '−2.5%',
+              semanticLabel: 'Less load',
+              tone: DockKeyTone.step,
+              onPressed:
                   load <= -50
                       ? null
-                      : () => _edit((w) => w.copyWith(loadPercent: load - 2.5)),
-              onPlus:
+                      : () => _edit(
+                        (w) => w.copyWith(loadPercent: load - 2.5),
+                        up: false,
+                      ),
+            ),
+            DockKey(
+              '+2.5%',
+              semanticLabel: 'More load',
+              tone: DockKeyTone.step,
+              onPressed:
                   load >= 50
                       ? null
-                      : () => _edit((w) => w.copyWith(loadPercent: load + 2.5)),
+                      : () => _edit(
+                        (w) => w.copyWith(loadPercent: load + 2.5),
+                        up: true,
+                      ),
             ),
-            SettingStepper(
-              label: 'Sets',
-              noun: 'sets',
-              value: sets == null ? 'Plan' : '$sets',
-              quiet: sets == null,
-              onMinus:
+            DockKey(
+              '0%',
+              semanticLabel: 'No load change',
+              onPressed:
+                  load == 0
+                      ? null
+                      : () => _edit((w) => w.copyWith(loadPercent: 0)),
+            ),
+          ],
+        );
+      case _Column.sets:
+        final sets = week.sets;
+        return FigureDock(
+          subject: subject,
+          field: 'Working sets',
+          value: sets == null ? 'As planned' : '$sets',
+          nudges: _nudges,
+          nudgeUp: _nudgeUp,
+          onDone: _close,
+          keys: [
+            DockKey(
+              '−1',
+              semanticLabel: 'Fewer sets',
+              tone: DockKeyTone.step,
+              onPressed:
                   sets == null
                       ? null
                       : () => _edit(
                         (w) => w.copyWith(sets: sets <= 1 ? null : sets - 1),
+                        up: false,
                       ),
-              onPlus:
+            ),
+            DockKey(
+              '+1',
+              semanticLabel: 'More sets',
+              tone: DockKeyTone.step,
+              onPressed:
                   (sets ?? 0) >= 10
                       ? null
-                      : () => _edit((w) => w.copyWith(sets: (sets ?? 2) + 1)),
+                      : () => _edit(
+                        (w) => w.copyWith(sets: (sets ?? 2) + 1),
+                        up: true,
+                      ),
             ),
-            SettingStepper(
-              label: 'RPE',
-              noun: 'RPE',
-              value: rpe == null ? '—' : '$rpe',
-              quiet: rpe == null,
-              onMinus:
+            DockKey(
+              'As planned',
+              tone: sets == null ? DockKeyTone.chosen : DockKeyTone.plain,
+              onPressed:
+                  sets == null
+                      ? null
+                      : () => _edit((w) => w.copyWith(sets: null)),
+            ),
+          ],
+        );
+      case _Column.rpe:
+        final rpe = week.rpe;
+        return FigureDock(
+          subject: subject,
+          field: 'Target RPE',
+          value: rpe == null ? 'None' : '@$rpe',
+          nudges: _nudges,
+          nudgeUp: _nudgeUp,
+          onDone: _close,
+          keys: [
+            DockKey(
+              '−1',
+              semanticLabel: 'Easier',
+              tone: DockKeyTone.step,
+              onPressed:
                   rpe == null
                       ? null
                       : () => _edit(
                         (w) => w.copyWith(rpe: rpe <= 5 ? null : rpe - 1),
+                        up: false,
                       ),
-              onPlus:
+            ),
+            DockKey(
+              '+1',
+              semanticLabel: 'Harder',
+              tone: DockKeyTone.step,
+              onPressed:
                   (rpe ?? 0) >= 10
                       ? null
-                      : () => _edit((w) => w.copyWith(rpe: (rpe ?? 6) + 1)),
+                      : () => _edit(
+                        (w) => w.copyWith(rpe: (rpe ?? 6) + 1),
+                        up: true,
+                      ),
+            ),
+            DockKey(
+              'None',
+              tone: rpe == null ? DockKeyTone.chosen : DockKeyTone.plain,
+              onPressed:
+                  rpe == null
+                      ? null
+                      : () => _edit((w) => w.copyWith(rpe: null)),
             ),
           ],
-        ),
-      ],
-    );
+        );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return SheetFrame(
-      header: SheetHeader(
-        title: '${widget.block.name} program',
-        trailing: TextButton.icon(
-          onPressed: _fill,
-          icon: const Icon(LucideIcons.wandSparkles, size: 16),
-          label: const Text('Auto-fill'),
-          style: TextButton.styleFrom(
-            foregroundColor: accentColor(context),
-            minimumSize: const Size(48, 48),
+    return PopScope(
+      // Back closes the dock first, as it closes the workout's keypad.
+      canPop: _cell == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: SheetFrame(
+        header: SheetHeader(
+          title: '${widget.block.name} program',
+          trailing: TextButton(
+            onPressed: _fill,
+            style: TextButton.styleFrom(
+              foregroundColor: accentColor(context),
+              minimumSize: const Size(48, 48),
+            ),
+            child: const Text('Auto-fill'),
           ),
         ),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _picker(),
-          const SizedBox(height: AppSpacing.lg),
-          StateSwitcher(animateSize: true, child: _editor()),
-          const SizedBox(height: AppSpacing.lg),
-          SettingGroup(
-            children: [
-              SettingSwitch(
-                label: 'All plans in this split',
-                value: _allPlans,
-                onChanged: (value) => setState(() => _allPlans = value),
-              ),
-            ],
-          ),
-        ],
-      ),
-      actions: SheetActions(
-        secondary: OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ProgramTable(
+              weeks: _weeks,
+              current: _current,
+              chosen: _cell,
+              onChoose: _choose,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            SettingSwitch(
+              label: 'All plans in this split',
+              value: _allPlans,
+              onChanged: (value) => setState(() => _allPlans = value),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
         ),
-        primary: ElevatedButton(
-          onPressed:
-              () => Navigator.pop(context, (
-                program: BlockProgram(
-                  weeks: _weeks,
-                  startLoadPercent: widget.initial.startLoadPercent,
-                  repeatOf: widget.initial.repeatOf,
-                ),
-                allPlans: _allPlans,
-              )),
-          child: const Text('Save'),
+        dock: _cell == null ? null : _dock(),
+        actions: SheetActions(
+          secondary: OutlinedButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          primary: ElevatedButton(
+            onPressed:
+                () => Navigator.pop(context, (
+                  program: BlockProgram(
+                    weeks: _weeks,
+                    startLoadPercent: widget.initial.startLoadPercent,
+                    repeatOf: widget.initial.repeatOf,
+                  ),
+                  allPlans: _allPlans,
+                )),
+            child: const Text('Save'),
+          ),
         ),
       ),
     );
   }
 }
 
-/// One week in the picker: a bar as tall as the week's load sits among the
-/// block's, with its number beneath.
-class _WeekTile extends StatelessWidget {
-  static const double minWidth = 44;
-  static const double _minBar = 12;
-  static const double _maxBar = 44;
+/// The block as a table, read like the workout's sets: a row per week, its
+/// figures bare under quiet column heads, RPE in its effort colour so the
+/// climb and the deload show down the column. A figure tapped lifts into the
+/// accent wash and the dock below tunes it.
+class _ProgramTable extends StatelessWidget {
+  final List<WeekProgram> weeks;
+  final int? current;
+  final ({int week, _Column column})? chosen;
+  final void Function(int week, _Column column) onChoose;
 
-  final GlobalKey anchor;
-  final int number;
-  final WeekProgram week;
-
-  /// 0 for the block's lightest week, 1 for its heaviest.
-  final double share;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _WeekTile({
-    super.key,
-    required this.anchor,
-    required this.number,
-    required this.week,
-    required this.share,
-    required this.selected,
-    required this.onTap,
+  const _ProgramTable({
+    required this.weeks,
+    required this.current,
+    required this.chosen,
+    required this.onChoose,
   });
+
+  static const _flex = {
+    null: 2,
+    _Column.focus: 5,
+    _Column.load: 4,
+    _Column.sets: 3,
+    _Column.rpe: 3,
+  };
+
+  Widget _row(List<Widget> cells) => Row(
+    children: [
+      for (final (i, cell) in cells.indexed)
+        Expanded(
+          flex: _flex[i == 0 ? null : _Column.values[i - 1]]!,
+          child: cell,
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    // The deload reads from the bar's height; a second colour made it look
-    // like the week to watch.
-    final Color bar =
-        selected ? accentFillColor(context) : accentMutedColor(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: _label(),
-      child: ExcludeSemantics(
-        child: InkWell(
-          key: anchor,
-          onTap: onTap,
-          borderRadius: AppRadius.control,
+    final text = Theme.of(context).textTheme;
+    final quiet = textSecondaryColor(context);
+    final head = text.titleSmall!.copyWith(color: quiet);
+    final figure = AppTypography.figures(
+      fontSize: AppFontSize.headlineSmall,
+      fontWeight: FontWeight.w700,
+      color: textPrimaryColor(context),
+    );
+    final dash = figure.copyWith(fontWeight: FontWeight.w500, color: quiet);
+    Widget fit(String value, TextStyle style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(value, maxLines: 1, style: style),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: _maxBar,
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: AnimatedContainer(
-                      duration: AppMotion.of(context, AppMotion.standard),
-                      curve: AppMotion.curve,
-                      width: 24,
-                      height: _minBar + (_maxBar - _minBar) * share,
-                      decoration: BoxDecoration(
-                        color: bar,
-                        borderRadius: AppRadius.micro,
-                      ),
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: _row([
+              Text('Week', style: head),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: FigureCell.inset,
+                ),
+                child: Text('Focus', style: head),
+              ),
+              for (final column in [_Column.load, _Column.sets, _Column.rpe])
+                Text(column.label, textAlign: TextAlign.center, style: head),
+            ]),
+          ),
+        ),
+        for (final (i, week) in weeks.indexed)
+          Padding(
+            key: ValueKey('program-week-${i + 1}'),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
+            child: _row([
+              Semantics(
+                label: 'Week ${i + 1}${i == current ? ', this week' : ''}',
+                child: ExcludeSemantics(
+                  child: Text(
+                    '${i + 1}',
+                    style: AppTypography.figures(
+                      fontSize: AppFontSize.headlineSmall,
+                      // The week the workout is on reads like the next set.
+                      fontWeight:
+                          i == current ? FontWeight.w700 : FontWeight.w400,
+                      color: i == current ? accentColor(context) : quiet,
                     ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '$number',
-                  style: AppTypography.figures(
-                    fontSize: AppFontSize.labelLarge,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color:
-                        selected
-                            ? accentColor(context)
-                            : textSecondaryColor(context),
-                  ),
-                ),
-              ],
-            ),
+              ),
+              for (final column in _Column.values)
+                _cell(context, i, week, column, figure, dash, fit),
+            ]),
           ),
-        ),
-      ),
+      ],
     );
   }
 
-  /// `Week 3, Build, +5% load, RPE 9`.
-  String _label() {
+  Widget _cell(
+    BuildContext context,
+    int i,
+    WeekProgram week,
+    _Column column,
+    TextStyle figure,
+    TextStyle dash,
+    Widget Function(String, TextStyle) fit,
+  ) {
     final focus = week.focus?.trim() ?? '';
-    final sets = week.sets;
-    return [
-      'Week $number',
-      if (focus.isNotEmpty) focus,
-      if (week.loadPercent != 0) '${_signedPercent(week.loadPercent)} load',
-      if (sets != null) '$sets ${sets == 1 ? 'set' : 'sets'}',
-      if (week.rpe case final rpe?) 'RPE $rpe',
-    ].join(', ');
+    final (String shown, Widget child) = switch (column) {
+      _Column.focus => (
+        focus.isEmpty ? 'none' : focus,
+        Text(
+          focus.isEmpty ? '—' : focus,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style:
+              focus.isEmpty
+                  ? dash
+                  : Theme.of(context).textTheme.bodyLarge!.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: textPrimaryColor(context),
+                  ),
+        ),
+      ),
+      _Column.load => (
+        week.loadPercent == 0 ? 'no change' : _signedPercent(week.loadPercent),
+        fit(
+          week.loadPercent == 0 ? '0%' : _signedPercent(week.loadPercent),
+          week.loadPercent == 0 ? dash : figure,
+        ),
+      ),
+      _Column.sets => (
+        week.sets == null ? 'as planned' : '${week.sets}',
+        fit(
+          week.sets == null ? '—' : '${week.sets}',
+          week.sets == null ? dash : figure,
+        ),
+      ),
+      _Column.rpe => (
+        week.rpe == null ? 'none' : '${week.rpe}',
+        fit(
+          week.rpe == null ? '—' : '@${week.rpe}',
+          week.rpe == null
+              ? dash
+              : figure.copyWith(color: rpeColor(week.rpe!, context)),
+        ),
+      ),
+    };
+    return FigureCell(
+      key: ValueKey('program-week-${i + 1}-${column.name}'),
+      selected: chosen?.week == i && chosen?.column == column,
+      alignment:
+          column == _Column.focus
+              ? AlignmentDirectional.centerStart
+              : Alignment.center,
+      semanticLabel: 'Week ${i + 1} ${column.label}, $shown',
+      onTap: () => onChoose(i, column),
+      child: child,
+    );
   }
 }
 

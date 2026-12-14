@@ -121,17 +121,47 @@ void main() {
       );
     });
 
+    for (final column in ['load', 'focus']) {
+      testWidgets('block program tunes $column (${brightness.name})', (
+        tester,
+      ) async {
+        await previewSurface(
+          tester,
+          name: 'block_program_$column',
+          brightness: brightness,
+          size: const Size(390, 900),
+          open:
+              (context) => showBlockProgramEditor(
+                context,
+                block: strength,
+                weekCount: 5,
+                initial: program,
+                planName: 'Upper A',
+                openWeek: 3,
+              ),
+          interact: () async {
+            await tester.tap(
+              find.byKey(
+                ValueKey('program-week-${column == 'load' ? 3 : 5}-$column'),
+              ),
+            );
+            await tester.pump();
+            if (column == 'load') {
+              await tester.tap(find.bySemanticsLabel('More load'));
+            }
+          },
+        );
+      });
+    }
+
     testWidgets('repeat block renders (${brightness.name})', (tester) async {
       await previewSurface(
         tester,
         name: 'block_repeat',
         brightness: brightness,
         open:
-            (context) => showRepeatBlockDialog(
-              context,
-              block: strength,
-              weekCount: 5,
-            ),
+            (context) =>
+                showRepeatBlockDialog(context, block: strength, weekCount: 5),
       );
     });
   }

@@ -13,7 +13,6 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/weight_units.dart';
-import 'package:gymapp/widgets/sheet_kit.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
 import 'package:gymapp/widgets/workout/block_review_sheet.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -432,81 +431,100 @@ void main() {
       ),
     );
 
-    testWidgets('each week tile reads as a selectable summary of its week', (
+    testWidgets('each figure reads its week, its column and its value', (
       tester,
     ) async {
       await openEditor(tester);
-      expect(find.bySemanticsLabel('Week 1, Build'), findsOneWidget);
-      expect(find.bySemanticsLabel('Week 2, +5% load, RPE 8'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Week 3, Deload, −10% load, 2 sets, RPE 6'),
-        findsOneWidget,
+      for (final label in [
+        'Week 1 Focus, Build',
+        'Week 1 Load, no change',
+        'Week 2 Load, +5%',
+        'Week 2 RPE, 8',
+        'Week 3 Focus, Deload',
+        'Week 3 Load, −10%',
+        'Week 3 Sets, 2',
+        'Week 4 Sets, as planned',
+        'Week 4 RPE, none',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      }
+      // Effort reads as the set table writes it.
+      expect(find.text('@8'), findsOneWidget);
+      expect(find.text('@6'), findsOneWidget);
+    });
+
+    testWidgets('a figure opens the dock, which tunes only its week', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      expect(find.byTooltip('Done'), findsNothing);
+      expect(find.text('Save'), findsOneWidget);
+
+      await tapShown(tester, find.byKey(const ValueKey('program-week-2-load')));
+      await tester.pumpAndSettle();
+      // The dock takes the place of the answer while it is open.
+      expect(find.byTooltip('Done'), findsOneWidget);
+      expect(find.text('Save'), findsNothing);
+      await tapShown(tester, find.bySemanticsLabel('More load'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Week 2 Load, +7.5%'), findsOneWidget);
+
+      await tapShown(tester, find.byKey(const ValueKey('program-week-2-rpe')));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.bySemanticsLabel('Easier'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Week 2 RPE, 7'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 1 Load, no change'), findsOneWidget);
+
+      await tapShown(tester, find.byTooltip('Done'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Done'), findsNothing);
+      expect(find.text('Save'), findsOneWidget);
+    });
+
+    testWidgets('a screen reader can open a figure', (tester) async {
+      final handle = tester.ensureSemantics();
+      await openEditor(tester);
+      tester.semantics.tap(find.semantics.byLabel('Week 2 Load, +5%'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Done'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('back closes the dock before the sheet', (tester) async {
+      await openEditor(tester);
+      await tapShown(tester, find.byKey(const ValueKey('program-week-1-sets')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Done'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Done'), findsNothing);
+      expect(find.text('Block a program'), findsOneWidget);
+    });
+
+    testWidgets('Deload in the focus dock sets the preset and clears it', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      await tapShown(
+        tester,
+        find.byKey(const ValueKey('program-week-4-focus')),
       );
-      expect(find.bySemanticsLabel('Week 4'), findsOneWidget);
-    });
-
-    testWidgets('bars show the load of each week against the others', (
-      tester,
-    ) async {
-      await openEditor(tester);
-      double bar(int n) =>
-          tester
-              .getSize(
-                find.descendant(
-                  of: find.byKey(ValueKey('program-week-$n')),
-                  matching: find.byType(AnimatedContainer),
-                ),
-              )
-              .height;
-      expect(bar(2), greaterThan(bar(1)), reason: '+5% over 0%');
-      expect(bar(3), lessThan(bar(1)), reason: '−10% under 0%');
-      expect(bar(1), bar(4));
-    });
-
-    testWidgets('one week is edited at a time', (tester) async {
-      await openEditor(tester);
-      // Week 1 starts selected without a current week.
-      expect(find.bySemanticsLabel('Load 0%'), findsOneWidget);
-
-      await tapShown(tester, find.byKey(const ValueKey('program-week-2')));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Load +5%'), findsOneWidget);
-      expect(find.bySemanticsLabel('Load 0%'), findsNothing);
-
-      await tapShown(tester, find.byTooltip('More load'));
-      await tapShown(tester, find.byTooltip('Less RPE'));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Load +7.5%'), findsOneWidget);
-      expect(find.bySemanticsLabel('RPE 7'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('Week 2, +7.5% load, RPE 7'),
-        findsOneWidget,
-      );
-
-      // The edit stays with its week.
-      await tapShown(tester, find.byKey(const ValueKey('program-week-1')));
-      await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Load 0%'), findsOneWidget);
-    });
-
-    testWidgets('the deload switch sets the preset and clears it again', (
-      tester,
-    ) async {
-      await openEditor(tester);
-      final deload = find.widgetWithText(SettingSwitch, 'Deload week');
+      final deload = find.widgetWithText(TextButton, 'Deload');
 
       await tapShown(tester, deload);
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Load −10%'), findsOneWidget);
-      expect(find.bySemanticsLabel('Sets 2'), findsOneWidget);
-      expect(find.bySemanticsLabel('RPE 6'), findsOneWidget);
-      expect(find.text('Deload'), findsOneWidget, reason: 'the focus');
+      expect(find.bySemanticsLabel('Week 4 Load, −10%'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 4 Sets, 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 4 RPE, 6'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 4 Focus, Deload'), findsOneWidget);
 
       await tapShown(tester, deload);
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Load 0%'), findsOneWidget);
-      expect(find.bySemanticsLabel('Sets Plan'), findsOneWidget);
-      expect(find.bySemanticsLabel('RPE —'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 4 Load, no change'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 4 Sets, as planned'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 4 RPE, none'), findsOneWidget);
     });
 
     testWidgets('Auto-fill builds the weeks and deloads the last', (
@@ -534,7 +552,7 @@ void main() {
       expect(edit!.program.week(4)!.isDeload, isTrue);
     });
 
-    testWidgets('the current week starts selected and saves what was set', (
+    testWidgets('the current week is marked and edits are saved', (
       tester,
     ) async {
       ProgramEdit? edit;
@@ -548,9 +566,12 @@ void main() {
           openWeek: 3,
         );
       });
-      expect(find.bySemanticsLabel('Sets 2'), findsOneWidget);
-      await tapShown(tester, find.byTooltip('More sets'));
-      await tester.pump();
+      expect(find.bySemanticsLabel('Week 3, this week'), findsOneWidget);
+      await tapShown(tester, find.byKey(const ValueKey('program-week-3-sets')));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.bySemanticsLabel('More sets'));
+      await tapShown(tester, find.byTooltip('Done'));
+      await tester.pumpAndSettle();
       await tapShown(tester, find.text('Save'));
       await tester.pumpAndSettle();
       expect(edit!.allPlans, isTrue);
@@ -741,25 +762,42 @@ void main() {
         planName: 'Push',
       ),
     );
-    expect(find.text('Push · vs Block a'), findsOneWidget);
+    expect(find.text('Push against Block a'), findsOneWidget);
+    // The chart: a round top guide, one week number per week, the legend.
+    expect(
+      find.bySemanticsLabel('Volume by week, Block b against Block a'),
+      findsOneWidget,
+    );
+    expect(find.text('1.5 t'), findsOneWidget);
+    // Each week number shows under its bars and again on its ledger row.
+    expect(find.text('2'), findsNWidgets(2));
     // Names are said once, in the legend, not in every week.
     expect(find.text('Block b'), findsOneWidget);
     expect(find.text('Block a'), findsOneWidget);
+    Finder inWeek(int n, Finder finder) => find.descendant(
+      of: find.byKey(ValueKey('review-week-$n')),
+      matching: finder,
+    );
+    // Week 1: its focus in the index column, this block's volume and the
+    // change, then its sets and the volume of the compared block's week.
+    expect(inWeek(1, find.text('Build')), findsOneWidget);
     expect(
-      find.textContaining('Week 1   Build · +5%', findRichText: true),
+      inWeek(1, find.text('1.1 t  +5%', findRichText: true)),
       findsOneWidget,
     );
-    expect(find.text('+5%'), findsNWidgets(2)); // pill and summary
-    expect(find.text('1 of 2'), findsOneWidget);
-    expect(find.text('weeks logged'), findsOneWidget);
-    expect(find.text('1 of 2 lifts stronger'), findsOneWidget);
-    expect(find.text('Barbell Row unchanged · Dips skipped'), findsOneWidget);
+    expect(inWeek(1, find.text('12 sets · was 1.0 t')), findsOneWidget);
+    expect(inWeek(1, find.text('1 of 2')), findsOneWidget);
+    expect(
+      inWeek(1, find.text('Barbell Row unchanged · Dips skipped')),
+      findsOneWidget,
+    );
     expect(find.textContaining('Improved'), findsNothing);
+    // Week 2 is not logged: it says so, with only the compared week's volume.
+    expect(inWeek(2, find.text('Not logged')), findsOneWidget);
+    expect(inWeek(2, find.text('was 1.0 t')), findsOneWidget);
+    expect(inWeek(2, find.textContaining('sets')), findsNothing);
+    expect(inWeek(2, find.textContaining(' of ')), findsNothing);
     expect(find.text('Not logged yet'), findsNothing);
-    // Week 2 has only the compared block's bar, so this block shows a dash.
-    expect(find.text('\u2014'), findsOneWidget);
-    expect(find.text('12 sets'), findsNWidgets(3));
-    expect(find.text('1.1 t'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
         'Week 1, Build, +5% load. Block b: 12 sets, 1.1 t, 5% more volume '
