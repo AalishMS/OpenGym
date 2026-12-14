@@ -374,9 +374,9 @@ class ChoiceRow extends StatelessWidget {
 }
 
 /// A figure in a sheet's table. It sits bare until chosen, then lifts into
-/// the accent wash the set table's chosen cell wears, its figure in accent
-/// ink (the caller's to paint), while a [FigureDock] tunes it. Chosen, it
-/// scrolls clear of the dock rising under it.
+/// the accent wash the set table's chosen cell wears, its figure in
+/// `accentOnMutedColor` (the caller's to paint), while a [FigureDock] tunes
+/// it. Chosen, it scrolls clear of the dock rising under it.
 class FigureCell extends StatefulWidget {
   final Widget child;
   final bool selected;
@@ -418,19 +418,23 @@ class _FigureCellState extends State<FigureCell> {
 
   /// Scrolls the cell into view with room below it for the dock to rise
   /// into, so the figure being tuned is never under the tuner.
-  void _revealAfterLayout() => WidgetsBinding.instance.addPostFrameCallback((
-    _,
-  ) {
-    if (!mounted) return;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return;
-    box.showOnScreen(
-      rect:
-          Offset.zero & Size(box.size.width, box.size.height + FigureDock.rise),
-      duration: AppMotion.of(context, AppMotion.standard),
-      curve: AppMotion.move,
-    );
-  });
+  void _revealAfterLayout() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final box = context.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) return;
+        box.showOnScreen(
+          rect:
+              Offset.zero &
+              Size(
+                box.size.width,
+                box.size.height +
+                    MediaQuery.textScalerOf(context).scale(FigureDock.rise),
+              ),
+          duration: AppMotion.of(context, AppMotion.standard),
+          curve: AppMotion.move,
+        );
+      });
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -526,8 +530,9 @@ class FigureDock extends StatelessWidget {
           ? backgroundColor(context)
           : controlFillColor(context);
 
-  /// About how much taller the dock stands than the actions it replaces:
-  /// the room a chosen [FigureCell] keeps below itself.
+  /// About how much taller the dock stands than the actions it replaces at
+  /// normal text size: the room a chosen [FigureCell] keeps below itself,
+  /// scaled with the text.
   static const double rise = 72;
 
   static Color keyColor(BuildContext context) =>

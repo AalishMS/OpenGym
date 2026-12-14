@@ -596,11 +596,7 @@ void main() {
       // The choice made reads as chosen, never as a dead key.
       expect(
         tester.getSemantics(find.bySemanticsLabel('As planned')),
-        isSemantics(
-          isSelected: true,
-          isEnabled: true,
-          hasTapAction: true,
-        ),
+        isSemantics(isSelected: true, isEnabled: true, hasTapAction: true),
       );
       await tapShown(tester, find.bySemanticsLabel('Fewer sets'));
       await tester.pumpAndSettle();
@@ -735,6 +731,10 @@ void main() {
       expect(repeatName('Strength'), 'Strength 2');
       expect(repeatName('Strength 2'), 'Strength 3');
       expect(repeatName('Block 9'), 'Block 10');
+      // Digits that are part of the name are not a counter.
+      expect(repeatName('5x5'), '5x5 2');
+      expect(repeatName('Wendler 531'), 'Wendler 531 2');
+      expect(repeatName('5/3/1'), '5/3/1 2');
       final long = repeatName('A' * 40);
       expect(long.length, 40);
       expect(long, endsWith(' 2'));

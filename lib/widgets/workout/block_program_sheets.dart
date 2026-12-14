@@ -557,7 +557,7 @@ class _ProgramTable extends StatelessWidget {
     final selected = chosen?.week == i && chosen?.column == column;
     // The chosen figure turns accent on its wash, as the set table's does.
     if (selected) {
-      figure = figure.copyWith(color: accentColor(context));
+      figure = figure.copyWith(color: accentOnMutedColor(context));
       dash = figure;
     }
     final (String shown, Widget child) = switch (column) {
@@ -618,8 +618,10 @@ class _ProgramTable extends StatelessWidget {
 
 /// The name a repeat of [name] proposes: `Strength 2` after `Strength`,
 /// `Strength 3` after `Strength 2`, kept within the 40 a name may run to.
+/// Only a short number after a space counts on; `5x5` and `Wendler 531`
+/// are names, not a series.
 String repeatName(String name) {
-  final match = RegExp(r'^(.*?)\s*(\d+)$').firstMatch(name.trim());
+  final match = RegExp(r'^(.*\S)\s+(\d{1,2})$').firstMatch(name.trim());
   final base = (match?.group(1) ?? name).trim();
   final next = match == null ? 2 : int.parse(match.group(2)!) + 1;
   final suffix = ' $next';

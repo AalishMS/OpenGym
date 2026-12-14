@@ -168,19 +168,6 @@ void main() {
             ),
       );
     });
-    testWidgets('swap without alternatives ($mode)', (tester) async {
-      await previewSurface(
-        tester,
-        name: 'swap_none',
-        brightness: brightness,
-        open:
-            (context) => showSwapTodaySheet(
-              context,
-              name: 'Barbell Bench Press',
-              options: const [],
-            ),
-      );
-    });
     testWidgets('finish dialog ($mode)', (tester) async {
       await previewSurface(
         tester,

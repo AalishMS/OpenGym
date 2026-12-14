@@ -660,8 +660,8 @@ menu says what each model does (a timed exercise adds one quiet line, *Adds 5 s
 instead of load*). The model's own numbers (rep
 range, total, back-off, and the step shown in the user's unit, stored in kg)
 sit beneath as a row of bare figures under quiet heads, the set table's look.
-Tapping one marks it, its figure in accent ink on the accent wash as the set
-table's chosen cell, and docks a tuner where Cancel and Done were, the
+Tapping one marks it, its figure in accent ink on the accent wash
+(`accentOnMutedColor`, which holds 4.5:1 at this size), and docks a tuner where Cancel and Done were, the
 workout keypad's pattern: its name, the value large, and keys that step it;
 the check or back closes it. A chosen figure scrolls clear of the tuner
 rising under it. Then hairline rules, *Load type* as a labelled

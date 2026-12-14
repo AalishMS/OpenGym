@@ -566,7 +566,7 @@ class _FigureTable extends StatelessWidget {
                   // table's does.
                   style:
                       entry.selected
-                          ? figure.copyWith(color: accentColor(context))
+                          ? figure.copyWith(color: accentOnMutedColor(context))
                           : figure,
                 ),
               ),
