@@ -62,6 +62,17 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
     workout.training.weeksByBlock[block.id] ?? const <TrainingWeek>[],
   );
 
+  /// The number of [block]'s week on screen, else the plan's active week if
+  /// it is in [block]; null when neither is.
+  int? _weekShownIn(TrainingBlock block) {
+    final weeks = workout.weeksByBlock[block.id] ?? const <TrainingWeek>[];
+    for (final id in [workout.currentWeek, workout.progress?.activeWeekId]) {
+      final match = weeks.where((w) => w.id == id).firstOrNull;
+      if (match != null) return match.number;
+    }
+    return null;
+  }
+
   Future<void> _programBlock(String blockId) async {
     final block = _block(blockId);
     if (block == null) return;
@@ -72,6 +83,7 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       weekCount: _lengthOf(block),
       initial: BlockProgram.of(workout.livePlan, blockId),
       planName: workout.livePlan.name,
+      openWeek: _weekShownIn(block),
     );
     if (edit == null || !mounted) return;
     try {

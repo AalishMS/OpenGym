@@ -660,9 +660,19 @@ without a choice the strongest leads, and with none the summary is as before.
 
 A block can carry a week-by-week program per plan, stored in
 `WorkoutPlan.blockPrograms[blockId]` (`BlockProgram`): per week a focus,
-working-set count, load against the block's start and target RPE; *Build,
-then deload the last week* fills a common shape. The block menu's *Program
-weeks* saves it for this plan or every plan in the split. When a fresh week
+working-set count, load against the block's start and target RPE. The block
+menu's *Program weeks* sheet lists the weeks as hairline-ruled rows, each
+`Week 3` with its program on one line in secondary ink (`Build · +5% · 4 sets ·
+RPE 8`, or *As planned* for a week that changes nothing) and a chevron. A row
+folds its week open in place (`Collapsible`), closing any other, so one
+week's controls are on screen at a time; the week shown on the workout (else
+the plan's active week, else Week 1) starts open. An open week has its Focus
+field with a *Deload* quick action, then *Load*, *Working sets* and *Target
+RPE*, each labelled on the left with its stepper in one right-aligned column.
+*Build, then deload the last week* above the weeks fills a common shape, and
+*Use for every plan in this split* and *Save program* stay pinned below them,
+in reach with the keyboard open. It saves for this plan or every plan in the
+split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
 week's load to the source week's. Adjusted weights round to half the chosen
 weight unit. Bodyweight, assisted and timed loads stay unchanged. The
@@ -670,11 +680,19 @@ program also sets the working set count. A week after an override
 returns to the plan's count. Saved drafts and logs are never changed, and
 each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record
-`repeatOf` and start a chosen percentage heavier. *Review block* lists each
-week's program and logged sets and volume beside the same week of the block
-it repeats (else the block before it). The review lists skipped exercises,
-changes in volume, and movements with higher, unchanged or lower estimated
-maxes. The latest log represents a week with more than one workout for a plan.
+`repeatOf` and start a chosen percentage heavier. *Review block* compares
+each week with the same week of the block it repeats (else the block before
+it) as a ruled ledger, one section per week with no cards: the week and its
+focus, its program in secondary ink, then two rows named after the blocks,
+this block's over the compared one's, with sets and volume as tabular
+`figures` in columns that line up down the sheet. The change in volume sits
+under this block's name, worded with its direction (`−19% vs Hypertrophy`).
+One line counts the lifts with a higher estimated max (`5 of 5 lifts
+stronger`); only lifts that are unchanged, lower or skipped are listed
+beneath it, each with its status as a trailing word. A week not logged yet
+says *Not logged yet* over the compared block's row, if it has one. Each week
+is read aloud as one sentence. The latest log represents a week with more
+than one workout for a plan.
 
 ## Local Persistence
 
