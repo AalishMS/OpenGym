@@ -8,6 +8,7 @@ class TutorialPreferences {
   static const String tourPendingKey = 'guided_tour_pending_v1';
   static const String exerciseReorderTipKey = 'exercise_reorder_tip_v1';
   static const String workoutGesturesHintKey = 'workout_gestures_hint_v1';
+  static const String setDoneGuideKey = 'set_done_guide_v1';
 
   /// Called before Hive migration so existing installations stay opted out:
   /// an installation that ran the id-key migration predates the intro.
@@ -63,6 +64,19 @@ class TutorialPreferences {
   static Future<void> dismissWorkoutGesturesHint() async {
     final prefs = await SharedPreferences.getInstance();
     await _save(prefs, workoutGesturesHintKey, false);
+  }
+
+  /// Whether the workout should show, once, how a set is marked done. On for
+  /// every installation, old ones included: marking sets arrived after them.
+  static Future<bool> isSetDoneGuidePending() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(setDoneGuideKey) ?? true;
+  }
+
+  /// Got it: the guide is not shown again.
+  static Future<void> dismissSetDoneGuide() async {
+    final prefs = await SharedPreferences.getInstance();
+    await _save(prefs, setDoneGuideKey, false);
   }
 
   /// Whether to mention that an exercise can be held and dragged, recording

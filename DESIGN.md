@@ -567,11 +567,18 @@ A row the app fills in (plan targets, last week's values) is *pending*
 (`Set.done == false`) and does not count until the lifter marks it done. Its
 values read exactly as a done row's, in primary ink and bold: the target for
 the set about to be lifted is the most legible thing on screen, and Previous,
-beside it, is already the quiet record. A round tick at the right end of each
-live row carries done or not done alone: an empty ring (`borderColor`) while
-pending, the same ring in the accent and 2px for the workout's next set (the
-only mark of *next*), and a disc in the accent fill with a check once done.
-Tap it again to undo a single set. *Mark all sets done*, in the exercise's
+beside it, is already the quiet record. The set number of a live row carries
+done or not done alone, and is the control that changes it
+(`SetDoneToggle`): a quiet number while pending, the number in accent ink and
+bold for the workout's next set (the only mark of *next*, in weight as well
+as colour), and an accent check in the number's place once done. Nothing is
+drawn round it, no ring, disc or box, and the rows have no column after
+their figures. Tap the check to undo a single set. Under the table, beside
+*Add set*, *Set 3 done* marks the exercise's first waiting set: the large
+target for a set just finished. It is the filled button only on the exercise
+the workout is up to and tonal on the others, so one filled button says where
+the lifter is, and it goes once no set waits. A set marked done gives a
+selection haptic. *Mark all sets done*, in the exercise's
 *…* menu while it has filled-in pending rows, marks every one of them, with an
 Undo. Ticks appear only on a workout that can be logged now (Start or Finish
 is available, `WorkoutController.canUseTimer`): a week another block or a
@@ -1511,13 +1518,23 @@ and Done never move sideways; only its vertical place follows the target, and
 it never covers what it lights. The last step offers Back and Done, not Skip.
 
 The tour leaves one hint for the workout log, which teaches what can't be
-guessed from labels: tap a number to change it or the circle to mark a set
-done, hold a set to delete it, hold an exercise name to reorder. `TutorialPreferences` keeps it pending once the
-tour is finished or skipped (and when the intro skips the tour), and again
-after Settings → *Replay tutorial*; it defaults to off, so installs that
-predate it never see it. While pending, a draft workout shows it above the
-first exercise in the workout's notice style (`WorkoutGesturesHint`), folded
+guessed from labels: tap a weight or reps to change it, hold a set to delete
+it, hold an exercise name to reorder. `TutorialPreferences` keeps it pending
+once the tour is finished or skipped (and when the intro skips the tour), and
+again after Settings → *Replay tutorial*; it defaults to off, so installs that
+predate it never see it. While pending, a draft workout shows it at the top of
+the log, scrolling with it, as a raised notice (`WorkoutGesturesHint`), folded
 by `Collapsible`, read in place rather than announced; *Got it* clears it.
+
+The same notice teaches how a set is marked done: *Tick sets off as you go*,
+one sentence (tap a set's number, or the button under the sets; tap the check
+to undo), and a sample set number to try it on, drawn by the rows' own
+`SetDoneMark`. The sample logs nothing and is left out of the semantics tree,
+where the sentence says it. This part defaults to on (`set_done_guide_v1`), so
+every installation sees it once, including those that predate the tour, and
+only on a workout whose sets can be ticked. Someone with the gestures hint
+pending gets both in one notice and one *Got it* settles both; everyone else
+gets the set-done part alone.
 
 Android workout notifications use a system chronometer for elapsed time and
 retain Pause/Resume and Stop controls in the notification panel. While running,
@@ -1666,8 +1683,8 @@ signature:
   header and the keypad say the cells can be changed. Only the cell the
   keypad is editing lifts into the accent wash (`accentMuted`), easing in
   from the same colour at no opacity. The set number is a plain quiet
-  number; the live workout marks a set done with the round tick at the end
-  of the row.
+  number; in the live workout it is also how a set is marked done, turning
+  into an accent check, still with nothing drawn round it.
 - Unknown data is left out rather than given a placeholder. A session
   duration that is null or under a minute counts as unknown
   (`knownDurationSeconds`), so History never shows "0m".
@@ -1806,7 +1823,8 @@ signature:
   medium impact when
   the workout clock starts, a heavy one for a new record or a logged workout.
   Keypad keys keep their own selection clicks. A selection tick also marks
-  the workout opening from Home, a cell opening the keypad, and a set added.
+  the workout opening from Home, a cell opening the keypad, a set added, and
+  a set marked done.
 - Create and Edit plan share the workout log's open exercise sections, hairline
   dividers, filled weight/rep cells, and optional RPE controls. Exercises start
   expanded and can be collapsed or reordered using the trailing grip; with two
@@ -2197,14 +2215,15 @@ hold the rules below; the shared fixtures are in
   rep is *1 rep*, and assistance (stored negative) is *20 kilograms assist*,
   never a minus. In the live workout the summary also says *done*, *not done
   yet* or *next set, not done yet*. Anything inside the row that is its own
-  control (the round tick that marks a live set done, the set number in
+  control (the set number that marks a live set done, the set number in
   History's editor) is a `container: true` node of its own, or it
   merges into the summary and the whole row reads, and activates, as that
   button. Its cells stay separate controls (*Set 2 Kg*, with the value *80
   kilograms* and the hint *Opens the keypad*), so a value can be edited
-  without opening an actions menu. The tick is a checkbox: *Set 2 done*
+  without opening an actions menu. The set number is a checkbox: *Set 2 done*
   (checked), *Set 2, next. Mark done* or *Set 2. Mark done*, with the
-  tooltip *Mark set 2 done* or *Mark set 2 not done*. The row carries the
+  tooltip *Mark set 2 done* or *Mark set 2 not done*. The button under the
+  table reads *Mark set 3 done*. The row carries the
   *Delete set* custom action. Effort and the record are left out of the
   summary when unset.
 - Weights always carry their spoken unit (`weightUnitSpoken`). Figures that

@@ -14,8 +14,10 @@ import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
+import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/services/workout_today.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_button.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/exercise_day.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
@@ -192,6 +194,89 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  screenTest('the button under the sets marks the next waiting set done, one '
+      'set at a time, and goes once none wait', (tester) async {
+    // The guide's own sample number is not part of this.
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
+    final week = await activeWeek(tester);
+    await putDraft(tester, week, [
+      Exercise(name: 'Squat', sets: [done(80, 5), pending(70, 5)]),
+      Exercise(name: 'Lunge', sets: [pending(20, 10)]),
+    ]);
+    await open(tester);
+    List<bool?> saved(int exercise) =>
+        HiveService.getSessionById(
+          'draft',
+        )!.exercises[exercise].sets.map((set) => set.done).toList();
+
+    // Each exercise names its own first waiting set. Only the one the
+    // workout is up to is the filled button.
+    final squat = find.byKey(const ValueKey('set-done-button-0'));
+    final lunge = find.byKey(const ValueKey('set-done-button-1'));
+    expect(
+      find.descendant(of: squat, matching: find.text('Set 2 done')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: lunge, matching: find.text('Set 1 done')),
+      findsOneWidget,
+    );
+    AppButtonKind kind(Finder button) =>
+        tester
+            .widget<AppButton>(
+              find.descendant(of: button, matching: find.byType(AppButton)),
+            )
+            .kind;
+    expect(kind(squat), AppButtonKind.primary);
+    expect(kind(lunge), AppButtonKind.tonal);
+    final semantics = tester.ensureSemantics();
+    // A node of its own, the size of the button: merged into the card's,
+    // activating it would land somewhere in the middle of the table.
+    expect(
+      tester.getSemantics(squat),
+      matchesSemantics(
+        label: 'Mark set 2 done',
+        isButton: true,
+        hasTapAction: true,
+        size: tester.getSize(squat),
+      ),
+    );
+    semantics.dispose();
+    // It shares Add set's line.
+    final addSet = find.widgetWithText(TextButton, 'Add set').first;
+    expect(
+      tester.getCenter(squat).dy,
+      closeTo(tester.getCenter(addSet).dy, 0.1),
+    );
+    expect(
+      tester.getRect(squat).left,
+      greaterThan(tester.getRect(addSet).right),
+    );
+
+    await tester.tap(squat);
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+    expect(saved(0), [true, true]);
+    // Nothing waits in Squat, so its button is gone and Add set stays;
+    // the workout has moved on to Lunge.
+    expect(squat, findsNothing);
+    expect(find.widgetWithText(TextButton, 'Add set'), findsNWidgets(2));
+    expect(kind(lunge), AppButtonKind.primary);
+
+    // The set's own number takes it back, and the button returns.
+    await tester.tap(find.byKey(const ValueKey('set-done-1')));
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+    expect(saved(0), [true, false]);
+    expect(
+      find.descendant(of: squat, matching: find.text('Set 2 done')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   screenTest('a week that cannot start has no ticks', (tester) async {
     await activeWeek(tester);
     await tester.runAsync(
@@ -208,6 +293,8 @@ void main() {
     await pumpWithStorage(tester);
     expect(find.text('Next · Week 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('set-done-0')), findsNothing);
+    expect(find.byKey(const ValueKey('set-done-button-0')), findsNothing);
+    expect(find.textContaining('Tick sets off'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

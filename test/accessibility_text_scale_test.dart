@@ -8,6 +8,7 @@ import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:gymapp/widgets/workout/training_boundary_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/accessibility_harness.dart';
 import 'support/hive_test_harness.dart';
@@ -19,11 +20,23 @@ import 'support/pump_with_storage.dart';
 void main() {
   final harness = HiveTestHarness();
   setUpAll(a11ySetUpAll);
-  setUp(harness.open);
+  setUp(() async {
+    // Every test starts as a fresh installation, so the workout's one-time
+    // notice is there each time: the taller, harder case.
+    SharedPreferences.setMockInitialValues({});
+    await harness.open();
+  });
 
   final states = <String, Future<void> Function(WidgetTester)>{
     'workout': (tester) async {},
     'workout with the keypad open': (tester) async {
+      // The set-done guide is above the log, and at these sizes fills the
+      // screen: put it away as a lifter would before entering a set.
+      final gotIt = find.widgetWithText(TextButton, 'Got it');
+      await tester.ensureVisible(gotIt);
+      await tester.pump();
+      await tester.tap(gotIt);
+      await pumpWithStorage(tester);
       final cell = find.bySemanticsLabel('Set 1 Kg').first;
       await tester.ensureVisible(cell);
       await tester.pump();

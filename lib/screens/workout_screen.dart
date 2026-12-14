@@ -74,7 +74,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         WorkoutDayActions<WorkoutScreen>
     implements WorkoutNavigationTarget {
   @override
-  String unitForDay(BuildContext context) => SettingsProvider.unitOf(context, listen: false);
+  String unitForDay(BuildContext context) =>
+      SettingsProvider.unitOf(context, listen: false);
 
   @override
   Future<void> leaveRoute() => _handleBack();
@@ -631,8 +632,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         onAction: continueCompleted,
                       ),
                 ),
-              // Once, after the tour: the gestures nobody can guess.
-              page(WorkoutGesturesHint(show: !session.isCompleted)),
 
               WorkoutProgressLine(
                 label:
@@ -659,6 +658,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     onDragCancel: _settlePlanSwipe,
                     child: page(
                       WorkoutExerciseList(
+                        // Once: the gestures nobody can guess, and how a
+                        // set is marked done.
+                        header: WorkoutGesturesHint(
+                          show: !session.isCompleted,
+                          ticks: _c.canUseTimer(session),
+                        ),
                         weekNote: switch (_c.weekProgram) {
                           final p? when !p.isEmpty => p.describe(),
                           _ => null,

@@ -10,6 +10,7 @@ import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -25,7 +26,10 @@ import 'support/pump_with_storage.dart';
 void main() {
   final harness = HiveTestHarness();
   setUpAll(() async {
-    SharedPreferences.setMockInitialValues({});
+    // The set-done guide is not what these measure, and it moves the log.
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
     await Supabase.initialize(
       url: 'https://example.supabase.co',
       publishableKey: 'test-key',

@@ -11,6 +11,7 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/menu_action_label.dart';
@@ -29,7 +30,10 @@ void main() {
 
   setUpAll(() async {
     await loadTestFonts();
-    SharedPreferences.setMockInitialValues({});
+    // The set-done guide is not what these measure, and it moves the log.
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
     await Supabase.initialize(
       url: 'https://example.supabase.co',
       publishableKey: 'test-publishable-key',
@@ -643,9 +647,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  workoutTest('replace without history starts from empty rows', (
-    tester,
-  ) async {
+  workoutTest('replace without history starts from empty rows', (tester) async {
     await open(tester);
     await openMenu(tester, 'Bench Press');
     await tester.tap(find.text('Replace exercise'));

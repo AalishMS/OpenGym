@@ -12,6 +12,7 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/haptics.dart';
 import '../../utils/weight_units.dart';
+import '../app_button.dart';
 import '../menu_action_label.dart';
 import 'exercise_day.dart';
 import 'exercise_reorder.dart';
@@ -203,6 +204,31 @@ class ExerciseCard extends StatelessWidget {
     }
 
     final leftOver = live ? 0 : exercise.unperformed?.length ?? 0;
+    final ticks = live && actions != null && !readOnly;
+    void toggle(int set, bool done) {
+      // A light tick for a set done; taking it back is silent.
+      if (done) Haptics.selection();
+      actions!.onToggleDone(exerciseIndex, set, done);
+    }
+
+    // The set the button under the table marks done: this exercise's first
+    // one still waiting.
+    final waiting =
+        ticks && !skipped ? exercise.sets.indexWhere((s) => !s.performed) : -1;
+    final addSet = TextButton.icon(
+      onPressed: () {
+        Haptics.selection();
+        onAddSet(exerciseIndex);
+      },
+      icon: const Icon(LucideIcons.plus, size: 16),
+      label: const Text('Add set'),
+      style: TextButton.styleFrom(
+        foregroundColor: accent,
+        minimumSize: const Size(96, 48),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
+      ),
+    );
     final title = Semantics(
       header: true,
       // Its own node: without it the set table's words merge into the name.
@@ -233,7 +259,7 @@ class ExerciseCard extends StatelessWidget {
             title
           else
             SetEntryHeading(
-              tick: live && actions != null && !readOnly,
+              tick: ticks,
               title: _reorderHold(child: title),
               action: PopupMenuButton<_ExerciseAction>(
                 tooltip: 'Exercise actions for $name',
@@ -458,11 +484,7 @@ class ExerciseCard extends StatelessWidget {
                     readOnly
                         ? null
                         : (index) => onDeleteSet(exerciseIndex, index),
-                onToggleDone:
-                    live && actions != null && !readOnly
-                        ? (index, done) =>
-                            actions.onToggleDone(exerciseIndex, index, done)
-                        : null,
+                onToggleDone: ticks ? toggle : null,
                 weightLabel: mode.columnLabel(weightUnit),
                 sets: [
                   for (var i = 0; i < exercise.sets.length; i++)
@@ -504,24 +526,79 @@ class ExerciseCard extends StatelessWidget {
               accent: true,
             ),
           if (!readOnly && !skipped)
-            TextButton.icon(
-              onPressed: () {
-                Haptics.selection();
-                onAddSet(exerciseIndex);
-              },
-              icon: const Icon(LucideIcons.plus, size: 16),
-              label: const Text('Add set'),
-              style: TextButton.styleFrom(
-                foregroundColor: accent,
-                minimumSize: const Size(96, 48),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: AppRadius.button,
+            waiting < 0
+                ? addSet
+                // The button is the big target for the set just finished;
+                // the set's own number does the same, and takes it back.
+                : SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      addSet,
+                      _SetDoneButton(
+                        key: ValueKey('set-done-button-$exerciseIndex'),
+                        set: waiting,
+                        // Filled only where the workout is up to, so one
+                        // button on the screen says where you are.
+                        current: day?.nextSet == waiting,
+                        onPressed: () => toggle(waiting, true),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
         ],
       ),
+    );
+  }
+}
+
+/// Marks an exercise's next waiting set done, from under its table.
+class _SetDoneButton extends StatelessWidget {
+  final int set;
+  final bool current;
+  final VoidCallback onPressed;
+
+  const _SetDoneButton({
+    super.key,
+    required this.set,
+    required this.current,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // The label wraps rather than running out of the card at large text.
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(LucideIcons.check, size: 16),
+        const SizedBox(width: AppSpacing.sm),
+        Flexible(
+          child: Text('Set ${set + 1} done', textAlign: TextAlign.center),
+        ),
+      ],
+    );
+    return Semantics(
+      label: 'Mark set ${set + 1} done',
+      // Its own node: otherwise the label merges into the card's.
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child:
+          current
+              ? AppButton.primary(
+                label: '',
+                onPressed: onPressed,
+                child: content,
+              )
+              : AppButton.tonal(
+                label: '',
+                onPressed: onPressed,
+                child: content,
+              ),
     );
   }
 }

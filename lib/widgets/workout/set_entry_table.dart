@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
@@ -20,6 +19,7 @@ import '../../utils/weight_units.dart';
 import '../motion/collapsible.dart';
 import '../motion/press_give.dart';
 import '../readable_table_viewport.dart';
+import 'set_done_toggle.dart';
 
 /// A display snapshot. Editing it never mutates a session or a plan implicitly.
 ///
@@ -40,8 +40,8 @@ class SetEntry {
   /// The entered values go past the set shown in Previous.
   final bool beatsPrevious;
 
-  /// The row is prefilled and not performed yet: its tick is open until the
-  /// lifter marks it done. Its values read as a done row's do.
+  /// The row is prefilled and not performed yet: it shows its number until
+  /// the lifter marks it done. Its values read as a done row's do.
   final bool pending;
 
   /// The row is the workout's next set to do.
@@ -86,10 +86,6 @@ Widget _valueFieldTarget(Widget child) => MetaData(
 );
 
 const double _kSetNumberWidth = 32;
-
-/// The trailing column of the round tick that marks a set done: a full tap
-/// target, so the row keeps its height.
-const double _kTickWidth = 48;
 const double _kColumnGap = 8;
 const int _kPreviousFlex = 6;
 const int _kWeightFlex = 5;
@@ -125,7 +121,6 @@ double _minimumTableWidth(
   required bool showRpe,
   required bool numberIsAction,
   required bool trailing,
-  required bool tick,
 }) {
   final valueStyle = Theme.of(context).textTheme.titleLarge!.copyWith(
     fontSize: AppFontSize.headlineMedium,
@@ -171,8 +166,7 @@ double _minimumTableWidth(
           : 0) +
       (showHistoryColumns && showPrevious ? _kColumnGap : 0) +
       _kColumnGap * (showRpe ? 2 : 1) +
-      (trailing ? _detailsWidth(context) : 0) +
-      (tick ? _kTickWidth : 0);
+      (trailing ? _detailsWidth(context) : 0);
 }
 
 double _rpeColumnWidth(
@@ -182,7 +176,6 @@ double _rpeColumnWidth(
   bool showPrevious = true,
   bool numberIsAction = false,
   bool trailing = false,
-  bool tick = false,
 }) {
   final historyWidth =
       showHistoryColumns
@@ -194,8 +187,7 @@ double _rpeColumnWidth(
       width -
       historyWidth -
       2 * _kColumnGap -
-      (trailing ? _detailsWidth(context) : 0) -
-      (tick ? _kTickWidth : 0);
+      (trailing ? _detailsWidth(context) : 0);
   final flex =
       _kWeightFlex +
       _kRepsFlex +
@@ -205,14 +197,14 @@ double _rpeColumnWidth(
   return rpeWidth < 48 ? 48 : rpeWidth;
 }
 
-/// An exercise heading whose action is centered over the log's last column:
-/// the RPE column, or the tick column when the rows have one.
+/// An exercise heading whose action is centered over the log's last column,
+/// RPE.
 class SetEntryHeading extends StatelessWidget {
   final Widget title;
   final Widget action;
 
-  /// The rows end in the round tick that marks a set done, so the action
-  /// sits over that column.
+  /// The rows' set numbers mark sets done, which makes that column a full
+  /// tap target and the others a little narrower.
   final bool tick;
 
   const SetEntryHeading({
@@ -225,10 +217,11 @@ class SetEntryHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final width =
-          tick
-              ? _kTickWidth
-              : _rpeColumnWidth(context, constraints.maxWidth);
+      final width = _rpeColumnWidth(
+        context,
+        constraints.maxWidth,
+        numberIsAction: tick,
+      );
       return Row(
         children: [
           Expanded(child: title),
@@ -283,8 +276,9 @@ class SetEntryTable extends StatefulWidget {
   /// cell afterwards.
   final Future<void> Function(double kilograms)? onShowPlates;
 
-  /// Ends each row in a round tick that toggles it between performed and
-  /// pending. Null leaves the column out (a plan, or a logged workout).
+  /// Makes each row's set number the control that toggles it between
+  /// performed and pending. Null leaves the number plain (a plan, or a
+  /// logged workout).
   final void Function(int index, bool done)? onToggleDone;
 
   /// The weight column's heading in place of the unit, for assisted or
@@ -835,7 +829,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
     _RemovedSet removed, {
     required String weightUnit,
     required bool showPrevious,
-    required bool numberIsAction,
+    required bool detailsNumber,
     required bool showTrailing,
   }) {
     final entry = removed.entry;
@@ -858,7 +852,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
             rpe: entry.rpe,
             isPrMarker: entry.isPrMarker,
             beatsPrevious: entry.beatsPrevious,
-            onDetails: numberIsAction ? inert : null,
+            onDetails: detailsNumber ? inert : null,
             onToggle: widget.onToggleDone == null ? null : inert,
             pending: entry.pending,
             weightLabel: widget.weightLabel,
@@ -907,8 +901,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
   Widget _buildTable(BuildContext context, String weightUnit) => LayoutBuilder(
     builder: (context, constraints) {
       final detailsNumber = onDetails != null && onDelete != null;
-      final numberIsAction = detailsNumber;
-      final tick = widget.onToggleDone != null;
+      // Either way the number is a control, and its column a tap target.
+      final numberIsAction = detailsNumber || widget.onToggleDone != null;
       final showTrailing =
           onDetails != null || (onDelete != null && !continuousLog);
       final showPrevious =
@@ -943,7 +937,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
           removed,
           weightUnit: weightUnit,
           showPrevious: showPrevious,
-          numberIsAction: numberIsAction,
+          detailsNumber: detailsNumber,
           showTrailing: showTrailing,
         ),
       );
@@ -957,7 +951,6 @@ class _SetEntryTableState extends State<SetEntryTable> {
             showHistoryColumns: showHistoryColumns,
             showRpe: onRpeChanged != null,
             numberIsAction: numberIsAction,
-            tick: tick,
             showPrevious: showPrevious,
             continuousLog: continuousLog,
           ),
@@ -1135,7 +1128,6 @@ class _SetEntryTableState extends State<SetEntryTable> {
             showRpe: onRpeChanged != null,
             numberIsAction: numberIsAction,
             trailing: showTrailing,
-            tick: tick,
           ),
           child: table,
         ),
@@ -1189,7 +1181,6 @@ Widget _effort(BuildContext context, int rpe, {double? fontSize}) => Semantics(
 Widget _columns(
   List<Widget> cells, {
   Widget? trailing,
-  Widget? tick,
   bool showHistoryColumns = true,
   bool showRpe = false,
   bool numberIsAction = false,
@@ -1222,14 +1213,12 @@ Widget _columns(
                 showPrevious: showPrevious,
                 numberIsAction: numberIsAction,
                 trailing: trailing != null,
-                tick: tick != null,
               ),
               child: cells[4],
             ),
           ],
           if (trailing != null)
             SizedBox(width: _detailsWidth(context), child: trailing),
-          if (tick != null) SizedBox(width: _kTickWidth, child: tick),
         ],
       ),
 );
@@ -1242,7 +1231,6 @@ class _EntryHeader extends StatelessWidget {
   final bool showHistoryColumns;
   final bool showRpe;
   final bool numberIsAction;
-  final bool tick;
   final bool showPrevious;
   final bool continuousLog;
   const _EntryHeader({
@@ -1253,7 +1241,6 @@ class _EntryHeader extends StatelessWidget {
     this.showHistoryColumns = true,
     this.showRpe = false,
     this.numberIsAction = false,
-    this.tick = false,
     this.showPrevious = true,
     this.continuousLog = false,
   });
@@ -1288,8 +1275,6 @@ class _EntryHeader extends StatelessWidget {
             ),
         ],
         trailing: trailing ? const SizedBox() : null,
-        // The tick column has no heading.
-        tick: tick ? const SizedBox() : null,
         showHistoryColumns: showHistoryColumns,
         showRpe: showRpe,
         numberIsAction: numberIsAction,
@@ -1315,8 +1300,7 @@ class _EntryRow extends StatelessWidget {
   final bool beatsPrevious;
   final VoidCallback? onDetails;
 
-  /// Toggles the row between performed and pending, from the round tick at
-  /// its end.
+  /// Toggles the row between performed and pending, from its set number.
   final VoidCallback? onToggle;
   final bool pending;
   final bool next;
@@ -1382,10 +1366,9 @@ class _EntryRow extends StatelessWidget {
       if (onRpe != null) _valueFieldTarget(_rpeReadout(context)),
     ],
     trailing: trailing,
-    tick: onToggle == null ? null : _tick(context),
     showHistoryColumns: showHistoryColumns,
     showRpe: onRpe != null,
-    numberIsAction: onDetails != null,
+    numberIsAction: onDetails != null || onToggle != null,
     showPrevious: showPrevious,
   );
 
@@ -1431,7 +1414,46 @@ class _EntryRow extends StatelessWidget {
     );
   }
 
+  /// The PR mark under a set's number.
+  Widget _recordBadge(BuildContext context) => Semantics(
+    label: 'Personal record',
+    excludeSemantics: true,
+    child: _PopIn(
+      key: ValueKey('live-record-$index'),
+      enabled: liveRecord,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.xxs,
+        ),
+        decoration: BoxDecoration(
+          color: accentFillColor(context),
+          borderRadius: AppRadius.badge,
+        ),
+        child: Text(
+          'PR',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: onAccentColor(context),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _setNumber(BuildContext context) {
+    // In a workout under way the number is how the set is marked done.
+    if (onToggle != null) {
+      return Center(
+        child: SetDoneToggle(
+          index: index,
+          done: !pending,
+          next: next,
+          onTap: onToggle,
+          badge: isPrMarker ? _recordBadge(context) : null,
+        ),
+      );
+    }
     final number = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1445,31 +1467,7 @@ class _EntryRow extends StatelessWidget {
         ),
         if (isPrMarker) ...[
           const SizedBox(height: AppSpacing.xxs),
-          Semantics(
-            label: 'Personal record',
-            excludeSemantics: true,
-            child: _PopIn(
-              key: ValueKey('live-record-$index'),
-              enabled: liveRecord,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                  vertical: AppSpacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: accentFillColor(context),
-                  borderRadius: AppRadius.badge,
-                ),
-                child: Text(
-                  'PR',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: onAccentColor(context),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          _recordBadge(context),
         ],
       ],
     );
@@ -1502,79 +1500,6 @@ class _EntryRow extends StatelessWidget {
                 borderRadius: AppRadius.control,
               ),
               child: Center(child: number),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The round tick at the row's end that marks the set done: an open ring
-  /// while it waits, drawn in the accent for the workout's next set, and a
-  /// filled disc with a check once done.
-  Widget _tick(BuildContext context) {
-    final done = !pending;
-    final label =
-        done
-            ? 'Set ${index + 1} done'
-            : next
-            ? 'Set ${index + 1}, next. Mark done'
-            : 'Set ${index + 1}. Mark done';
-    final fill = accentFillColor(context);
-    final ring = next ? accentColor(context) : borderColor(context);
-    return Semantics(
-      label: label,
-      container: true,
-      button: true,
-      checked: done,
-      excludeSemantics: true,
-      onTap: onToggle,
-      child: Tooltip(
-        message:
-            done
-                ? 'Mark set ${index + 1} not done'
-                : 'Mark set ${index + 1} done',
-        child: Center(
-          child: SizedBox.square(
-            dimension: _kTickWidth,
-            child: Material(
-              type: MaterialType.transparency,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: ValueKey('set-done-$index'),
-                customBorder: const CircleBorder(),
-                onTap: onToggle,
-                child: Center(
-                  child: AnimatedContainer(
-                    key: ValueKey('set-tick-$index'),
-                    duration: AppMotion.of(context, AppMotion.quick),
-                    curve: AppMotion.curve,
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: done ? fill : fill.withAlpha(0),
-                      border: Border.all(
-                        color: done ? fill : ring,
-                        width: next && !done ? 2 : 1.5,
-                      ),
-                    ),
-                    child: AnimatedScale(
-                      // The check lands with a slight overshoot: the lifter
-                      // has just done the set.
-                      scale: done ? 1 : 0,
-                      duration: AppMotion.of(context, AppMotion.standard),
-                      curve: done ? AppMotion.spring : AppMotion.exit,
-                      child: Icon(
-                        LucideIcons.check,
-                        size: 16,
-                        color: onAccentColor(context),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
         ),
@@ -1627,8 +1552,8 @@ class _EntryRow extends StatelessWidget {
                 : AppFontSize.headlineMedium,
         fontFeatures: const [FontFeature.tabularFigures()],
         // A pending row reads as a done one: the set about to be lifted is
-        // the most legible thing on screen, and the tick alone says whether
-        // it is done. Previous, beside it, is the quiet record.
+        // the most legible thing on screen, and its number alone says
+        // whether it is done. Previous, beside it, is the quiet record.
         fontWeight: FontWeight.bold,
         color: active ? accentColor(context) : textPrimaryColor(context),
       );

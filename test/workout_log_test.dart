@@ -19,6 +19,7 @@ import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
@@ -58,7 +59,9 @@ void main() {
       ExerciseTemplate(
         name: 'Bench Press',
         sets: 4,
-        setTargets: [for (var i = 0; i < 4; i++) SetTemplate(reps: 8, weight: 70)],
+        setTargets: [
+          for (var i = 0; i < 4; i++) SetTemplate(reps: 8, weight: 70),
+        ],
       ),
       ExerciseTemplate(name: 'Incline Dumbbell Press', sets: 3),
       ExerciseTemplate(name: 'Overhead Press', sets: 3),
@@ -208,6 +211,12 @@ void main() {
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      // The log itself is measured here; the set-done guide above it has
+      // its own test.
+      SharedPreferences.setMockInitialValues({
+        TutorialPreferences.setDoneGuideKey: false,
+      });
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
       // Started, so the header carries its fullest set: clock, Finish, menu.
       await tester.runAsync(() => seed(started: true));
       for (final brightness in Brightness.values) {
@@ -271,16 +280,18 @@ void main() {
               find.descendant(of: card, matching: find.text('Kg')),
               findsOneWidget,
             );
-            // The menu sits over the last column: the round ticks.
+            // The menu sits over the last column, RPE. The set number at
+            // the row's start is the tick, a full tap target.
             final tick = find.descendant(
               of: card,
               matching: find.byKey(const ValueKey('set-done-0')),
             );
             expect(
               tester.getCenter(menu).dx,
-              closeTo(tester.getCenter(tick).dx, 0.1),
+              closeTo(tester.getCenter(rpe).dx, 0.1),
             );
-            expect(tester.getSize(tick), const Size(48, 48));
+            expect(tester.getSize(tick).width, 48);
+            expect(tester.getSize(tick).height, greaterThanOrEqualTo(48));
             final row = find.descendant(
               of: card,
               matching: find.byKey(const ValueKey('set_entry_row_0')),
@@ -423,7 +434,11 @@ void main() {
   workoutTest('exercise menu moves an exercise without requiring a drag', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    // The set-done guide would push the second exercise out of the built
+    // part of the list.
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
     await tester.runAsync(() => seed());
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();

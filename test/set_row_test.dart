@@ -278,8 +278,8 @@ void main() {
       expect(groundOf(tester, find.bySemanticsLabel('Set 1 Reps')).color!.a, 0);
     });
 
-    testWidgets('the set number is a plain label, and the tick has three '
-        'states', (tester) async {
+    testWidgets('the set number is the tick: bare, in accent ink for the next '
+        'set, and a check once done', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(360, 800);
       addTearDown(tester.view.reset);
@@ -295,72 +295,68 @@ void main() {
       expect(tester.takeException(), isNull);
       final context = tester.element(find.byType(SetEntryTable));
 
-      // The number has no box, ring or fill: it reads like the header.
-      final number = find.text('2');
-      expect(
-        tester.widget<Text>(number).style!.color,
-        textSecondaryColor(context),
-      );
-      expect(
-        find.ancestor(of: number, matching: find.byType(InkWell)),
-        findsNothing,
-      );
+      // A waiting number reads like the header. The next set's is in accent
+      // ink and heavier, so colour is not the only thing that marks it.
+      TextStyle number(String text) =>
+          tester.widget<Text>(find.text(text)).style!;
+      expect(number('3').color, textSecondaryColor(context));
+      expect(number('3').fontWeight, FontWeight.w400);
+      expect(number('2').color, accentColor(context));
+      expect(number('2').fontWeight, FontWeight.w700);
 
-      BoxDecoration tick(int index) =>
-          tester
-                  .widget<AnimatedContainer>(
-                    find.byKey(ValueKey('set-tick-$index')),
-                  )
-                  .decoration!
-              as BoxDecoration;
-      // Done: a disc in the accent fill with a check on it.
-      expect(tick(0).shape, BoxShape.circle);
-      expect(tick(0).color, accentFillColor(context));
-      final check = find.descendant(
-        of: find.byKey(const ValueKey('set-tick-0')),
-        matching: find.byType(Icon),
-      );
-      expect(tester.widget<Icon>(check).color, onAccentColor(context));
-      expect(
-        tester
-            .widget<AnimatedScale>(
-              find.ancestor(of: check, matching: find.byType(AnimatedScale)),
-            )
-            .scale,
-        1,
-      );
-      // Next: an accent ring, 2px, and nothing else marks it.
-      expect(tick(1).color!.a, 0);
-      expect(tick(1).border!.top.color, accentColor(context));
-      expect(tick(1).border!.top.width, 2);
-      // Pending: the unfilled control's 1.5px ring.
-      expect(tick(2).color!.a, 0);
-      expect(tick(2).border!.top.color, borderColor(context));
-      expect(tick(2).border!.top.width, 1.5);
-      for (final index in [1, 2]) {
+      // Nothing is drawn round a number: no ring, disc or box.
+      for (final index in [0, 1, 2]) {
         expect(
+          find.descendant(
+            of: find.byKey(ValueKey('set-done-$index')),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Container ||
+                  widget is DecoratedBox ||
+                  widget is AnimatedContainer,
+            ),
+          ),
+          findsNothing,
+        );
+      }
+
+      double check(int index) =>
           tester
               .widget<AnimatedScale>(
-                find.descendant(
+                find.ancestor(
                   of: find.byKey(ValueKey('set-tick-$index')),
                   matching: find.byType(AnimatedScale),
                 ),
               )
-              .scale,
-          0,
-        );
-      }
+              .scale;
+      double shown(String text) =>
+          tester
+              .widget<AnimatedOpacity>(
+                find.ancestor(
+                  of: find.text(text),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              )
+              .opacity;
+      // Done: an accent check where the number was.
+      expect(
+        tester.widget<Icon>(find.byKey(const ValueKey('set-tick-0'))).color,
+        accentColor(context),
+      );
+      expect(check(0), 1);
+      expect(shown('1'), 0);
+      expect(check(1), 0);
+      expect(shown('2'), 1);
+      expect(check(2), 0);
+      expect(shown('3'), 1);
 
-      // A full tap target at the row's end that leaves the row's height.
+      // A full tap target at the row's start that leaves the row's height,
+      // and no column after the figures.
       final target = find.byKey(const ValueKey('set-done-1'));
       expect(tester.getSize(target), const Size(48, 48));
       expect(
-        tester.getSize(find.byKey(const ValueKey('set-tick-1'))),
-        const Size(28, 28),
-      );
-      expect(
-        tester.getRect(target).right,
-        closeTo(tester.getRect(find.byType(SetEntryTable)).right, 0.1),
+        tester.getRect(target).left,
+        closeTo(tester.getRect(find.byType(SetEntryTable)).left, 0.1),
       );
       expect(
         tester.getSize(find.byKey(const ValueKey('set_entry_row_1'))).height,

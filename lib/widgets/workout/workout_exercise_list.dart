@@ -57,6 +57,9 @@ class WorkoutExerciseList extends StatelessWidget {
   /// This week's program line from the block, shown above the first exercise.
   final String? weekNote;
 
+  /// Scrolls with the log, above everything in it: the one-time hint.
+  final Widget? header;
+
   const WorkoutExerciseList({
     super.key,
     required this.session,
@@ -79,6 +82,7 @@ class WorkoutExerciseList extends StatelessWidget {
     this.dayActions,
     this.cardKey,
     this.weekNote,
+    this.header,
   });
 
   /// The rows an [ExerciseReorderScope] lifts while an exercise is dragged.
@@ -102,6 +106,7 @@ class WorkoutExerciseList extends StatelessWidget {
         parent: AlwaysScrollableScrollPhysics(),
       ),
       slivers: [
+        if (header case final header?) SliverToBoxAdapter(child: header),
         if (weekNote case final note?)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
