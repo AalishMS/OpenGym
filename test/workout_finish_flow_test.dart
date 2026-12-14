@@ -110,7 +110,10 @@ void main() {
         await tester.pumpAndSettle();
         // Only the ticked sets is the filled default; all is the second.
         expect(find.widgetWithText(FilledButton, 'Log 1 set'), findsOneWidget);
-        expect(find.widgetWithText(TextButton, 'Log all 2'), findsOneWidget);
+        expect(
+          find.widgetWithText(OutlinedButton, 'Log all 2'),
+          findsOneWidget,
+        );
         await tester.tap(find.text(includeAll ? 'Log all 2' : 'Log 1 set'));
         await pumpWithStorage(tester);
         expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
@@ -276,7 +279,7 @@ void main() {
           findsOneWidget,
         );
         final all = find.byKey(const ValueKey('finish-log'));
-        expect(tester.widget(all), isA<TextButton>());
+        expect(tester.widget(all), isA<OutlinedButton>());
         expect(
           find.descendant(of: all, matching: find.text('Log all 3')),
           findsOneWidget,

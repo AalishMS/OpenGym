@@ -246,8 +246,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Back-off'), findsOneWidget);
     expect(find.text('10%'), findsOneWidget);
-    expect(find.text('Less help'), findsOneWidget);
-    expect(find.text('Enter the help'), findsOneWidget);
+    expect(find.text('Step'), findsOneWidget);
+    expect(find.text('Enter the assistance'), findsOneWidget);
     expect(find.text('Superset with next'), findsNothing);
     // The model's dropdown is one control a screen reader can open.
     final semantics = tester.ensureSemantics();

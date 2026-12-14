@@ -301,7 +301,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
                       ],
                       unit: unit,
                       headline: _headline,
-                      achievements: achievements,
+                      achievements: _unsaidBy(achievements, lifts, unit),
                     ),
                   ),
                 ),
@@ -352,6 +352,9 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
 /// logged twice in the workout is one lift.
 class _Lift {
   final String name;
+
+  /// The exercise's catalog identity, which achievements name it by.
+  final String identity;
   final bool timed;
 
   /// The lift's top set: the longest hold of a timed exercise, otherwise the
@@ -372,6 +375,7 @@ class _Lift {
 
   const _Lift({
     required this.name,
+    required this.identity,
     required this.timed,
     required this.weight,
     required this.reps,
@@ -555,6 +559,7 @@ List<_Lift> _liftsOf(
     lifts.add(
       _Lift(
         name: exercise.name,
+        identity: identity,
         timed: timed,
         weight: record?.newPR ?? top.weight,
         reps: record?.reps ?? top.reps,
@@ -565,6 +570,54 @@ List<_Lift> _liftsOf(
     );
   }
   return lifts;
+}
+
+/// [achievements] less a gain in reps that the lift comparison already
+/// shows: the lift's top set gained on last time, which the standout or Other
+/// lifts reads as `+2 reps vs last time`.
+List<SummaryAchievement> _unsaidBy(
+  List<SummaryAchievement> achievements,
+  List<_Lift> lifts,
+  String unit,
+) {
+  final compared = {
+    for (final lift in lifts)
+      if (lift.change(unit)?.up ?? false) lift.identity,
+  };
+  return [
+    for (final a in achievements)
+      if (!a.repGain || !compared.contains(a.lift)) a,
+  ];
+}
+
+/// One row of Achievements: achievements about the same set, strongest
+/// first. [told] when the block's headline already says that set: the row
+/// then carries only the titles the headline left out.
+typedef _AchievementRow = ({List<SummaryAchievement> group, bool told});
+
+/// [achievements] as Achievements shows them, less what [headline] already
+/// says. Empty when the page has said it all.
+List<_AchievementRow> _achievementRows(
+  List<SummaryAchievement> achievements,
+  SummaryAchievement? headline,
+) {
+  final byDetail = <String, List<SummaryAchievement>>{};
+  for (final a in achievements) {
+    (byDetail[a.detail] ??= []).add(a);
+  }
+  final rows = <_AchievementRow>[];
+  for (final group in byDetail.values) {
+    if (headline == null || group.first.detail != headline.detail) {
+      rows.add((group: group, told: false));
+      continue;
+    }
+    final rest = [
+      for (final a in group)
+        if (a.id != headline.id) a,
+    ];
+    if (rest.isNotEmpty) rows.add((group: rest, told: true));
+  }
+  return rows;
 }
 
 /// The lift the summary leads with: the heaviest record, or with no record
@@ -692,6 +745,9 @@ class _SummaryContent extends StatelessWidget {
 
   /// Leads the block and the shared image; null leaves the block as it was.
   final SummaryAchievement? headline;
+
+  /// What the workout earned that the lifts don't already show. Whatever
+  /// [headline] says is left out of the list as well.
   final List<SummaryAchievement> achievements;
 
   const _SummaryContent({
@@ -713,6 +769,7 @@ class _SummaryContent extends StatelessWidget {
     final duration = knownDurationSeconds(session.durationSeconds);
     final headline = this.headline;
     final standout = this.standout;
+    final achieved = _achievementRows(achievements, headline);
     // The block is the plan's colour, as the launcher that started the
     // workout was; everything on it is ink solved against that colour.
     final ink = onAccentColor(context);
@@ -869,13 +926,13 @@ class _SummaryContent extends StatelessWidget {
             child: _StandoutLift(lift: standout, unit: unit),
           ),
         ],
-        if (achievements.isNotEmpty) ...[
+        if (achieved.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xl),
           _Arrive(
             arrival: arrival,
             from: 0.4,
             to: 0.9,
-            child: _Achievements(achievements: achievements),
+            child: _Achievements(rows: achieved),
           ),
         ],
         if (others.isNotEmpty) ...[
@@ -1341,6 +1398,7 @@ class _ShareSheetState extends State<_ShareSheet> {
               for (final a in widget.achievements)
                 ChoiceRow(
                   title: a.title,
+                  detail: a.detail,
                   selected: _chosen == a.id,
                   onTap: () => setState(() => _chosen = a.id),
                 ),
@@ -1364,20 +1422,15 @@ class _ShareSheetState extends State<_ShareSheet> {
 
 /// What the workout earned, as a ledger: each row a small accent badge, its
 /// title in ink and its detail beneath, a hairline between rows.
+///
+/// Achievements about the same set share one row: the strongest leads and
+/// the rest follow in accent ink, so `Bench Press · 100 kg × 3` is said once.
+/// The set the block's headline names is not said again: its row is only the
+/// titles the headline left out.
 class _Achievements extends StatelessWidget {
-  final List<SummaryAchievement> achievements;
+  final List<_AchievementRow> rows;
 
-  const _Achievements({required this.achievements});
-
-  /// Achievements about the same set share one row: the strongest leads and
-  /// the rest follow in accent ink, so `Bench Press · 100 kg × 3` is said once.
-  List<List<SummaryAchievement>> get _groups {
-    final byDetail = <String, List<SummaryAchievement>>{};
-    for (final a in achievements) {
-      (byDetail[a.detail] ??= []).add(a);
-    }
-    return byDetail.values.toList();
-  }
+  const _Achievements({required this.rows});
 
   @override
   Widget build(BuildContext context) {
@@ -1397,7 +1450,7 @@ class _Achievements extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        for (final (i, group) in _groups.indexed)
+        for (final (i, (:group, :told)) in rows.indexed)
           Container(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             decoration: BoxDecoration(
@@ -1428,20 +1481,24 @@ class _Achievements extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          group.first.title,
+                          told
+                              ? [for (final a in group) a.title].join(' · ')
+                              : group.first.title,
                           style: text.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: textPrimaryColor(context),
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          group.first.detail,
-                          style: text.bodySmall?.copyWith(
-                            color: textSecondaryColor(context),
+                        if (!told) ...[
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            group.first.detail,
+                            style: text.bodySmall?.copyWith(
+                              color: textSecondaryColor(context),
+                            ),
                           ),
-                        ),
-                        if (group.length > 1) ...[
+                        ],
+                        if (!told && group.length > 1) ...[
                           const SizedBox(height: AppSpacing.xxs),
                           Text(
                             [

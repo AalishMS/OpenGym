@@ -116,7 +116,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     _Figure.repsMax => 'Max reps',
     _Figure.total => 'Total reps',
     _Figure.backoff => 'Back-off',
-    _Figure.step => _mode == LoadMode.assisted ? 'Less help' : 'Step',
+    _Figure.step => 'Step',
   };
 
   String _shown(_Figure figure) => switch (figure) {
@@ -254,7 +254,7 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     final caption = switch (_mode) {
       LoadMode.weight => null,
       LoadMode.added => '0 is bodyweight',
-      LoadMode.assisted => 'Enter the help',
+      LoadMode.assisted => 'Enter the assistance',
     };
     final showPair = widget.canPair || _paired;
     final rule = Divider(
@@ -274,13 +274,10 @@ class _OptionsSheetState extends State<_OptionsSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _ModelRow(model: _rule.model, onSelected: _setModel),
-            // A timed exercise progresses in time, not load.
-            Text(
-              widget.timed && _rule.model != ProgressionModel.manual
-                  ? 'Adds 5 s when it progresses'
-                  : _rule.model.description,
-              style: quiet,
-            ),
+            // The menu says what each model does; a timed exercise only
+            // notes that it progresses in time.
+            if (widget.timed && _rule.model != ProgressionModel.manual)
+              Text('Adds 5 s instead of load', style: quiet),
             if (figures.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.lg),
               _FigureTable(
@@ -562,7 +559,16 @@ class _FigureTable extends StatelessWidget {
               // Shrinks rather than wraps when large text outgrows a column.
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(entry.value, maxLines: 1, style: figure),
+                child: Text(
+                  entry.value,
+                  maxLines: 1,
+                  // The chosen figure turns accent on its wash, as the set
+                  // table's does.
+                  style:
+                      entry.selected
+                          ? figure.copyWith(color: accentColor(context))
+                          : figure,
+                ),
               ),
             ),
           ),

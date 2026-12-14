@@ -22,11 +22,21 @@ class SummaryAchievement {
   /// Higher leads.
   final int rank;
 
+  /// The lift it is about, by catalog identity; null for the workout as a
+  /// whole.
+  final String? lift;
+
+  /// More reps than the last comparable workout: the summary's lift
+  /// comparison says the same when the lift's top set gained them.
+  final bool repGain;
+
   const SummaryAchievement({
     required this.id,
     required this.title,
     required this.detail,
     required this.rank,
+    this.lift,
+    this.repGain = false,
   });
 
   /// The headline as shared: `New heaviest weight: Bench Press · 100 kg × 3`.
@@ -51,7 +61,7 @@ List<SummaryAchievement> summaryAchievements(
   Iterable<gym.Set> done(Exercise e) =>
       e.sets.where((s) => s.performed && s.reps > 0);
   String set(Exercise e, double weight, int reps) =>
-      formatSetSummary(weight, reps, unit, timed: timed(e));
+      _together(formatSetSummary(weight, reps, unit, timed: timed(e)));
 
   final earlier = [
     for (final other in history)
@@ -70,23 +80,18 @@ List<SummaryAchievement> summaryAchievements(
   final judge = const StatisticsAnalyticsService().recordJudge(earlier);
   for (final event in judge.recordsFor(session)) {
     final name = ExerciseCatalog.label(event.exerciseName, event.exerciseId);
-    withRecord.add(
-      ExerciseCatalog.identity(event.exerciseName, event.exerciseId),
-    );
+    final key = ExerciseCatalog.identity(event.exerciseName, event.exerciseId);
+    withRecord.add(key);
     for (final a in event.achievements) {
       // The summary reads lifts by their sets, never by volume.
       if (a.type == RecordType.setVolume) continue;
-      if (a.type == RecordType.heaviestWeight) {
-        withHeaviest.add(
-          ExerciseCatalog.identity(event.exerciseName, event.exerciseId),
-        );
-      }
+      if (a.type == RecordType.heaviestWeight) withHeaviest.add(key);
       found.add(
         SummaryAchievement(
           id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}',
           title: a.type.label(a.reps),
           detail:
-              '$name · ${formatSetSummary(a.setWeight, a.setReps, unit, timed: a.type == RecordType.longestHold)}',
+              '$name · ${_together(formatSetSummary(a.setWeight, a.setReps, unit, timed: a.type == RecordType.longestHold))}',
           rank: switch (a.type) {
             RecordType.heaviestWeight => 90,
             RecordType.estimatedOneRepMax => 80,
@@ -94,6 +99,7 @@ List<SummaryAchievement> summaryAchievements(
             RecordType.mostReps || RecordType.longestHold => 65,
             RecordType.setVolume => 0,
           },
+          lift: key,
         ),
       );
     }
@@ -145,6 +151,7 @@ List<SummaryAchievement> summaryAchievements(
           title: 'First unassisted',
           detail: '${label(e)} · ${set(e, best.weight, best.reps)}',
           rank: 95,
+          lift: key,
         ),
       );
     }
@@ -175,11 +182,12 @@ List<SummaryAchievement> summaryAchievements(
           SummaryAchievement(
             id: 'milestone:$key:$crossed',
             title:
-                'First ${added ? '+' : ''}${formatEntryValue(crossed)} '
-                '${weightUnitLabel(unit)}',
+                'First ${added ? '+' : ''}${formatEntryValue(crossed)}'
+                '\u00A0${weightUnitLabel(unit)}',
             detail:
                 '${label(e)} · ${set(e, top, sets.where((s) => s.weight == top).map((s) => s.reps).reduce((a, b) => a > b ? a : b))}',
             rank: 85,
+            lift: key,
           ),
         );
       }
@@ -210,8 +218,9 @@ List<SummaryAchievement> summaryAchievements(
           id: 'breakthrough:$key',
           title: 'First increase in six workouts',
           detail:
-              '${label(e)} · ${formatWeightWithUnit(recentTops.first, unit)} → ${formatWeightWithUnit(top, unit)}',
+              '${label(e)} · ${_together(formatWeightWithUnit(recentTops.first, unit))} → ${_together(formatWeightWithUnit(top, unit))}',
           rank: 88,
+          lift: key,
         ),
       );
     }
@@ -254,6 +263,8 @@ List<SummaryAchievement> summaryAchievements(
           detail:
               '${label(e)} · ${sets.length == 1 ? set(e, sets.first.weight, sets.first.reps) : '${sets.length} sets, same loads'}',
           rank: 50,
+          lift: key,
+          repGain: true,
         ),
       );
     } else if (sameReps && rated && !higherEffort && easier != null) {
@@ -265,6 +276,7 @@ List<SummaryAchievement> summaryAchievements(
               '${label(e)} · ${set(e, easier.now.weight, easier.now.reps)} at RPE '
               '${easier.now.rpe} (was ${easier.then.rpe})',
           rank: 45,
+          lift: key,
         ),
       );
     }
@@ -287,6 +299,10 @@ List<SummaryAchievement> summaryAchievements(
   found.sort((a, b) => b.rank.compareTo(a.rank));
   return found;
 }
+
+/// [text] with its spaces made non-breaking, so a set (`100 kg × 3`) never
+/// wraps between its figures.
+String _together(String text) => text.replaceAll(' ', '\u00A0');
 
 String _ordinal(int n) {
   final tens = n % 100;

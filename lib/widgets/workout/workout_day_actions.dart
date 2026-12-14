@@ -191,11 +191,12 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     final exercise = session.exercises[index];
     final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
     final options = workout.swapAlternatives(exercise);
-    final picked = await showSwapTodaySheet(
-      context,
-      name: name,
-      options: options,
-    );
+    // With no usual alternatives the sheet would be a title over a search,
+    // so the search opens straight away.
+    final picked =
+        options.isEmpty
+            ? kSearchAllExercises
+            : await showSwapTodaySheet(context, name: name, options: options);
     if (picked == null || !mounted) return;
     var choice = picked;
     if (identical(picked, kSearchAllExercises) || picked.exerciseId.isEmpty) {
@@ -370,7 +371,7 @@ class _ListSheet extends StatelessWidget {
   );
 }
 
-/// An alternative in the swap ledger, the swap glyph before its name.
+/// An alternative in the swap ledger: its name, as the load type rows read.
 class _SwapRow extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
@@ -385,24 +386,15 @@ class _SwapRow extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Row(
-          children: [
-            Icon(
-              LucideIcons.arrowLeftRight,
-              size: 18,
-              color: textSecondaryColor(context),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              fontWeight: FontWeight.w500,
+              color: textPrimaryColor(context),
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: textPrimaryColor(context),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     ),
@@ -427,7 +419,7 @@ Future<LoadMode?> showLoadTypeSheet(
               detail: switch (mode) {
                 LoadMode.weight => null,
                 LoadMode.added => '0 is bodyweight',
-                LoadMode.assisted => 'Enter the help',
+                LoadMode.assisted => 'Enter the assistance',
               },
               selected: mode == current,
               onTap: () => Navigator.pop(sheet, mode),
@@ -472,24 +464,41 @@ Future<FinishChoice?> showFinishDialog(
         // top and Cancel at the bottom.
         actionsOverflowDirection: VerticalDirection.up,
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel'),
-          ),
-          if (mixed) ...[
+          if (mixed)
+            // Three answers stack full width, the default first, as one
+            // finished column rather than a ragged right edge.
+            SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton(
+                    key: const ValueKey('finish-performed-only'),
+                    style: primary,
+                    onPressed:
+                        () => Navigator.pop(dialog, FinishChoice.performedOnly),
+                    child: Text('Log ${sets(performed)}'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  OutlinedButton(
+                    key: const ValueKey('finish-log'),
+                    onPressed:
+                        () => Navigator.pop(dialog, FinishChoice.confirmAll),
+                    child: Text('Log all $all'),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ),
+            )
+          else ...[
             TextButton(
-              key: const ValueKey('finish-log'),
-              onPressed: () => Navigator.pop(dialog, FinishChoice.confirmAll),
-              child: Text('Log all $all'),
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
             ),
-            FilledButton(
-              key: const ValueKey('finish-performed-only'),
-              style: primary,
-              onPressed:
-                  () => Navigator.pop(dialog, FinishChoice.performedOnly),
-              child: Text('Log ${sets(performed)}'),
-            ),
-          ] else
             FilledButton(
               key: const ValueKey('finish-log'),
               style: primary,
@@ -498,6 +507,7 @@ Future<FinishChoice?> showFinishDialog(
               onPressed: () => Navigator.pop(dialog, FinishChoice.confirmAll),
               child: const Text('Log workout'),
             ),
+          ],
         ],
       );
     },

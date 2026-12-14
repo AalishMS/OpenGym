@@ -121,6 +121,31 @@ void main() {
       );
     });
 
+    testWidgets('block program at large text (${brightness.name})', (
+      tester,
+    ) async {
+      await previewSurface(
+        tester,
+        name: 'block_program_large',
+        brightness: brightness,
+        size: const Size(360, 800),
+        textScale: 1.3,
+        open:
+            (context) => showBlockProgramEditor(
+              context,
+              block: strength,
+              weekCount: 5,
+              initial: program,
+              planName: 'Upper A',
+              openWeek: 3,
+            ),
+        interact: () async {
+          await tester.tap(find.byKey(const ValueKey('program-week-4-sets')));
+          await tester.pump();
+        },
+      );
+    });
+
     for (final column in ['load', 'focus']) {
       testWidgets('block program tunes $column (${brightness.name})', (
         tester,

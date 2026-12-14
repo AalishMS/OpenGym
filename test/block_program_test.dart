@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -12,7 +13,9 @@ import 'package:gymapp/services/block_program.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/theme/spacing.dart';
 import 'package:gymapp/utils/weight_units.dart';
+import 'package:gymapp/widgets/sheet_kit.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
 import 'package:gymapp/widgets/workout/block_review_sheet.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -552,6 +555,102 @@ void main() {
       expect(edit!.program.week(4)!.isDeload, isTrue);
     });
 
+    testWidgets('Auto-fill can be undone until the next edit', (tester) async {
+      await openEditor(tester);
+      await tapShown(tester, find.text('Auto-fill'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Week 3 Focus, Deload'), findsNothing);
+      await tapShown(tester, find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Auto-fill'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 2 Load, +5%'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 3 Focus, Deload'), findsOneWidget);
+
+      await tapShown(tester, find.text('Auto-fill'));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.byKey(const ValueKey('program-week-1-rpe')));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.bySemanticsLabel('Harder'));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Auto-fill'), findsOneWidget);
+    });
+
+    testWidgets('steps start from the plan count, and the chosen key is live', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await openSheet(
+        tester,
+        (context) => showBlockProgramEditor(
+          context,
+          block: block('a', 0),
+          weekCount: 4,
+          initial: program,
+          planName: 'Push',
+          plannedSets: 4,
+        ),
+      );
+      await tapShown(tester, find.byKey(const ValueKey('program-week-4-sets')));
+      await tester.pumpAndSettle();
+      // The choice made reads as chosen, never as a dead key.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('As planned')),
+        isSemantics(
+          isSelected: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      await tapShown(tester, find.bySemanticsLabel('Fewer sets'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Week 4 Sets, 3'), findsOneWidget);
+      await tapShown(tester, find.bySemanticsLabel('As planned'));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.bySemanticsLabel('More sets'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Week 4 Sets, 5'), findsOneWidget);
+
+      await tapShown(tester, find.byKey(const ValueKey('program-week-4-rpe')));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.bySemanticsLabel('Easier'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Week 4 RPE, 6'), findsOneWidget);
+      handle.dispose();
+    });
+
+    testWidgets('a chosen figure stays clear of the dock rising under it', (
+      tester,
+    ) async {
+      await openSheet(
+        tester,
+        (context) => showBlockProgramEditor(
+          context,
+          block: block('a', 0),
+          weekCount: 12,
+          initial: BlockProgram.empty,
+          planName: 'Push',
+        ),
+      );
+      // The lowest week whose figure shows whole above the answer.
+      final viewportBottom =
+          tester.getRect(find.widgetWithText(OutlinedButton, 'Cancel')).top -
+          AppSpacing.lg;
+      var lowest = 1;
+      for (var n = 1; n <= 12; n++) {
+        final cell = find.byKey(ValueKey('program-week-$n-load'));
+        if (tester.getRect(cell).bottom <= viewportBottom) lowest = n;
+      }
+      expect(lowest, lessThan(12), reason: 'the table should scroll');
+      final cell = find.byKey(ValueKey('program-week-$lowest-load'));
+      await tester.tap(cell);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(cell).bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(FigureDock)).top),
+      );
+    });
+
     testWidgets('the current week is marked and edits are saved', (
       tester,
     ) async {
@@ -631,6 +730,15 @@ void main() {
       await tester.pumpAndSettle();
       return choice;
     }
+
+    test('a repeat counts on from the name it repeats', () {
+      expect(repeatName('Strength'), 'Strength 2');
+      expect(repeatName('Strength 2'), 'Strength 3');
+      expect(repeatName('Block 9'), 'Block 10');
+      final long = repeatName('A' * 40);
+      expect(long.length, 40);
+      expect(long, endsWith(' 2'));
+    });
 
     testWidgets('names the block and starts a little heavier', (tester) async {
       await open(tester, () async {
@@ -762,7 +870,7 @@ void main() {
         planName: 'Push',
       ),
     );
-    expect(find.text('Push against Block a'), findsOneWidget);
+    expect(find.text('Push vs Block a'), findsOneWidget);
     // The chart: a round top guide, one week number per week, the legend.
     expect(
       find.bySemanticsLabel('Volume by week, Block b against Block a'),
@@ -787,13 +895,15 @@ void main() {
     );
     expect(inWeek(1, find.text('12 sets · was 1.0 t')), findsOneWidget);
     expect(inWeek(1, find.text('1 of 2')), findsOneWidget);
+    expect(inWeek(1, find.byIcon(LucideIcons.trendingUp)), findsOneWidget);
     expect(
       inWeek(1, find.text('Barbell Row unchanged · Dips skipped')),
       findsOneWidget,
     );
     expect(find.textContaining('Improved'), findsNothing);
-    // Week 2 is not logged: it says so, with only the compared week's volume.
-    expect(inWeek(2, find.text('Not logged')), findsOneWidget);
+    // Week 2 comes after the last week logged: it is still to come, with
+    // only the compared week's volume.
+    expect(inWeek(2, find.text('To come')), findsOneWidget);
     expect(inWeek(2, find.text('was 1.0 t')), findsOneWidget);
     expect(inWeek(2, find.textContaining('sets')), findsNothing);
     expect(inWeek(2, find.textContaining(' of ')), findsNothing);
@@ -807,8 +917,141 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('Week 2. Not logged yet. Block a: 12 sets, 1.0 t.'),
+      find.bySemanticsLabel('Week 2. To come. Block a: 12 sets, 1.0 t.'),
       findsOneWidget,
     );
+  });
+
+  group('review sheet', () {
+    final bench = ExerciseCatalog.identity(
+      'Bench Press',
+      'builtin:bench-press',
+    );
+    WorkoutSession log(String id) => WorkoutSession(
+      id: id,
+      date: DateTime(2026, 12, 1),
+      planName: 'Push',
+      planId: 'plan',
+      splitId: 's',
+      isCompleted: true,
+      exercises: [
+        Exercise(
+          name: 'Bench Press',
+          exerciseId: 'builtin:bench-press',
+          sets: [gym.Set(weight: 100, reps: 5)],
+        ),
+      ],
+    );
+    ReviewWeek before(int n) => ReviewWeek(
+      number: n,
+      session: log('before-$n'),
+      sets: 10,
+      volume: 1000 + n * 50,
+      bests: {bench: 110},
+    );
+    Future<void> open(WidgetTester tester, List<ReviewWeek> weeks) => openSheet(
+      tester,
+      (context) => showBlockReview(
+        context,
+        block: block('b', 1),
+        compared: block('a', 0),
+        weeks: weeks,
+        unit: 'kg',
+        planName: 'Push',
+      ),
+    );
+    Finder inWeek(int n, Finder finder) => find.descendant(
+      of: find.byKey(ValueKey('review-week-$n')),
+      matching: finder,
+    );
+
+    for (final count in const [5, 12, 52]) {
+      testWidgets('a $count-week review lays out at 360dp', (tester) async {
+        final weeks = [
+          for (var n = 1; n <= count; n++)
+            ReviewWeek(
+              number: n,
+              program: WeekProgram(
+                focus: n.isEven ? 'Peaking' : null,
+                loadPercent: 5,
+              ),
+              session: n <= count - 2 ? log('this-$n') : null,
+              sets: 10,
+              volume: 1100,
+              bests: {bench: 115},
+              equivalent: before(n),
+            ),
+        ];
+        await open(tester, weeks);
+        expect(tester.takeException(), isNull);
+        // A long focus fits its column rather than ending in an ellipsis.
+        final focus = tester.renderObject<RenderParagraph>(
+          inWeek(2, find.text('Peaking')),
+        );
+        expect(focus.didExceedMaxLines, isFalse);
+        // The first and last weeks are always numbered under the chart.
+        final chart = find.bySemanticsLabel(RegExp('^Volume by week'));
+        Finder label(int n) =>
+            find.descendant(of: chart, matching: find.text('$n'));
+        expect(label(1), findsOneWidget);
+        expect(label(count), findsOneWidget);
+        if (count == 52) expect(label(2), findsNothing);
+        // Labels under the chart never overlap.
+        final labels = [
+          for (var n = 1; n <= count; n++)
+            if (label(n).evaluate().isNotEmpty) tester.getRect(label(n)),
+        ];
+        for (var i = 1; i < labels.length; i++) {
+          expect(labels[i].left, greaterThan(labels[i - 1].right));
+        }
+      });
+    }
+
+    testWidgets('no lift stronger is quiet, without the trend mark', (
+      tester,
+    ) async {
+      await open(tester, [
+        ReviewWeek(
+          number: 1,
+          session: log('this-1'),
+          sets: 10,
+          volume: 900,
+          bests: {bench: 100},
+          equivalent: before(1),
+        ),
+      ]);
+      expect(inWeek(1, find.text('0 of 1')), findsOneWidget);
+      expect(find.byIcon(LucideIcons.trendingUp), findsNothing);
+    });
+
+    testWidgets('a week not reached yet is to come, a skipped one not logged', (
+      tester,
+    ) async {
+      ReviewWeek logged(int n) => ReviewWeek(
+        number: n,
+        session: log('this-$n'),
+        sets: 10,
+        volume: 1100,
+        equivalent: before(n),
+      );
+      await open(tester, [
+        logged(1),
+        ReviewWeek(number: 2, equivalent: before(2)),
+        logged(3),
+        ReviewWeek(number: 4, equivalent: before(4)),
+      ]);
+      expect(inWeek(2, find.text('Not logged')), findsOneWidget);
+      expect(inWeek(4, find.text('To come')), findsOneWidget);
+      expect(inWeek(4, find.text('was 1.2 t')), findsOneWidget);
+      expect(find.text('To come'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Week 4\. To come\. Block a')),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Week 2\. Not logged\. Block a')),
+        findsOneWidget,
+      );
+    });
   });
 }

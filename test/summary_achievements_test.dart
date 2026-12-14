@@ -59,8 +59,13 @@ void main() {
     expect(today.date.isAfter(history.last.date), isTrue);
     final found = summaryAchievements(today, history, unit: 'kg');
     final titles = found.map((a) => a.title).toList();
-    expect(titles, contains('First 100 kg'));
+    // A set's figures stay together: non-breaking spaces never wrap.
+    expect(titles, contains('First 100\u00A0kg'));
     expect(titles, contains('+2 reps'));
+    final gain = found.singleWhere((a) => a.title == '+2 reps');
+    expect(gain.repGain, isTrue);
+    expect(gain.lift, isNotNull);
+    expect(gain.detail, 'Barbell Row · 60\u00A0kg\u00A0×\u00A010');
     // Strongest first.
     for (var i = 1; i < found.length; i++) {
       expect(found[i - 1].rank, greaterThanOrEqualTo(found[i].rank));
@@ -184,8 +189,8 @@ void main() {
       history,
       unit: 'kg',
     ).map((a) => a.title);
-    expect(titles, contains('First +40 kg'));
-    expect(titles, isNot(contains('First 40 kg')));
+    expect(titles, contains('First +40\u00A0kg'));
+    expect(titles, isNot(contains('First 40\u00A0kg')));
   });
 
   test('workout-count milestones', () {

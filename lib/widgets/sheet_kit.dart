@@ -374,9 +374,10 @@ class ChoiceRow extends StatelessWidget {
 }
 
 /// A figure in a sheet's table. It sits bare until chosen, then lifts into
-/// the accent wash the set table's chosen cell wears, while a [FigureDock]
-/// tunes it.
-class FigureCell extends StatelessWidget {
+/// the accent wash the set table's chosen cell wears, its figure in accent
+/// ink (the caller's to paint), while a [FigureDock] tunes it. Chosen, it
+/// scrolls clear of the dock rising under it.
+class FigureCell extends StatefulWidget {
   final Widget child;
   final bool selected;
   final VoidCallback onTap;
@@ -399,30 +400,63 @@ class FigureCell extends StatelessWidget {
   });
 
   @override
+  State<FigureCell> createState() => _FigureCellState();
+}
+
+class _FigureCellState extends State<FigureCell> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selected) _revealAfterLayout();
+  }
+
+  @override
+  void didUpdateWidget(FigureCell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) _revealAfterLayout();
+  }
+
+  /// Scrolls the cell into view with room below it for the dock to rise
+  /// into, so the figure being tuned is never under the tuner.
+  void _revealAfterLayout() => WidgetsBinding.instance.addPostFrameCallback((
+    _,
+  ) {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    box.showOnScreen(
+      rect:
+          Offset.zero & Size(box.size.width, box.size.height + FigureDock.rise),
+      duration: AppMotion.of(context, AppMotion.standard),
+      curve: AppMotion.move,
+    );
+  });
+
+  @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    selected: selected,
-    label: semanticLabel,
+    selected: widget.selected,
+    label: widget.semanticLabel,
     // Its own tap: the InkWell's is excluded with the rest of the subtree.
-    onTap: onTap,
+    onTap: widget.onTap,
     excludeSemantics: true,
     child: InkWell(
-      onTap: onTap,
+      onTap: widget.onTap,
       borderRadius: AppRadius.field,
       child: AnimatedContainer(
         duration: AppMotion.of(context, AppMotion.quick),
         curve: AppMotion.curve,
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: FigureCell.inset),
-        alignment: alignment,
+        alignment: widget.alignment,
         decoration: BoxDecoration(
           color:
-              selected
+              widget.selected
                   ? accentMutedColor(context)
                   : accentMutedColor(context).withAlpha(0),
           borderRadius: AppRadius.field,
         ),
-        child: child,
+        child: widget.child,
       ),
     ),
   );
@@ -491,6 +525,10 @@ class FigureDock extends StatelessWidget {
       Theme.of(context).brightness == Brightness.dark
           ? backgroundColor(context)
           : controlFillColor(context);
+
+  /// About how much taller the dock stands than the actions it replaces:
+  /// the room a chosen [FigureCell] keeps below itself.
+  static const double rise = 72;
 
   static Color keyColor(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark
@@ -563,7 +601,18 @@ class FigureDock extends StatelessWidget {
                         ),
                       ),
                       if (editor != null)
-                        editor!
+                        // The keypad's underline: this one is typed into.
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: accentColor(context),
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                          child: editor!,
+                        )
                       else
                         // The cell is what is announced; reading the
                         // readout too would say every step twice.
@@ -613,24 +662,32 @@ class _DockKeyButton extends StatelessWidget {
         textPrimaryColor(context),
       ),
     };
-    final enabled = dockKey.onPressed != null;
+    final chosen = dockKey.tone == DockKeyTone.chosen;
+    // The choice already made stays drawn as chosen, never as a dead key;
+    // pressing it again changes nothing.
+    final enabled = dockKey.onPressed != null || chosen;
+    final VoidCallback? press =
+        enabled
+            ? () {
+              if (dockKey.onPressed case final onPressed?) {
+                Haptics.selection();
+                onPressed();
+              }
+            }
+            : null;
     return PressGive(
       enabled: enabled,
       scale: AppMotion.keyScale,
       child: Semantics(
         button: true,
         enabled: enabled,
-        selected: dockKey.tone == DockKeyTone.chosen,
+        selected: chosen,
         label: dockKey.semanticLabel ?? dockKey.label,
+        // Its own tap: the button's is excluded with the rest of the subtree.
+        onTap: press,
         excludeSemantics: true,
         child: TextButton(
-          onPressed:
-              enabled
-                  ? () {
-                    Haptics.selection();
-                    dockKey.onPressed!();
-                  }
-                  : null,
+          onPressed: press,
           style: TextButton.styleFrom(
             minimumSize: const Size(48, 52),
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),

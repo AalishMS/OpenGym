@@ -9,16 +9,18 @@ import '../../theme/radii.dart';
 import '../../theme/semantic_colors.dart';
 import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
+import '../motion/state_switcher.dart';
 import '../sheet_kit.dart';
 
 /// The program editor's answer.
 typedef ProgramEdit = ({BlockProgram program, bool allPlans});
 
-/// Edits [block]'s week-by-week program: each week's focus, working sets,
-/// load against the block's start and target RPE, with a one-tap build and
-/// deload. A row of week tiles draws the block's shape and picks the week
-/// being edited, [openWeek] first (Week 1 without one). Null when
-/// dismissed.
+/// Edits [block]'s week-by-week program as a table: each week's focus,
+/// working sets, load against the block's start and target RPE, tuned one
+/// figure at a time in a docked tuner, with a one-tap build and deload.
+/// [openWeek], the week the workout is on, is marked. [plannedSets] is
+/// where the set keys step from while a week keeps the plan's own count.
+/// Null when dismissed.
 Future<ProgramEdit?> showBlockProgramEditor(
   BuildContext context, {
   required TrainingBlock block,
@@ -26,6 +28,7 @@ Future<ProgramEdit?> showBlockProgramEditor(
   required BlockProgram initial,
   required String planName,
   int? openWeek,
+  int plannedSets = 3,
 }) => showFormSheet<ProgramEdit>(
   context,
   (_) => _ProgramEditor(
@@ -34,12 +37,12 @@ Future<ProgramEdit?> showBlockProgramEditor(
     initial: initial,
     planName: planName,
     openWeek: openWeek,
+    plannedSets: plannedSets,
   ),
 );
 
-/// `+5%`, `−2.5%`, or `±0%` for no change.
+/// `+5%` or `−2.5%`; a week with no change reads `0%` where it is shown.
 String _signedPercent(double value) {
-  if (value == 0) return '±0%';
   final size = value.abs();
   final digits =
       size == size.roundToDouble()
@@ -67,12 +70,14 @@ class _ProgramEditor extends StatefulWidget {
   final BlockProgram initial;
   final String planName;
   final int? openWeek;
+  final int plannedSets;
 
   const _ProgramEditor({
     required this.block,
     required this.weekCount,
     required this.initial,
     required this.planName,
+    required this.plannedSets,
     this.openWeek,
   });
 
@@ -94,12 +99,20 @@ enum _Column {
 /// The week a deload makes: two sets, ten percent lighter, easy.
 const _deload = WeekProgram(focus: 'Deload', sets: 2, loadPercent: -10, rpe: 6);
 
+/// Where the RPE keys step from while a week has no target: the easy end of
+/// a block's climb.
+const _startRpe = 7;
+
 class _ProgramEditorState extends State<_ProgramEditor> {
   late List<WeekProgram> _weeks = [
     for (var n = 1; n <= widget.weekCount; n++)
       widget.initial.week(n) ?? const WeekProgram(),
   ];
   bool _allPlans = true;
+
+  /// The weeks as they were before Auto-fill, while its Undo stands; any
+  /// edit after it lets them go.
+  List<WeekProgram>? _beforeFill;
 
   /// The figure the dock is tuning; null while the dock is closed.
   ({int week, _Column column})? _cell;
@@ -119,10 +132,16 @@ class _ProgramEditorState extends State<_ProgramEditor> {
     _ => null,
   };
 
+  /// Auto-fill, or its Undo straight after it.
   void _fill() {
-    final made = BlockProgram.buildAndDeload(widget.weekCount);
     setState(() {
-      _weeks = [...made.weeks];
+      if (_beforeFill case final before?) {
+        _weeks = before;
+        _beforeFill = null;
+      } else {
+        _beforeFill = [..._weeks];
+        _weeks = [...BlockProgram.buildAndDeload(widget.weekCount).weeks];
+      }
       if (_cell case final cell?) _focus.text = _weeks[cell.week].focus ?? '';
     });
   }
@@ -150,6 +169,7 @@ class _ProgramEditorState extends State<_ProgramEditor> {
     if (cell == null) return;
     setState(() {
       _weeks[cell.week] = change(_weeks[cell.week]);
+      _beforeFill = null;
       if (up != null) {
         _nudges++;
         _nudgeUp = up;
@@ -167,7 +187,10 @@ class _ProgramEditorState extends State<_ProgramEditor> {
     } else {
       next = week.copyWith(focus: week.focus == focus ? null : focus);
     }
-    setState(() => _weeks[cell.week] = next);
+    setState(() {
+      _weeks[cell.week] = next;
+      _beforeFill = null;
+    });
     _focus.text = next.focus ?? '';
   }
 
@@ -198,7 +221,7 @@ class _ProgramEditorState extends State<_ProgramEditor> {
             maxLength: 24,
             textCapitalization: TextCapitalization.sentences,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontSize: AppFontSize.displaySmall,
+              fontSize: AppFontSize.displayMedium,
               fontWeight: FontWeight.w700,
               color: textPrimaryColor(context),
             ),
@@ -214,7 +237,10 @@ class _ProgramEditorState extends State<_ProgramEditor> {
             ),
             onChanged: (value) {
               final i = cell.week;
-              setState(() => _weeks[i] = _weeks[i].copyWith(focus: value));
+              setState(() {
+                _weeks[i] = _weeks[i].copyWith(focus: value);
+                _beforeFill = null;
+              });
             },
           ),
           keys: [preset('Build'), preset('Peak'), preset('Deload')],
@@ -265,6 +291,8 @@ class _ProgramEditorState extends State<_ProgramEditor> {
         );
       case _Column.sets:
         final sets = week.sets;
+        // A week on the plan's own count steps from that count.
+        final base = sets ?? widget.plannedSets;
         return FigureDock(
           subject: subject,
           field: 'Working sets',
@@ -278,24 +306,20 @@ class _ProgramEditorState extends State<_ProgramEditor> {
               semanticLabel: 'Fewer sets',
               tone: DockKeyTone.step,
               onPressed:
-                  sets == null
+                  base <= 1
                       ? null
-                      : () => _edit(
-                        (w) => w.copyWith(sets: sets <= 1 ? null : sets - 1),
-                        up: false,
-                      ),
+                      : () =>
+                          _edit((w) => w.copyWith(sets: base - 1), up: false),
             ),
             DockKey(
               '+1',
               semanticLabel: 'More sets',
               tone: DockKeyTone.step,
               onPressed:
-                  (sets ?? 0) >= 10
+                  base >= 10
                       ? null
-                      : () => _edit(
-                        (w) => w.copyWith(sets: (sets ?? 2) + 1),
-                        up: true,
-                      ),
+                      : () =>
+                          _edit((w) => w.copyWith(sets: base + 1), up: true),
             ),
             DockKey(
               'As planned',
@@ -309,6 +333,7 @@ class _ProgramEditorState extends State<_ProgramEditor> {
         );
       case _Column.rpe:
         final rpe = week.rpe;
+        final base = rpe ?? _startRpe;
         return FigureDock(
           subject: subject,
           field: 'Target RPE',
@@ -322,24 +347,19 @@ class _ProgramEditorState extends State<_ProgramEditor> {
               semanticLabel: 'Easier',
               tone: DockKeyTone.step,
               onPressed:
-                  rpe == null
+                  base <= 5
                       ? null
-                      : () => _edit(
-                        (w) => w.copyWith(rpe: rpe <= 5 ? null : rpe - 1),
-                        up: false,
-                      ),
+                      : () =>
+                          _edit((w) => w.copyWith(rpe: base - 1), up: false),
             ),
             DockKey(
               '+1',
               semanticLabel: 'Harder',
               tone: DockKeyTone.step,
               onPressed:
-                  (rpe ?? 0) >= 10
+                  base >= 10
                       ? null
-                      : () => _edit(
-                        (w) => w.copyWith(rpe: (rpe ?? 6) + 1),
-                        up: true,
-                      ),
+                      : () => _edit((w) => w.copyWith(rpe: base + 1), up: true),
             ),
             DockKey(
               'None',
@@ -371,7 +391,12 @@ class _ProgramEditorState extends State<_ProgramEditor> {
               foregroundColor: accentColor(context),
               minimumSize: const Size(48, 48),
             ),
-            child: const Text('Auto-fill'),
+            child: StateSwitcher(
+              child: Text(
+                _beforeFill == null ? 'Auto-fill' : 'Undo',
+                key: ValueKey(_beforeFill == null),
+              ),
+            ),
           ),
         ),
         body: Column(
@@ -466,6 +491,12 @@ class _ProgramTable extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: Text(value, maxLines: 1, style: style),
     );
+    // A head shrinks before it breaks, so large text keeps `Week` whole.
+    Widget heading(String label, {bool start = false}) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: start ? AlignmentDirectional.centerStart : Alignment.center,
+      child: Text(label, maxLines: 1, softWrap: false, style: head),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -473,15 +504,15 @@ class _ProgramTable extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: _row([
-              Text('Week', style: head),
+              heading('Week', start: true),
               Padding(
                 padding: const EdgeInsetsDirectional.only(
                   start: FigureCell.inset,
                 ),
-                child: Text('Focus', style: head),
+                child: heading('Focus', start: true),
               ),
               for (final column in [_Column.load, _Column.sets, _Column.rpe])
-                Text(column.label, textAlign: TextAlign.center, style: head),
+                heading(column.label),
             ]),
           ),
         ),
@@ -523,6 +554,12 @@ class _ProgramTable extends StatelessWidget {
     Widget Function(String, TextStyle) fit,
   ) {
     final focus = week.focus?.trim() ?? '';
+    final selected = chosen?.week == i && chosen?.column == column;
+    // The chosen figure turns accent on its wash, as the set table's does.
+    if (selected) {
+      figure = figure.copyWith(color: accentColor(context));
+      dash = figure;
+    }
     final (String shown, Widget child) = switch (column) {
       _Column.focus => (
         focus.isEmpty ? 'none' : focus,
@@ -535,7 +572,7 @@ class _ProgramTable extends StatelessWidget {
                   ? dash
                   : Theme.of(context).textTheme.bodyLarge!.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: textPrimaryColor(context),
+                    color: figure.color,
                   ),
         ),
       ),
@@ -559,13 +596,15 @@ class _ProgramTable extends StatelessWidget {
           week.rpe == null ? '—' : '@${week.rpe}',
           week.rpe == null
               ? dash
+              : selected
+              ? figure
               : figure.copyWith(color: rpeColor(week.rpe!, context)),
         ),
       ),
     };
     return FigureCell(
       key: ValueKey('program-week-${i + 1}-${column.name}'),
-      selected: chosen?.week == i && chosen?.column == column,
+      selected: selected,
       alignment:
           column == _Column.focus
               ? AlignmentDirectional.centerStart
@@ -575,6 +614,18 @@ class _ProgramTable extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// The name a repeat of [name] proposes: `Strength 2` after `Strength`,
+/// `Strength 3` after `Strength 2`, kept within the 40 a name may run to.
+String repeatName(String name) {
+  final match = RegExp(r'^(.*?)\s*(\d+)$').firstMatch(name.trim());
+  final base = (match?.group(1) ?? name).trim();
+  final next = match == null ? 2 : int.parse(match.group(2)!) + 1;
+  final suffix = ' $next';
+  final room = 40 - suffix.length;
+  final kept = base.length > room ? base.substring(0, room).trimRight() : base;
+  return '$kept$suffix';
 }
 
 /// Repeat block's answer.
@@ -603,7 +654,7 @@ class _RepeatSheet extends StatefulWidget {
 
 class _RepeatSheetState extends State<_RepeatSheet> {
   late final TextEditingController _name = TextEditingController(
-    text: '${widget.block.name} 2',
+    text: repeatName(widget.block.name),
   );
   double _load = 2.5;
 

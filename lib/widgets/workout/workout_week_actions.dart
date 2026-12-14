@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/exercise_template.dart';
 import '../../models/training_block.dart';
 import '../../models/training_week.dart';
 import '../../models/workout_progress.dart';
@@ -85,6 +86,7 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       initial: BlockProgram.of(workout.livePlan, blockId),
       planName: workout.livePlan.name,
       openWeek: _weekShownIn(block),
+      plannedSets: _typicalSets(workout.livePlan.exercises),
     );
     if (edit == null || !mounted) return;
     try {
@@ -353,4 +355,16 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       _boundaryShowing = false;
     }
   }
+}
+
+/// The working-set count most of a plan's [exercises] use, where a program's
+/// set keys step from while a week keeps the plan's own count.
+int _typicalSets(List<ExerciseTemplate> exercises) {
+  final counts = <int, int>{};
+  for (final exercise in exercises) {
+    counts.update(exercise.sets, (n) => n + 1, ifAbsent: () => 1);
+  }
+  if (counts.isEmpty) return 3;
+  final most = counts.entries.reduce((a, b) => b.value > a.value ? b : a);
+  return most.key.clamp(1, 10);
 }

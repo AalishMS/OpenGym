@@ -322,7 +322,7 @@ class WorkoutDialogs {
                       ],
                     ),
                   ),
-                  Divider(height: 1, thickness: 1, color: borderColor(sheet)),
+                  Divider(height: 1, thickness: 1, color: hairlineColor(sheet)),
                   if (onRepeat != null)
                     InkWell(
                       onTap: () {

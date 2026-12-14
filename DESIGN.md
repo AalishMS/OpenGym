@@ -595,7 +595,8 @@ sets are marked done. Sets you leave out stay planned for next time.* The
 filled default is *Log 8 sets*, the ticked rows only, because logging sets
 that were not done would corrupt records and statistics, while a missed set
 shows at once on the summary; *Log all 13* confirms every filled row first.
-Stacked on a narrow phone, the default is on top. An exercise moved to later
+The three answers stack full width: the filled default, *Log all 13* as a
+neutral button, then *Cancel*. An exercise moved to later
 that still has rows not done adds one line (*Left for later: …*). A workout
 with nothing performed or filled in is refused (*Nothing to log yet*), so no
 empty log is written. `WorkoutToday.finalize`
@@ -619,7 +620,8 @@ Recorded in `Exercise.adjustments` (`TodayAdjustments`): *Do later* moves an
 exercise to the end and remembers where it was, *Skip today* hides its table
 (undoable) and logs none of its rows, *Swap for today* replaces it with an
 alternative from the preset substitution map or earlier swaps in the split
-(or any exercise) and keeps the original, *Break superset today* unlinks it.
+(or any exercise; with no usual alternative the exercise search opens
+straight away) and keeps the original, *Break superset today* unlinks it.
 A set marked done is never thrown away by a menu action: once a row of an
 exercise is done, its menu no longer offers *Skip today* or *Swap for today*
 (the lifter finishes it by leaving the other rows unticked), and *Replace
@@ -653,13 +655,16 @@ superset pairings; the plan editor and the workout show them as one line
 (`3 x 8-12 · RIR 2 · Rest 2-3 min`).
 
 Each plan exercise has *Exercise options*, a form sheet. *Progression* is a
-row with the chosen model in an accent dropdown, Stats' range control, and one
-quiet line under it saying what the model does. The model's own numbers (rep
+row with the chosen model in an accent dropdown, Stats' range control, whose
+menu says what each model does (a timed exercise adds one quiet line, *Adds 5 s
+instead of load*). The model's own numbers (rep
 range, total, back-off, and the step shown in the user's unit, stored in kg)
 sit beneath as a row of bare figures under quiet heads, the set table's look.
-Tapping one marks it and docks a tuner where Cancel and Done were, the
+Tapping one marks it, its figure in accent ink on the accent wash as the set
+table's chosen cell, and docks a tuner where Cancel and Done were, the
 workout keypad's pattern: its name, the value large, and keys that step it;
-the check or back closes it. Then hairline rules, *Load type* as a labelled
+the check or back closes it. A chosen figure scrolls clear of the tuner
+rising under it. Then hairline rules, *Load type* as a labelled
 segmented control and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
 lifts) and assisted. The entry column shows a positive number labelled
 `+kg`/`Assist`; storage keeps the existing convention (added load positive,
@@ -702,9 +707,14 @@ weight, more total reps at matching loads or the same work at lower effort
 workout-count milestones.
 Achievements about the same set share one row: the strongest leads with the
 set beneath it and the others after it in accent ink, so a set is named
-once. When there are achievements, *Share* first opens a *Share workout*
-sheet to choose the headline of the share image, or none; without a choice
-the strongest leads, and with none the summary is as before.
+once. The list says only what the page has not: the headline's own
+achievement leaves it (the rest for that set stay as titles, `First 100 kg ·
+New 3-rep best`), and a rep gain the lift's *vs last time* already shows is
+dropped; with nothing left the section goes. A set's figures never break
+across lines. When there are achievements, *Share* first opens a *Share
+workout* sheet to choose the headline of the share image, or none, each
+choice naming its lift and set; without a choice the strongest leads, and
+with none the summary is as before.
 
 ### Block programs
 
@@ -721,11 +731,14 @@ plan's active week, else Week 1) has its number in accent ink. Tapping a
 figure marks it in the accent wash and docks a tuner in place of Cancel and
 Save, the keypad's pattern: *Week 3 · Load*, the value large, and keys that
 step it (load in 2.5% steps, sets and RPE by one, each with a key to clear
-it); the focus is typed in the tuner, with *Build*, *Peak* and *Deload* as
+it). A week on the plan's own set count steps from the count most of the
+plan's exercises use, and one with no RPE target from 7; the key for the
+choice already made stays drawn as chosen. The focus is typed in the tuner,
+over the keypad's accent underline, with *Build*, *Peak* and *Deload* as
 keys, *Deload* setting the deload week's sets, load and RPE in one tap. The
 check or back closes the tuner before back closes the sheet. *Auto-fill* in
-the header builds the weeks up and deloads the last; *All plans in this
-split* sits under the table. It saves for this plan or every plan in the
+the header builds the weeks up and deloads the last, and turns into *Undo*
+until the next edit; *All plans in this split* sits under the table. It saves for this plan or every plan in the
 split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
 week's load to the source week's. Adjusted weights round to the exercise's
@@ -737,18 +750,21 @@ set count. A week after an override returns to the plan's count, the sets it
 left out coming back from the plan's own targets at this week's load. Saved drafts and logs are never changed, and
 each plan still moves through weeks on its own, with weeks allocated lazily.
 *Repeat block* creates a new block of the same length whose programs record
-`repeatOf` and start a chosen percentage heavier. *Review block* compares
+`repeatOf` and start a chosen percentage heavier, under the next name in a
+series (`Strength 3` after `Strength 2`). *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it), as Stats draws volume: a bar per week on one scale with its maximum
-labelled and two gridlines, this block's bar in the accent fill standing in
-the compared block's wider bar in the muted wash, and a square legend naming
-the two once. Below, the weeks read as History's ledger: the week number and
+it), headed `Upper A vs Hypertrophy`, as Stats draws volume: a bar per week
+on one scale with its maximum labelled and two gridlines, this block's bar in
+the accent fill standing in the compared block's wider bar in the muted wash,
+and a square legend naming the two once. Bars narrow with the column on a
+long block and the week numbers thin out, keeping the first and last. Below, the weeks read as History's ledger: the week number and
 its focus in a left column, then the volume with its change in quiet ink
 (less volume in a strength block is not a failure), the sets and the compared
 volume, and one quiet line listing only the lifts unchanged, lower or
 skipped. On the right, in accent ink as History marks records, the lifts with
-a higher estimated max (`1 of 2`, *stronger* under it). A week neither block
-logged reads *Not logged*. Each week
+a higher estimated max (`1 of 2`, *stronger* under it), quiet and without the
+trend mark when none was. A week after this block's latest log reads *To
+come*; one skipped before it reads *Not logged*. Each week
 is read aloud as one sentence. The latest log represents a week with more
 than one workout for a plan.
 
