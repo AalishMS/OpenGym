@@ -104,12 +104,88 @@ void main() {
     WorkoutSession squat(int day, double kg) => log('workout-$day', day, [
       lift('Squat', 'builtin:squat', [gym.Set(weight: kg, reps: 5)]),
     ]);
-    final history = [for (var i = 1; i <= 5; i++) squat(i, 75)];
+    // An older, heavier squat: today is no all-time record.
+    final history = [
+      log('old', 0, [
+        lift('Squat', 'builtin:squat', [gym.Set(weight: 90, reps: 5)]),
+      ]),
+      for (var i = 1; i <= 5; i++) squat(i, 75),
+    ];
     final earned = summaryAchievements(squat(6, 77.5), history, unit: 'kg');
     expect(
       earned.map((a) => a.title),
       contains('First increase in six workouts'),
     );
+  });
+
+  test('a new heaviest weight is not also a breakthrough', () {
+    WorkoutSession squat(int day, double kg) => log('workout-$day', day, [
+      lift('Squat', 'builtin:squat', [gym.Set(weight: kg, reps: 5)]),
+    ]);
+    final history = [for (var i = 1; i <= 5; i++) squat(i, 75)];
+    final titles = summaryAchievements(
+      squat(6, 77.5),
+      history,
+      unit: 'kg',
+    ).map((a) => a.title);
+    expect(titles, contains('New heaviest weight'));
+    expect(titles, isNot(contains('First increase in six workouts')));
+  });
+
+  test('less effort needs an RPE on both sides of every set', () {
+    final history = [
+      log('a', 1, [
+        lift('Squat', 'builtin:squat', [
+          gym.Set(weight: 100, reps: 8, rpe: 8),
+          gym.Set(weight: 100, reps: 8, rpe: 9),
+          gym.Set(weight: 100, reps: 8, rpe: 10),
+        ]),
+      ]),
+      // An older, heavier squat, so today holds no record.
+      log('old', 0, [
+        lift('Squat', 'builtin:squat', [gym.Set(weight: 140, reps: 8)]),
+      ]),
+    ];
+    final partial = log('b', 2, [
+      lift('Squat', 'builtin:squat', [
+        gym.Set(weight: 100, reps: 8, rpe: 7),
+        gym.Set(weight: 100, reps: 8),
+        gym.Set(weight: 100, reps: 8),
+      ]),
+    ]);
+    expect(
+      summaryAchievements(partial, history, unit: 'kg').map((a) => a.title),
+      isNot(contains('Same work, less effort')),
+    );
+    final full = log('c', 2, [
+      lift('Squat', 'builtin:squat', [
+        gym.Set(weight: 100, reps: 8, rpe: 7),
+        gym.Set(weight: 100, reps: 8, rpe: 9),
+        gym.Set(weight: 100, reps: 8, rpe: 10),
+      ]),
+    ]);
+    expect(
+      summaryAchievements(full, history, unit: 'kg').map((a) => a.title),
+      contains('Same work, less effort'),
+    );
+  });
+
+  test('a round number of added load says it is added', () {
+    final history = [
+      log('a', 1, [
+        lift('Pull-ups', 'builtin:pull-ups', [gym.Set(weight: 30, reps: 5)]),
+      ]),
+    ];
+    final today = log('b', 2, [
+      lift('Pull-ups', 'builtin:pull-ups', [gym.Set(weight: 40, reps: 3)]),
+    ]);
+    final titles = summaryAchievements(
+      today,
+      history,
+      unit: 'kg',
+    ).map((a) => a.title);
+    expect(titles, contains('First +40 kg'));
+    expect(titles, isNot(contains('First 40 kg')));
   });
 
   test('workout-count milestones', () {

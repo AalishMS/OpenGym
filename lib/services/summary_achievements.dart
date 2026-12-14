@@ -5,6 +5,7 @@ import '../models/workout_session.dart';
 import '../utils/statistics_format.dart';
 import '../utils/weight_units.dart';
 import 'exercise_catalog.dart';
+import 'load_mode.dart';
 import 'statistics_analytics_service.dart';
 
 /// Something a logged workout earned, for its summary and share headline.
@@ -63,6 +64,7 @@ List<SummaryAchievement> summaryAchievements(
   ]..sort((a, b) => b.date.compareTo(a.date));
   final found = <SummaryAchievement>[];
   final withRecord = <String>{};
+  final withHeaviest = <String>{};
 
   // Records, by the shared judge.
   final judge = const StatisticsAnalyticsService().recordJudge(earlier);
@@ -74,6 +76,11 @@ List<SummaryAchievement> summaryAchievements(
     for (final a in event.achievements) {
       // The summary reads lifts by their sets, never by volume.
       if (a.type == RecordType.setVolume) continue;
+      if (a.type == RecordType.heaviestWeight) {
+        withHeaviest.add(
+          ExerciseCatalog.identity(event.exerciseName, event.exerciseId),
+        );
+      }
       found.add(
         SummaryAchievement(
           id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}',
@@ -155,11 +162,21 @@ List<SummaryAchievement> summaryAchievements(
         orElse: () => -1,
       );
       if (crossed > 0) {
+        // Added to bodyweight reads as added, as the load column does.
+        final added =
+            LoadMode.resolve(
+              name: e.name,
+              exerciseId: e.exerciseId,
+              stored: e.loadMode,
+              weights: [for (final s in e.sets) s.weight],
+            ) ==
+            LoadMode.added;
         found.add(
           SummaryAchievement(
             id: 'milestone:$key:$crossed',
             title:
-                'First ${formatEntryValue(crossed)} ${weightUnitLabel(unit)}',
+                'First ${added ? '+' : ''}${formatEntryValue(crossed)} '
+                '${weightUnitLabel(unit)}',
             detail:
                 '${label(e)} · ${set(e, top, sets.where((s) => s.weight == top).map((s) => s.reps).reduce((a, b) => a > b ? a : b))}',
             rank: 85,
@@ -170,6 +187,7 @@ List<SummaryAchievement> summaryAchievements(
 
     // A return to the same top load across five comparable workouts
     // followed by a new high is a breakthrough even without an all-time PR.
+    // With one, the heaviest-weight record already says it.
     final recentTops = <double>[];
     for (final other in earlier) {
       if (session.planId == null || other.planId != session.planId) continue;
@@ -183,7 +201,8 @@ List<SummaryAchievement> summaryAchievements(
       recentTops.add(loads.reduce((a, b) => a > b ? a : b));
       if (recentTops.length == 5) break;
     }
-    if (recentTops.length == 5 &&
+    if (!withHeaviest.contains(key) &&
+        recentTops.length == 5 &&
         top > recentTops.first + 0.001 &&
         recentTops.every((w) => (w - recentTops.first).abs() < 0.001)) {
       found.add(
@@ -207,6 +226,7 @@ List<SummaryAchievement> summaryAchievements(
     var gain = 0;
     var sameReps = true;
     var higherEffort = false;
+    var rated = true;
     ({gym.Set now, gym.Set then})? easier;
     var comparable = true;
     for (final (i, now) in sets.indexed) {
@@ -217,7 +237,11 @@ List<SummaryAchievement> summaryAchievements(
       }
       gain += now.reps - then.reps;
       if (now.reps != then.reps) sameReps = false;
-      if (now.rpe == null || then.rpe == null) continue;
+      // Less effort is claimed only when every set was rated both times.
+      if (now.rpe == null || then.rpe == null) {
+        rated = false;
+        continue;
+      }
       if (now.rpe! > then.rpe!) higherEffort = true;
       if (now.rpe! < then.rpe!) easier ??= (now: now, then: then);
     }
@@ -232,7 +256,7 @@ List<SummaryAchievement> summaryAchievements(
           rank: 50,
         ),
       );
-    } else if (sameReps && !higherEffort && easier != null) {
+    } else if (sameReps && rated && !higherEffort && easier != null) {
       found.add(
         SummaryAchievement(
           id: 'effort:$key',

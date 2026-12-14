@@ -656,9 +656,11 @@ round says to rest. There is no countdown.
 
 `summaryAchievements` builds the summary's *Earned* ledger from the record
 events (`StatisticsAnalyticsService.recordJudge`) plus a first unassisted set,
-round-number loads, a higher top load after five matching workouts,
-more total reps at matching loads or the same work at lower
-effort than the plan's last workout, and split workout-count milestones.
+round-number loads (`First +40 kg` for load added to bodyweight), a higher
+top load after five matching workouts when it is not already a new heaviest
+weight, more total reps at matching loads or the same work at lower effort
+(every set rated both times) than the plan's last workout, and split
+workout-count milestones.
 The header's heading button picks which one heads the share image, or none;
 without a choice the strongest leads, and with none the summary is as before.
 
