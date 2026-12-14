@@ -22,6 +22,7 @@ import '../services/load_mode.dart';
 import '../services/load_progression.dart';
 import '../services/running_timer_conflicts.dart';
 import '../services/sync_service.dart';
+import '../services/training_week_session_resolver.dart';
 import '../services/workout_completion_service.dart';
 import '../services/workout_progression_service.dart';
 import '../services/workout_session_edits.dart';
@@ -282,13 +283,124 @@ class WorkoutController extends ChangeNotifier {
     _previousRows =
         plan.id == null
             ? []
-            : training.previous(
-              plan.id!,
-              currentWeek,
-              excludingSessionId: saved?.id,
-            );
+            : [
+              // A repeated week's earlier log in the same slot comes first.
+              ..._repeatedLogs(saved),
+              ...training.previous(
+                plan.id!,
+                currentWeek,
+                excludingSessionId: saved?.id,
+              ),
+            ];
     _previousSets.clear();
+    _comparison = null;
     _records.reset();
+  }
+
+  /// The selected week's other logs, newest first, when [shown] repeats the
+  /// week: a workout not logged yet, or logged after them.
+  List<WorkoutSession> _repeatedLogs(WorkoutSession? shown) {
+    final planId = plan.id;
+    if (planId == null) return const [];
+    return [
+      for (final s in training.sessionsForSlot(planId, currentWeek))
+        if (s.isCompleted &&
+            s.deletedAt == null &&
+            s.id != shown?.id &&
+            (shown == null ||
+                !shown.isCompleted ||
+                s.date.isBefore(shown.date)))
+          s,
+    ]..sort(TrainingWeekSessionResolver.recency);
+  }
+
+  /// The logged workout the selected week's rows are built from: a repeated
+  /// week's own earlier log; Week 1 of a repeated block, the repeated
+  /// block's Week 1; otherwise the week before (see
+  /// [TrainingBlockProvider.source]). Null when there is none.
+  WorkoutSession? _rowsSource({WorkoutSession? shown}) {
+    final planId = plan.id;
+    if (planId == null) return null;
+    final repeated = _repeatedLogs(shown).firstOrNull;
+    if (repeated != null) return repeated;
+    final repeatOf = BlockProgram.of(livePlan, selectedWeek.blockId).repeatOf;
+    final original = selectedWeek.number == 1 && repeatOf != null
+        ? training.weeksByBlock[repeatOf]?.firstOrNull
+        : null;
+    return original == null
+        ? training.source(planId, currentWeek)
+        : training.sessionsForSlot(planId, original.id)
+            .where((s) => s.isCompleted)
+            .fold<WorkoutSession?>(null, (last, s) =>
+                last == null || s.date.isAfter(last.date) ? s : last);
+  }
+
+  /// The workout this week's progression suggestions compare against, once
+  /// worked out for the week on screen.
+  ({WorkoutSession? session})? _comparison;
+
+  /// The workout today's rows were built from, when the comparison means
+  /// something: not when it was a deload or the program scaled its loads to
+  /// reach today's, which would suggest less than the program asks for.
+  WorkoutSession? _comparisonFor(WorkoutSession shown) {
+    if (_comparison case (:final session)) return session;
+    final source = _rowsSource(shown: shown);
+    final from = _weekOf(source?.trainingWeekId);
+    final deload =
+        from != null &&
+        (BlockProgram.of(livePlan, from.blockId).week(from.number)?.isDeload ??
+            false);
+    final scaled =
+        from != null &&
+        (BlockProgramApplier.ratio(
+                      plan: livePlan,
+                      week: selectedWeek,
+                      source: from,
+                    ) -
+                    1)
+                .abs() >
+            0.0001;
+    final found = from == null || deload || scaled ? null : source;
+    _comparison = (session: found);
+    return found;
+  }
+
+  TrainingWeek? _weekOf(String? weekId) =>
+      weekId == null
+          ? null
+          : _weekById[weekId] ?? HiveService.getTrainingWeekById(weekId);
+
+  /// [planId]'s latest log in [weekId], if any.
+  WorkoutSession? _latestLog(String planId, String weekId) =>
+      (training
+              .sessionsForSlot(planId, weekId)
+              .where((s) => s.isCompleted && s.deletedAt == null)
+              .toList()
+            ..sort(TrainingWeekSessionResolver.recency))
+          .firstOrNull;
+
+  /// What the exercise at [index] of [session] did in [source]: the same
+  /// listing, matched by identity and occurrence as [templateFor] matches
+  /// the plan's, after undoing that workout's today-only changes.
+  static List<gym.Set> _setsIn(
+    WorkoutSession source,
+    WorkoutSession session,
+    int index,
+  ) {
+    final e = session.exercises[index];
+    final key = ExerciseCatalog.identity(e.name, e.exerciseId);
+    final occurrence =
+        session.exercises
+            .take(index)
+            .where((x) => ExerciseCatalog.identity(x.name, x.exerciseId) == key)
+            .length;
+    final listings = [
+      for (final x in WorkoutToday.restore(source).exercises)
+        if (ExerciseCatalog.identity(x.name, x.exerciseId) == key) x,
+    ];
+    return occurrence < listings.length
+        ? listings[occurrence].sets
+        : const [];
   }
 
   /// The saved workout for [week], newest copy first.
@@ -432,18 +544,7 @@ class WorkoutController extends ChangeNotifier {
   WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
     if (existingSession != null) return existingSession;
     final planId = plan.id;
-    final repeatOf = BlockProgram.of(livePlan, selectedWeek.blockId).repeatOf;
-    final original = selectedWeek.number == 1 && repeatOf != null
-        ? training.weeksByBlock[repeatOf]?.firstOrNull
-        : null;
-    final source = planId == null
-        ? null
-        : original == null
-            ? training.source(planId, currentWeek)
-            : training.sessionsForSlot(planId, original.id)
-                .where((s) => s.isCompleted)
-                .fold<WorkoutSession?>(null, (last, s) =>
-                    last == null || s.date.isAfter(last.date) ? s : last);
+    final source = _rowsSource();
     final built = WorkoutSessionInitializer.initialize(
       plan: livePlan,
       week: selectedWeek,
@@ -459,16 +560,29 @@ class WorkoutController extends ChangeNotifier {
         source != null && source.isCompleted && source.deletedAt == null
             ? source.trainingWeekId
             : null;
+    final sourceWeek = _weekOf(sourceWeekId);
+    // Later weeks of a block scale from its first logged week, so rounding
+    // does not build up week on week.
+    final startWeek =
+        sourceWeek == null ||
+                sourceWeek.blockId != selectedWeek.blockId ||
+                sourceWeek.number <= 1
+            ? null
+            : training.weeksByBlock[selectedWeek.blockId]
+                ?.where((w) => w.number == 1)
+                .firstOrNull;
+    final start =
+        planId == null || startWeek == null
+            ? null
+            : _latestLog(planId, startWeek.id);
     return BlockProgramApplier.apply(
       built,
       unit: weightUnit?.call() ?? 'kg',
       plan: livePlan,
       week: selectedWeek,
-      source:
-          sourceWeekId == null
-              ? null
-              : _weekById[sourceWeekId] ??
-                  HiveService.getTrainingWeekById(sourceWeekId),
+      source: sourceWeek,
+      baseline: start,
+      baselineWeek: start == null ? null : startWeek,
     );
   }
 
@@ -1008,9 +1122,13 @@ class WorkoutController extends ChangeNotifier {
         rule.model != ProgressionModel.manual &&
         e.adjustments?[TodayAdjustments.progression] == null &&
         e.sets.any((s) => !s.performed)) {
+      final comparison = _comparisonFor(session);
       final found = LoadProgression.suggest(
         rule: rule,
-        last: previousFor(ExerciseCatalog.identity(e.name, e.exerciseId)),
+        last:
+            comparison == null
+                ? const []
+                : _setsIn(comparison, session, index),
         rowCount: e.sets.length,
         mode: mode,
         unit: unit,

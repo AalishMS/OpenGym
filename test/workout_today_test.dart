@@ -470,6 +470,65 @@ void main() {
       expect(rule.incrementKg, 1.25);
       expect(rule.targetTotal, 40);
     });
+
+    group('a plan with a fixed rep count', () {
+      final threeByFive = [
+        for (var i = 0; i < 3; i++) SetTemplate(reps: 5, weight: 100),
+      ];
+      final last = [done(100, 5), done(100, 5), done(100, 5)];
+
+      test('total reps aims at the plan\'s own total', () {
+        final s = LoadProgression.suggest(
+          rule: const ProgressionRule(model: ProgressionModel.totalReps),
+          last: last,
+          rowCount: 3,
+          mode: LoadMode.weight,
+          unit: 'kg',
+          plan: threeByFive,
+        )!;
+        expect(s.reason, startsWith('15 of 15'));
+        expect(s.targets.map((t) => t.weight), [102.5, 102.5, 102.5]);
+        expect(s.targets.map((t) => t.reps), [5, 5, 5]);
+      });
+
+      test('double progression adds load at the plan\'s reps', () {
+        final s = LoadProgression.suggest(
+          rule: const ProgressionRule(
+            model: ProgressionModel.doubleProgression,
+          ),
+          last: last,
+          rowCount: 3,
+          mode: LoadMode.weight,
+          unit: 'kg',
+          plan: threeByFive,
+        )!;
+        expect(s.targets.map((t) => t.weight), [102.5, 102.5, 102.5]);
+        expect(s.targets.map((t) => t.reps), [5, 5, 5]);
+      });
+
+      test('the default total is the sum of the plan\'s reps', () {
+        expect(
+          LoadProgression.defaultTargetTotal(
+            plan: [
+              SetTemplate(reps: 5, weight: 0),
+              SetTemplate(reps: 3, weight: 0),
+            ],
+            rowCount: 2,
+          ),
+          8,
+        );
+        expect(
+          LoadProgression.defaultTargetTotal(
+            plan: [
+              for (var i = 0; i < 3; i++)
+                SetTemplate(reps: 8, weight: 0, repsMin: 8, repsMax: 12),
+            ],
+            rowCount: 3,
+          ),
+          36,
+        );
+      });
+    });
   });
 
   group('load modes', () {

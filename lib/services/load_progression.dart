@@ -199,14 +199,24 @@ abstract final class LoadProgression {
       return kg + rule.incrementKg;
     }
 
-    final rangeMin =
-        rule.repsMin ??
-        plan?.where((t) => t.hasRange).firstOrNull?.repsMin ??
-        8;
-    final rangeMax =
-        rule.repsMax ??
-        plan?.where((t) => t.hasRange).firstOrNull?.repsMax ??
-        12;
+    // Each set's range: the rule's, else the plan's, else a plan without a
+    // range holds its own reps at both ends.
+    final ranged = plan?.where((t) => t.hasRange).firstOrNull;
+    int rangeMinAt(int i) =>
+        rule.repsMin ?? ranged?.repsMin ?? _planReps(plan, i) ?? _defaultMin;
+    int rangeMaxAt(int i) =>
+        rule.repsMax ?? ranged?.repsMax ?? _planReps(plan, i) ?? _defaultMax;
+    // The range's ends as the reasons name them, when every set shares them.
+    int? shared(int Function(int) at) {
+      final all = {for (var i = 0; i < rowCount; i++) at(i)};
+      return all.length == 1 ? all.single : null;
+    }
+
+    final rangeMax = shared(rangeMaxAt);
+    final rangeMin = shared(rangeMinAt);
+    final top = rangeMax == null ? 'its top reps' : '$rangeMax reps';
+    final bottom = rangeMin == null ? 'the bottom' : '$rangeMin';
+    final towards = rangeMax == null ? 'the top of the range' : '$rangeMax';
     int targetReps(int i) => plan != null && i < plan.length && plan[i].reps > 0
         ? plan[i].reps
         : at(i).reps;
@@ -224,13 +234,15 @@ abstract final class LoadProgression {
       case ProgressionModel.manual:
         return null;
       case ProgressionModel.doubleProgression:
-        final topped = working.every((s) => s.reps >= rangeMax);
+        final topped = [
+          for (final (i, s) in working.indexed) s.reps >= rangeMaxAt(i),
+        ].every((t) => t);
         final targets = [
           for (var i = 0; i < rowCount; i++)
             topped
-                ? gym.Set(reps: rangeMin, weight: harder(at(i).weight))
+                ? gym.Set(reps: rangeMinAt(i), weight: harder(at(i).weight))
                 : gym.Set(
-                    reps: math.min(rangeMax, at(i).reps + 1),
+                    reps: math.min(rangeMaxAt(i), at(i).reps + 1),
                     weight: at(i).weight,
                   ),
         ];
@@ -239,9 +251,9 @@ abstract final class LoadProgression {
           progresses: true,
           target: preview(targets),
           reason: topped
-              ? 'Every set reached $rangeMax reps last time ($lastLine). '
-                    '$stepAction and start again at $rangeMin.'
-              : 'Last time: $lastLine. Add a rep toward $rangeMax before '
+              ? 'Every set reached $top last time ($lastLine). '
+                    '$stepAction and start again at $bottom.'
+              : 'Last time: $lastLine. Add a rep toward $towards before '
                     'adding load.',
         );
       case ProgressionModel.linear:
@@ -267,7 +279,13 @@ abstract final class LoadProgression {
                     'Repeat the load.',
         );
       case ProgressionModel.totalReps:
-        final goal = rule.targetTotal ?? rowCount * rangeMax;
+        final goal =
+            rule.targetTotal ??
+            defaultTargetTotal(
+              plan: plan,
+              rowCount: rowCount,
+              repsMax: rule.repsMax,
+            );
         final total = working.fold<int>(0, (sum, s) => sum + s.reps);
         final hit = total >= goal;
         final easiest = working
@@ -278,7 +296,7 @@ abstract final class LoadProgression {
         final targets = [
           for (var i = 0; i < rowCount; i++)
             gym.Set(
-              reps: hit ? rangeMin : at(i).reps + (i == addAt ? 1 : 0),
+              reps: hit ? rangeMinAt(i) : at(i).reps + (i == addAt ? 1 : 0),
               weight: hit ? harder(at(i).weight) : at(i).weight,
             ),
         ];
@@ -326,6 +344,35 @@ abstract final class LoadProgression {
                     'Repeat it.',
         );
     }
+  }
+
+  /// The reps a range falls back to when neither the rule nor the plan
+  /// gives one.
+  static const int _defaultMin = 8;
+  static const int _defaultMax = 12;
+
+  /// The plan's own reps for set [index] (its last set's beyond the end), or
+  /// null when the plan gives none.
+  static int? _planReps(List<SetTemplate>? plan, int index) {
+    if (plan == null || plan.isEmpty) return null;
+    final reps = plan[math.min(index, plan.length - 1)].reps;
+    return reps > 0 ? reps : null;
+  }
+
+  /// Total reps that earn the next step when the rule sets no total: each
+  /// set's top of the range, which for a plan without a range is its own
+  /// reps. The plan editor prefills it.
+  static int defaultTargetTotal({
+    List<SetTemplate>? plan,
+    required int rowCount,
+    int? repsMax,
+  }) {
+    final ranged = plan?.where((t) => t.hasRange).firstOrNull;
+    var total = 0;
+    for (var i = 0; i < rowCount; i++) {
+      total += repsMax ?? ranged?.repsMax ?? _planReps(plan, i) ?? _defaultMax;
+    }
+    return total;
   }
 
   /// Whether [suggestion] would change any of [rows]' pending values.

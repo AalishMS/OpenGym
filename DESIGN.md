@@ -630,14 +630,20 @@ assistance negative kg), so analytics are unchanged.
 Progression (`LoadProgression.suggest`) is offline and manual by default:
 double progression (reps up the range, then load), linear (load each
 session), total reps, and top set with back-offs. It compares against the
-plan's last logged workout and offers a target with its reason; *Apply* writes
-it to pending rows only and *Keep today* records the choice. The suggestion
+logged workout today's rows were built from (the week before, the repeated
+block's Week 1, or a repeated week's own log), the same listing of a lift
+listed twice, and offers a target with its reason; *Apply* writes it to
+pending rows only and *Keep today* records the choice. The suggestion
 is a raised rounded panel (`raisedDecoration`), the look of the workout's
 other prompts with actions such as the gestures hint: the target in bold,
 the reason in secondary ink, *Keep today* as a text button and *Apply* tonal. Timed lifts add
-seconds, assisted lifts reduce assistance. The plan editor lets the lifter
-choose a rep range, total target or back-off percentage for the relevant
-rule. A deload or explicit weekly load adjustment takes precedence.
+seconds, assisted lifts reduce assistance. A set without a rep range holds
+its own reps at both ends, so double progression then works like linear and
+the total-reps target defaults to the plan's own total. The plan editor lets
+the lifter choose a rep range, total target or back-off percentage for the
+relevant rule. A deload or explicit weekly load adjustment takes precedence,
+and nothing is suggested when the compared workout was a deload or the
+program scaled its loads to reach today's.
 
 ### Supersets
 
