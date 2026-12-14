@@ -84,6 +84,11 @@ abstract final class WorkoutToday {
   /// A row is counted once it is performed and has reps (or seconds).
   static bool counts(gym.Set set) => set.performed && set.reps > 0;
 
+  /// Whether [e] has a row that counts. Skip today, Swap for today and
+  /// Replace exercise leave such an exercise alone: a set marked done is
+  /// never thrown away by a menu action.
+  static bool hasPerformed(Exercise e) => e.sets.any(counts);
+
   /// The superset group the exercise belongs to today, if it still has one.
   static String? groupOf(Exercise e) =>
       e.supersetGroup == null || isUnlinked(e) || isSkipped(e)
@@ -184,11 +189,11 @@ abstract final class WorkoutToday {
   static FinishCounts finishCounts(WorkoutSession session) {
     var performed = 0, pending = 0;
     for (final e in session.exercises) {
-      if (isSkipped(e)) continue;
+      final skipped = isSkipped(e);
       for (final s in e.sets) {
         if (counts(s)) {
           performed++;
-        } else if (!s.performed && s.reps > 0) {
+        } else if (!skipped && !s.performed && s.reps > 0) {
           pending++;
         }
       }
@@ -215,15 +220,13 @@ abstract final class WorkoutToday {
     final skipped = isSkipped(e);
     final omitted = <int>[];
     for (final (index, set) in e.sets.indexed) {
-      if (skipped) {
-        left.add(set.copyWith(done: false));
-      } else if (counts(set)) {
+      if (counts(set)) {
         kept.add(set);
-      } else if (confirmRemaining && set.reps > 0) {
+      } else if (!skipped && confirmRemaining && set.reps > 0) {
         kept.add(set.copyWith(done: true));
       } else {
         omitted.add(index);
-        left.add(set);
+        left.add(skipped ? set.copyWith(done: false) : set);
       }
     }
     final logged = e.copyWith(sets: kept, unperformed: left.isEmpty ? null : left);

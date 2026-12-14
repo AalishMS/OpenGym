@@ -836,8 +836,9 @@ class WorkoutController extends ChangeNotifier {
   /// [WorkoutSessionEdits.replace]). Like any lineup change, the next week
   /// carries the swap over. The plan keeps its own lineup unless the user
   /// also changes it (see [swapInPlan]). The new movement's sets come from
-  /// its latest logged sets in this split.
-  PlanSwapOffer replaceExercise(
+  /// its latest logged sets in this split. Null, with nothing changed, when
+  /// the exercise has a set marked done.
+  PlanSwapOffer? replaceExercise(
     int index, {
     required Exercise replaced,
     required String name,
@@ -851,7 +852,7 @@ class WorkoutController extends ChangeNotifier {
       splitId: plan.splitId,
       excludingSessionId: current.id,
     );
-    final (:session, :offer) = WorkoutSessionEdits.replace(
+    final replacement = WorkoutSessionEdits.replace(
       current,
       index,
       replaced: replaced,
@@ -859,8 +860,9 @@ class WorkoutController extends ChangeNotifier {
       exerciseId: exerciseId,
       history: history,
     );
-    updateSession(session);
-    return offer;
+    if (replacement == null) return null;
+    updateSession(replacement.session);
+    return replacement.offer;
   }
 
   /// The saved plan, when [offer] can be made in it. Nothing is offered when

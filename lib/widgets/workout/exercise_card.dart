@@ -6,6 +6,7 @@ import '../../models/set.dart' as gym;
 import '../../providers/settings_provider.dart';
 import '../../services/exercise_catalog.dart';
 import '../../services/load_mode.dart';
+import '../../services/workout_today.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
@@ -188,6 +189,9 @@ class ExerciseCard extends StatelessWidget {
         live
             ? exercise.sets.where((s) => !s.performed && s.reps > 0).length
             : 0;
+    // Skip and Swap would set the sets marked done aside: leaving the other
+    // rows unticked finishes the exercise instead.
+    final anyDone = live && WorkoutToday.hasPerformed(exercise);
     final title = Semantics(
       header: true,
       // Its own node: without it the set table's words merge into the name.
@@ -281,15 +285,16 @@ class ExerciseCard extends StatelessWidget {
                               label: 'Do later',
                             ),
                           ),
-                        PopupMenuItem(
-                          value: _ExerciseAction.skip,
-                          height: 48,
-                          child: MenuActionLabel(
-                            icon: LucideIcons.skipForward,
-                            label: skipped ? 'Undo skip' : 'Skip today',
+                        if (skipped || !anyDone)
+                          PopupMenuItem(
+                            value: _ExerciseAction.skip,
+                            height: 48,
+                            child: MenuActionLabel(
+                              icon: LucideIcons.skipForward,
+                              label: skipped ? 'Undo skip' : 'Skip today',
+                            ),
                           ),
-                        ),
-                        if (!skipped)
+                        if (!skipped && !anyDone)
                           const PopupMenuItem(
                             value: _ExerciseAction.swapToday,
                             height: 48,

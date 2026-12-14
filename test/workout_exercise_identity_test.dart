@@ -643,7 +643,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  workoutTest('replace without history keeps reps and starts at weight 0', (
+  workoutTest('replace without history starts from empty rows', (
     tester,
   ) async {
     await open(tester);
@@ -664,7 +664,7 @@ void main() {
     expect(draft.exercises.first.name, 'Romanian Deadlift');
     expect(
       [for (final s in draft.exercises.first.sets) (s.weight, s.reps)],
-      [(0.0, 8), (0.0, 10)],
+      [(0.0, 0), (0.0, 0)],
     );
   });
 

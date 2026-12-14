@@ -246,20 +246,25 @@ abstract final class WorkoutSessionEdits {
     return _withSets(session, index, sets);
   }
 
-  /// Skips the exercise at [index] for today, or takes the skip back.
+  /// Skips the exercise at [index] for today, or takes the skip back. An
+  /// exercise with a set marked done is not skipped.
   static WorkoutSession withSkipped(
     WorkoutSession session,
     int index,
     bool skipped,
-  ) => _withExercise(
-    session,
-    index,
-    WorkoutToday.adjust(
-      session.exercises[index],
-      TodayAdjustments.skipped,
-      skipped ? true : null,
-    ),
-  );
+  ) {
+    final exercise = session.exercises[index];
+    if (skipped && WorkoutToday.hasPerformed(exercise)) return session;
+    return _withExercise(
+      session,
+      index,
+      WorkoutToday.adjust(
+        exercise,
+        TodayAdjustments.skipped,
+        skipped ? true : null,
+      ),
+    );
+  }
 
   /// Moves the exercise at [index] to the end for later today. Next time it
   /// is back in its place.
@@ -306,8 +311,9 @@ abstract final class WorkoutSessionEdits {
   }
 
   /// Swaps [name] in for the exercise at [index] for today only. Its pending
-  /// rows take [history], the new movement's latest logged sets, else the
-  /// replaced rows' reps at no load. Next time the original is back.
+  /// rows take [history], the new movement's latest logged sets, else they
+  /// start empty. Next time the original is back. An exercise with a set
+  /// marked done is not swapped.
   static WorkoutSession swapForToday(
     WorkoutSession session,
     int index, {
@@ -316,6 +322,7 @@ abstract final class WorkoutSessionEdits {
     required List<gym.Set> history,
   }) {
     final replaced = session.exercises[index];
+    if (WorkoutToday.hasPerformed(replaced)) return session;
     final original =
         replaced.adjustments?[TodayAdjustments.swappedFrom] is Map
             ? replaced.adjustments![TodayAdjustments.swappedFrom]
@@ -328,11 +335,7 @@ abstract final class WorkoutSessionEdits {
       sets: [
         for (var i = 0; i < count; i++)
           history.isEmpty
-              ? gym.Set(
-                weight: 0,
-                reps: i < replaced.sets.length ? replaced.sets[i].reps : 8,
-                done: false,
-              )
+              ? gym.Set(weight: 0, reps: 0, done: false)
               : gym.Set(
                 weight: history[math.min(i, history.length - 1)].weight,
                 reps: history[math.min(i, history.length - 1)].reps,
@@ -450,10 +453,11 @@ abstract final class WorkoutSessionEdits {
   /// Swaps movement [exerciseId], called [name], in for the exercise at
   /// [index], which was [replaced] when the user chose to, keeping its set
   /// count. Sets take [history], the new movement's latest logged sets, or
-  /// weight 0 with the replaced exercise's reps when it has none. RPE, set
-  /// notes and the exercise note are cleared. Returns the edited workout and
-  /// the same swap as an offer for the plan.
-  static ({WorkoutSession session, PlanSwapOffer offer}) replace(
+  /// start empty when it has none. RPE, set notes and the exercise note are
+  /// cleared; today's swap or move for later carries over. Returns the
+  /// edited workout and the same swap as an offer for the plan, or null when
+  /// the exercise has a set marked done.
+  static ({WorkoutSession session, PlanSwapOffer offer})? replace(
     WorkoutSession session,
     int index, {
     required Exercise replaced,
@@ -461,7 +465,16 @@ abstract final class WorkoutSessionEdits {
     required String exerciseId,
     required List<gym.Set> history,
   }) {
+    final current = session.exercises[index];
+    if (WorkoutToday.hasPerformed(current)) return null;
     final replacedId = _key(replaced);
+    // So next time the plan's exercise is back, in its place.
+    final today = {
+      TodayAdjustments.swappedFrom:
+          ?current.adjustments?[TodayAdjustments.swappedFrom],
+      TodayAdjustments.deferredFrom:
+          ?current.adjustments?[TodayAdjustments.deferredFrom],
+    };
     final updated = List<Exercise>.from(session.exercises);
     updated[index] = Exercise(
       name: name,
@@ -471,7 +484,7 @@ abstract final class WorkoutSessionEdits {
           history.isEmpty
               ? gym.Set(
                 weight: 0,
-                reps: replaced.sets[i].reps,
+                reps: 0,
                 done: session.isCompleted ? null : false,
               )
               : gym.Set(
@@ -482,6 +495,7 @@ abstract final class WorkoutSessionEdits {
       ],
       supersetGroup: replaced.supersetGroup,
       loadMode: replaced.loadMode,
+      adjustments: today.isEmpty ? null : today,
     );
     // Which listing of the movement this was, for a plan that has it twice.
     final occurrence =

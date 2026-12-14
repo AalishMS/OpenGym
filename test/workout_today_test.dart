@@ -88,7 +88,7 @@ void main() {
     test('a skipped exercise logs nothing and keeps its rows', () {
       final session = WorkoutSessionEdits.withSkipped(
         draft([
-          Exercise(name: 'Bench Press', sets: [done(80, 5), pending(80, 5)]),
+          Exercise(name: 'Bench Press', sets: [pending(80, 5), pending(80, 5)]),
         ]),
         0,
         true,
@@ -250,7 +250,7 @@ void main() {
                     Exercise(
                       name: 'Bench Press',
                       exerciseId: 'builtin:bench-press',
-                      sets: [done(80, 5), done(80, 5), done(80, 5)],
+                      sets: [pending(80, 5), pending(80, 5), pending(80, 5)],
                     ),
                     Exercise(
                       name: 'Overhead Press',
@@ -528,6 +528,157 @@ void main() {
           36,
         );
       });
+    });
+  });
+
+  group('sets marked done are kept', () {
+    Exercise bench(List<gym.Set> sets, {Map<String, dynamic>? adjustments}) =>
+        Exercise(
+          name: 'Bench Press',
+          exerciseId: 'builtin:bench-press',
+          sets: sets,
+          adjustments: adjustments,
+        );
+    Exercise press(List<gym.Set> sets) => Exercise(
+      name: 'Overhead Press',
+      exerciseId: 'builtin:overhead-press',
+      sets: sets,
+    );
+
+    test('swap for today leaves an exercise with sets done as it is', () {
+      final session = draft([
+        bench([done(75, 5), done(75, 5), pending(75, 5)]),
+      ]);
+      final swapped = WorkoutSessionEdits.swapForToday(
+        session,
+        0,
+        name: 'Dumbbell Press',
+        exerciseId: 'builtin:dumbbell-press',
+        history: const [],
+      );
+      expect(swapped.exercises.single.name, 'Bench Press');
+      expect(WorkoutToday.isSwapped(swapped.exercises.single), isFalse);
+      final log = WorkoutToday.finalize(swapped, confirmRemaining: false);
+      expect(log.exercises.single.sets.map((s) => s.weight), [75, 75]);
+    });
+
+    test('replace leaves an exercise with sets done as it is', () {
+      final session = draft([
+        bench([done(75, 5), pending(75, 5)]),
+      ]);
+      final replaced = WorkoutSessionEdits.replace(
+        session,
+        0,
+        replaced: session.exercises.single,
+        name: 'Dumbbell Press',
+        exerciseId: 'builtin:dumbbell-press',
+        history: const [],
+      );
+      expect(replaced, isNull);
+    });
+
+    test('skip today leaves an exercise with sets done as it is', () {
+      final session = draft([
+        bench([done(75, 5), pending(75, 5)]),
+      ]);
+      final skipped = WorkoutSessionEdits.withSkipped(session, 0, true);
+      expect(WorkoutToday.isSkipped(skipped.exercises.single), isFalse);
+    });
+
+    test('a skipped exercise still logs the sets marked done', () {
+      // Skipped before the menu stopped offering it, or on another device.
+      final session = draft([
+        bench(
+          [done(75, 5), pending(75, 5), pending(75, 5)],
+          adjustments: {TodayAdjustments.skipped: true},
+        ),
+      ]);
+      final counts = WorkoutToday.finishCounts(session);
+      expect(counts.performed, 1);
+      expect(counts.populatedPending, 0);
+      final log = WorkoutToday.finalize(session, confirmRemaining: true);
+      expect(log.exercises.single.sets.map((s) => s.weight), [75]);
+      expect(log.exercises.single.unperformed, hasLength(2));
+    });
+
+    test('a swap with no history adds empty rows', () {
+      final session = draft([
+        Exercise(
+          name: 'Plank',
+          exerciseId: 'builtin:plank',
+          sets: [pending(0, 60), pending(0, 45)],
+        ),
+      ]);
+      final swapped = WorkoutSessionEdits.swapForToday(
+        session,
+        0,
+        name: 'Bench Press',
+        exerciseId: 'builtin:bench-press',
+        history: const [],
+      );
+      expect(
+        [for (final s in swapped.exercises.single.sets) (s.weight, s.reps)],
+        [(0.0, 0), (0.0, 0)],
+      );
+      expect(swapped.exercises.single.sets.every((s) => !s.performed), isTrue);
+      final log = WorkoutToday.finalize(swapped, confirmRemaining: true);
+      expect(log.exercises.single.sets, isEmpty);
+    });
+
+    test('a replacement with no history adds empty rows', () {
+      final session = draft([
+        Exercise(
+          name: 'Plank',
+          exerciseId: 'builtin:plank',
+          sets: [pending(0, 60), pending(0, 45)],
+        ),
+      ]);
+      final replaced =
+          WorkoutSessionEdits.replace(
+            session,
+            0,
+            replaced: session.exercises.single,
+            name: 'Bench Press',
+            exerciseId: 'builtin:bench-press',
+            history: const [],
+          )!.session;
+      expect(
+        [
+          for (final s in replaced.exercises.single.sets)
+            (s.weight, s.reps, s.done),
+        ],
+        [(0.0, 0, false), (0.0, 0, false)],
+      );
+    });
+
+    test('replacing a swapped-in exercise still gives the original back', () {
+      final swapped = WorkoutSessionEdits.deferToEnd(
+        WorkoutSessionEdits.swapForToday(
+          draft([
+            bench([pending(80, 5)]),
+            press([pending(40, 8)]),
+          ]),
+          0,
+          name: 'Dumbbell Press',
+          exerciseId: 'builtin:dumbbell-press',
+          history: const [],
+        ),
+        0,
+      );
+      final replaced =
+          WorkoutSessionEdits.replace(
+            swapped,
+            1,
+            replaced: swapped.exercises[1],
+            name: 'Incline Press',
+            exerciseId: 'builtin:incline-bench-press',
+            history: const [],
+          )!.session;
+      final restored = WorkoutToday.restore(replaced);
+      expect(restored.exercises.map((e) => e.name), [
+        'Bench Press',
+        'Overhead Press',
+      ]);
     });
   });
 

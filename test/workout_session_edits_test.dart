@@ -117,22 +117,23 @@ void main() {
 
   test('replacing keeps the set count and offers the swap to the plan', () {
     final twice = workout([
-      lift('Squat', squat, [Set(weight: 80, reps: 5)]),
-      lift('Bench Press', bench, [Set(weight: 100, reps: 5)]),
+      lift('Squat', squat, [Set(weight: 80, reps: 5, done: false)]),
+      lift('Bench Press', bench, [Set(weight: 100, reps: 5, done: false)]),
       lift('Squat', squat, [
-        Set(weight: 70, reps: 8, rpe: 9),
-        Set(weight: 70, reps: 6),
+        Set(weight: 70, reps: 8, rpe: 9, done: false),
+        Set(weight: 70, reps: 6, done: false),
       ]),
     ]);
 
-    final (:session, :offer) = WorkoutSessionEdits.replace(
-      twice,
-      2,
-      replaced: twice.exercises[2],
-      name: 'Row',
-      exerciseId: row,
-      history: [Set(weight: 50, reps: 12)],
-    );
+    final (:session, :offer) =
+        WorkoutSessionEdits.replace(
+          twice,
+          2,
+          replaced: twice.exercises[2],
+          name: 'Row',
+          exerciseId: row,
+          history: [Set(weight: 50, reps: 12)],
+        )!;
 
     final swapped = session.exercises[2];
     expect(swapped.exerciseId, row);
@@ -146,19 +147,39 @@ void main() {
     expect(offer.occurrence, 1, reason: 'the second listing of Squat');
   });
 
-  test('a replacement with no history keeps the reps at weight 0', () {
-    final (:session, offer: _) = WorkoutSessionEdits.replace(
-      workout([
-        lift('Squat', squat, [Set(weight: 80, reps: 5)]),
-      ]),
-      0,
-      replaced: lift('Squat', squat, [Set(weight: 80, reps: 5)]),
-      name: 'Row',
-      exerciseId: row,
-      history: const [],
-    );
+  test('a replacement with no history starts from empty rows', () {
+    final squats = lift('Squat', squat, [
+      Set(weight: 80, reps: 5, done: false),
+    ]);
+    final (:session, offer: _) =
+        WorkoutSessionEdits.replace(
+          workout([squats]),
+          0,
+          replaced: squats,
+          name: 'Row',
+          exerciseId: row,
+          history: const [],
+        )!;
     final set = session.exercises.single.sets.single;
-    expect((set.weight, set.reps), (0.0, 5));
+    expect((set.weight, set.reps), (0.0, 0));
+  });
+
+  test('replacing an exercise with a set done changes nothing', () {
+    final squats = lift('Squat', squat, [
+      Set(weight: 80, reps: 5, done: true),
+      Set(weight: 80, reps: 5, done: false),
+    ]);
+    expect(
+      WorkoutSessionEdits.replace(
+        workout([squats]),
+        0,
+        replaced: squats,
+        name: 'Row',
+        exerciseId: row,
+        history: const [],
+      ),
+      isNull,
+    );
   });
 
   test('has and stillHas', () {
