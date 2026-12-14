@@ -12,6 +12,7 @@ import '../../services/hive_service.dart';
 import '../../theme/app_theme.dart';
 import '../motion/app_modals.dart';
 import 'block_program_sheets.dart';
+import 'block_review_sheet.dart';
 import 'training_block_dialogs.dart';
 import 'training_block_strip.dart';
 import 'training_boundary_prompt.dart';

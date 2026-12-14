@@ -14,6 +14,7 @@ import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/weight_units.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
+import 'package:gymapp/widgets/workout/block_review_sheet.dart';
 
 import 'support/test_fonts.dart';
 

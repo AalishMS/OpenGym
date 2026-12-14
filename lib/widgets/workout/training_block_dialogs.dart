@@ -16,6 +16,7 @@ import '../../theme/spacing.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../motion/state_switcher.dart';
+import '../sheet_kit.dart';
 import 'training_block_strip.dart';
 
 /// The split's blocks and the weeks each one offers, read fresh so the
@@ -349,87 +350,6 @@ class StartingWeekField extends StatelessWidget {
   }
 }
 
-/// Horizontal inset of everything inside a block sheet.
-const double _sheetGutter = AppSpacing.lg + AppSpacing.xs;
-
-/// The title block at the top of every block sheet — a large title, a
-/// supporting line and an optional footnote — so picking, creating, editing
-/// and reordering read as one family.
-class _SheetHeader extends StatelessWidget {
-  final String title;
-  final String? description;
-  final String? footnote;
-
-  const _SheetHeader({required this.title, this.description, this.footnote});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final secondary = textSecondaryColor(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: textTheme.titleLarge?.copyWith(
-              fontSize: AppFontSize.headlineLarge,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-              color: textPrimaryColor(context),
-            ),
-          ),
-        ),
-        if (description != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            description!,
-            style: textTheme.bodyMedium?.copyWith(
-              color: secondary,
-              height: 1.45,
-            ),
-          ),
-        ],
-        if (footnote != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            footnote!,
-            style: textTheme.bodySmall?.copyWith(
-              color: secondary,
-              height: 1.45,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Two equal buttons at the foot of a sheet — the quiet one first — tall
-/// enough to be the obvious end of the sheet.
-class _SheetActions extends StatelessWidget {
-  final Widget secondary;
-  final Widget primary;
-
-  const _SheetActions({required this.secondary, required this.primary});
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 52),
-    child: IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: secondary),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(child: primary),
-        ],
-      ),
-    ),
-  );
-}
-
 /// Shows [child] as a modal block sheet: drag handle, keyboard-aware, scrolls
 /// when the content outgrows the screen.
 Future<T?> _showBlockSheet<T>(BuildContext context, Widget child) =>
@@ -477,11 +397,11 @@ class _SheetFrame extends StatelessWidget {
         children: [
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: _sheetGutter),
+              padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _SheetHeader(title: title, description: description),
+                  SheetHeader(title: title, description: description),
                   const SizedBox(height: AppSpacing.xl),
                   body,
                   if (error != null) ...[
@@ -494,12 +414,12 @@ class _SheetFrame extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(
-              _sheetGutter,
+              kSheetGutter,
               AppSpacing.lg,
-              _sheetGutter,
-              _sheetGutter + MediaQuery.paddingOf(context).bottom,
+              kSheetGutter,
+              kSheetGutter + MediaQuery.paddingOf(context).bottom,
             ),
-            child: _SheetActions(
+            child: SheetActions(
               secondary: secondaryAction,
               primary: primaryAction,
             ),
@@ -763,7 +683,7 @@ class _BlockFormState extends State<_BlockForm> {
     // the "+" beside it.
     final stepStyle = IconButton.styleFrom(
       minimumSize: const Size(48, 48),
-      backgroundColor: _stepperKeyColor(context),
+      backgroundColor: stepperKeyColor(context),
       foregroundColor: textPrimaryColor(context),
       disabledBackgroundColor: Colors.transparent,
       disabledForegroundColor: textSecondaryColor(context).withAlpha(120),
@@ -948,13 +868,6 @@ class _BlockFormState extends State<_BlockForm> {
     );
   }
 }
-
-/// The steppers' own ground: a step lighter than the control fill they sit
-/// in — white on light grey, lifted grey on dark.
-Color _stepperKeyColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? Color.lerp(controlFillColor(context), textPrimaryColor(context), .08)!
-        : surfaceColor(context);
 
 /// The block's weeks as a row of bars: the ones already reached in the
 /// accent, the ones still only planned in its quiet wash. It answers, before
@@ -1485,8 +1398,8 @@ class _StartingWeekState extends State<_StartingWeek> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _sheetGutter),
-            child: _SheetHeader(
+            padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
+            child: SheetHeader(
               title:
                   widget.picking ? 'Choose starting week' : 'Training blocks',
               description:
@@ -1516,7 +1429,7 @@ class _StartingWeekState extends State<_StartingWeek> {
                       Divider(
                         height: 1,
                         indent:
-                            _sheetGutter + _BlockRow.markSize + AppSpacing.md,
+                            kSheetGutter + _BlockRow.markSize + AppSpacing.md,
                         color: hairlineColor(context),
                       ),
                     _blockRow(choices[i]),
@@ -1528,14 +1441,14 @@ class _StartingWeekState extends State<_StartingWeek> {
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(
-              _sheetGutter,
+              kSheetGutter,
               AppSpacing.md,
-              _sheetGutter,
-              _sheetGutter + MediaQuery.paddingOf(context).bottom,
+              kSheetGutter,
+              kSheetGutter + MediaQuery.paddingOf(context).bottom,
             ),
             child:
                 widget.picking
-                    ? _SheetActions(
+                    ? SheetActions(
                       secondary: OutlinedButton(
                         onPressed: () => Navigator.pop(context),
                         child: const Text('Cancel'),
@@ -1641,9 +1554,9 @@ class _BlockRow extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 64),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  _sheetGutter,
+                  kSheetGutter,
                   AppSpacing.sm,
-                  onEdit == null ? _sheetGutter : AppSpacing.sm,
+                  onEdit == null ? kSheetGutter : AppSpacing.sm,
                   AppSpacing.sm,
                 ),
                 child: Row(
@@ -1737,9 +1650,9 @@ class _BlockRow extends StatelessWidget {
           open: selected && weeks.isNotEmpty,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              _sheetGutter + markSize + AppSpacing.md,
+              kSheetGutter + markSize + AppSpacing.md,
               0,
-              _sheetGutter,
+              kSheetGutter,
               AppSpacing.md,
             ),
             child: Wrap(
@@ -1769,7 +1682,7 @@ class _CreateBlockRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _sheetGutter),
+            padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
             child: Row(
               children: [
                 Container(
