@@ -1155,7 +1155,20 @@ class WorkoutController extends ChangeNotifier {
       swappedFrom: WorkoutToday.swappedFromName(e),
       unlinked: WorkoutToday.isUnlinked(e),
       inPlanSuperset: e.supersetGroup != null,
+      previousOmitted: _previousOmitted(e),
     );
+  }
+
+  /// Where the log that Previous comes from left rows out, so Previous
+  /// lines up with the rows the next workout put back in their places.
+  List<int> _previousOmitted(Exercise e) {
+    final id = ExerciseCatalog.identity(e.name, e.exerciseId);
+    final source = exerciseFromOrderedHistory(_previousRows, id);
+    // Only for the very sets Previous shows.
+    if (source == null || !identical(source.sets, previousFor(id))) {
+      return const [];
+    }
+    return WorkoutToday.omittedRowsOf(source);
   }
 
   /// Movements to swap in for [exercise] today: the substitutions presets

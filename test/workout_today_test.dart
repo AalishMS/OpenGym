@@ -757,6 +757,36 @@ void main() {
         'Overhead Press',
       ]);
     });
+
+    test('Previous lines up with the rows a short day left out', () {
+      final log =
+          WorkoutToday.finalize(
+            draft([
+              bench([done(80, 3), pending(70, 5), done(60, 8)]),
+            ]),
+            confirmRemaining: false,
+          ).exercises.single;
+      final aligned = WorkoutToday.alignPrevious(
+        log.sets,
+        WorkoutToday.omittedRowsOf(log),
+      );
+      expect([for (final s in aligned) s?.weight], [80, null, 60]);
+      // Left out at the end: nothing to move.
+      final tail =
+          WorkoutToday.finalize(
+            draft([
+              bench([done(80, 3), pending(70, 5)]),
+            ]),
+            confirmRemaining: false,
+          ).exercises.single;
+      expect(
+        WorkoutToday.alignPrevious(
+          tail.sets,
+          WorkoutToday.omittedRowsOf(tail),
+        ).map((s) => s?.weight),
+        [80],
+      );
+    });
   });
 
   group('load modes', () {

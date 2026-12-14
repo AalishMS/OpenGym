@@ -286,6 +286,23 @@ abstract final class WorkoutToday {
     return rows;
   }
 
+  /// [previous], the sets a log kept, at the rows they were planned in: the
+  /// next workout puts left-out rows back at [omitted] (see
+  /// [omittedRowsOf]), and those rows have no Previous.
+  static List<gym.Set?> alignPrevious(
+    List<gym.Set> previous,
+    List<int> omitted,
+  ) {
+    if (omitted.isEmpty) return previous;
+    final gaps = omitted.toSet();
+    final rows = <gym.Set?>[];
+    var next = 0;
+    while (next < previous.length) {
+      rows.add(gaps.contains(rows.length) ? null : previous[next++]);
+    }
+    return rows;
+  }
+
   /// Whether [a] and [b] have the same exercises and rows.
   static bool sameRows(WorkoutSession a, WorkoutSession b) =>
       a.exercises.length == b.exercises.length &&

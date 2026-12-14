@@ -10,11 +10,15 @@ import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
+import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/workout_today.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/workout/exercise_card.dart';
+import 'package:gymapp/widgets/workout/exercise_day.dart';
+import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -227,4 +231,98 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Previous lines up with the rows a short day left out', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(const Color(0xFF008D8D), Brightness.light),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ExerciseCard(
+              exercise: Exercise(
+                name: 'Squat',
+                sets: [done(80, 5), done(70, 6), pending(60, 8)],
+              ),
+              exerciseIndex: 0,
+              accent: const Color(0xFF41B9B9),
+              // Last time row 2 was left out: 80 × 5 and 60 × 8 were logged.
+              previousSets: [
+                gym.Set(weight: 80, reps: 5),
+                gym.Set(weight: 60, reps: 8),
+              ],
+              day: const ExerciseDay(live: true, previousOmitted: [1]),
+              onSetRpeChanged: (_, _, _) {},
+              onAddSet: (_) {},
+              onDeleteSet: (_, _) {},
+              onAddNote: (_) {},
+              onRename: (_) {},
+              onDeleteExercise: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final table = tester.widget<SetEntryTable>(find.byType(SetEntryTable));
+    expect(table.sets.map((s) => s.previous), ['80 × 5', null, '60 × 8']);
+    // 70 × 6 has nothing to beat; it is not compared with 60 × 8.
+    expect(table.sets.map((s) => s.beatsPrevious), [false, false, false]);
+  });
+
+  screenTest('Previous after a short day follows the rows next week', (
+    tester,
+  ) async {
+    // A block of two weeks, so logging the first moves on to the second.
+    final week =
+        (await tester.runAsync(() async {
+          final repo = TrainingBlockRepository(ownerId: () => null);
+          final block = await repo.createBlock(
+            splitId: 's',
+            name: 'Build',
+            weekCount: 2,
+          );
+          await TrainingBlockMigration().normalize(ownerId: null);
+          return repo.weeksForBlock('s', block.id).single.id;
+        }))!;
+    await putDraft(tester, week, [
+      Exercise(name: 'Squat', sets: [done(80, 5), pending(70, 5), done(60, 8)]),
+    ]);
+    const notifications = MethodChannel(
+      'com.aalishms.opengym/workout_timer_notification',
+    );
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      notifications,
+      (_) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        notifications,
+        null,
+      ),
+    );
+    await open(tester);
+    await tester.tap(find.byTooltip('Finish workout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('finish-performed-only')));
+    final summaryDone = find.byKey(const ValueKey('summary-done'));
+    for (var i = 0; i < 100 && summaryDone.evaluate().isEmpty; i++) {
+      await pumpWithStorage(tester);
+    }
+    expect(HiveService.getSessionById('draft')!.isCompleted, isTrue);
+    await tester.tap(summaryDone);
+    await tester.pumpAndSettle();
+    String? next;
+    for (var i = 0; i < 100 && (next == null || next == week); i++) {
+      await pumpWithStorage(tester);
+      next = HiveService.progressForPlan('s', 'p')!.activeWeekId;
+    }
+    expect(next, isNot(week));
+    await tester.tap(find.byKey(ValueKey('training-week-$next')));
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+    final table = tester.widget<SetEntryTable>(find.byType(SetEntryTable));
+    expect(table.sets.map((s) => s.weight), [80, 70, 60]);
+    expect(table.sets.map((s) => s.previous), ['80 × 5', null, '60 × 8']);
+    expect(tester.takeException(), isNull);
+  });
 }

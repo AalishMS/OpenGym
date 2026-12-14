@@ -38,6 +38,10 @@ class ExerciseDay {
   final bool unlinked;
   final bool inPlanSuperset;
 
+  /// The rows the log Previous comes from left out, where they sat (see
+  /// `WorkoutToday.alignPrevious`). Those rows have no Previous.
+  final List<int> previousOmitted;
+
   const ExerciseDay({
     this.guidance,
     this.supersetLabel,
@@ -51,6 +55,7 @@ class ExerciseDay {
     this.swappedFrom,
     this.unlinked = false,
     this.inPlanSuperset = false,
+    this.previousOmitted = const [],
   });
 }
 

@@ -192,6 +192,16 @@ class ExerciseCard extends StatelessWidget {
     // Skip and Swap would set the sets marked done aside: leaving the other
     // rows unticked finishes the exercise instead.
     final anyDone = live && WorkoutToday.hasPerformed(exercise);
+    final previous = WorkoutToday.alignPrevious(
+      previousSets,
+      day?.previousOmitted ?? const [],
+    );
+    String? previousLabel(int row) {
+      final last = row < previous.length ? previous[row] : null;
+      if (last == null || last.reps <= 0) return null;
+      return '${formatEntryWeight(mode.shown(last.weight), weightUnit)} × ${last.reps}${isTimed ? ' s' : ''}';
+    }
+
     final leftOver = live ? 0 : exercise.unperformed?.length ?? 0;
     final title = Semantics(
       header: true,
@@ -461,10 +471,7 @@ class ExerciseCard extends StatelessWidget {
                       reps: exercise.sets[i].reps,
                       pending: live && !exercise.sets[i].performed,
                       next: live && day?.nextSet == i,
-                      previous:
-                          i < previousSets.length && previousSets[i].reps > 0
-                              ? '${formatEntryWeight(mode.shown(previousSets[i].weight), weightUnit)} × ${previousSets[i].reps}${isTimed ? ' s' : ''}'
-                              : null,
+                      previous: previousLabel(i),
                       rpe: exercise.sets[i].rpe,
                       record:
                           !readOnly &&
@@ -475,7 +482,7 @@ class ExerciseCard extends StatelessWidget {
                           exercise.sets[i].performed &&
                           _beats(
                             exercise.sets[i],
-                            i < previousSets.length ? previousSets[i] : null,
+                            i < previous.length ? previous[i] : null,
                           ),
                     ),
                 ],
