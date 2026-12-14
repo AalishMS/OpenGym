@@ -573,9 +573,12 @@ pending, the same ring in the accent and 2px for the workout's next set (the
 only mark of *next*), and a disc in the accent fill with a check once done.
 Tap it again to undo a single set. *Mark all sets done*, in the exercise's
 *…* menu while it has filled-in pending rows, marks every one of them, with an
-Undo. Rows with `done == null` are logs from before this existed and count as
-performed. Live record marks judge `WorkoutToday.performedView`, where pending
-rows weigh nothing.
+Undo. Ticks appear only on a workout that can be logged now (Start or Finish
+is available, `WorkoutController.canUseTimer`): a week another block or a
+later week holds shows its rows without them, as it shows no today-only
+changes. Rows with `done == null` are logs from before this existed and count
+as performed. Live record marks judge `WorkoutToday.performedView`, where
+pending rows weigh nothing.
 
 Finish (from the screen or the timer notification) asks for confirmation. A
 lifter who ticked nothing, or ticked every filled-in row, gets the plain
@@ -589,11 +592,19 @@ Stacked on a narrow phone, the default is on top. An exercise moved to later
 that still has rows not done adds one line (*Left for later: …*). A workout
 with nothing performed or filled in is refused (*Nothing to log yet*), so no
 empty log is written. `WorkoutToday.finalize`
-moves every row not logged (empty rows, rows left pending, every row of an
-exercise skipped today) to `Exercise.unperformed`. Statistics, records and
-history read only `sets`; the next week restores omitted rows at their original indexes, all
-pending, so a short day does not shrink next week's prescription. A completed
-log edited later adds performed rows.
+moves every row not logged (empty rows, rows left pending, the pending rows of
+an exercise skipped today) to `Exercise.unperformed`; a row marked done is
+always logged, even in a skipped exercise. Statistics, records and history
+read only `sets`; the next week restores omitted rows at their original
+indexes (`omittedRows`), all pending, so a short day does not shrink next
+week's prescription. Previous lines up with those indexes too
+(`WorkoutToday.alignPrevious`): a row left out last time has no Previous, and
+the rows after it compare with their own sets. A completed log shows an
+exercise with nothing logged as *Not logged. 3 sets stay planned for next
+time.* A set added to a completed log later (on the workout screen or in
+History) is performed; when the log left rows for next time, it is the first
+of them done late (`WorkoutToday.withLoggedSet`), so it leaves `unperformed`
+and next week keeps the plan's count rather than gaining a set.
 
 ### Today-only changes
 
@@ -602,16 +613,31 @@ exercise to the end and remembers where it was, *Skip today* hides its table
 (undoable) and logs none of its rows, *Swap for today* replaces it with an
 alternative from the preset substitution map or earlier swaps in the split
 (or any exercise) and keeps the original, *Break superset today* unlinks it.
+A set marked done is never thrown away by a menu action: once a row of an
+exercise is done, its menu no longer offers *Skip today* or *Swap for today*
+(the lifter finishes it by leaving the other rows unticked), and *Replace
+exercise* changes nothing and says *Bench Press has sets marked done. Untick
+them to replace it.* `WorkoutSessionEdits` refuses the same three edits for
+any caller. A swapped-in or replacement exercise takes the lifter's latest
+logged sets of the new movement in the split; with none it gets the same
+number of empty rows, so nothing is logged until values are entered, and
+seconds never become reps. Replacing an exercise that was swapped in or moved
+for today keeps that, so the plan's exercise still comes back in its place.
 A swapped or skipped exercise says so in one quiet line under its name, like
 the guidance line (*Swapped in for Bench Press today*, *Skipped today, not
 logged*), with *Undo* in accent ink at its right; there is no ground behind
 it. A skipped exercise's name turns to secondary ink. The other changes offer
 Undo in a snackbar for five seconds; it is withdrawn when the workout is
 logged or the screen goes, and an Undo that arrives after the workout was
-logged or replaced changes nothing (`WorkoutController.undo`).
-`WorkoutToday.restore` undoes all of them on the source sessions before the
-next week is built, so the plan's lineup always comes back. Replace, Move and
-Delete stay permanent.
+logged or replaced changes nothing (`WorkoutController.undo`). Taking a swap
+back from its line gets the same snackbar (*Bench Press is back*), since sets
+done on the stand-in go with it. A log keeps only what the next workout needs
+to undo the day: `swappedFrom`, `deferredFrom` and `omittedRows`. The skip,
+the broken superset and the answer to the suggestion are dropped at Finish,
+and a log never reads as skipped, so its sets, and any added to it later,
+always show. `WorkoutToday.restore` undoes the rest on the source sessions
+before the next week is built, so the plan's lineup always comes back.
+Replace, Move and Delete stay permanent.
 
 ### Guidance, load types and progression
 
