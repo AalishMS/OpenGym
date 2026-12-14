@@ -22,6 +22,7 @@ enum _ExerciseAction {
   plates,
   loadMode,
   rename,
+  markAllDone,
   doLater,
   skip,
   swapToday,
@@ -132,6 +133,8 @@ class ExerciseCard extends StatelessWidget {
         _showPlates(context);
       case _ExerciseAction.loadMode:
         dayActions?.onChooseLoadMode(exerciseIndex);
+      case _ExerciseAction.markAllDone:
+        dayActions?.onConfirmExercise(exerciseIndex);
       case _ExerciseAction.doLater:
         dayActions?.onDoLater(exerciseIndex);
       case _ExerciseAction.skip:
@@ -191,7 +194,16 @@ class ExerciseCard extends StatelessWidget {
       container: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        child: Text(name, style: Theme.of(context).textTheme.titleLarge),
+        child: Text(
+          name,
+          // A skipped exercise reads as set aside.
+          style:
+              skipped
+                  ? Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: textSecondaryColor(context),
+                  )
+                  : Theme.of(context).textTheme.titleLarge,
+        ),
       ),
     );
     return Padding(
@@ -206,7 +218,7 @@ class ExerciseCard extends StatelessWidget {
             title
           else
             SetEntryHeading(
-              numberIsAction: live && actions != null,
+              tick: live && actions != null && !readOnly,
               title: _reorderHold(child: title),
               action: PopupMenuButton<_ExerciseAction>(
                 tooltip: 'Exercise actions for $name',
@@ -251,6 +263,15 @@ class ExerciseCard extends StatelessWidget {
                       // Today only: what the next workout undoes.
                       if (live && actions != null) ...[
                         MenuActionLabel.divider,
+                        if (!skipped && pendingFilled > 0)
+                          const PopupMenuItem(
+                            value: _ExerciseAction.markAllDone,
+                            height: 48,
+                            child: MenuActionLabel(
+                              icon: LucideIcons.checkCheck,
+                              label: 'Mark all sets done',
+                            ),
+                          ),
                         if (!skipped && !(day?.deferred ?? false))
                           const PopupMenuItem(
                             value: _ExerciseAction.doLater,
@@ -346,16 +367,15 @@ class ExerciseCard extends StatelessWidget {
             ),
           if (live && day?.swappedFrom != null && actions != null)
             DayBanner(
-              text:
-                  'Swapped in for ${day!.swappedFrom} today. '
-                  '${day.swappedFrom} returns next time.',
+              icon: LucideIcons.arrowLeftRight,
+              text: 'Swapped in for ${day!.swappedFrom} today',
               action: 'Undo',
               onAction: () => actions.onUndoSwap(exerciseIndex),
             ),
           if (live && skipped && actions != null)
             DayBanner(
-              text:
-                  'Skipped today. Nothing here is logged; it returns next time.',
+              icon: LucideIcons.skipForward,
+              text: 'Skipped today, not logged',
               action: 'Undo',
               onAction: () => actions.onSkip(exerciseIndex, false),
             ),
@@ -469,33 +489,21 @@ class ExerciseCard extends StatelessWidget {
               accent: true,
             ),
           if (!readOnly && !skipped)
-            Wrap(
-              spacing: AppSpacing.sm,
-              children: [
-                TextButton.icon(
-                  onPressed: () {
-                    Haptics.selection();
-                    onAddSet(exerciseIndex);
-                  },
-                  icon: const Icon(LucideIcons.plus, size: 16),
-                  label: const Text('Add set'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: accent,
-                    minimumSize: const Size(96, 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.xs,
-                    ),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.button,
-                    ),
-                  ),
+            TextButton.icon(
+              onPressed: () {
+                Haptics.selection();
+                onAddSet(exerciseIndex);
+              },
+              icon: const Icon(LucideIcons.plus, size: 16),
+              label: const Text('Add set'),
+              style: TextButton.styleFrom(
+                foregroundColor: accent,
+                minimumSize: const Size(96, 48),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: AppRadius.button,
                 ),
-                if (pendingFilled > 0 && actions != null)
-                  ConfirmExerciseButton(
-                    pending: pendingFilled,
-                    onPressed: () => actions.onConfirmExercise(exerciseIndex),
-                  ),
-              ],
+              ),
             ),
         ],
       ),

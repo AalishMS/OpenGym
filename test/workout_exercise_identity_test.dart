@@ -218,6 +218,7 @@ void main() {
       'Exercise note',
       'Plate calculator',
       'Load type',
+      'Mark all sets done',
       'Do later',
       'Skip today',
       'Swap for today',
@@ -238,8 +239,8 @@ void main() {
           find.descendant(of: find.byWidget(row), matching: find.byType(Icon)),
         ),
     ];
-    expect(icons, hasLength(10));
-    for (final icon in icons.take(9)) {
+    expect(icons, hasLength(11));
+    for (final icon in icons.take(10)) {
       expect(icon.size, 18);
       expect(icon.color, accentColor(context));
     }

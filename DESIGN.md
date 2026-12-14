@@ -564,12 +564,18 @@ legacy row round-trips unchanged.
 ### Performed and pending rows
 
 A row the app fills in (plan targets, last week's values) is *pending*
-(`Set.done == false`); it is shown in secondary ink and does not count. Tapping
-the set number marks it performed, with an accent ground and a check; the next
-set to do carries an accent ring, and *Mark N sets done* marks every filled row
-of one exercise. Tap again to undo a single set or use Undo for the group. Rows with `done == null` are logs
-from before this existed and count as performed. Live record marks judge
-`WorkoutToday.performedView`, where pending rows weigh nothing.
+(`Set.done == false`) and does not count until the lifter marks it done. Its
+values read exactly as a done row's, in primary ink and bold: the target for
+the set about to be lifted is the most legible thing on screen, and Previous,
+beside it, is already the quiet record. A round tick at the right end of each
+live row carries done or not done alone: an empty ring (`borderColor`) while
+pending, the same ring in the accent and 2px for the workout's next set (the
+only mark of *next*), and a disc in the accent fill with a check once done.
+Tap it again to undo a single set. *Mark all sets done*, in the exercise's
+*…* menu while it has filled-in pending rows, marks every one of them, with an
+Undo. Rows with `done == null` are logs from before this existed and count as
+performed. Live record marks judge `WorkoutToday.performedView`, where pending
+rows weigh nothing.
 
 Finish (from the screen or the timer notification) asks for confirmation. When rows are
 still pending, *Log N sets* keeps the performed rows, *Log all N* confirms
@@ -588,6 +594,10 @@ exercise to the end and remembers where it was, *Skip today* hides its table
 (undoable) and logs none of its rows, *Swap for today* replaces it with an
 alternative from the preset substitution map or earlier swaps in the split
 (or any exercise) and keeps the original, *Break superset today* unlinks it.
+A swapped or skipped exercise says so in one quiet line under its name, like
+the guidance line (*Swapped in for Bench Press today*, *Skipped today, not
+logged*), with *Undo* in accent ink at its right; there is no ground behind
+it. A skipped exercise's name turns to secondary ink.
 `WorkoutToday.restore` undoes all of them on the source sessions before the
 next week is built, so the plan's lineup always comes back. Replace, Move and
 Delete stay permanent.
@@ -610,7 +620,10 @@ Progression (`LoadProgression.suggest`) is offline and manual by default:
 double progression (reps up the range, then load), linear (load each
 session), total reps, and top set with back-offs. It compares against the
 plan's last logged workout and offers a target with its reason; *Apply* writes
-it to pending rows only and *Keep today* records the choice. Timed lifts add
+it to pending rows only and *Keep today* records the choice. The suggestion
+is a raised rounded panel (`raisedDecoration`), the look of the workout's
+other prompts with actions such as the gestures hint: the target in bold,
+the reason in secondary ink, *Keep today* as a text button and *Apply* tonal. Timed lifts add
 seconds, assisted lifts reduce assistance. The plan editor lets the lifter
 choose a rep range, total target or back-off percentage for the relevant
 rule. A deload or explicit weekly load adjustment takes precedence.
@@ -1432,8 +1445,8 @@ and Done never move sideways; only its vertical place follows the target, and
 it never covers what it lights. The last step offers Back and Done, not Skip.
 
 The tour leaves one hint for the workout log, which teaches what can't be
-guessed from labels: tap a number to change it, hold a set to delete it, hold
-an exercise name to reorder. `TutorialPreferences` keeps it pending once the
+guessed from labels: tap a number to change it or the circle to mark a set
+done, hold a set to delete it, hold an exercise name to reorder. `TutorialPreferences` keeps it pending once the
 tour is finished or skipped (and when the intro skips the tour), and again
 after Settings → *Replay tutorial*; it defaults to off, so installs that
 predate it never see it. While pending, a draft workout shows it above the
@@ -1581,7 +1594,14 @@ signature:
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
   single-edge hairlines, so it reads as a record and not as an editable cell.
-  Only the live set table draws boxed cells.
+  The set table (the workout, the plan editor, editing a log) is the one
+  exception: its weight and reps are bare bold figures and its RPE the
+  coloured `@8`, with no ground at rest, so the table reads as a log. Its
+  header and the keypad say the cells can be changed. Only the cell the
+  keypad is editing lifts into the accent wash (`accentMuted`), easing in
+  from the same colour at no opacity. The set number is a plain quiet
+  number; the live workout marks a set done with the round tick at the end
+  of the row.
 - Unknown data is left out rather than given a placeholder. A session
   duration that is null or under a minute counts as unknown
   (`knownDurationSeconds`), so History never shows "0m".
@@ -2109,13 +2129,18 @@ hold the rules below; the shared fixtures are in
   kilograms, 8 reps, RPE 8, personal record*, followed by what it did last
   time. A set with nothing entered is *empty*, no weight is *bodyweight*, one
   rep is *1 rep*, and assistance (stored negative) is *20 kilograms assist*,
-  never a minus. Anything inside the row that is its own control (the set
-  number in History's editor) is a `container: true` node of its own, or it
+  never a minus. In the live workout the summary also says *done*, *not done
+  yet* or *next set, not done yet*. Anything inside the row that is its own
+  control (the round tick that marks a live set done, the set number in
+  History's editor) is a `container: true` node of its own, or it
   merges into the summary and the whole row reads, and activates, as that
   button. Its cells stay separate controls (*Set 2 Kg*, with the value *80
   kilograms* and the hint *Opens the keypad*), so a value can be edited
-  without opening an actions menu. The row carries the *Delete set* custom
-  action. Effort and the record are left out of the summary when unset.
+  without opening an actions menu. The tick is a checkbox: *Set 2 done*
+  (checked), *Set 2, next. Mark done* or *Set 2. Mark done*, with the
+  tooltip *Mark set 2 done* or *Mark set 2 not done*. The row carries the
+  *Delete set* custom action. Effort and the record are left out of the
+  summary when unset.
 - Weights always carry their spoken unit (`weightUnitSpoken`). Figures that
   change under a screen reader's finger belong to one live region (the cell the
   keypad is editing) and nowhere else: the keypad header's copy of the value is
@@ -2424,7 +2449,9 @@ handles reduced motion itself.
   view. A typed digit lands at once. The keys give under the thumb, a step
   key (`+2.5`, `−1`) moves the keypad's readout the way the value went (up
   from below for a plus, down from above for a minus, 8px on the spring),
-  and the record badge pops; none of these delays the next entry. A set deleted from its hold menu is the
+  and the record badge pops. A set's tick fills over `quick` and its check
+  lands on the spring, since the lifter has just done the set; none of these
+  delays the next entry. A set deleted from its hold menu is the
   one row that moves: it folds away so the rows below rise into its place.
   Ink and haptics carry the feedback.
 - Changing week in the workout. The log swaps as tab content does while the

@@ -177,8 +177,8 @@ void main() {
 
             final reps = find.bySemanticsLabel('Set 1 Reps');
             final effort = find.bySemanticsLabel('Set 1 RPE');
-            // Effort is its coloured `@7` on the control fill, like the
-            // other cells that open the keypad, with no edge drawn round it.
+            // Effort is its coloured `@7` sitting bare, like the other
+            // figures: a resting cell has no ground and no edge.
             final effortText = find.descendant(
               of: effort,
               matching: find.text('@$rpe'),
@@ -209,9 +209,9 @@ void main() {
                         )
                         .decoration!
                     as BoxDecoration;
-            expect(ground.color, controlFillColor(context));
+            expect(ground.color!.a, 0);
             expect(
-              contrastRatio(rpeColor(rpe, context), ground.color!),
+              contrastRatio(rpeColor(rpe, context), backgroundColor(context)),
               greaterThanOrEqualTo(4.5),
             );
             expect(ground.border, isNull);
@@ -221,6 +221,189 @@ void main() {
       }
     },
   );
+
+  group('the live log', () {
+    Widget log(
+      List<SetEntry> entries, {
+      void Function(int, bool)? onToggleDone,
+      Brightness brightness = Brightness.light,
+    }) => MaterialApp(
+      theme: buildTheme(const Color(0xFF00BCD4), brightness),
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SetEntryTable(
+            continuousLog: true,
+            sets: entries,
+            onChanged: (_, _, _) {},
+            onRpeChanged: (_, _) {},
+            onToggleDone: onToggleDone,
+          ),
+        ),
+      ),
+    );
+
+    BoxDecoration groundOf(WidgetTester tester, Finder cell) =>
+        tester
+                .widget<AnimatedContainer>(
+                  find
+                      .descendant(
+                        of: cell,
+                        matching: find.byType(AnimatedContainer),
+                      )
+                      .first,
+                )
+                .decoration!
+            as BoxDecoration;
+
+    testWidgets('resting cells are bare; the cell in edit takes the wash', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        log(const [SetEntry(weight: 80, reps: 5, rpe: 8)]),
+      );
+      await tester.pumpAndSettle();
+      for (final label in ['Set 1 Kg', 'Set 1 Reps', 'Set 1 RPE']) {
+        final ground = groundOf(tester, find.bySemanticsLabel(label));
+        expect(ground.color!.a, 0, reason: '$label rests on nothing');
+        expect(ground.border, isNull);
+      }
+      await tester.tap(find.bySemanticsLabel('Set 1 Kg'));
+      await tester.pumpAndSettle();
+      final kg = find.bySemanticsLabel('Set 1 Kg');
+      expect(groundOf(tester, kg).color, accentMutedColor(tester.element(kg)));
+      expect(groundOf(tester, find.bySemanticsLabel('Set 1 Reps')).color!.a, 0);
+    });
+
+    testWidgets('the set number is a plain label, and the tick has three '
+        'states', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      final toggled = <(int, bool)>[];
+      await tester.pumpWidget(
+        log(const [
+          SetEntry(weight: 80, reps: 5),
+          SetEntry(weight: 80, reps: 5, pending: true, next: true),
+          SetEntry(weight: 80, reps: 5, pending: true),
+        ], onToggleDone: (index, done) => toggled.add((index, done))),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final context = tester.element(find.byType(SetEntryTable));
+
+      // The number has no box, ring or fill: it reads like the header.
+      final number = find.text('2');
+      expect(
+        tester.widget<Text>(number).style!.color,
+        textSecondaryColor(context),
+      );
+      expect(
+        find.ancestor(of: number, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+
+      BoxDecoration tick(int index) =>
+          tester
+                  .widget<AnimatedContainer>(
+                    find.byKey(ValueKey('set-tick-$index')),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      // Done: a disc in the accent fill with a check on it.
+      expect(tick(0).shape, BoxShape.circle);
+      expect(tick(0).color, accentFillColor(context));
+      final check = find.descendant(
+        of: find.byKey(const ValueKey('set-tick-0')),
+        matching: find.byType(Icon),
+      );
+      expect(tester.widget<Icon>(check).color, onAccentColor(context));
+      expect(
+        tester
+            .widget<AnimatedScale>(
+              find.ancestor(of: check, matching: find.byType(AnimatedScale)),
+            )
+            .scale,
+        1,
+      );
+      // Next: an accent ring, 2px, and nothing else marks it.
+      expect(tick(1).color!.a, 0);
+      expect(tick(1).border!.top.color, accentColor(context));
+      expect(tick(1).border!.top.width, 2);
+      // Pending: the unfilled control's 1.5px ring.
+      expect(tick(2).color!.a, 0);
+      expect(tick(2).border!.top.color, borderColor(context));
+      expect(tick(2).border!.top.width, 1.5);
+      for (final index in [1, 2]) {
+        expect(
+          tester
+              .widget<AnimatedScale>(
+                find.descendant(
+                  of: find.byKey(ValueKey('set-tick-$index')),
+                  matching: find.byType(AnimatedScale),
+                ),
+              )
+              .scale,
+          0,
+        );
+      }
+
+      // A full tap target at the row's end that leaves the row's height.
+      final target = find.byKey(const ValueKey('set-done-1'));
+      expect(tester.getSize(target), const Size(48, 48));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('set-tick-1'))),
+        const Size(28, 28),
+      );
+      expect(
+        tester.getRect(target).right,
+        closeTo(tester.getRect(find.byType(SetEntryTable)).right, 0.1),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('set_entry_row_1'))).height,
+        tester.getSize(find.bySemanticsLabel('Set 2 Kg')).height,
+      );
+      expect(find.bySemanticsLabel('Set 2, next. Mark done'), findsOneWidget);
+      expect(find.bySemanticsLabel('Set 1 done'), findsOneWidget);
+      expect(find.bySemanticsLabel('Set 3. Mark done'), findsOneWidget);
+
+      await tester.tap(target);
+      await tester.tap(find.byKey(const ValueKey('set-done-0')));
+      expect(toggled, [(1, true), (0, false)]);
+    });
+
+    testWidgets('pending and done values share one style', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        log(const [
+          SetEntry(weight: 80, reps: 5),
+          SetEntry(weight: 90, reps: 3, pending: true),
+        ], onToggleDone: (_, _) {}),
+      );
+      await tester.pumpAndSettle();
+      final done = tester.widget<Text>(find.text('80')).style!;
+      final pending = tester.widget<Text>(find.text('90')).style!;
+      final context = tester.element(find.text('90'));
+      expect(pending.color, done.color);
+      expect(pending.color, textPrimaryColor(context));
+      expect(pending.fontWeight, done.fontWeight);
+      expect(pending.fontWeight, FontWeight.bold);
+      expect(pending.fontSize, done.fontSize);
+    });
+
+    testWidgets('without a toggle there is no tick column', (tester) async {
+      await tester.pumpWidget(
+        log(const [SetEntry(weight: 80, reps: 5, pending: true)]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('set-done-0')), findsNothing);
+    });
+  });
 
   testWidgets(
     'replacement, decimals, delete, adjustment and next preserve each set',

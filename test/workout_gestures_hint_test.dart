@@ -143,7 +143,7 @@ void main() {
     // is announced as it appears.
     final semantics = tester.ensureSemantics();
     final node = tester.getSemantics(hint);
-    expect(node.label, contains('Tap a number to change it.'));
+    expect(node.label, contains('the circle to mark a set done'));
     expect(node.getSemanticsData().flagsCollection.isLiveRegion, isFalse);
     expect(
       tester.getSemantics(find.widgetWithText(TextButton, 'Got it')),

@@ -7,8 +7,8 @@ import 'training_boundary_sheet.dart';
 
 /// The sentence the hint says: the workout's interactions nobody can guess.
 const String kWorkoutGesturesHint =
-    'Tap a number to change it. Hold a set to delete it, or hold an exercise '
-    'name to reorder.';
+    'Tap a number to change it, or the circle to mark a set done. Hold a set '
+    'to delete it, or an exercise name to reorder.';
 
 /// A one-time notice above the first exercise that teaches the workout log's
 /// hidden interactions. It shows while [TutorialPreferences] has the hint

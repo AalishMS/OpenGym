@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../services/load_mode.dart';
 import '../../services/load_progression.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../app_button.dart';
+import '../raised_card.dart';
 
 /// What an exercise in a live workout shows beyond its rows: the plan's
 /// guidance, its superset round, today's progression suggestion and today's
@@ -58,6 +57,8 @@ class ExerciseDay {
 /// The workout's handlers for [ExerciseDay], by exercise index.
 class ExerciseDayActions {
   final void Function(int exercise, int set, bool done) onToggleDone;
+
+  /// Marks every filled-in pending row of the exercise done.
   final void Function(int exercise) onConfirmExercise;
   final void Function(int exercise, bool skipped) onSkip;
   final void Function(int exercise) onDoLater;
@@ -122,46 +123,54 @@ class DayNote extends StatelessWidget {
   }
 }
 
-/// A status line with one action: Skipped today · Undo.
+/// A quiet status line with one action at its right: `Skipped today, not
+/// logged · Undo`. It reads like [DayNote] and has no ground of its own.
 class DayBanner extends StatelessWidget {
+  final IconData icon;
   final String text;
   final String action;
   final VoidCallback onAction;
 
   const DayBanner({
     super.key,
+    required this.icon,
     required this.text,
     required this.action,
     required this.onAction,
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-    padding: const EdgeInsets.only(left: AppSpacing.md),
-    decoration: BoxDecoration(
-      color: controlFillColor(context),
-      borderRadius: AppRadius.card,
-    ),
-    child: Row(
+  Widget build(BuildContext context) {
+    final color = textSecondaryColor(context);
+    return Row(
       children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: AppSpacing.xs),
         Expanded(
-          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+          child: Text(
+            text,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: color),
+          ),
         ),
         TextButton(
           onPressed: onAction,
           style: TextButton.styleFrom(
             foregroundColor: accentColor(context),
-            minimumSize: const Size(64, 48),
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           ),
           child: Text(action),
         ),
       ],
-    ),
-  );
+    );
+  }
 }
 
-/// Today's progression suggestion, with an explicit Keep or Apply.
+/// Today's progression suggestion, with an explicit Keep or Apply. It is
+/// raised like the workout's other prompts with actions (the gestures hint,
+/// the block notices), so the screen has one look for them.
 class SuggestionPanel extends StatelessWidget {
   final ProgressionSuggestion suggestion;
   final VoidCallback onApply;
@@ -186,15 +195,10 @@ class SuggestionPanel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.md,
           AppSpacing.sm,
-          AppSpacing.sm,
+          AppSpacing.xs,
           AppSpacing.xs,
         ),
-        decoration: BoxDecoration(
-          color: selectedGroundColor(context),
-          border: Border(
-            left: BorderSide(color: accentColor(context), width: 3),
-          ),
-        ),
+        decoration: raisedDecoration(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -206,7 +210,12 @@ class SuggestionPanel extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
             ExcludeSemantics(
-              child: Text(suggestion.reason, style: text.bodySmall),
+              child: Text(
+                suggestion.reason,
+                style: text.bodySmall?.copyWith(
+                  color: textSecondaryColor(context),
+                ),
+              ),
             ),
             Wrap(
               alignment: WrapAlignment.end,
@@ -229,30 +238,4 @@ class SuggestionPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Confirms every filled-in row of an exercise at once.
-class ConfirmExerciseButton extends StatelessWidget {
-  final int pending;
-  final VoidCallback onPressed;
-
-  const ConfirmExerciseButton({
-    super.key,
-    required this.pending,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) => TextButton.icon(
-    key: const ValueKey('confirm-exercise'),
-    onPressed: onPressed,
-    icon: const Icon(LucideIcons.checkCheck, size: 16),
-    label: Text(pending == 1 ? 'Mark 1 set done' : 'Mark $pending sets done'),
-    style: TextButton.styleFrom(
-      foregroundColor: accentColor(context),
-      minimumSize: const Size(96, 48),
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-      shape: const RoundedRectangleBorder(borderRadius: AppRadius.button),
-    ),
-  );
 }

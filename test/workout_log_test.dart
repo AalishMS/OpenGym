@@ -271,10 +271,16 @@ void main() {
               find.descendant(of: card, matching: find.text('Kg')),
               findsOneWidget,
             );
+            // The menu sits over the last column: the round ticks.
+            final tick = find.descendant(
+              of: card,
+              matching: find.byKey(const ValueKey('set-done-0')),
+            );
             expect(
               tester.getCenter(menu).dx,
-              closeTo(tester.getCenter(rpe).dx, 0.1),
+              closeTo(tester.getCenter(tick).dx, 0.1),
             );
+            expect(tester.getSize(tick), const Size(48, 48));
             final row = find.descendant(
               of: card,
               matching: find.byKey(const ValueKey('set_entry_row_0')),
