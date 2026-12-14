@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../services/load_mode.dart';
 import '../../services/load_progression.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/spacing.dart';
 import '../app_button.dart';
+import '../motion/press_give.dart';
 import '../raised_card.dart';
 
 /// What an exercise in a live workout shows beyond its rows: the plan's
@@ -89,15 +91,21 @@ class ExerciseDayActions {
   });
 }
 
-/// A quiet line of text with a leading icon.
+/// The height of one line of [style], at the reader's text size, so an icon
+/// beside wrapped text centres on the first line.
+double _lineHeight(BuildContext context, TextStyle? style) =>
+    MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 12) *
+    (style?.height ?? 1.35);
+
+/// A quiet line of text with a leading icon, or none for plain metadata.
 class DayNote extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
   final String text;
   final bool accent;
 
   const DayNote({
     super.key,
-    required this.icon,
+    this.icon,
     required this.text,
     this.accent = false,
   });
@@ -105,24 +113,20 @@ class DayNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = accent ? accentColor(context) : textSecondaryColor(context);
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: color);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, size: 14, color: color),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              text,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: color),
+          if (icon != null) ...[
+            SizedBox(
+              height: _lineHeight(context, style),
+              child: Center(child: Icon(icon, size: 14, color: color)),
             ),
-          ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
+          Expanded(child: Text(text, style: style)),
         ],
       ),
     );
@@ -148,24 +152,21 @@ class DayBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = textSecondaryColor(context);
+    final theme = Theme.of(context).textTheme;
     return Row(
       children: [
         Icon(icon, size: 14, color: color),
-        const SizedBox(width: AppSpacing.xs),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
-          child: Text(
-            text,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: color),
-          ),
+          child: Text(text, style: theme.bodySmall?.copyWith(color: color)),
         ),
         TextButton(
           onPressed: onAction,
           style: TextButton.styleFrom(
             foregroundColor: accentColor(context),
             minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            padding: const EdgeInsets.only(left: AppSpacing.md),
+            textStyle: theme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
           ),
           child: Text(action),
         ),
@@ -192,6 +193,10 @@ class SuggestionPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final title = text.titleSmall?.copyWith(
+      fontWeight: FontWeight.w700,
+      color: textPrimaryColor(context),
+    );
     return Semantics(
       container: true,
       label: 'Suggested: ${suggestion.target}. ${suggestion.reason}',
@@ -200,43 +205,90 @@ class SuggestionPanel extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: AppSpacing.sm),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.md,
+          AppSpacing.md,
           AppSpacing.sm,
-          AppSpacing.xs,
-          AppSpacing.xs,
+          AppSpacing.sm,
         ),
         decoration: raisedDecoration(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Text(
-                'Suggested: ${suggestion.target}',
-                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            ExcludeSemantics(
-              child: Text(
-                suggestion.reason,
-                style: text.bodySmall?.copyWith(
-                  color: textSecondaryColor(context),
+              child: Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: _lineHeight(context, title),
+                      child: Center(
+                        child: Icon(
+                          LucideIcons.trendingUp,
+                          size: 16,
+                          color: accentColor(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: 'Suggested  ',
+                                  style: TextStyle(color: accentColor(context)),
+                                ),
+                                TextSpan(text: suggestion.target),
+                              ],
+                            ),
+                            style: title,
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            suggestion.reason,
+                            style: text.bodySmall?.copyWith(
+                              color: textSecondaryColor(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
+            const SizedBox(height: AppSpacing.xs),
             Wrap(
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.xs,
+              spacing: AppSpacing.sm,
               children: [
                 TextButton(
                   onPressed: onKeep,
                   style: TextButton.styleFrom(
                     foregroundColor: textPrimaryColor(context),
-                    minimumSize: const Size(64, 48),
+                    minimumSize: const Size(64, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
                   ),
                   child: const Text('Keep today'),
                 ),
-                AppButton.tonal(label: 'Apply', onPressed: onApply),
+                PressGive(
+                  child: ElevatedButton(
+                    onPressed: onApply,
+                    style: tonalButtonStyle(context).copyWith(
+                      minimumSize: const WidgetStatePropertyAll(Size(80, 40)),
+                      padding: const WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                      ),
+                    ),
+                    child: const Text('Apply'),
+                  ),
+                ),
               ],
             ),
           ],

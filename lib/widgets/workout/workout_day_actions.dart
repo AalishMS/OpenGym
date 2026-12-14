@@ -10,9 +10,11 @@ import '../../services/load_mode.dart';
 import '../../services/workout_today.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
+import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../exercise_picker_sheet.dart';
 import '../motion/app_modals.dart';
+import '../sheet_kit.dart';
 import 'exercise_day.dart';
 
 /// How Finish logs the rows still pending.
@@ -189,81 +191,14 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     final exercise = session.exercises[index];
     final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
     final options = workout.swapAlternatives(exercise);
-    const other = (name: '', exerciseId: '');
-    final picked = await showAppSheet<({String name, String exerciseId})>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder:
-          (sheet) => SafeArea(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        0,
-                        AppSpacing.lg,
-                        AppSpacing.xs,
-                      ),
-                      child: Text(
-                        'Swap $name for today',
-                        style: Theme.of(sheet).textTheme.titleLarge,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        0,
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                      ),
-                      child: Text(
-                        '$name comes back next time. To change the plan, use '
-                        'Replace exercise instead.',
-                        style: Theme.of(sheet).textTheme.bodySmall,
-                      ),
-                    ),
-                    if (options.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Text(
-                          'No usual alternatives yet.',
-                          style: TextStyle(color: textSecondaryColor(sheet)),
-                        ),
-                      ),
-                    for (final option in options)
-                      ListTile(
-                        minTileHeight: 56,
-                        leading: Icon(
-                          LucideIcons.arrowLeftRight,
-                          color: accentColor(sheet),
-                        ),
-                        title: Text(option.name),
-                        onTap: () => Navigator.pop(sheet, option),
-                      ),
-                    ListTile(
-                      minTileHeight: 56,
-                      leading: const Icon(LucideIcons.search),
-                      title: const Text('Choose another exercise'),
-                      onTap: () => Navigator.pop(sheet, other),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+    final picked = await showSwapTodaySheet(
+      context,
+      name: name,
+      options: options,
     );
     if (picked == null || !mounted) return;
     var choice = picked;
-    if (identical(picked, other) || picked.exerciseId.isEmpty) {
+    if (identical(picked, kSearchAllExercises) || picked.exerciseId.isEmpty) {
       final chosen = await pickSingleExercise(
         context,
         title: 'Swap $name for today',
@@ -294,54 +229,18 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   Future<void> _chooseLoadMode(int index) async {
     final session = workout.currentSession();
     final current = workout.dayFor(session, index, unit: _unit()).loadMode;
-    final chosen = await showAppDialog<LoadMode>(
-      context: context,
-      builder:
-          (dialog) => SimpleDialog(
-            title: Text('Load type for ${_name(index)}'),
-            children: [
-              for (final mode in LoadMode.values)
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(dialog, mode),
-                  child: Row(
-                    children: [
-                      Icon(
-                        mode == current
-                            ? LucideIcons.circleCheck
-                            : LucideIcons.circle,
-                        size: 20,
-                        color:
-                            mode == current
-                                ? accentColor(dialog)
-                                : textSecondaryColor(dialog),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(mode.label),
-                            Text(switch (mode) {
-                              LoadMode.weight => 'Enter the load you lift.',
-                              LoadMode.added =>
-                                'Enter only added load; 0 is bodyweight.',
-                              LoadMode.assisted =>
-                                'Enter how much the machine or band helps.',
-                            }, style: Theme.of(dialog).textTheme.bodySmall),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
+    final chosen = await showLoadTypeSheet(
+      context,
+      name: _name(index),
+      current: current,
     );
     if (chosen == null || chosen == current || !mounted) return;
     final latest = workout.currentSession();
-    if (latest.id != session.id || !WorkoutToday.sameRows(latest, session)) return;
+    if (latest.id != session.id || !WorkoutToday.sameRows(latest, session)) {
+      return;
+    }
     final before = workout.setLoadMode(index, chosen.stored ?? 'weight');
-    _undoable('Load type changed to ${chosen.label}', before);
+    _undoable('Load type: ${chosen.label}', before);
   }
 
   /// Finish's question. Null when the lifter cancels or there is nothing to
@@ -370,66 +269,228 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
             e.sets.any((s) => !s.performed && s.reps > 0))
           ExerciseCatalog.label(e.name, e.exerciseId),
     ];
-    String sets(int n) => n == 1 ? '1 set' : '$n sets';
     final all = counts.performed + counts.populatedPending;
     final mixed = counts.performed > 0 && counts.populatedPending > 0;
-    final laterLine =
-        later.isEmpty ? null : 'Left for later: ${later.join(', ')}.';
-    return showAppDialog<FinishChoice>(
-      context: context,
-      builder: (dialog) {
-        final primary = FilledButton.styleFrom(
-          backgroundColor: accentFillColor(dialog),
-          foregroundColor: onAccentColor(dialog),
-        );
-        return AlertDialog(
-          scrollable: true,
-          title: const Text('Log workout?'),
-          content: Text(
-            [
-              if (mixed)
-                '${counts.performed} of ${sets(all)} are marked done. Sets '
-                    'you leave out stay planned for next time.'
-              else
-                'Duration $duration · ${sets(all)}.',
-              ?laterLine,
-            ].join('\n\n'),
-          ),
-          // Stacked on a narrow phone or at large text, the default sits on
-          // top and Cancel at the bottom.
-          actionsOverflowDirection: VerticalDirection.up,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Cancel'),
-            ),
-            if (mixed) ...[
-              TextButton(
-                key: const ValueKey('finish-log'),
-                onPressed:
-                    () => Navigator.pop(dialog, FinishChoice.confirmAll),
-                child: Text('Log all $all'),
-              ),
-              FilledButton(
-                key: const ValueKey('finish-performed-only'),
-                style: primary,
-                onPressed:
-                    () => Navigator.pop(dialog, FinishChoice.performedOnly),
-                child: Text('Log ${sets(counts.performed)}'),
-              ),
-            ] else
-              FilledButton(
-                key: const ValueKey('finish-log'),
-                style: primary,
-                // Nothing ticked logs every filled-in row; everything ticked
-                // logs the same rows either way.
-                onPressed:
-                    () => Navigator.pop(dialog, FinishChoice.confirmAll),
-                child: const Text('Log workout'),
-              ),
-          ],
-        );
-      },
+    return showFinishDialog(
+      context,
+      duration: duration,
+      performed: counts.performed,
+      all: all,
+      mixed: mixed,
+      later: later,
     );
   }
+}
+
+/// The marker [showSwapTodaySheet] returns for Search all exercises.
+const ({String name, String exerciseId}) kSearchAllExercises = (
+  name: '',
+  exerciseId: '',
+);
+
+/// The swap-for-today sheet: the usual alternatives, then a search over the
+/// whole library, which returns [kSearchAllExercises].
+Future<({String name, String exerciseId})?> showSwapTodaySheet(
+  BuildContext context, {
+  required String name,
+  required List<({String name, String exerciseId})> options,
+}) => showFormSheet<({String name, String exerciseId})>(
+  context,
+  (sheet) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetHeader(
+            title: 'Swap for today',
+            description: '$name returns next time.',
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          if (options.isNotEmpty) ...[
+            SettingGroup(
+              children: [
+                for (final option in options)
+                  _SheetRow(
+                    label: option.name,
+                    icon: LucideIcons.chevronRight,
+                    onTap: () => Navigator.pop(sheet, option),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          SettingGroup(
+            children: [
+              _SheetRow(
+                label: 'Search all exercises',
+                icon: LucideIcons.search,
+                leading: true,
+                onTap: () => Navigator.pop(sheet, kSearchAllExercises),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// A tappable row of a [SettingGroup] with an icon, at the right for a
+/// destination and at the left for an action.
+class _SheetRow extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool leading;
+  final VoidCallback onTap;
+
+  const _SheetRow({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.leading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = Icon(
+      icon,
+      size: 20,
+      color: leading ? textPrimaryColor(context) : textSecondaryColor(context),
+    );
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.card,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              if (leading) ...[glyph, const SizedBox(width: AppSpacing.md)],
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: textPrimaryColor(context),
+                  ),
+                ),
+              ),
+              if (!leading) glyph,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The load type chooser: tapping a row answers at once.
+Future<LoadMode?> showLoadTypeSheet(
+  BuildContext context, {
+  required String name,
+  required LoadMode current,
+}) => showFormSheet<LoadMode>(
+  context,
+  (sheet) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetHeader(title: 'Load type', description: name),
+          const SizedBox(height: AppSpacing.xl),
+          SettingGroup(
+            children: [
+              for (final mode in LoadMode.values)
+                ChoiceRow(
+                  title: mode.label,
+                  detail: switch (mode) {
+                    LoadMode.weight => null,
+                    LoadMode.added => '0 is bodyweight',
+                    LoadMode.assisted => 'Enter the help',
+                  },
+                  selected: mode == current,
+                  onTap: () => Navigator.pop(sheet, mode),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// Finish's confirmation. [mixed] offers logging every filled-in set or only
+/// those marked done.
+Future<FinishChoice?> showFinishDialog(
+  BuildContext context, {
+  required String duration,
+  required int performed,
+  required int all,
+  required bool mixed,
+  List<String> later = const [],
+}) {
+  String sets(int n) => n == 1 ? '1 set' : '$n sets';
+  return showAppDialog<FinishChoice>(
+    context: context,
+    builder: (dialog) {
+      final primary = FilledButton.styleFrom(
+        backgroundColor: accentFillColor(dialog),
+        foregroundColor: onAccentColor(dialog),
+      );
+      return AlertDialog(
+        scrollable: true,
+        title: const Text('Log workout?'),
+        content: Text(
+          [
+            if (mixed)
+              '$performed of $all sets marked done. The rest stay planned.'
+            else
+              '$duration · ${sets(all)}',
+            if (later.isNotEmpty) 'Left for later: ${later.join(', ')}.',
+          ].join('\n\n'),
+        ),
+        // Stacked on a narrow phone or at large text, the default sits on
+        // top and Cancel at the bottom.
+        actionsOverflowDirection: VerticalDirection.up,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          if (mixed) ...[
+            TextButton(
+              key: const ValueKey('finish-log'),
+              onPressed: () => Navigator.pop(dialog, FinishChoice.confirmAll),
+              child: Text('Log all $all'),
+            ),
+            FilledButton(
+              key: const ValueKey('finish-performed-only'),
+              style: primary,
+              onPressed:
+                  () => Navigator.pop(dialog, FinishChoice.performedOnly),
+              child: Text('Log ${sets(performed)}'),
+            ),
+          ] else
+            FilledButton(
+              key: const ValueKey('finish-log'),
+              style: primary,
+              // Nothing marked logs every filled-in row; everything marked
+              // logs the same rows either way.
+              onPressed: () => Navigator.pop(dialog, FinishChoice.confirmAll),
+              child: const Text('Log workout'),
+            ),
+        ],
+      );
+    },
+  );
 }

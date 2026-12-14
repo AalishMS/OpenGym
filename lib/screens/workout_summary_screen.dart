@@ -27,10 +27,10 @@ import '../utils/statistics_format.dart';
 import '../utils/workout_context.dart';
 import '../widgets/app_header.dart';
 import '../widgets/app_wordmark.dart';
-import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/press_give.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/plan_theme.dart';
+import '../widgets/sheet_kit.dart';
 
 /// What a logged workout came to: the moment after Finish.
 ///
@@ -96,67 +96,20 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
     return all.where((a) => a.id == _headlineId).firstOrNull ?? all.firstOrNull;
   }
 
-  Future<void> _chooseHeadline() async {
+  /// Asks which achievement the shared image leads with, then shares. A
+  /// workout that earned nothing has no choice to make and shares at once.
+  Future<void> _shareWorkout() async {
     final all = _achievements ?? const <SummaryAchievement>[];
-    final current = _headline?.id ?? '';
-    final chosen = await showAppSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder:
-          (sheet) => SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.sm,
-                    ),
-                    child: Text(
-                      'Share headline',
-                      style: Theme.of(sheet).textTheme.titleLarge,
-                    ),
-                  ),
-                  for (final option in [
-                    const SummaryAchievement(
-                      id: '',
-                      title: 'No headline',
-                      detail: 'Share the summary as it is',
-                      rank: 0,
-                    ),
-                    ...all,
-                  ])
-                    Semantics(
-                      selected: option.id == current,
-                      inMutuallyExclusiveGroup: true,
-                      child: ListTile(
-                        minTileHeight: 56,
-                        onTap: () => Navigator.pop(sheet, option.id),
-                        leading: Icon(
-                          option.id == current
-                              ? LucideIcons.circleCheck
-                              : LucideIcons.circle,
-                          color:
-                              option.id == current
-                                  ? accentColor(sheet)
-                                  : textSecondaryColor(sheet),
-                        ),
-                        title: Text(option.title),
-                        subtitle: Text(option.detail),
-                      ),
-                    ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-              ),
-            ),
-          ),
+    if (all.isEmpty) return _share();
+    final chosen = await showFormSheet<String>(
+      context,
+      (sheet) => _ShareSheet(achievements: all, initial: _headline?.id ?? ''),
     );
-    if (chosen != null && mounted) setState(() => _headlineId = chosen);
+    if (chosen == null || !mounted) return;
+    setState(() => _headlineId = chosen);
+    // The summary rebuilds with its headline before it is captured.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await _share();
   }
 
   /// The summary's one arrival: the workout's block settles in, its figures
@@ -287,17 +240,10 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
         leading: AppBackButton(onPressed: () => Navigator.pop(context)),
         title: const Text('Workout logged'),
         actions: [
-          if (achievements.isNotEmpty)
-            IconButton(
-              key: const ValueKey('summary-headline'),
-              tooltip: 'Choose share headline',
-              onPressed: _sharing ? null : _chooseHeadline,
-              icon: const Icon(LucideIcons.heading, size: 20),
-            ),
           IconButton(
             key: _shareKey,
             tooltip: 'Share workout',
-            onPressed: _sharing ? null : _share,
+            onPressed: _sharing ? null : _shareWorkout,
             // Share crosses to its progress and back in place. It sits in the
             // header, outside the captured summary, so no part of the cross
             // can reach the shared image.
@@ -1350,8 +1296,63 @@ class _OtherLifts extends StatelessWidget {
   }
 }
 
-/// What the workout earned, as a ledger: the title in ink, its detail
-/// beneath, a hairline between rows.
+/// The share sheet: which achievement the image leads with, or none.
+class _ShareSheet extends StatefulWidget {
+  final List<SummaryAchievement> achievements;
+
+  /// The achievement now leading, or an empty string for none.
+  final String initial;
+
+  const _ShareSheet({required this.achievements, required this.initial});
+
+  @override
+  State<_ShareSheet> createState() => _ShareSheetState();
+}
+
+class _ShareSheetState extends State<_ShareSheet> {
+  late String _chosen = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return SheetFrame(
+      header: const SheetHeader(title: 'Share workout'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetSectionLabel('Headline'),
+          SettingGroup(
+            children: [
+              ChoiceRow(
+                title: 'None',
+                selected: _chosen.isEmpty,
+                onTap: () => setState(() => _chosen = ''),
+              ),
+              for (final a in widget.achievements)
+                ChoiceRow(
+                  title: a.title,
+                  selected: _chosen == a.id,
+                  onTap: () => setState(() => _chosen = a.id),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: SheetActions(
+        secondary: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        primary: ElevatedButton(
+          onPressed: () => Navigator.pop(context, _chosen),
+          child: const Text('Share'),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the workout earned, as a ledger: each row a small accent badge, its
+/// title in ink and its detail beneath, a hairline between rows.
 class _Achievements extends StatelessWidget {
   final List<SummaryAchievement> achievements;
 
@@ -1370,13 +1371,14 @@ class _Achievements extends StatelessWidget {
             'Achievements',
             style: text.titleSmall?.copyWith(
               color: textSecondaryColor(context),
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
         for (final (i, a) in achievements.indexed)
           Container(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             decoration: BoxDecoration(
               border:
                   i == 0
@@ -1385,29 +1387,36 @@ class _Achievements extends StatelessWidget {
             ),
             child: MergeSemantics(
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
-                      a.rank >= 60
-                          ? LucideIcons.trophy
-                          : LucideIcons.trendingUp,
-                      size: 16,
-                      color: accentColor(context),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: accentMutedColor(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: SizedBox.square(
+                      dimension: 36,
+                      child: Icon(
+                        a.rank >= 60
+                            ? LucideIcons.trophy
+                            : LucideIcons.trendingUp,
+                        size: 16,
+                        color: accentOnMutedColor(context),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
+                  const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           a.title,
-                          style: text.bodyMedium?.copyWith(
+                          style: text.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w700,
+                            color: textPrimaryColor(context),
                           ),
                         ),
+                        const SizedBox(height: AppSpacing.xxs),
                         Text(
                           a.detail,
                           style: text.bodySmall?.copyWith(

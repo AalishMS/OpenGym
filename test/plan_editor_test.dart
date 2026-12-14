@@ -18,6 +18,7 @@ import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/weight_units.dart';
 import 'package:gymapp/widgets/motion/entrance.dart';
+import 'package:gymapp/widgets/sheet_kit.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -245,9 +246,9 @@ void main() {
     }
     await press(find.bySemanticsLabel('Exercise options').first);
     await press(find.text('Double progression'));
-    await press(find.byTooltip('Increase Maximum reps'));
+    await press(find.byTooltip('More maximum reps'));
     await press(find.text('Assisted'));
-    await press(find.text('Superset with the next exercise'));
+    await press(find.text('Superset with next'));
     await press(find.text('Done'));
     await tester.runAsync(() async {
       await tester.tap(find.text('Save'));
@@ -289,12 +290,11 @@ void main() {
     ));
     await press(tester, find.bySemanticsLabel('Exercise options').first);
     await press(tester, find.text('Total reps'));
-    final row = find.ancestor(
-      of: find.text('Target total reps'),
-      matching: find.byType(Row),
+    final stepper = find.byWidgetPredicate(
+      (w) => w is SettingStepper && w.label == 'Total reps',
     );
     expect(
-      find.descendant(of: row.first, matching: find.text('15')),
+      find.descendant(of: stepper, matching: find.text('15')),
       findsOneWidget,
     );
   });

@@ -974,9 +974,9 @@ void main() {
         await tester.pumpAndSettle();
       }
       await choose('Program weeks');
-      await tapVisible(tester, find.text('Deload').first);
+      await tapVisible(tester, find.text('Deload week'));
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text('Save program'));
+      await tapVisible(tester, find.text('Save'));
       await waitFor(tester, () => HiveService.getPlanById('p')!.blockPrograms != null);
       expect(BlockProgram.of(HiveService.getPlanById('p')!, block.id).week(1)!.isDeload, isTrue);
       expect(find.byKey(const ValueKey('week-program')), findsOneWidget);
@@ -986,7 +986,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await choose('Repeat block');
-      await tester.tap(find.widgetWithText(FilledButton, 'Repeat block'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Repeat'));
       await waitFor(tester, () => (HiveService.getPlanById('p')!.blockPrograms?.length ?? 0) == 2);
       final copy = HiveService.blocksForSplit('s').last;
       expect(BlockProgram.of(HiveService.getPlanById('p')!, copy.id).repeatOf, block.id);

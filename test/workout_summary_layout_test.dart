@@ -102,10 +102,16 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('summary-headline-text')), findsOneWidget);
-    await tester.tap(find.byTooltip('Choose share headline'));
+    await tester.tap(find.byTooltip('Share workout'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('No headline'));
+    expect(find.text('Headline'), findsOneWidget);
+    await tester.tap(find.text('None'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Share'));
+    // Sharing is under way (its progress runs), so settle by time instead.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byKey(const ValueKey('summary-headline-text')), findsNothing);
     expect(find.byKey(const ValueKey('summary-achievements')), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -252,7 +252,7 @@ List<SummaryAchievement> summaryAchievements(
           id: 'reps:$key',
           title: '+$gain ${gain == 1 ? 'rep' : 'reps'}',
           detail:
-              '${label(e)} · ${sets.length == 1 ? set(e, sets.first.weight, sets.first.reps) : '${sets.length} sets at the same loads'}',
+              '${label(e)} · ${sets.length == 1 ? set(e, sets.first.weight, sets.first.reps) : '${sets.length} sets, same loads'}',
           rank: 50,
         ),
       );
@@ -278,7 +278,7 @@ List<SummaryAchievement> summaryAchievements(
       SummaryAchievement(
         id: 'count:$count',
         title: count == 1 ? 'First workout' : '${_ordinal(count)} workout',
-        detail: 'Logged in this split',
+        detail: 'In this split',
         rank: count == 1 ? 30 : 40,
       ),
     );

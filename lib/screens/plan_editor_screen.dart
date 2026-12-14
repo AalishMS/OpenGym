@@ -1721,7 +1721,7 @@ class _ExerciseEditorSection extends StatelessWidget {
                       ),
                     ),
                   if (exercise.guidance != null)
-                    DayNote(icon: LucideIcons.info, text: exercise.guidance!),
+                    DayNote(text: exercise.guidance!),
                   SetEntryTable(
                     weightLabel: exercise.mode.columnLabel(
                       SettingsProvider.unitOf(context),
@@ -1847,7 +1847,7 @@ class _ExerciseEditorSection extends StatelessWidget {
                         ),
                         if (supersetLabel != null)
                           Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
                             child: DayNote(
                               icon: LucideIcons.link,
                               text: supersetLabel!,

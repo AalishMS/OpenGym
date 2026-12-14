@@ -50,10 +50,10 @@ enum LoadMode {
     return LoadMode.weight;
   }
 
-  /// The menu's name for the mode.
+  /// The mode's short name, as a choice shows it.
   String get label => switch (this) {
     LoadMode.weight => 'Weight',
-    LoadMode.added => 'Bodyweight + added load',
+    LoadMode.added => 'Added',
     LoadMode.assisted => 'Assisted',
   };
 

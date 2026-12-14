@@ -96,10 +96,10 @@ mixin WorkoutWeekActions<T extends StatefulWidget> on State<T> {
       );
     } catch (error) {
       debugPrint('Saving program failed: $error');
-      if (mounted) _showWeekMessage('Could not save the program. Try again.');
+      if (mounted) _showWeekMessage('Couldn\'t save the program. Try again.');
       return;
     }
-    if (mounted) _showWeekMessage('Program saved. It applies to new weeks.');
+    if (mounted) _showWeekMessage('Program saved');
   }
 
   Future<void> _reviewBlock(String blockId) async {

@@ -13,8 +13,10 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/weight_units.dart';
+import 'package:gymapp/widgets/sheet_kit.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
 import 'package:gymapp/widgets/workout/block_review_sheet.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'support/test_fonts.dart';
 
@@ -69,14 +71,15 @@ Future<void> openSheet(
     MaterialApp(
       theme: buildTheme(const Color(0xFF14B8A6), Brightness.light),
       home: Builder(
-        builder: (context) => Scaffold(
-          body: Center(
-            child: TextButton(
-              onPressed: () => show(context),
-              child: const Text('Open'),
+        builder:
+            (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => show(context),
+                  child: const Text('Open'),
+                ),
+              ),
             ),
-          ),
-        ),
       ),
     ),
   );
@@ -282,13 +285,14 @@ void main() {
       double kg, {
       String unit = 'kg',
       ExerciseTemplate? template,
-    }) => BlockProgramApplier.apply(
-      session([gym.Set(weight: kg, reps: 5, done: false)]),
-      plan: planOf(template ?? bench),
-      week: week('a', 2),
-      source: week('a', 1),
-      unit: unit,
-    ).exercises.single.sets.single.weight;
+    }) =>
+        BlockProgramApplier.apply(
+          session([gym.Set(weight: kg, reps: 5, done: false)]),
+          plan: planOf(template ?? bench),
+          week: week('a', 2),
+          source: week('a', 1),
+          unit: unit,
+        ).exercises.single.sets.single.weight;
 
     test('round to the load step, not to half a unit', () {
       expect(
@@ -301,10 +305,11 @@ void main() {
         scaled(
           60,
           template: bench.copyWith(
-            progression: const ProgressionRule(
-              model: ProgressionModel.linear,
-              incrementKg: 1.25,
-            ).toMap(),
+            progression:
+                const ProgressionRule(
+                  model: ProgressionModel.linear,
+                  incrementKg: 1.25,
+                ).toMap(),
           ),
         ),
         61.25,
@@ -398,15 +403,16 @@ void main() {
           ],
         ),
       );
-      final after = BlockProgramApplier.apply(
-        session([
-          gym.Set(weight: 108, reps: 1, done: false),
-          gym.Set(weight: 99, reps: 3, done: false),
-        ]),
-        plan: plan,
-        week: week('a', 3),
-        source: week('a', 2),
-      ).exercises.single.sets;
+      final after =
+          BlockProgramApplier.apply(
+            session([
+              gym.Set(weight: 108, reps: 1, done: false),
+              gym.Set(weight: 99, reps: 3, done: false),
+            ]),
+            plan: plan,
+            week: week('a', 3),
+            source: week('a', 2),
+          ).exercises.single.sets;
       expect(after, hasLength(3));
       expect(after.last.reps, 5);
       expect(after.last.weight, 102.5, reason: '100 kg × 1.025');
@@ -426,65 +432,109 @@ void main() {
       ),
     );
 
-    testWidgets('a closed week sums up its program on one line', (
+    testWidgets('each week tile reads as a selectable summary of its week', (
       tester,
     ) async {
       await openEditor(tester);
+      expect(find.bySemanticsLabel('Week 1, Build'), findsOneWidget);
+      expect(find.bySemanticsLabel('Week 2, +5% load, RPE 8'), findsOneWidget);
       expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('program-week-1-summary')))
-            .data,
-        'Build',
+        find.bySemanticsLabel('Week 3, Deload, −10% load, 2 sets, RPE 6'),
+        findsOneWidget,
       );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('program-week-2-summary')))
-            .data,
-        '+5% · RPE 8',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('program-week-3-summary')))
-            .data,
-        'Deload · −10% · 2 sets · RPE 6',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('program-week-4-summary')))
-            .data,
-        'As planned',
-      );
+      expect(find.bySemanticsLabel('Week 4'), findsOneWidget);
     });
 
-    testWidgets('one week is open at a time', (tester) async {
+    testWidgets('bars show the load of each week against the others', (
+      tester,
+    ) async {
       await openEditor(tester);
-      // Week 1 starts open without a current week.
-      expect(find.byTooltip('Less load'), findsOneWidget);
-      expect(find.text('Deload'), findsOneWidget);
-      expect(find.bySemanticsLabel('Load ±0%'), findsOneWidget);
+      double bar(int n) =>
+          tester
+              .getSize(
+                find.descendant(
+                  of: find.byKey(ValueKey('program-week-$n')),
+                  matching: find.byType(AnimatedContainer),
+                ),
+              )
+              .height;
+      expect(bar(2), greaterThan(bar(1)), reason: '+5% over 0%');
+      expect(bar(3), lessThan(bar(1)), reason: '−10% under 0%');
+      expect(bar(1), bar(4));
+    });
 
-      await tapShown(tester, find.text('Week 2'));
+    testWidgets('one week is edited at a time', (tester) async {
+      await openEditor(tester);
+      // Week 1 starts selected without a current week.
+      expect(find.bySemanticsLabel('Load 0%'), findsOneWidget);
+
+      await tapShown(tester, find.byKey(const ValueKey('program-week-2')));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('More load'), findsOneWidget);
       expect(find.bySemanticsLabel('Load +5%'), findsOneWidget);
-      expect(find.bySemanticsLabel('Load ±0%'), findsNothing);
+      expect(find.bySemanticsLabel('Load 0%'), findsNothing);
 
       await tapShown(tester, find.byTooltip('More load'));
-      await tapShown(tester, find.byTooltip('Less target RPE'));
-      await tester.pump();
+      await tapShown(tester, find.byTooltip('Less RPE'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Load +7.5%'), findsOneWidget);
+      expect(find.bySemanticsLabel('RPE 7'), findsOneWidget);
       expect(
-        tester
-            .widget<Text>(find.byKey(const ValueKey('program-week-2-summary')))
-            .data,
-        '+7.5% · RPE 7',
+        find.bySemanticsLabel('Week 2, +7.5% load, RPE 7'),
+        findsOneWidget,
       );
 
-      await tapShown(tester, find.text('Week 2'));
+      // The edit stays with its week.
+      await tapShown(tester, find.byKey(const ValueKey('program-week-1')));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('More load'), findsNothing);
+      expect(find.bySemanticsLabel('Load 0%'), findsOneWidget);
     });
 
-    testWidgets('the current week starts open and saves what was set', (
+    testWidgets('the deload switch sets the preset and clears it again', (
+      tester,
+    ) async {
+      await openEditor(tester);
+      final deload = find.widgetWithText(SettingSwitch, 'Deload week');
+
+      await tapShown(tester, deload);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Load −10%'), findsOneWidget);
+      expect(find.bySemanticsLabel('Sets 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('RPE 6'), findsOneWidget);
+      expect(find.text('Deload'), findsOneWidget, reason: 'the focus');
+
+      await tapShown(tester, deload);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Load 0%'), findsOneWidget);
+      expect(find.bySemanticsLabel('Sets Plan'), findsOneWidget);
+      expect(find.bySemanticsLabel('RPE —'), findsOneWidget);
+    });
+
+    testWidgets('Auto-fill builds the weeks and deloads the last', (
+      tester,
+    ) async {
+      ProgramEdit? edit;
+      await openSheet(tester, (context) async {
+        edit = await showBlockProgramEditor(
+          context,
+          block: block('a', 0),
+          weekCount: 4,
+          initial: BlockProgram.empty,
+          planName: 'Push',
+        );
+      });
+      await tapShown(tester, find.text('Auto-fill'));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.text('Save'));
+      await tester.pumpAndSettle();
+      final made = BlockProgram.buildAndDeload(4);
+      for (var n = 1; n <= 4; n++) {
+        expect(edit!.program.week(n)!.focus, made.week(n)!.focus);
+        expect(edit!.program.week(n)!.loadPercent, made.week(n)!.loadPercent);
+      }
+      expect(edit!.program.week(4)!.isDeload, isTrue);
+    });
+
+    testWidgets('the current week starts selected and saves what was set', (
       tester,
     ) async {
       ProgramEdit? edit;
@@ -498,20 +548,139 @@ void main() {
           openWeek: 3,
         );
       });
-      expect(find.text('Clear'), findsOneWidget);
-      expect(find.bySemanticsLabel('Working sets 2'), findsOneWidget);
-      await tapShown(tester, find.byTooltip('More working sets'));
+      expect(find.bySemanticsLabel('Sets 2'), findsOneWidget);
+      await tapShown(tester, find.byTooltip('More sets'));
       await tester.pump();
-      await tapShown(tester, find.text('Save program'));
+      await tapShown(tester, find.text('Save'));
       await tester.pumpAndSettle();
       expect(edit!.allPlans, isTrue);
       expect(edit!.program.week(3)!.sets, 3);
       expect(edit!.program.week(2)!.loadPercent, 5);
     });
+
+    testWidgets('All plans in this split can be switched off', (tester) async {
+      ProgramEdit? edit;
+      await openSheet(tester, (context) async {
+        edit = await showBlockProgramEditor(
+          context,
+          block: block('a', 0),
+          weekCount: 4,
+          initial: program,
+          planName: 'Push',
+        );
+      });
+      await tapShown(tester, find.text('All plans in this split'));
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(edit!.allPlans, isFalse);
+    });
+
+    testWidgets('Cancel closes the editor with no answer', (tester) async {
+      ProgramEdit? edit = (program: BlockProgram.empty, allPlans: true);
+      await openSheet(tester, (context) async {
+        edit = await showBlockProgramEditor(
+          context,
+          block: block('a', 0),
+          weekCount: 4,
+          initial: program,
+          planName: 'Push',
+        );
+      });
+      await tapShown(tester, find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(edit, isNull);
+    });
   });
 
-  testWidgets('the review lines up each week and lists only lifts that did '
-      'not improve', (tester) async {
+  group('repeat block sheet', () {
+    Future<RepeatChoice?> open(
+      WidgetTester tester,
+      Future<void> Function() act,
+    ) async {
+      RepeatChoice? choice;
+      await openSheet(tester, (context) async {
+        choice = await showRepeatBlockDialog(
+          context,
+          block: block('a', 0),
+          weekCount: 4,
+        );
+      });
+      await act();
+      await tester.pumpAndSettle();
+      return choice;
+    }
+
+    testWidgets('names the block and starts a little heavier', (tester) async {
+      await open(tester, () async {
+        expect(find.text('Repeat Block a'), findsOneWidget);
+        expect(find.text('4 weeks, same program.'), findsOneWidget);
+        expect(find.text('Block a 2'), findsOneWidget);
+        expect(find.text('+2.5%'), findsOneWidget);
+        await tapShown(tester, find.text('Cancel'));
+      });
+    });
+
+    testWidgets('returns the trimmed name and the chosen load', (tester) async {
+      final choice = await open(tester, () async {
+        await tester.enterText(find.byType(TextFormField), '  Block B  ');
+        await tapShown(tester, find.byTooltip('Heavier start'));
+        await tapShown(tester, find.text('Repeat'));
+      });
+      expect(choice, (name: 'Block B', loadPercent: 5.0));
+    });
+
+    testWidgets('keeps the start within 20% either way', (tester) async {
+      await open(tester, () async {
+        for (var i = 0; i < 9; i++) {
+          await tapShown(tester, find.byTooltip('Heavier start'));
+        }
+        expect(find.text('+20.0%'), findsOneWidget);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.widgetWithIcon(IconButton, LucideIcons.plus),
+              )
+              .onPressed,
+          isNull,
+        );
+        for (var i = 0; i < 18; i++) {
+          await tapShown(tester, find.byTooltip('Lighter start'));
+        }
+        expect(find.text('−20.0%'), findsOneWidget);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.widgetWithIcon(IconButton, LucideIcons.minus),
+              )
+              .onPressed,
+          isNull,
+        );
+        await tapShown(tester, find.text('Cancel'));
+      });
+    });
+
+    testWidgets('needs a name of 1 to 40 characters', (tester) async {
+      await open(tester, () async {
+        VoidCallback? repeat() =>
+            tester
+                .widget<ElevatedButton>(
+                  find.widgetWithText(ElevatedButton, 'Repeat'),
+                )
+                .onPressed;
+        await tester.enterText(find.byType(TextFormField), '   ');
+        await tester.pump();
+        expect(repeat(), isNull);
+        await tester.enterText(find.byType(TextFormField), 'Block B');
+        await tester.pump();
+        expect(repeat(), isNotNull);
+        await tapShown(tester, find.text('Cancel'));
+      });
+    });
+  });
+
+  testWidgets('the review charts each week against the compared block and '
+      'lists only lifts that did not improve', (tester) async {
     WorkoutSession logged(double bench, {bool skipCurl = false}) =>
         WorkoutSession(
           id: 'log-$bench',
@@ -572,23 +741,25 @@ void main() {
         planName: 'Push',
       ),
     );
+    expect(find.text('Push · vs Block a'), findsOneWidget);
+    // Names are said once, in the legend, not in every week.
+    expect(find.text('Block b'), findsOneWidget);
+    expect(find.text('Block a'), findsOneWidget);
     expect(
-      find.text('Push · compared week by week with Block a'),
+      find.textContaining('Week 1   Build · +5%', findRichText: true),
       findsOneWidget,
     );
-    expect(find.text('Week 1 · Build'), findsOneWidget);
-    expect(find.text('+5% load'), findsOneWidget);
-    expect(find.text('+5% vs Block a'), findsOneWidget);
+    expect(find.text('+5%'), findsNWidgets(2)); // pill and summary
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('weeks logged'), findsOneWidget);
     expect(find.text('1 of 2 lifts stronger'), findsOneWidget);
-    expect(find.text('Unchanged'), findsOneWidget);
-    expect(find.text('Skipped'), findsOneWidget);
-    expect(find.text('Improved'), findsNothing);
-    expect(find.text('Not logged yet'), findsOneWidget);
-    expect(find.textContaining('not logged'), findsNothing);
-    // Week 1 has both blocks' rows, Week 2 only the compared block's.
-    expect(find.text('Block b'), findsOneWidget);
-    expect(find.text('Block a'), findsNWidgets(2));
+    expect(find.text('Barbell Row unchanged · Dips skipped'), findsOneWidget);
+    expect(find.textContaining('Improved'), findsNothing);
+    expect(find.text('Not logged yet'), findsNothing);
+    // Week 2 has only the compared block's bar, so this block shows a dash.
+    expect(find.text('\u2014'), findsOneWidget);
     expect(find.text('12 sets'), findsNWidgets(3));
+    expect(find.text('1.1 t'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
         'Week 1, Build, +5% load. Block b: 12 sets, 1.1 t, 5% more volume '

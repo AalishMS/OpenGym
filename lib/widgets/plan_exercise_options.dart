@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../services/load_mode.dart';
 import '../services/load_progression.dart';
 import '../theme/app_theme.dart';
-import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/weight_units.dart';
-import 'app_button.dart';
-import 'motion/app_modals.dart';
+import 'segment_track.dart';
+import 'sheet_kit.dart';
 
 /// What the plan editor's exercise options decide.
 class PlanExerciseOptions {
@@ -35,11 +33,9 @@ Future<PlanExerciseOptions?> showPlanExerciseOptions(
   required bool canPair,
   required bool timed,
   required String unit,
-}) => showAppSheet<PlanExerciseOptions>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (sheet) => _OptionsSheet(
+}) => showFormSheet<PlanExerciseOptions>(
+  context,
+  (sheet) => _OptionsSheet(
     exerciseName: exerciseName,
     initial: initial,
     canPair: canPair,
@@ -78,236 +74,192 @@ class _OptionsSheetState extends State<_OptionsSheet> {
     widget.unit,
   );
 
+  double get _stepSize => isPounds(widget.unit) ? 2.5 : 1.25;
+
   void _step(int direction) {
-    final step = isPounds(widget.unit) ? 2.5 : 1.25;
-    final next = (_shownIncrement + direction * step).clamp(step, 50.0);
+    final next = (_shownIncrement + direction * _stepSize).clamp(
+      _stepSize,
+      50.0,
+    );
     setState(
-      () => _rule = _rule.copyWith(
-        incrementKg: unitToKilograms(next, widget.unit),
-      ),
+      () =>
+          _rule = _rule.copyWith(
+            incrementKg: unitToKilograms(next, widget.unit),
+          ),
     );
   }
 
   Widget _adjust(
     String label,
+    String noun,
     int value,
     int low,
     int high,
-    ProgressionRule Function(int) change,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-    child: Row(
-      children: [
-        Expanded(child: Text(label)),
-        IconButton(
-          tooltip: 'Decrease $label',
-          onPressed: value <= low
-              ? null
-              : () => setState(() => _rule = change(value - 1)),
-          icon: const Icon(LucideIcons.minus),
-        ),
-        Text('$value', style: Theme.of(context).textTheme.titleMedium),
-        IconButton(
-          tooltip: 'Increase $label',
-          onPressed: value >= high
-              ? null
-              : () => setState(() => _rule = change(value + 1)),
-          icon: const Icon(LucideIcons.plus),
-        ),
-      ],
-    ),
+    ProgressionRule Function(int) change, {
+    String? shown,
+  }) => SettingStepper(
+    label: label,
+    noun: noun,
+    value: shown ?? '$value',
+    onMinus:
+        value <= low ? null : () => setState(() => _rule = change(value - 1)),
+    onPlus:
+        value >= high ? null : () => setState(() => _rule = change(value + 1)),
   );
 
-  Widget _heading(BuildContext context, String text) => Padding(
+  /// The load step's name: assisted lifts take help away rather than add load.
+  String get _stepLabel => _mode == LoadMode.assisted ? 'Less help' : 'Step';
+
+  Widget _caption(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
-      AppSpacing.md,
-      AppSpacing.lg,
       AppSpacing.xs,
+      AppSpacing.sm,
+      AppSpacing.xs,
+      0,
     ),
     child: Text(
       text,
-      style: Theme.of(context).textTheme.titleSmall
-          ?.copyWith(color: textSecondaryColor(context)),
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: textSecondaryColor(context)),
     ),
   );
 
-  Widget _choice({
-    required bool selected,
-    required String title,
-    String? subtitle,
-    required VoidCallback onTap,
-  }) => Semantics(
-    selected: selected,
-    inMutuallyExclusiveGroup: true,
-    child: ListTile(
-      minTileHeight: 56,
-      onTap: onTap,
-      leading: Icon(
-        selected ? LucideIcons.circleCheck : LucideIcons.circle,
-        color: selected ? accentColor(context) : textSecondaryColor(context),
-      ),
-      title: Text(
-        title,
-        style: TextStyle(fontWeight: selected ? FontWeight.w700 : null),
-      ),
-      subtitle: subtitle == null ? null : Text(subtitle),
-    ),
-  );
+  Widget _section(BuildContext context, String label, List<Widget> children) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [SheetSectionLabel(label), ...children],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final increment =
-        '${formatShownWeight(_shownIncrement, widget.unit)} ${weightUnitLabel(widget.unit)}';
-    return SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Text(widget.exerciseName, style: text.titleLarge),
-            ),
-            _heading(context, 'Progression'),
-            for (final model in ProgressionModel.values)
-              _choice(
-                selected: _rule.model == model,
-                title: model.label,
-                subtitle: model.description,
-                onTap: () =>
-                    setState(() => _rule = _rule.copyWith(model: model)),
-              ),
-            if (!widget.timed &&
-                _rule.model == ProgressionModel.doubleProgression) ...[
-              _adjust(
-                'Minimum reps',
-                _rule.repsMin ?? 8,
-                1,
-                (_rule.repsMax ?? 12) - 1,
-                (v) => _rule.copyWith(repsMin: v),
-              ),
-              _adjust(
-                'Maximum reps',
-                _rule.repsMax ?? 12,
-                (_rule.repsMin ?? 8) + 1,
-                999,
-                (v) => _rule.copyWith(repsMax: v),
-              ),
-            ],
-            if (!widget.timed && _rule.model == ProgressionModel.totalReps)
-              _adjust(
-                'Target total reps',
-                _rule.targetTotal ?? 24,
-                1,
-                999,
-                (v) => _rule.copyWith(targetTotal: v),
-              ),
-            if (!widget.timed && _rule.model == ProgressionModel.topSet)
-              _adjust(
-                'Back-off (%)',
-                _rule.backoffPercent,
-                0,
-                50,
-                (v) => _rule.copyWith(backoffPercent: v),
-              ),
-            if (_rule.model != ProgressionModel.manual && !widget.timed)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _mode == LoadMode.assisted
-                            ? 'Less help per step'
-                            : 'Load per step',
-                        style: text.bodyLarge,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Smaller step',
-                      onPressed: () => _step(-1),
-                      icon: const Icon(LucideIcons.minus),
-                    ),
-                    Semantics(
-                      liveRegion: true,
-                      label: 'Step $increment',
-                      excludeSemantics: true,
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 88),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
+        '${formatShownWeight(_shownIncrement, widget.unit)} '
+        '${weightUnitLabel(widget.unit)}';
+    final steppers = <Widget>[
+      if (!widget.timed &&
+          _rule.model == ProgressionModel.doubleProgression) ...[
+        _adjust(
+          'Min reps',
+          'minimum reps',
+          _rule.repsMin ?? 8,
+          1,
+          (_rule.repsMax ?? 12) - 1,
+          (v) => _rule.copyWith(repsMin: v),
+        ),
+        _adjust(
+          'Max reps',
+          'maximum reps',
+          _rule.repsMax ?? 12,
+          (_rule.repsMin ?? 8) + 1,
+          999,
+          (v) => _rule.copyWith(repsMax: v),
+        ),
+      ],
+      if (!widget.timed && _rule.model == ProgressionModel.totalReps)
+        _adjust(
+          'Total reps',
+          'total reps',
+          _rule.targetTotal ?? 24,
+          1,
+          999,
+          (v) => _rule.copyWith(targetTotal: v),
+        ),
+      if (!widget.timed && _rule.model == ProgressionModel.topSet)
+        _adjust(
+          'Back-off',
+          'back-off',
+          _rule.backoffPercent,
+          0,
+          50,
+          (v) => _rule.copyWith(backoffPercent: v),
+          shown: '${_rule.backoffPercent}%',
+        ),
+      if (_rule.model != ProgressionModel.manual && !widget.timed)
+        SettingStepper(
+          label: _stepLabel,
+          noun: 'step',
+          value: increment,
+          onMinus: () => _step(-1),
+          onPlus: () => _step(1),
+        ),
+    ];
+    final caption = switch (_mode) {
+      LoadMode.weight => null,
+      LoadMode.added => '0 is bodyweight',
+      LoadMode.assisted => 'Enter the help',
+    };
+    return SheetFrame(
+      header: SheetHeader(title: widget.exerciseName),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _section(context, 'Progression', [
+            SettingGroup(
+              children: [
+                for (final model in ProgressionModel.values)
+                  ChoiceRow(
+                    title: model.label,
+                    detail: model.description,
+                    selected: _rule.model == model,
+                    onTap:
+                        () => setState(
+                          () => _rule = _rule.copyWith(model: model),
                         ),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: controlFillColor(context),
-                          borderRadius: AppRadius.control,
-                        ),
-                        child: Text(increment, style: text.titleMedium),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Bigger step',
-                      onPressed: () => _step(1),
-                      icon: const Icon(LucideIcons.plus),
-                    ),
-                  ],
-                ),
-              ),
-            if (_rule.model != ProgressionModel.manual && widget.timed)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: Text(
-                  'Holds progress by 5 seconds a step.',
-                  style: text.bodySmall,
-                ),
-              ),
-            if (!widget.timed) ...[
-              _heading(context, 'Load type'),
-              for (final mode in LoadMode.values)
-                _choice(
-                  selected: _mode == mode,
-                  title: mode.label,
-                  subtitle: switch (mode) {
-                    LoadMode.weight => 'Enter the load you lift.',
-                    LoadMode.added => 'Enter only added load; 0 is bodyweight.',
-                    LoadMode.assisted =>
-                      'Enter how much the machine or band helps.',
-                  },
-                  onTap: () => setState(() => _mode = mode),
-                ),
-            ],
-            if (widget.canPair || _paired) ...[
-              _heading(context, 'Superset'),
-              SwitchListTile(
-                value: _paired,
-                onChanged: (value) => setState(() => _paired = value),
-                title: const Text('Superset with the next exercise'),
-                subtitle: const Text(
-                  'Alternate their sets round by round, resting after each '
-                  'round.',
-                ),
-              ),
-            ],
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: AppButton.primary(
-                label: 'Done',
-                onPressed: () => Navigator.pop(
-                  context,
-                  PlanExerciseOptions(
-                    rule: _rule,
-                    loadMode: _mode,
-                    pairedWithNext: _paired,
                   ),
+              ],
+            ),
+            if (steppers.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              SettingGroup(children: steppers),
+            ],
+            if (_rule.model != ProgressionModel.manual && widget.timed)
+              _caption(context, 'Adds 5 s a step'),
+          ]),
+          if (!widget.timed)
+            _section(context, 'Load type', [
+              SegmentTrack<LoadMode>(
+                values: LoadMode.values,
+                selected: _mode,
+                labelFor: (mode) => mode.label,
+                onSelected: (mode) => setState(() => _mode = mode),
+                keyPrefix: 'load-type',
+              ),
+              if (caption != null) _caption(context, caption),
+            ]),
+          if (widget.canPair || _paired)
+            _section(context, 'Superset', [
+              SettingGroup(
+                children: [
+                  SettingSwitch(
+                    label: 'Superset with next',
+                    value: _paired,
+                    onChanged: (value) => setState(() => _paired = value),
+                  ),
+                ],
+              ),
+            ]),
+        ],
+      ),
+      actions: SheetActions(
+        secondary: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        primary: ElevatedButton(
+          onPressed:
+              () => Navigator.pop(
+                context,
+                PlanExerciseOptions(
+                  rule: _rule,
+                  loadMode: _mode,
+                  pairedWithNext: _paired,
                 ),
               ),
-            ),
-          ],
+          child: const Text('Done'),
         ),
       ),
     );

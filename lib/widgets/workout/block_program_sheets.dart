@@ -9,17 +9,17 @@ import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
-import '../app_button.dart';
-import '../motion/app_modals.dart';
-import '../motion/collapsible.dart';
+import '../motion/state_switcher.dart';
+import '../sheet_kit.dart';
 
 /// The program editor's answer.
 typedef ProgramEdit = ({BlockProgram program, bool allPlans});
 
 /// Edits [block]'s week-by-week program: each week's focus, working sets,
 /// load against the block's start and target RPE, with a one-tap build and
-/// deload. One week is open at a time, [openWeek] first (Week 1 without
-/// one). Null when dismissed.
+/// deload. A row of week tiles draws the block's shape and picks the week
+/// being edited, [openWeek] first (Week 1 without one). Null when
+/// dismissed.
 Future<ProgramEdit?> showBlockProgramEditor(
   BuildContext context, {
   required TrainingBlock block,
@@ -27,11 +27,9 @@ Future<ProgramEdit?> showBlockProgramEditor(
   required BlockProgram initial,
   required String planName,
   int? openWeek,
-}) => showAppSheet<ProgramEdit>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (_) => _ProgramEditor(
+}) => showFormSheet<ProgramEdit>(
+  context,
+  (_) => _ProgramEditor(
     block: block,
     weekCount: weekCount,
     initial: initial,
@@ -44,14 +42,15 @@ Future<ProgramEdit?> showBlockProgramEditor(
 String _signedPercent(double value) {
   if (value == 0) return '±0%';
   final size = value.abs();
-  final digits = size == size.roundToDouble()
-      ? size.toStringAsFixed(0)
-      : size.toStringAsFixed(1);
+  final digits =
+      size == size.roundToDouble()
+          ? size.toStringAsFixed(0)
+          : size.toStringAsFixed(1);
   return '${value > 0 ? '+' : '−'}$digits%';
 }
 
-/// A week's program on one line, for its closed row: `Build · +5% · 4 sets ·
-/// RPE 8`, or `As planned` when the week changes nothing.
+/// A week's program on one line: `Build · +5% · 4 sets · RPE 8`, or
+/// `As planned` when the week changes nothing.
 String programSummary(WeekProgram week) {
   final focus = week.focus?.trim() ?? '';
   final parts = [
@@ -90,14 +89,22 @@ class _ProgramEditorState extends State<_ProgramEditor> {
   late final List<TextEditingController> _focus = [
     for (final w in _weeks) TextEditingController(text: w.focus ?? ''),
   ];
+  late final List<GlobalKey> _tileKeys = [for (final _ in _weeks) GlobalKey()];
   bool _allPlans = true;
 
-  /// The week whose controls are on screen, by index; null when all are
-  /// closed.
-  late int? _open = switch (widget.openWeek) {
+  /// The week being edited, by index.
+  late int _open = switch (widget.openWeek) {
     final n? when n >= 1 && n <= widget.weekCount => n - 1,
-    _ => widget.weekCount > 0 ? 0 : null,
+    _ => 0,
   };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _reveal(animate: false),
+    );
+  }
 
   @override
   void dispose() {
@@ -120,322 +127,309 @@ class _ProgramEditorState extends State<_ProgramEditor> {
   void _toggleDeload(int i) {
     final week = _weeks[i];
     setState(() {
-      _weeks[i] = week.isDeload
-          ? const WeekProgram()
-          : const WeekProgram(
-              focus: 'Deload',
-              sets: 2,
-              loadPercent: -10,
-              rpe: 6,
-            );
+      _weeks[i] =
+          week.isDeload
+              ? const WeekProgram()
+              : const WeekProgram(
+                focus: 'Deload',
+                sets: 2,
+                loadPercent: -10,
+                rpe: 6,
+              );
       _focus[i].text = _weeks[i].focus ?? '';
     });
   }
 
-  void _toggleOpen(int i) {
+  void _select(int i) {
+    if (i == _open) return;
     FocusScope.of(context).unfocus();
-    setState(() => _open = _open == i ? null : i);
+    setState(() => _open = i);
+    _reveal(animate: true);
   }
 
-  /// One setting of an open week: [label] on the left, its stepper on the
-  /// right. Steppers share one width, so the three line up. [noun] names the
-  /// buttons, `Less load` and `More load`.
-  Widget _setting({
-    required String label,
-    required String noun,
-    required String value,
-    required VoidCallback? onMinus,
-    required VoidCallback? onPlus,
-  }) {
-    final text = Theme.of(context).textTheme;
-    return Semantics(
-      container: true,
-      label: '$label $value',
-      child: Row(
-        children: [
-          Expanded(
-            child: ExcludeSemantics(child: Text(label, style: text.bodyLarge)),
-          ),
-          IconButton(
-            tooltip: 'Less $noun',
-            onPressed: onMinus,
-            icon: const Icon(LucideIcons.minus, size: 16),
-          ),
-          ExcludeSemantics(
-            child: Container(
-              width: 64,
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: controlFillColor(context),
-                borderRadius: AppRadius.control,
-              ),
-              child: Text(
-                value,
-                style: AppTypography.figures(
-                  fontSize: AppFontSize.labelLarge,
-                  fontWeight: FontWeight.w700,
-                  color: textPrimaryColor(context),
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'More $noun',
-            onPressed: onPlus,
-            icon: const Icon(LucideIcons.plus, size: 16),
-          ),
-        ],
-      ),
+  /// A long block scrolls its tiles; keep the chosen one in view.
+  void _reveal({required bool animate}) {
+    final tile = _tileKeys[_open].currentContext;
+    if (tile == null || !mounted) return;
+    Scrollable.ensureVisible(
+      tile,
+      alignment: .5,
+      duration:
+          animate ? AppMotion.of(context, AppMotion.standard) : Duration.zero,
+      curve: AppMotion.curve,
     );
   }
 
-  Widget _editor(int i) {
-    final week = _weeks[i];
+  void _edit(WeekProgram Function(WeekProgram week) change) =>
+      setState(() => _weeks[_open] = change(_weeks[_open]));
+
+  Widget _picker() {
+    final loads = [for (final w in _weeks) w.loadPercent];
+    final low = loads.reduce((a, b) => a < b ? a : b);
+    final high = loads.reduce((a, b) => a > b ? a : b);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Equal tiles that fill the row, or a scrolling row once they would
+        // fall under a comfortable tap width.
+        final width = box.maxWidth / _weeks.length;
+        final scrolls = width < _WeekTile.minWidth;
+        final tiles = [
+          for (var i = 0; i < _weeks.length; i++)
+            SizedBox(
+              width: scrolls ? _WeekTile.minWidth : width,
+              child: _WeekTile(
+                key: ValueKey('program-week-${i + 1}'),
+                anchor: _tileKeys[i],
+                number: i + 1,
+                week: _weeks[i],
+                share: high == low ? .5 : (loads[i] - low) / (high - low),
+                selected: i == _open,
+                onTap: () => _select(i),
+              ),
+            ),
+        ];
+        return scrolls
+            ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: tiles),
+            )
+            : Row(children: tiles);
+      },
+    );
+  }
+
+  Widget _editor() {
+    final week = _weeks[_open];
     final load = week.loadPercent;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _focus[i],
-                  maxLength: 24,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    hintText: 'Focus',
-                    counterText: '',
-                    isDense: true,
-                  ),
-                  onChanged: (value) => setState(
-                    () => _weeks[i] = _weeks[i].copyWith(focus: value),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              TextButton(
-                onPressed: () => _toggleDeload(i),
-                style: TextButton.styleFrom(
-                  foregroundColor: accentColor(context),
-                  minimumSize: const Size(48, 48),
-                ),
-                child: Text(week.isDeload ? 'Clear' : 'Deload'),
-              ),
-            ],
+    final sets = week.sets;
+    final rpe = week.rpe;
+    return Column(
+      key: ValueKey('program-editor-${_open + 1}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _focus[_open],
+          maxLength: 24,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Focus',
+            counterText: '',
           ),
-          const SizedBox(height: AppSpacing.xs),
-          _setting(
-            label: 'Load',
-            noun: 'load',
-            value: _signedPercent(load),
-            onMinus: load <= -50
-                ? null
-                : () => setState(
-                    () => _weeks[i] = week.copyWith(loadPercent: load - 2.5),
-                  ),
-            onPlus: load >= 50
-                ? null
-                : () => setState(
-                    () => _weeks[i] = week.copyWith(loadPercent: load + 2.5),
-                  ),
-          ),
-          _setting(
-            label: 'Working sets',
-            noun: 'working sets',
-            value: week.sets == null ? 'Plan' : '${week.sets}',
-            onMinus: week.sets == null
-                ? null
-                : () => setState(
-                    () => _weeks[i] = week.copyWith(
-                      sets: week.sets! <= 1 ? null : week.sets! - 1,
-                    ),
-                  ),
-            onPlus: (week.sets ?? 0) >= 10
-                ? null
-                : () => setState(
-                    () => _weeks[i] = week.copyWith(sets: (week.sets ?? 2) + 1),
-                  ),
-          ),
-          _setting(
-            label: 'Target RPE',
-            noun: 'target RPE',
-            value: week.rpe == null ? '—' : '${week.rpe}',
-            onMinus: week.rpe == null
-                ? null
-                : () => setState(
-                    () => _weeks[i] = week.copyWith(
-                      rpe: week.rpe! <= 5 ? null : week.rpe! - 1,
-                    ),
-                  ),
-            onPlus: (week.rpe ?? 0) >= 10
-                ? null
-                : () => setState(
-                    () => _weeks[i] = week.copyWith(rpe: (week.rpe ?? 6) + 1),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _week(int i) {
-    final text = Theme.of(context).textTheme;
-    final open = _open == i;
-    return DecoratedBox(
-      key: ValueKey('program-week-${i + 1}'),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: hairlineColor(context))),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: open,
-            child: InkWell(
-              onTap: () => _toggleOpen(i),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Row(
-                  children: [
-                    Text('Week ${i + 1}', style: text.titleMedium),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Text(
-                        programSummary(_weeks[i]),
-                        key: ValueKey('program-week-${i + 1}-summary'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodyMedium?.copyWith(
-                          color: textSecondaryColor(context),
-                        ),
-                      ),
-                    ),
-                    AnimatedRotation(
-                      turns: open ? 0.5 : 0,
-                      duration: AppMotion.of(context, AppMotion.quick),
-                      curve: AppMotion.curve,
-                      child: Icon(
-                        LucideIcons.chevronDown,
-                        size: 18,
-                        color: textSecondaryColor(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          onChanged: (value) {
+            final i = _open;
+            setState(() => _weeks[i] = _weeks[i].copyWith(focus: value));
+          },
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SettingGroup(
+          children: [
+            SettingSwitch(
+              label: 'Deload week',
+              value: week.isDeload,
+              onChanged: (_) => _toggleDeload(_open),
             ),
-          ),
-          Collapsible(open: open, child: _editor(i)),
-        ],
-      ),
+            SettingStepper(
+              label: 'Load',
+              noun: 'load',
+              value: load == 0 ? '0%' : _signedPercent(load),
+              quiet: load == 0,
+              onMinus:
+                  load <= -50
+                      ? null
+                      : () => _edit((w) => w.copyWith(loadPercent: load - 2.5)),
+              onPlus:
+                  load >= 50
+                      ? null
+                      : () => _edit((w) => w.copyWith(loadPercent: load + 2.5)),
+            ),
+            SettingStepper(
+              label: 'Sets',
+              noun: 'sets',
+              value: sets == null ? 'Plan' : '$sets',
+              quiet: sets == null,
+              onMinus:
+                  sets == null
+                      ? null
+                      : () => _edit(
+                        (w) => w.copyWith(sets: sets <= 1 ? null : sets - 1),
+                      ),
+              onPlus:
+                  (sets ?? 0) >= 10
+                      ? null
+                      : () => _edit((w) => w.copyWith(sets: (sets ?? 2) + 1)),
+            ),
+            SettingStepper(
+              label: 'RPE',
+              noun: 'RPE',
+              value: rpe == null ? '—' : '$rpe',
+              quiet: rpe == null,
+              onMinus:
+                  rpe == null
+                      ? null
+                      : () => _edit(
+                        (w) => w.copyWith(rpe: rpe <= 5 ? null : rpe - 1),
+                      ),
+              onPlus:
+                  (rpe ?? 0) >= 10
+                      ? null
+                      : () => _edit((w) => w.copyWith(rpe: (rpe ?? 6) + 1)),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+    return SheetFrame(
+      header: SheetHeader(
+        title: '${widget.block.name} program',
+        trailing: TextButton.icon(
+          onPressed: _fill,
+          icon: const Icon(LucideIcons.wandSparkles, size: 16),
+          label: const Text('Auto-fill'),
+          style: TextButton.styleFrom(
+            foregroundColor: accentColor(context),
+            minimumSize: const Size(48, 48),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+        ),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _picker(),
+          const SizedBox(height: AppSpacing.lg),
+          StateSwitcher(animateSize: true, child: _editor()),
+          const SizedBox(height: AppSpacing.lg),
+          SettingGroup(
             children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Program ${widget.block.name}',
-                        style: text.titleLarge,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Each new week starts from the last one with these '
-                        'changes. Load is against the block\'s first week; '
-                        'logged sets are never changed.',
-                        style: text.bodySmall,
-                      ),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                          onPressed: _fill,
-                          icon: const Icon(LucideIcons.wandSparkles, size: 16),
-                          label: const Text('Build, then deload the last week'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: accentColor(context),
-                            minimumSize: const Size(48, 48),
-                          ),
-                        ),
-                      ),
-                      for (var i = 0; i < _weeks.length; i++) _week(i),
-                    ],
-                  ),
-                ),
-              ),
-              // Pinned under the weeks, so saving stays in reach with the
-              // keyboard open for a focus.
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(color: hairlineColor(context)),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: _allPlans,
-                        onChanged: (value) => setState(() => _allPlans = value),
-                        title: const Text('Use for every plan in this split'),
-                        subtitle: Text(
-                          _allPlans
-                              ? 'Each plan still moves through the weeks on '
-                                    'its own.'
-                              : 'Only ${widget.planName}.',
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                        child: AppButton.primary(
-                          label: 'Save program',
-                          onPressed: () => Navigator.pop(context, (
-                            program: BlockProgram(
-                              weeks: _weeks,
-                              startLoadPercent: widget.initial.startLoadPercent,
-                              repeatOf: widget.initial.repeatOf,
-                            ),
-                            allPlans: _allPlans,
-                          )),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              SettingSwitch(
+                label: 'All plans in this split',
+                value: _allPlans,
+                onChanged: (value) => setState(() => _allPlans = value),
               ),
             ],
+          ),
+        ],
+      ),
+      actions: SheetActions(
+        secondary: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        primary: ElevatedButton(
+          onPressed:
+              () => Navigator.pop(context, (
+                program: BlockProgram(
+                  weeks: _weeks,
+                  startLoadPercent: widget.initial.startLoadPercent,
+                  repeatOf: widget.initial.repeatOf,
+                ),
+                allPlans: _allPlans,
+              )),
+          child: const Text('Save'),
+        ),
+      ),
+    );
+  }
+}
+
+/// One week in the picker: a bar as tall as the week's load sits among the
+/// block's, with its number beneath.
+class _WeekTile extends StatelessWidget {
+  static const double minWidth = 44;
+  static const double _minBar = 12;
+  static const double _maxBar = 44;
+
+  final GlobalKey anchor;
+  final int number;
+  final WeekProgram week;
+
+  /// 0 for the block's lightest week, 1 for its heaviest.
+  final double share;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _WeekTile({
+    super.key,
+    required this.anchor,
+    required this.number,
+    required this.week,
+    required this.share,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bar =
+        selected
+            ? accentFillColor(context)
+            : week.isDeload
+            ? accentDimColor(context)
+            : accentMutedColor(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: _label(),
+      child: ExcludeSemantics(
+        child: InkWell(
+          key: anchor,
+          onTap: onTap,
+          borderRadius: AppRadius.control,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: _maxBar,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: AnimatedContainer(
+                      duration: AppMotion.of(context, AppMotion.standard),
+                      curve: AppMotion.curve,
+                      width: 24,
+                      height: _minBar + (_maxBar - _minBar) * share,
+                      decoration: BoxDecoration(
+                        color: bar,
+                        borderRadius: AppRadius.micro,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '$number',
+                  style: AppTypography.figures(
+                    fontSize: AppFontSize.labelLarge,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color:
+                        selected
+                            ? accentColor(context)
+                            : textSecondaryColor(context),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  /// `Week 3, Build, +5% load, RPE 9`.
+  String _label() {
+    final focus = week.focus?.trim() ?? '';
+    final sets = week.sets;
+    return [
+      'Week $number',
+      if (focus.isNotEmpty) focus,
+      if (week.loadPercent != 0) '${_signedPercent(week.loadPercent)} load',
+      if (sets != null) '$sets ${sets == 1 ? 'set' : 'sets'}',
+      if (week.rpe case final rpe?) 'RPE $rpe',
+    ].join(', ');
   }
 }
 
@@ -448,80 +442,142 @@ Future<RepeatChoice?> showRepeatBlockDialog(
   BuildContext context, {
   required TrainingBlock block,
   required int weekCount,
-}) {
-  var name = '${block.name} 2';
-  var load = 2.5;
-  return showAppDialog<RepeatChoice>(
-    context: context,
-    builder: (dialog) => StatefulBuilder(
-      builder: (dialog, setState) => AlertDialog(
-        title: Text('Repeat ${block.name}?'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'A new $weekCount-week block with the same program. '
-                'Logged workouts stay where they are.',
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                initialValue: name,
-                onChanged: (value) => setState(() => name = value),
-                maxLength: 40,
-                decoration: const InputDecoration(labelText: 'Name'),
-              ),
-              Row(
+}) => showFormSheet<RepeatChoice>(
+  context,
+  (_) => _RepeatSheet(block: block, weekCount: weekCount),
+);
+
+class _RepeatSheet extends StatefulWidget {
+  final TrainingBlock block;
+  final int weekCount;
+
+  const _RepeatSheet({required this.block, required this.weekCount});
+
+  @override
+  State<_RepeatSheet> createState() => _RepeatSheetState();
+}
+
+class _RepeatSheetState extends State<_RepeatSheet> {
+  late final TextEditingController _name = TextEditingController(
+    text: '${widget.block.name} 2',
+  );
+  double _load = 2.5;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool get _valid {
+    final name = _name.text.trim();
+    return name.isNotEmpty && name.length <= 40;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final stepStyle = stepperKeyStyle(context);
+    final weeks = widget.weekCount;
+    return SheetFrame(
+      header: SheetHeader(
+        title: 'Repeat ${widget.block.name}',
+        description: '$weeks ${weeks == 1 ? 'week' : 'weeks'}, same program.',
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            controller: _name,
+            onChanged: (_) => setState(() {}),
+            maxLength: 40,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Block name',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: controlFillColor(context),
+              borderRadius: AppRadius.card,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Row(
                 children: [
-                  const Expanded(child: Text('Starting load')),
                   IconButton(
                     tooltip: 'Lighter start',
-                    onPressed: load <= -20
-                        ? null
-                        : () => setState(() => load -= 2.5),
-                    icon: const Icon(LucideIcons.minus),
+                    style: stepStyle,
+                    onPressed:
+                        _load <= -20
+                            ? null
+                            : () => setState(() => _load -= 2.5),
+                    icon: const Icon(LucideIcons.minus, size: 20),
                   ),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      '${load >= 0 ? '+' : '−'}${formatAnalyticsNumber(load.abs(), decimals: 1)}%',
-                      style: Theme.of(dialog).textTheme.titleMedium,
+                  Expanded(
+                    child: Semantics(
+                      liveRegion: true,
+                      label: 'Starting load ${_percent()}',
+                      child: ExcludeSemantics(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Starting load',
+                              style: textTheme.labelMedium?.copyWith(
+                                color: textSecondaryColor(context),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              _percent(),
+                              maxLines: 1,
+                              style: AppTypography.headlineFigures(
+                                fontSize: AppFontSize.displayLarge,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.5,
+                                color: textPrimaryColor(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   IconButton(
                     tooltip: 'Heavier start',
-                    onPressed: load >= 20
-                        ? null
-                        : () => setState(() => load += 2.5),
-                    icon: const Icon(LucideIcons.plus),
+                    style: stepStyle,
+                    onPressed:
+                        _load >= 20 ? null : () => setState(() => _load += 2.5),
+                    icon: const Icon(LucideIcons.plus, size: 20),
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: accentFillColor(dialog),
-              foregroundColor: onAccentColor(dialog),
             ),
-            onPressed: name.trim().isEmpty || name.trim().length > 40
-                ? null
-                : () => Navigator.pop(dialog, (
-                    name: name.trim(),
-                    loadPercent: load,
-                  )),
-            child: const Text('Repeat block'),
           ),
         ],
       ),
-    ),
-  );
-}
+      actions: SheetActions(
+        secondary: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        primary: ElevatedButton(
+          onPressed:
+              _valid
+                  ? () => Navigator.pop(context, (
+                    name: _name.text.trim(),
+                    loadPercent: _load,
+                  ))
+                  : null,
+          child: const Text('Repeat'),
+        ),
+      ),
+    );
+  }
 
+  String _percent() =>
+      '${_load >= 0 ? '+' : '−'}${formatAnalyticsNumber(_load.abs(), decimals: 1)}%';
+}

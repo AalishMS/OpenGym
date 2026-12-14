@@ -222,7 +222,7 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('finish-workout')));
           await tester.pumpAndSettle();
           expect(find.text('Log workout?'), findsOneWidget);
-          expect(find.text('Duration 01:30 · 2 sets.'), findsOneWidget);
+          expect(find.text('01:30 · 2 sets'), findsOneWidget);
           expect(find.textContaining('marked done'), findsNothing);
           expect(
             find.byKey(const ValueKey('finish-performed-only')),
@@ -265,8 +265,7 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(
           find.text(
-            '1 of 3 sets are marked done. Sets you leave out stay planned '
-            'for next time.',
+            '1 of 3 sets marked done. The rest stay planned.',
           ),
           findsOneWidget,
         );

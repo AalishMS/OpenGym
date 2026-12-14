@@ -324,14 +324,39 @@ class WorkoutDialogs {
                   ),
                   Divider(height: 1, thickness: 1, color: borderColor(sheet)),
                   if (onRepeat != null)
-                    ListTile(
-                      leading: Icon(LucideIcons.repeat, color: accentColor(sheet)),
-                      title: const Text('Repeat week'),
-                      subtitle: const Text('Keep the original log and your current progress.'),
+                    InkWell(
                       onTap: () {
                         Navigator.pop(sheet);
                         onRepeat();
                       },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                LucideIcons.repeat,
+                                size: 16,
+                                color: textSecondaryColor(sheet),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Text(
+                                  'Repeat week',
+                                  style: Theme.of(sheet).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: textPrimaryColor(sheet),
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   InkWell(
                     onTap: () {

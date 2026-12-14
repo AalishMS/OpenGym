@@ -22,15 +22,11 @@ enum ProgressionModel {
       .firstWhere((m) => m.key == key, orElse: () => ProgressionModel.manual);
 
   String get description => switch (this) {
-    ProgressionModel.manual =>
-      'Repeat the last workout. You change the values.',
-    ProgressionModel.doubleProgression =>
-      'Add reps across the range, then add load and start again at the bottom.',
-    ProgressionModel.linear => 'Add load each time every set reaches its reps.',
-    ProgressionModel.totalReps =>
-      'Add load once the sets add up to the target total.',
-    ProgressionModel.topSet =>
-      'Progress one heavy top set; back-off sets follow it.',
+    ProgressionModel.manual => 'Repeat last time',
+    ProgressionModel.doubleProgression => 'Reps first, then load',
+    ProgressionModel.linear => 'More load when every set hits',
+    ProgressionModel.totalReps => 'More load at a rep total',
+    ProgressionModel.topSet => 'Progress one heavy set',
   };
 }
 
