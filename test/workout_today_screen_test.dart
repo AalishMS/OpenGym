@@ -97,6 +97,27 @@ void main() {
         return HiveService.progressForPlan('s', 'p')!.activeWeekId;
       }))!;
 
+  Future<void> putDraft(
+    WidgetTester tester,
+    String week,
+    List<Exercise> exercises,
+  ) => tester.runAsync(
+    () => HiveService.putSessionRaw(
+      WorkoutSession(
+        id: 'draft',
+        splitId: 's',
+        planId: 'p',
+        planName: 'Push',
+        trainingWeekId: week,
+        date: now,
+        isCompleted: false,
+        startedAt: now,
+        durationSeconds: 60,
+        exercises: exercises,
+      ),
+    ),
+  );
+
   Future<void> openMenu(WidgetTester tester, String name) async {
     await tester.tap(find.byTooltip('Exercise actions for $name'));
     await tester.pumpAndSettle();
@@ -132,6 +153,38 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Squat'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  screenTest('undoing a swap can be undone', (tester) async {
+    final week = await activeWeek(tester);
+    await putDraft(tester, week, [
+      Exercise(
+        name: 'Leg Press',
+        sets: [done(120, 10), pending(120, 10)],
+        adjustments: {
+          TodayAdjustments.swappedFrom: WorkoutToday.snapshot(
+            Exercise(name: 'Squat', sets: [pending(80, 5)]),
+          ),
+        },
+      ),
+    ]);
+    await open(tester);
+    expect(find.text('Swapped in for Squat today'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Undo'));
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Leg Press'), findsNothing);
+    expect(find.text('Squat is back'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await pumpWithStorage(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Leg Press'), findsOneWidget);
+    final saved = HiveService.getSessionById('draft')!.exercises.single;
+    expect(saved.name, 'Leg Press');
+    expect(saved.sets.first.done, isTrue);
     expect(tester.takeException(), isNull);
   });
 

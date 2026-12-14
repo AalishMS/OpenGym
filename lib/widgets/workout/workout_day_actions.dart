@@ -154,7 +154,11 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
       _undoable('$name moved to the end for later', before);
     },
     onSwapToday: _swapToday,
-    onUndoSwap: (index) => workout.undoSwap(index),
+    onUndoSwap: (index) {
+      // Sets done on the stand-in go with it, so this can be undone too.
+      final before = workout.undoSwap(index);
+      _undoable('${_name(index)} is back', before);
+    },
     onUnlink: (index, unlinked) {
       final before = workout.unlinkToday(index, unlinked);
       if (unlinked) _undoable('Superset broken for today', before);
