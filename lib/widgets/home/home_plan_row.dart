@@ -11,11 +11,11 @@ import '../phrase_line.dart';
 import '../raised_card.dart';
 import 'plan_marker.dart';
 
-/// Where a plan stands this week, shown at the head of its details line.
+/// Where a plan stands this week, shown beside its name and counts.
 enum HomePlanStatus {
   none,
 
-  /// Trained since Monday.
+  /// Trained since the start of this week.
   done,
 
   /// The next workout in the rotation.
@@ -27,10 +27,10 @@ enum HomePlanStatus {
 
 /// A plan on Home: a quiet row on the page, one of a ruled list.
 ///
-/// Every plan is the same flat row. The plan that is next (or in progress)
-/// says so at the head of its details line rather than lifting into a second
-/// card under the Up next card, so the first screen has one raised launcher.
-/// A tap opens the plan's workout, which the play glyph promises.
+/// The whole row opens the workout. Only the trailing menu is a separate
+/// action, leaving the play icon for the launcher. A check marks a plan
+/// trained this week and *In progress* a live workout; the next plan's row
+/// says nothing extra, since the launcher above names it.
 class HomePlanRow extends StatelessWidget {
   final WorkoutPlan plan;
   final int workoutNumber;
@@ -58,7 +58,6 @@ class HomePlanRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final name = titleCase(plan.name);
     final secondary = textSecondaryColor(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
     final detailStyle = textTheme.bodySmall?.copyWith(color: secondary);
     final exercises = plan.exercises.length;
     final sets = plan.exercises.fold<int>(
@@ -81,7 +80,7 @@ class HomePlanRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: _bleed,
-              vertical: AppSpacing.md,
+              vertical: AppSpacing.xs,
             ),
             child: Row(
               children: [
@@ -89,43 +88,46 @@ class HomePlanRow extends StatelessWidget {
                   plan: plan,
                   number: workoutNumber,
                   count: workoutCount,
+                  inline: true,
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  // Keep the counts aligned across plans. When space is
+                  // tight, the status moves below them instead of squeezing
+                  // the plan name or breaking a count from its unit.
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
                     children: [
-                      Text(
-                        name,
-                        style: textTheme.titleMedium?.copyWith(
-                          color: textPrimaryColor(context),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      PhraseLine(
-                        style: detailStyle,
-                        phrases: [
-                          if (status != HomePlanStatus.none)
-                            _StatusTag(status: status, style: detailStyle),
-                          Text(
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: textTheme.titleMedium),
+                          const SizedBox(height: AppSpacing.xxs),
+                          PhraseLine.text([
                             countOf(exercises, 'exercise'),
-                            style: detailStyle,
-                          ),
-                          Text(countOf(sets, 'set'), style: detailStyle),
+                            countOf(sets, 'set'),
+                          ], style: detailStyle),
                         ],
                       ),
+                      if (status == HomePlanStatus.done)
+                        Icon(
+                          LucideIcons.check,
+                          size: 16,
+                          color: secondary,
+                          semanticLabel: 'Done this week',
+                        )
+                      // The Up next card above already names the next plan,
+                      // so its row doesn't repeat it.
+                      else if (status == HomePlanStatus.inProgress)
+                        Text('In progress', style: textTheme.labelMedium),
                     ],
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                // The row is the button; the glyph only says what it does. Past
-                // 150% text it gives its width to the name and details, which
-                // on a narrow phone would otherwise part a count from its unit.
-                if (!largeText)
-                  ExcludeSemantics(
-                    child: Icon(LucideIcons.play, size: 16, color: secondary),
-                  ),
                 AppIconButton(
                   label: 'Actions for $name',
                   icon: LucideIcons.ellipsis,
@@ -163,46 +165,5 @@ class _GutterBleed extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-/// `Next`, `In progress` in accent ink, or a success check and `Done`.
-class _StatusTag extends StatelessWidget {
-  final HomePlanStatus status;
-  final TextStyle? style;
-
-  const _StatusTag({required this.status, required this.style});
-
-  @override
-  Widget build(BuildContext context) {
-    final strong = style?.copyWith(fontWeight: FontWeight.w700);
-    switch (status) {
-      case HomePlanStatus.next:
-        return Text(
-          'Next',
-          style: strong?.copyWith(color: accentColor(context)),
-        );
-      case HomePlanStatus.inProgress:
-        return Text(
-          'In progress',
-          style: strong?.copyWith(color: accentColor(context)),
-        );
-      case HomePlanStatus.done:
-        final color = successColor(context);
-        return Semantics(
-          label: 'Done this week',
-          excludeSemantics: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.check, size: 12, color: color),
-              const SizedBox(width: AppSpacing.xxs),
-              Text('Done', style: strong?.copyWith(color: color)),
-            ],
-          ),
-        );
-      case HomePlanStatus.none:
-        return const SizedBox.shrink();
-    }
   }
 }

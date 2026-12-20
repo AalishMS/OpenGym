@@ -163,9 +163,7 @@ void main() {
     }
   });
 
-  testWidgets('today stays legible beside a trained bar for every accent', (
-    tester,
-  ) async {
+  testWidgets('a trained today stays legible for every accent', (tester) async {
     final today = DateTime(2026, 10, 1);
     for (final brightness in Brightness.values) {
       for (final accent in SettingsProvider.accents) {
@@ -201,21 +199,20 @@ void main() {
           atLeast: 3,
           what: '${accent.name} ${brightness.name} today dot on page',
         );
-        final bar = tester.widget<Container>(
+        // A trained day is its letter on the accent's muted wash.
+        final circle = tester.widget<Container>(
           find.descendant(of: day, matching: find.byType(Container)),
         );
-        expect(
-          (bar.decoration! as BoxDecoration).color,
-          accentFillColor(context),
-        );
+        final wash = (circle.decoration! as BoxDecoration).color!;
+        expect(wash, accentMutedColor(context));
         final label = tester.widget<Text>(
           find.descendant(of: day, matching: find.byType(Text)),
         );
         _expectContrast(
           label.style!.color!,
-          page,
+          wash,
           atLeast: 4.5,
-          what: '${accent.name} ${brightness.name} today letter on page',
+          what: '${accent.name} ${brightness.name} today letter on its wash',
         );
         expect(
           tester

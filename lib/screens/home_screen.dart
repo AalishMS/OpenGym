@@ -230,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+            vertical: AppSpacing.sm,
           ),
           child: LayoutBuilder(
             // The title reads as a path; only the split name yields to the
@@ -482,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     UpNextCard(
                       plan: plans[upNext],
                       day: upNext + 1,
-                      rotation: plans,
+                      workoutCount: plans.length,
                       inProgress: inProgress,
                       onStart:
                           inProgress

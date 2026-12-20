@@ -41,14 +41,6 @@ import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
-/// The launcher's own plan mark: which workout it offers, and out of how many.
-PlanMarker upNextMarker(WidgetTester tester) => tester.widget<PlanMarker>(
-  find.descendant(
-    of: find.byType(UpNextCard),
-    matching: find.byType(PlanMarker),
-  ),
-);
-
 void main() {
   final hiveHarness = HiveTestHarness();
 
@@ -81,6 +73,8 @@ void main() {
     SettingsProvider? settings,
   }) {
     return MultiProvider(
+      // Recreate the fixture providers when pumping a different session list.
+      key: UniqueKey(),
       providers: [
         if (settings != null)
           ChangeNotifierProvider<SettingsProvider>.value(value: settings),
@@ -92,7 +86,6 @@ void main() {
         ),
       ],
       child: MaterialApp(
-        key: UniqueKey(),
         theme: buildTheme(const Color(0xFF00A8FF), brightness),
         navigatorObservers: observers,
         home: Align(
@@ -437,18 +430,16 @@ void main() {
 
     final context = tester.element(find.byType(HomeScreen));
     final color = planColorOf(plan.planColor, context);
-    final marker = find
-        .descendant(
-          of: find.byType(HomePlanRow),
-          matching: find.byType(PlanMarker),
-        )
-        .first;
-    final container = tester.widget<Container>(
-      find.descendant(of: marker, matching: find.byType(Container)),
-    );
+    final marker =
+        find
+            .descendant(
+              of: find.byType(HomePlanRow),
+              matching: find.byType(PlanMarker),
+            )
+            .first;
     expect(
-      (container.decoration! as BoxDecoration).color,
-      controlFillColor(context),
+      find.descendant(of: marker, matching: find.byType(PlanNumberTile)),
+      findsNothing,
     );
     final number = tester.widget<Text>(
       find.descendant(of: marker, matching: find.byType(Text)),
@@ -467,36 +458,25 @@ void main() {
     final homeMarker = find.byType(PlanMarker);
     expect(homeMarker, findsOneWidget);
     // The plan colour is in the number, on the control fill.
-    void expectDarkMarker(Finder marker, {String? reason}) {
-      final container = tester.widget<Container>(
-        find.descendant(of: marker, matching: find.byType(Container)),
-      );
-      expect(
-        (container.decoration! as BoxDecoration).color,
-        controlFillColor(homeContext),
-        reason: reason,
-      );
-      final number = tester.widget<Text>(
-        find.descendant(of: marker, matching: find.byType(Text)),
-      );
-      expect(number.style?.color, expectedHomeColor, reason: reason);
-    }
+    final tile = tester.widget<PlanNumberTile>(find.byType(PlanNumberTile));
+    expect(tile.color, expectedHomeColor);
+    final container = tester.widget<Container>(
+      find.descendant(of: homeMarker, matching: find.byType(Container)),
+    );
+    expect(
+      (container.decoration! as BoxDecoration).color,
+      controlFillColor(homeContext),
+    );
 
-    expectDarkMarker(homeMarker);
-
-    // Manage arranges plans; the workout opens from the ordinary row.
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    // The launcher and the row below it draw the same mark.
-    for (final host in [UpNextCard, HomePlanRow]) {
-      expectDarkMarker(
-        find.descendant(
-          of: find.byType(host),
-          matching: find.byType(PlanMarker),
-        ),
-        reason: '$host',
-      );
-    }
+    // The row keeps the colour without a tile. The launcher is neutral.
+    expect(find.byType(PlanNumberTile), findsNothing);
+    expect(find.byType(PlanMarker), findsOneWidget);
+    final number = tester.widget<Text>(
+      find.descendant(of: find.byType(PlanMarker), matching: find.byType(Text)),
+    );
+    expect(number.style?.color, expectedHomeColor);
     await tester.ensureVisible(find.text('Push Day').last);
     await tester.tap(find.text('Push Day').last);
     await tester.pumpAndSettle();
@@ -691,8 +671,9 @@ void main() {
       ];
       await tester.runAsync(() async {
         for (final session in sessions) {
-          await Hive.box<WorkoutSession>(HiveService.sessionsBox)
-              .put(session.id, session);
+          await Hive.box<WorkoutSession>(
+            HiveService.sessionsBox,
+          ).put(session.id, session);
         }
       });
 
@@ -768,8 +749,9 @@ void main() {
     ];
     await tester.runAsync(() async {
       for (final session in sessions) {
-        await Hive.box<WorkoutSession>(HiveService.sessionsBox)
-            .put(session.id, session);
+        await Hive.box<WorkoutSession>(
+          HiveService.sessionsBox,
+        ).put(session.id, session);
       }
     });
 
@@ -945,18 +927,14 @@ void main() {
       sessions: [data.session.copyWith(date: DateTime.now())],
     );
     expect(find.text('Next up'), findsOneWidget);
-    // One plan has no rotation: a lone full-width segment would read as a
-    // finished progress bar. The status still meets the marker's top edge.
-    expect(find.byKey(const ValueKey('rotation-segment-0')), findsNothing);
-    final launcher = find.byType(UpNextCard);
-    final marker = tester.getRect(
-      find.descendant(of: launcher, matching: find.byType(PlanMarker)),
+    expect(find.text('Workout 1 of 1'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(UpNextCard),
+        matching: find.byType(PlanMarker),
+      ),
+      findsNothing,
     );
-    final status = tester.getRect(
-      find.descendant(of: launcher, matching: find.text('Next up')),
-    );
-    expect(status.top, moreOrLessEquals(marker.top, epsilon: 4));
-    expect(status.left, greaterThan(marker.right));
     expect(find.text('Start workout'), findsOneWidget);
     expect(find.text('This week'), findsOneWidget);
     expect(find.text('1 workout · 0 sets'), findsOneWidget);
@@ -989,12 +967,12 @@ void main() {
     );
     await pumpHome(tester, plans: plans, sessions: [draft]);
 
-    expect(upNextMarker(tester).number, 1);
+    expect(find.text('Workout 1 of 3'), findsOneWidget);
     expect(find.text('0 workouts'), findsOneWidget);
     expect(find.byIcon(LucideIcons.check), findsNothing);
   });
 
-  testWidgets('an empty week leaves room for four of five plans on a phone', (
+  testWidgets('four plans fit on a phone before and after logging a workout', (
     tester,
   ) async {
     // A 412x915dp phone less what the emulator measures outside Home: a 24dp
@@ -1021,7 +999,7 @@ void main() {
         findsOneWidget,
       );
       // The week keeps its frame, and today its mark, before anything is
-      // logged; the bars' slot stays closed to the baseline until then.
+      // logged, in a strip one line high whether or not a day is trained.
       expect(find.byKey(const ValueKey('training-day-0')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('training-day-today-dot')),
@@ -1036,6 +1014,26 @@ void main() {
         lessThanOrEqualTo(size.height),
         reason: '$brightness',
       );
+
+      await pumpHome(
+        tester,
+        size: size,
+        brightness: brightness,
+        plans: plans,
+        sessions: [
+          WorkoutSession(
+            id: 'completed-first-plan',
+            planId: plans.first.id,
+            planName: plans.first.name,
+            date: DateTime.now(),
+            exercises: const [],
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 workout · 0 sets'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.check), findsOneWidget);
+      expect(tester.getRect(fourth).bottom, lessThanOrEqualTo(size.height));
     }
   });
 
@@ -1047,8 +1045,7 @@ void main() {
     await pumpHome(tester, plans: plans, sessions: [pullSession(yesterday)]);
 
     expect(find.text('Next up'), findsOneWidget);
-    expect(upNextMarker(tester).number, 3);
-    expect(upNextMarker(tester).count, 3);
+    expect(find.text('Workout 3 of 3'), findsOneWidget);
 
     // Under the name the card says what the workout trains; the counts
     // stay on the plan's row.
@@ -1060,33 +1057,24 @@ void main() {
     expect(inCard('exercises'), findsNothing);
     expect(inCard('sets'), findsNothing);
 
-    // The bar draws every plan in its own colour; the one on offer only
-    // stands taller.
-    final card = tester.element(find.byType(UpNextCard));
-    for (var index = 0; index < plans.length; index++) {
-      final segment = find.byKey(ValueKey('rotation-segment-$index'));
-      expect(
-        (tester.widget<Container>(segment).decoration! as BoxDecoration).color,
-        planColorOf(plans[index].planColor, card),
-        reason: 'segment $index',
-      );
-      expect(
-        tester.getSize(segment).height,
-        index == 2 ? 6 : 2,
-        reason: 'segment $index',
-      );
-    }
-    // Status, bar and marker lock together: one top edge, one bottom edge.
-    final marker = tester.getRect(
-      find.descendant(
-        of: find.byType(UpNextCard),
-        matching: find.byType(PlanMarker),
-      ),
-    );
-    expect(tester.getRect(find.text('Next up')).top, closeTo(marker.top, 0.01));
+    final name = inCard('Leg Day');
+    final status = inCard('Next up');
+    final position = inCard('Workout 3 of 3');
     expect(
-      tester.getRect(find.byKey(const ValueKey('rotation-segment-2'))).bottom,
-      closeTo(marker.bottom, 0.01),
+      tester.getTopLeft(name).dx,
+      closeTo(tester.getTopLeft(status).dx, .01),
+    );
+    expect(
+      tester.getCenter(position).dy,
+      closeTo(tester.getCenter(status).dy, .01),
+    );
+    expect(
+      tester.widget<Text>(name).style!.fontSize,
+      greaterThan(tester.widget<Text>(status).style!.fontSize!),
+    );
+    expect(
+      tester.widget<Text>(position).style!.color,
+      textSecondaryColor(tester.element(position)),
     );
 
     // A screen reader and a keyboard meet the action once, on Start: the
@@ -1170,16 +1158,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.scrollUntilVisible(
-        find.text('Next'),
-        150,
-        scrollable: find.byWidgetPredicate(
-          (widget) =>
-              widget is Scrollable &&
-              widget.axisDirection == AxisDirection.down,
-        ),
-      );
-      expect(find.text('Next'), findsOneWidget);
+      // The Up next card names the next plan; its row doesn't repeat it.
+      expect(find.text('Next up'), findsOneWidget);
+      expect(find.text('Next'), findsNothing);
     },
   );
 
@@ -1234,7 +1215,7 @@ void main() {
             of: find.text('Pull Day'),
             matching: find.byType(HomePlanRow),
           ),
-          matching: find.text('Done'),
+          matching: find.byIcon(LucideIcons.check),
         ),
         done,
         reason: '$firstDay',
@@ -1558,7 +1539,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the play glyph gives way to the details at large text', (
+  testWidgets('only the launcher shows play at either text size', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -1569,7 +1550,8 @@ void main() {
       matching: find.byIcon(LucideIcons.play),
     );
     await pumpHome(tester, size: const Size(390, 1400), plans: rotationPlans());
-    expect(glyph(), findsNWidgets(3));
+    expect(glyph(), findsNothing);
+    expect(find.byIcon(LucideIcons.play), findsOneWidget);
     await pumpHome(
       tester,
       size: const Size(390, 1400),
@@ -1665,9 +1647,7 @@ void main() {
     });
   }
 
-  testWidgets('hovering a plan row keeps its marker tile visible', (
-    tester,
-  ) async {
+  testWidgets('hovering a plan row preserves its plan number', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1000, 1400);
     addTearDown(tester.view.reset);
@@ -1685,14 +1665,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final context = tester.element(row);
-      // No ink under the content: that tint came out the colour of the
-      // marker's fill, and the tile vanished into the hovered row.
+      // Hover tints the row once, above the content.
       final ink = tester.widget<InkWell>(
         find.descendant(of: row, matching: find.byType(InkWell)).first,
       );
       expect(ink.hoverColor, Colors.transparent);
-      // The tint is laid over the content instead, so the tile darkens with
-      // the row and keeps its step from it.
       final veil = tester.widget<DecoratedBox>(
         find.descendant(
           of: row,
@@ -1704,15 +1681,16 @@ void main() {
         (veil.decoration as BoxDecoration).color,
         Theme.of(context).hoverColor,
       );
-      final tile = tester.widget<Container>(
-        find.descendant(
-          of: find.descendant(of: row, matching: find.byType(PlanMarker)),
-          matching: find.byType(Container),
-        ),
+      final marker = find.descendant(
+        of: row,
+        matching: find.byType(PlanMarker),
+      );
+      final number = tester.widget<Text>(
+        find.descendant(of: marker, matching: find.text('2')),
       );
       expect(
-        (tile.decoration! as BoxDecoration).color,
-        controlFillColor(context),
+        number.style?.color,
+        planColorOf(tester.widget<HomePlanRow>(row).plan.planColor, context),
       );
 
       await mouse.moveTo(const Offset(1, 1));

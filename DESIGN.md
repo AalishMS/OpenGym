@@ -24,8 +24,10 @@ recognizable details rather than a theme that users need to understand. The
 - A new user should understand the main actions without learning a visual motif.
 - Training information leads. Colour is spent where it means something: each
   plan has a colour, and that colour dresses the plan's workout and its
-  summary, so a training day looks like itself. Home stays quiet: there a
-  plan's colour is its marker and its segment of the rotation bar.
+  summary, so a training day looks like itself. On Home, only the number
+  beside each plan takes its colour. Home
+  leads with the next workout and one loud control, *Start workout*;
+  everything below it is a glance, not a report.
 - The app answers the hand. A button gives under the finger, a step key moves
   the number, and a finished workout lands. Using it should feel good, not
   only correct.
@@ -2106,57 +2108,43 @@ signature:
   counts through `countOf`, and each row reads to a screen reader as its
   visible words with commas for the dots.
 - Home's weekly strip gives each day a full 48dp target without gaps, so all
-  seven fit a 390dp phone; each bar is a 16dp capsule centred in its target,
-  so the strip reads as a chart rather than a row of tiles. A bar first
-  appears at its height and grows or shrinks over `long` only when its day
+  seven fit a 390dp phone. It answers "did I train", not "how much": each day
+  is its letter in a 32dp circle, washed in `accentMuted` with
+  `accentOnMuted` ink once the day holds a finished workout. A bar chart of
+  sets per day once stood taller than the plans and coloured a third of the
+  first screen; the counts are a tap away on Stats, and the heading keeps
+  the week's totals. A day's wash crosses in over `standard` only when it
   changes while Home is in view: a workout finished on the workout page, or
-  another split's week, is simply there. Today is marked by its bold letter and a small accent
-  dot under it, the same dot the workout uses for the week being trained now.
-  The seven days are always drawn. An empty week is only the letters and
-  today's dot, with the bars' slot closed so four of five plans still fit a
-  phone; it opens as the first day is trained.
-- Home's launcher is the one raised card on the page. A tap anywhere on it
-  does what *Start workout* (or *Resume workout*) does, but only for a
-  pointer: the button stays its single target for a screen reader or a
-  keyboard, so the action is met once. It opens with the plan's own marker
-  (`PlanMarker`, the mark its row in the list below carries) beside *Next
-  up* (or *In progress*) and the rotation bar, the status on the marker's
-  top edge and the bar on its bottom, so the three read as one mark. The bar draws one segment per plan in that plan's
-  colour, and the plan on offer stands taller (6dp against 2dp, thin enough
-  that five colours stay quieter than the name); height is its only
-  emphasis, so it holds when plans share a colour or have none. The bar
-  shows place in the rotation, not what was trained this week: the list's
-  *Done* marks say that. A split of one plan has no rotation and draws no
-  bar: a lone full-width segment read as a finished progress bar. The status
-  keeps the marker's top edge. The marker speaks “Workout N of M”, so the place
-  is not also written out. The plan's name has the card's full width
-  beneath, over the muscle groups it trains, in the picker's order (a plan
-  of only custom exercises has no such line). Exercise and set counts are
-  not repeated here: each plan's row in the list carries its own. Counts
-  anywhere are dot-separated phrases (`PhraseLine`) that wrap only between
-  phrases, so a count never parts from its unit. Each phrase is measured
-  against the whole line before its dot; the dot follows only when both
-  fit, so it never squeezes a phrase into breaking mid-word. The weekly summary keeps its
-  “This week” label (set like *Your plans*) and Stats navigation affordance
-  even before the first workout is logged.
-- Plans on Home are flat rows on the page, ruled by hairlines; none rises
-  into a second card. Each leads with its marker (`PlanMarker`): the plan's
-  own resolved colour holding its number in `figures`, the same mark Manage's
-  cards and the colour picker show, so the colour picked is the colour seen.
-  The colour is in the number, on the control fill, in both modes: a row of
-  solid tiles was the loudest thing on the page and outweighed the names
-  beside them.
-  The details line starts with where the plan stands: *Next* in accent ink,
-  *In progress* while its workout is under way (the launcher then offers to
-  resume that plan, and no other row claims to be next), or a success check
-  and *Done* for a plan trained since the week began (Monday unless Settings
-  says otherwise), so the list reads as the week's
-  to-do list. A play glyph before *…* says what a tap on the row does: it
-  opens that plan's workout, or for the row *In progress*, the live session
-  itself, as *Resume workout* does, even when that session sits in an
-  earlier week than the plan would open now. Past 150% text the glyph gives
-  its width to the name and details. Screen readers hear the marker as “Workout N of
-  M” and the plan's name once.
+  another split's week, is simply there. Today is marked by its bold letter
+  and a small accent dot under it, the same dot the workout uses for the
+  week being trained now. The seven days are always drawn, one line high,
+  so the plans stay on the first screen.
+- Home's launcher is the one raised card on the page. The workout name is
+  the largest type, with *Next up* or *In progress* above it. In a split
+  with several plans, *Workout N of M* gives the position in the rotation
+  alongside the status. Both labels use secondary ink and wrap independently.
+  The card once also carried the plan's marker and a rotation bar of every
+  plan's colour; all three said "this is next" in a different way, and
+  together they outweighed the name. The line below the name lists muscle
+  groups in the picker's order and disappears for a plan of only custom
+  exercises. *Start workout* or *Resume workout* carries the only play icon.
+  A pointer can tap anywhere on the card. A keyboard or screen reader
+  encounters the action once, on the button. The weekly summary keeps its
+  “This week” label and Stats navigation affordance even before the first
+  workout is logged.
+- Plans on Home are flat rows separated by hairlines. The leading number
+  (`PlanMarker`) uses the plan's colour directly on the page. Manage keeps
+  its numbered tiles. Screen readers hear “Workout N of M” and the plan's
+  name once. Exercise and set counts line up under the names. Each count
+  stays with its unit, with `PhraseLine` wrapping between counts.
+- A neutral check marks a plan trained since the start of the chosen week;
+  screen readers hear “Done this week”. *In progress* takes precedence over
+  a check. The next plan's row says nothing extra: the launcher above names
+  it. *Done* was once success green on every trained row, a column of green
+  ticks louder than the plan names. The status sits before the actions menu
+  and wraps below the counts when space is tight. Tapping the row opens
+  that workout. The *In progress* row resumes the same live session as the
+  launcher, even if it belongs to an earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
   edge of *Your plans*, the launcher and the rules, and the *…* button's icon
   ends where the *Manage* label does. The press and hover shape keeps its
@@ -2165,10 +2153,8 @@ signature:
   *New plan*'s plus meets the same edge, its inset reaching into the gutter
   the same way. Manage's cards are raised, so it is their edge that meets the
   page's.
-- On a pointer, hover tints a Home plan row over its content, not under it:
-  the theme's hover tint on the page came out the colour of the control
-  fill, and the marker's tile vanished into the hovered row (`RaisedCard`
-  with `raised: false`).
+- A pointer hovering over a plan row tints the whole row once, through
+  `RaisedCard` with `raised: false`.
 - Home's column stops at 680dp. Header, launcher, week and plans share that
   measure, each padded inside the cap, and so one left edge, so a tablet or the desktop rail centres a phone-
   and-a-half column instead of stretching Start the width of the screen. At
@@ -2578,7 +2564,7 @@ handles reduced motion itself.
 - Returning to anything. Coming back to a tab or from a pushed route replays
   no arrival, roll or chart growth, and entering Stats shows its view without
   the sideways swap that changing views inside it uses. The resume strip, and
-  Home's week bars, are simply as they now are if they changed out of view.
+  Home's week days, are simply as they now are if they changed out of view.
 - Charts on first appearance. Bars ease only to new values for the same
   weeks; a line shown for another lift, period or measure crosses to the new
   one rather than morphing through values nobody logged, and its readouts

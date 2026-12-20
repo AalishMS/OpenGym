@@ -169,7 +169,7 @@ import '../services/hive_service.dart';
   accent helpers already return the plan's colour, so screens and dialogs
   under it need no plan-specific code. Wrap the route, never a screen's own
   body. Everywhere else the accent is the app's. Home shows a plan's colour
-  only in its marker and the rotation bar; History keeps the short plan bar
+  only in the number beside each plan; History keeps the short plan bar
   on each row and its PR count in accent ink
 
 ### Figures

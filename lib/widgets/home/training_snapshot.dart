@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -11,15 +9,14 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 
-/// Completed sets by calendar day, with a dot under today's letter.
+/// The days trained this week, with a dot under today's letter.
 ///
 /// The week starts on [firstDayOfWeek], so a training week that runs Sunday
 /// to Friday reads left to right as the user trains it.
 ///
-/// The seven days are always drawn, so the week keeps its frame and today
-/// stays marked before anything is logged. An empty week is just the day
-/// letters; the bars' slot opens once a day has training, so a week not yet
-/// started costs the plans below no more than a line.
+/// The seven days are always drawn, one line high, so the week keeps its
+/// frame and today stays marked before anything is logged, and the plans
+/// below stay on the first screen.
 class TrainingSnapshot extends StatelessWidget {
   final List<WorkoutPlan> plans;
   final List<WorkoutSession> sessions;
@@ -66,7 +63,6 @@ class TrainingSnapshot extends StatelessWidget {
     }
     final workouts = dailyWorkouts.fold<int>(0, (sum, value) => sum + value);
     final sets = dailySets.fold<int>(0, (sum, value) => sum + value);
-    final maxSets = dailySets.reduce(math.max);
     final textTheme = Theme.of(context).textTheme;
     final secondary = textSecondaryColor(context);
     final weekdays = weekdaysFrom(firstDayOfWeek);
@@ -131,11 +127,11 @@ class TrainingSnapshot extends StatelessWidget {
           summaryLink,
           const SizedBox(height: AppSpacing.sm),
           Semantics(
-            label: 'Completed sets by day. Today is marked with a dot.',
+            label: 'Days trained this week. Today is marked with a dot.',
             // Seven contiguous, equal targets always share the card width, so
             // Sunday never scrolls off a phone: 48dp each from a 390dp phone,
-            // about 47dp at 360dp, never under the 24dp minimum. The bars are
-            // inset inside their targets instead of gapped between them.
+            // about 47dp at 360dp, never under the 24dp minimum. The circles
+            // are inset inside their targets instead of gapped between them.
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -169,9 +165,6 @@ class TrainingSnapshot extends StatelessWidget {
                               letter: weekdayLetter(weekdays[index]),
                               trained: dailyWorkouts[index] > 0,
                               today: index == todayIndex,
-                              emptyWeek: workouts == 0,
-                              share:
-                                  maxSets == 0 ? 0 : dailySets[index] / maxSets,
                             ),
                           ),
                         ),
@@ -187,107 +180,86 @@ class TrainingSnapshot extends StatelessWidget {
   }
 }
 
-/// One day: a bar that grows with the day's sets, then its letter. Today
-/// reads apart through its letter and a small accent dot under it, the same
-/// mark the workout uses for the week being trained now.
+/// One day: its letter in a circle, washed in the accent once the day has a
+/// finished workout. Today reads apart through a bold letter and a small
+/// accent dot under it, the same mark the workout uses for the week being
+/// trained now.
 ///
-/// A bar first appears at its height. It grows or shrinks over
-/// [AppMotion.long] only when its day changes while Home can be seen, such
-/// as a workout synced in. A change made while a page covers Home, such as
-/// the workout just finished, has no tickers to run on and would play as
-/// that page leaves, so it lands at once: coming back replays no growth.
+/// The week answers "did I train", not "how much": a bar chart of sets per
+/// day stood taller than the plans below it, and the counts are a tap away on
+/// Stats. A day's wash crosses in over [AppMotion.standard] only while Home
+/// can be seen; a change made under a page (the workout just finished) lands
+/// at once, so coming back replays nothing.
 class _DayColumn extends StatelessWidget {
   final String letter;
   final bool trained;
   final bool today;
-  final double share;
-
-  /// Nothing logged this week: the bars' slot is closed, leaving the letter
-  /// and today's dot, and opens (as the bars grow) once a day has training.
-  final bool emptyWeek;
 
   const _DayColumn({
     required this.letter,
     required this.trained,
     required this.today,
-    required this.share,
-    required this.emptyWeek,
   });
 
-  static const double _barWidth = 16;
-  static const double _baseline = 5;
-
-  /// The bars' height, and the gap between them and the letter.
-  static const double _slot = 52 + AppSpacing.sm;
+  static const double _circle = 32;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    // Read here so the bar also rebuilds as Home is covered and uncovered.
+    // Read here so the day also rebuilds as Home is covered and uncovered.
     final seen = TickerMode.valuesOf(context).enabled;
     final duration =
-        seen ? AppMotion.of(context, AppMotion.long) : Duration.zero;
-    // A narrow bar centred in its 48dp target, so the strip reads as a
-    // chart rather than a row of tiles.
-    return Column(
-      children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(end: emptyWeek ? 0 : _slot),
-          duration: duration,
-          curve: AppMotion.curve,
-          builder:
-              (context, slot, child) =>
-                  ClipRect(child: SizedBox(height: slot, child: child)),
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: trained ? 14 + 38 * share : _baseline),
-                duration: duration,
-                curve: AppMotion.curve,
-                builder:
-                    (context, height, _) => Container(
-                      width: _barWidth,
-                      height: height,
-                      decoration: BoxDecoration(
-                        color:
-                            trained
-                                ? accentFillColor(context)
-                                : today
-                                ? textSecondaryColor(context)
-                                : borderColor(context),
-                        borderRadius: AppRadius.control,
-                      ),
-                    ),
+        seen ? AppMotion.of(context, AppMotion.standard) : Duration.zero;
+    final Color ink =
+        trained
+            ? accentOnMutedColor(context)
+            : today
+            ? textPrimaryColor(context)
+            : textSecondaryColor(context);
+    // The circle and the dot fill the day's 48dp target between them.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AnimatedContainer(
+            duration: duration,
+            curve: AppMotion.curve,
+            width: _circle,
+            height: _circle,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color:
+                  trained
+                      ? accentMutedColor(context)
+                      : accentMutedColor(context).withAlpha(0),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              letter,
+              style: textTheme.labelSmall?.copyWith(
+                color: ink,
+                fontWeight: trained || today ? FontWeight.w700 : null,
               ),
             ),
           ),
-        ),
-        Text(
-          letter,
-          style: textTheme.labelSmall?.copyWith(
-            color:
-                today ? textPrimaryColor(context) : textSecondaryColor(context),
-            fontWeight: today ? FontWeight.w700 : null,
+          const SizedBox(height: AppSpacing.xxs),
+          SizedBox(
+            height: 4,
+            child:
+                today
+                    ? DecoratedBox(
+                      key: const ValueKey('training-day-today-dot'),
+                      decoration: BoxDecoration(
+                        color: accentColor(context),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox(width: 4, height: 4),
+                    )
+                    : null,
           ),
-        ),
-        const SizedBox(height: AppSpacing.xxs),
-        SizedBox(
-          height: 4,
-          child:
-              today
-                  ? DecoratedBox(
-                    key: const ValueKey('training-day-today-dot'),
-                    decoration: BoxDecoration(
-                      color: accentColor(context),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const SizedBox(width: 4, height: 4),
-                  )
-                  : null,
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
