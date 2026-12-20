@@ -11,15 +11,21 @@ import '../motion/page_switcher.dart';
 ///
 /// The workout being switched away from starts its log leaving the moment
 /// the switch is chosen, from wherever the finger left it and at the hand's
-/// speed ([WorkoutLogMotion.leave]), before the save that has to come first. Once
-/// that save is done, this route pushes the chosen plan's workout over it.
-/// That page is opaque where it holds still, but its body lets the replaced
-/// page show through until it has landed ([PlanSwitchArrival]), so the old
-/// log is seen going as the new one comes in over it from the other side:
-/// [AppMotion.swipeShift] over [AppMotion.enter] on [AppMotion.curve], fading
-/// in from 30% of the way as a page trade does ([PageSwitchTransition]). The
-/// two logs are never joined, so a save that takes a frame or a fifth of a
-/// second only changes when the new log starts, never how it looks.
+/// speed ([WorkoutLogMotion.leave]), before the save that has to come first.
+/// It stays in sight while it goes. Once that save is done, this route
+/// pushes the chosen plan's workout over it. That page is opaque where it
+/// holds still, but its body lets the replaced page show through until it
+/// has landed ([PlanSwitchArrival]), so the old log is seen going as the new
+/// one comes in over it from the other side: [AppMotion.swipeShift] over
+/// [AppMotion.enter] on [AppMotion.curve].
+///
+/// From the push on, both logs and the title run on this route's one
+/// animation ([WorkoutLogMotion.handOver]): the old log clears out over the
+/// first part ([PlanSwitchFades.leaving]) while the new one fades in from
+/// early on ([PlanSwitchFades.arriving]), so the two cross and there is
+/// never a frame with neither. A save that takes a frame or a fifth of a
+/// second only changes when the trade starts, never how it looks; one that
+/// outlasts [AppMotion.long] has let the old log go by itself.
 ///
 /// Once the switch has landed the page is an ordinary one: Back, the
 /// platform's back gestures (Android's predictive back, iOS's edge swipe) and
@@ -37,6 +43,12 @@ class PlanSwitchRoute extends MaterialPageRoute<void> {
   /// Where the replaced page's plan tabs stood scrolled.
   final double tabOffset;
 
+  /// The plan title, marker colour and accent the switch left, for the
+  /// header to cross from ([PlanSwitchArrival]).
+  final String fromTitle;
+  final Color fromMarker;
+  final Color fromAccent;
+
   /// The workout being switched away from, until the switch has landed.
   /// Only the push needs it; held any longer, each switch would keep the
   /// disposed workout before it alive, and that one the one before it.
@@ -51,6 +63,9 @@ class PlanSwitchRoute extends MaterialPageRoute<void> {
     required this.direction,
     required this.fromIndex,
     required this.tabOffset,
+    required this.fromTitle,
+    required this.fromMarker,
+    required this.fromAccent,
     required this._replacing,
     required this.reduceMotion,
   });
@@ -101,15 +116,35 @@ class PlanSwitchRoute extends MaterialPageRoute<void> {
         direction: direction,
         fromIndex: fromIndex,
         tabOffset: tabOffset,
+        fromTitle: fromTitle,
+        fromMarker: fromMarker,
+        fromAccent: fromAccent,
         child: child,
       ),
     );
   }
 }
 
+/// How the two logs of a plan switch fade over the arrival's one animation.
+///
+/// Not [PageSwitchTransition]'s fade-through: there both pages start at rest,
+/// so a beat with neither reads as a turn. Here the old log is already in
+/// flight from the finger when the trade starts, and a beat with neither
+/// reads as a blink between two separate moves. So they cross: the new log
+/// is seen from a tenth of the way, while it still travels fast enough to
+/// carry the old one's speed on, and the old one is gone by 40%.
+abstract final class PlanSwitchFades {
+  /// The leaving log's (and title's) fade, as the share of it gone.
+  static const Interval leaving = Interval(0, 0.4);
+
+  /// The arriving log's (and title's) fade in.
+  static const Interval arriving = Interval(0.1, 0.7, curve: AppMotion.curve);
+}
+
 /// What a workout arriving by a plan switch needs from its route: how far
-/// its log has come in, from which side, and where the replaced page's plan
-/// tabs stood. Only [arriving] changes for the page, once, when it lands.
+/// its log has come in, from which side, where the replaced page's plan
+/// tabs stood, and the title and colours its header crosses from. Only
+/// [arriving] changes for the page, once, when it lands.
 class PlanSwitchArrival extends InheritedWidget {
   /// The arrival, 0 to 1 over [AppMotion.enter]; complete once landed.
   final Animation<double> animation;
@@ -119,6 +154,9 @@ class PlanSwitchArrival extends InheritedWidget {
   final double direction;
   final int fromIndex;
   final double tabOffset;
+  final String fromTitle;
+  final Color fromMarker;
+  final Color fromAccent;
 
   const PlanSwitchArrival({
     super.key,
@@ -127,6 +165,9 @@ class PlanSwitchArrival extends InheritedWidget {
     required this.direction,
     required this.fromIndex,
     required this.tabOffset,
+    required this.fromTitle,
+    required this.fromMarker,
+    required this.fromAccent,
     required super.child,
   });
 
@@ -158,16 +199,32 @@ const double _edgeFollow = 0.05;
 class WorkoutLogMotion {
   WorkoutLogMotion(TickerProvider vsync)
     : offset = AnimationController.unbounded(vsync: vsync),
-      leaving = AnimationController(vsync: vsync, duration: AppMotion.enter);
+      leaving = AnimationController(vsync: vsync, duration: AppMotion.long);
 
   /// How far the log has moved sideways.
   final AnimationController offset;
 
-  /// How far through leaving the log is, 0 to 1 over the length of the
-  /// trade; it clears out in the first part ([PageSwitchTransition.leavingFade]).
+  /// How long the log has waited to be replaced, 0 to 1 over
+  /// [AppMotion.long]. It fades on [AppMotion.exit], so through the frame or
+  /// two a save takes it has barely dimmed, and only a save that outlasts it
+  /// leaves the page without a log.
   final AnimationController leaving;
 
-  late final Listenable listenable = Listenable.merge([offset, leaving]);
+  /// How far the workout replacing this one has arrived ([handOver]). It
+  /// only goes up, so the old log never comes back once it has cleared out.
+  final ValueNotifier<double> _replaced = ValueNotifier(0);
+  Animation<double>? _replacement;
+
+  /// Whether [_replacement] has started forward. A replacing route takes
+  /// on the value of the route it replaces until its push starts, so what
+  /// it reads before then is not how far it has come.
+  bool _replacementStarted = false;
+
+  late final Listenable listenable = Listenable.merge([
+    offset,
+    leaving,
+    _replaced,
+  ]);
 
   /// How far the log moves for each pixel the finger drags.
   double _follow = 1;
@@ -187,7 +244,9 @@ class WorkoutLogMotion {
 
   /// The log's opacity for a page [width] wide.
   double opacity(double width) {
-    var opacity = 1 - PageSwitchTransition.leavingFade.transform(leaving.value);
+    var opacity =
+        (1 - AppMotion.exit.transform(leaving.value)) *
+        (1 - PlanSwitchFades.leaving.transform(_replaced.value));
     if (_fades && width > 0) {
       final travelled = offset.value.abs() / (width * _swipeFadeReach);
       opacity *= 1 - (1 - _swipeFadeFloor) * math.min(travelled, 1);
@@ -211,6 +270,8 @@ class WorkoutLogMotion {
   /// flick and a slow let-go settle differently, as the hand did. Critically
   /// damped, so it never overshoots; the opacity comes back with it.
   void settle(double velocity) {
+    _letGoOfReplacement();
+    _replaced.value = 0;
     if (leaving.value > 0) {
       leaving.animateBack(
         0,
@@ -266,13 +327,44 @@ class WorkoutLogMotion {
     leaving.forward();
   }
 
+  /// The workout replacing this one has been pushed, arriving on
+  /// [arrival]: from here the log clears out on that same animation, so the
+  /// two logs cross rather than one going before the other comes.
+  void handOver(Animation<double> arrival) {
+    _letGoOfReplacement();
+    _replacement = arrival..addListener(_followReplacement);
+    _followReplacement();
+  }
+
+  void _followReplacement() {
+    final replacement = _replacement;
+    if (replacement == null) return;
+    if (replacement.status == AnimationStatus.forward) {
+      _replacementStarted = true;
+    }
+    if (!_replacementStarted) return;
+    if (replacement.value > _replaced.value) {
+      _replaced.value = replacement.value;
+    }
+  }
+
+  void _letGoOfReplacement() {
+    _replacement?.removeListener(_followReplacement);
+    _replacement = null;
+    _replacementStarted = false;
+  }
+
   /// At rest at once, for reduced motion.
   void rest() {
+    _letGoOfReplacement();
+    _replaced.value = 0;
     offset.value = 0;
     leaving.value = 0;
   }
 
   void dispose() {
+    _letGoOfReplacement();
+    _replaced.dispose();
     offset.dispose();
     leaving.dispose();
   }
@@ -281,7 +373,7 @@ class WorkoutLogMotion {
 /// Moves one part of a workout page (its log, or a notice above it) as the
 /// page moves among the plans: its own [motion], and, while the page arrives
 /// by a plan switch, coming in from [arrivingFrom] pixels aside and fading in
-/// from 30% of the way. Only the transform and opacity change per frame; the
+/// as [PlanSwitchFades.arriving] says. Only the transform and opacity change per frame; the
 /// child is built once and passed through.
 ///
 /// The arriving log is laid out, tappable and announced from its first
@@ -320,7 +412,7 @@ class PlanLogTransition extends StatelessWidget {
             return Opacity(
               opacity:
                   motion.opacity(width) *
-                  PageSwitchTransition.arrivingFade.transform(arrived),
+                  PlanSwitchFades.arriving.transform(arrived),
               alwaysIncludeSemantics: true,
               child: Transform.translate(
                 offset: Offset(
@@ -334,6 +426,51 @@ class PlanLogTransition extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// The header's title while its page arrives by a plan switch: the title
+/// the switch [left] crosses to this page's in place, on the arrival's own
+/// [animation] and the logs' fades ([PlanSwitchFades]), so the name changes
+/// with the log rather than ahead of it. Only [child] is announced or
+/// tapped.
+class PlanTitleCrossing extends StatelessWidget {
+  final Animation<double> animation;
+  final Widget left;
+  final Widget child;
+
+  const PlanTitleCrossing({
+    super.key,
+    required this.animation,
+    required this.left,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: [
+        IgnorePointer(
+          child: ExcludeSemantics(
+            child: FadeTransition(
+              opacity: animation.drive(
+                Tween<double>(
+                  begin: 1,
+                  end: 0,
+                ).chain(CurveTween(curve: PlanSwitchFades.leaving)),
+              ),
+              child: left,
+            ),
+          ),
+        ),
+        FadeTransition(
+          opacity: animation.drive(CurveTween(curve: PlanSwitchFades.arriving)),
+          alwaysIncludeSemantics: true,
+          child: child,
+        ),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import 'package:gymapp/widgets/motion/collapsible.dart';
 import 'package:gymapp/widgets/plan_title_hero.dart';
 import 'package:gymapp/widgets/underline_tab_strip.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
+import 'package:gymapp/widgets/workout/plan_switch_motion.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
@@ -418,6 +420,74 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the two logs cross: from the release to the landing, '
+        'no frame is without one', (tester) async {
+      await open(tester);
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      await gesture.up();
+      var seen = 1.0;
+      var crossed = false;
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final old =
+            find.text('Pull exercise 0').evaluate().isEmpty
+                ? 0.0
+                : opacityOf(tester, 'Pull');
+        final arriving =
+            find.text('Legs exercise 0').evaluate().isEmpty
+                ? 0.0
+                : opacityOf(tester, 'Legs');
+        if (old > 0 && arriving > 0) crossed = true;
+        seen = math.min(seen, math.max(old, arriving));
+        seen < (old > arriving ? old : arriving)
+            ? seen
+            : (old > arriving ? old : arriving);
+      }
+      expect(crossed, isTrue);
+      expect(seen, greaterThan(0.25));
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
+      expect(opacityOf(tester, 'Legs'), 1);
+    });
+
+    testWidgets('the title crosses in place with the logs', (tester) async {
+      await open(tester);
+      final rest = tester.getRect(title('Pull'));
+      await switchTo(tester, 'Legs');
+      await pushed(tester);
+      double fade(Finder text) => tester
+          .widgetList<FadeTransition>(
+            find.ancestor(of: text, matching: find.byType(FadeTransition)),
+          )
+          .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
+      // The title the switch left, as the new page's title starts.
+      final leaving = find.descendant(
+        of: find.byType(PlanTitleCrossing),
+        matching: find.text('Pull'),
+      );
+      expect(fade(leaving), 1);
+      expect(fade(title('Legs')), 0);
+      expect(tester.getRect(leaving).topLeft, rest.topLeft);
+      expect(tester.getRect(title('Legs')).topLeft, rest.topLeft);
+      // Only the new title is announced or tapped.
+      expect(
+        find.ancestor(of: leaving, matching: find.byType(ExcludeSemantics)),
+        findsWidgets,
+      );
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(fade(leaving), inExclusiveRange(0, 1));
+      expect(fade(title('Legs')), inExclusiveRange(0, 1));
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
+      expect(fade(title('Legs')), 1);
+      expect(find.byType(PlanTitleCrossing), findsNothing);
+    });
+
     testWidgets('the arriving log takes a tap on its first frame', (
       tester,
     ) async {
@@ -480,17 +550,23 @@ void main() {
       expect(frame(tester, 'Push'), rest);
     });
 
-    testWidgets('a slow save keeps the new log waiting, not half arrived', (
-      tester,
-    ) async {
+    testWidgets('a slow save keeps the new log waiting, not half arrived, '
+        'and lets the old one go only once it outlasts a beat', (tester) async {
       final sessions = await open(tester);
       sessions.pending = Completer<void>();
       tester.widget<ExerciseCard>(find.byType(ExerciseCard).first).onAddSet(0);
       await tester.pump();
       await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      // The old log has gone at once, without waiting for the save.
+      await tester.pump(const Duration(milliseconds: 100));
+      // Still in sight while the save runs: a save of a frame or two never
+      // leaves the page without a log.
+      final waiting = opacityOf(tester, 'Pull');
+      expect(waiting, inExclusiveRange(0.3, 1));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(opacityOf(tester, 'Pull'), inExclusiveRange(0, waiting));
+      await tester.pump(AppMotion.long);
+      // Past a long beat, it has gone without waiting for the save.
       expect(opacityOf(tester, 'Pull'), 0);
       expect(find.text('Legs exercise 0'), findsNothing);
       sessions.pending!.complete();
@@ -520,7 +596,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       expect(offsetOf(tester, 'Pull'), lessThan(-160));
-      expect(opacityOf(tester, 'Pull'), 0);
+      expect(opacityOf(tester, 'Pull'), lessThan(0.5));
       sessions.pending!.completeError(StateError('disk full'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));

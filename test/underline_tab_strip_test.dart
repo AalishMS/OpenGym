@@ -12,6 +12,7 @@ void main() {
     double width = 360,
     ScrollController? controller,
     int? previousIndex,
+    Color? previousColor,
     bool reduceMotion = false,
   }) {
     return MaterialApp(
@@ -33,6 +34,7 @@ void main() {
               color: accent,
               controller: controller,
               previousIndex: previousIndex,
+              previousColor: previousColor,
               tabs: [
                 for (var i = 0; i < count; i++)
                   UnderlineTabData(label: 'WEEK ${i + 1}', onTap: () {}),
@@ -212,6 +214,38 @@ void main() {
     final viewport = tester.getRect(find.byType(UnderlineTabStrip));
     expect(tab.center.dx, closeTo(viewport.center.dx, 1));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a mark left in another colour turns to the strip\'s as it '
+      'slides', (tester) async {
+    const left = Color(0xFFE0A030);
+    await tester.pumpWidget(host(4, 2, previousIndex: 1, previousColor: left));
+    // Where it was left, in the colour it was left in.
+    final first = tester
+        .widgetList<Container>(find.byType(Container))
+        .map((container) => container.decoration)
+        .whereType<BoxDecoration>()
+        .map((decoration) => decoration.border)
+        .whereType<Border>()
+        .where((border) => border.bottom.width == 2)
+        .map((border) => border.bottom.color)
+        .where((color) => color != Colors.transparent);
+    expect(first, [left]);
+    Color markColor() =>
+        tester
+            .widget<ColoredBox>(
+              find.descendant(
+                of: slidingMark,
+                matching: find.byType(ColoredBox),
+              ),
+            )
+            .color;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(markColor(), isNot(left));
+    expect(markColor(), isNot(accent));
+    await tester.pumpAndSettle();
+    expect(ownMarks(tester), hasLength(1));
   });
 
   testWidgets('a strip taking another place lands at once under reduced '

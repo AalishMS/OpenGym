@@ -319,8 +319,10 @@ Action labels should say what happens in familiar, concise language:
     newest; the same goes for a list that crosses with itself in a
     `StateSwitcher`. Build pages outside anything that rebuilds per frame.
     Its fade intervals (`PageSwitchTransition.leavingFade`, `.arrivingFade`)
-    are public for a trade driven another way, as the workout's plan switch
-    is
+    are public for a trade driven another way. The workout's plan switch
+    has its own (`PlanSwitchFades`): its old log is already in flight from
+    a swipe, so the two logs cross on the arrival's one animation instead
+    of fading through
   - `SurfaceFade` - a whole surface replaced by another fades in from
     `SurfaceFade.floor` when its `identity` changes: main tabs, Home's
     content, the auth gate. It skips muted tickers, reduced motion and a

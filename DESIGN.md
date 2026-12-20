@@ -2476,9 +2476,10 @@ handles reduced motion itself.
   no taps, focus or semantics. For the exercise picker's pages and Stats'
   views. `PageSwitchTransition` is the same trade driven by an animation of
   the caller's, for two pages that must both stay alive (the preset
-  browser's catalog and details); its fade intervals are public, so the
-  workout's plan switch, which trades two routes' logs and starts the leaving
-  one from a swipe, keeps the same shape. Each page owns its scroll position: pages
+  browser's catalog and details); its fade intervals are public for a trade
+  driven another way. The workout's plan switch does not use them: its
+  leaving log is already in flight from a swipe, so its logs cross instead
+  (`PlanSwitchFades`). Each page owns its scroll position: pages
   don't inherit the route's primary scroll controller, and a caller never
   hands both pages one controller; `OwnScrollController`
   (`lib/widgets/own_scroll_controller.dart`) gives each copy its own and
@@ -2523,21 +2524,28 @@ handles reduced motion itself.
   the header, the plan tabs and the week bar hold still. The moment a plan
   is chosen (a swipe or a tab), the current log carries on out the way it
   was going, from wherever the finger left it and at the hand's speed (the
-  `settle` spring, a `swipeShift` further), and clears out in the first 35%
-  of the trade, before the save that must come first has finished. The
-  chosen plan's workout is then pushed over it: opaque where it holds still,
-  with a body that lets the replaced page show through until it has landed,
-  so its log comes in over the old one from the other side, travelling
-  `swipeShift` over `enter` on `curve` and fading in from 30% of the way,
-  the shape of `PageSwitchTransition`. The two logs are never joined, so a
-  save that takes a fifth of a second only delays the new log; work still
-  going after `patience` shows the progress line, which stays in place. The
-  title, plan marker and timer controls change in place on the new page, and
-  the plan tabs' underline slides from the tab left to the one chosen over
-  `standard` on `move`, the strip starting where the old one stood. A
-  failed save pushes nothing, and the log springs back. Once the switch has
-  landed it is an ordinary page, so its pop transition and back gestures are
-  the platform's, and it lets go of the route it replaced.
+  `settle` spring, a `swipeShift` further), before the save that must come
+  first has finished. It stays in sight while it goes: on its own it fades
+  only on `exit` over `long`, so a save of a frame or two barely dims it,
+  and only a save that outlasts that leaves the page without a log. The
+  chosen plan's workout is then pushed over it: opaque where it holds
+  still, with a body that lets the replaced page show through until it has
+  landed, so its log comes in over the old one from the other side,
+  travelling `swipeShift` over `enter` on `curve`. From the push on, both
+  logs run on that one arrival (`WorkoutLogMotion.handOver`), and they
+  cross rather than fade through (`PlanSwitchFades`): the new log is seen
+  from 10% of the way, while it still moves fast enough to carry on the
+  old one's speed, and the old one is gone by 40%. A fade-through here,
+  with the old log already in flight, read as a blink between two separate
+  moves. Work still going after `patience` shows the progress line, which
+  stays in place. The title crosses in place from the one the switch left
+  on the same fades, the plan marker with it; the timer controls change in
+  place; and the plan tabs' underline slides from the tab left to the one
+  chosen over `standard` on `move`, turning from the old plan's accent to
+  the new one's, the strip starting where the old one stood. A failed save
+  pushes nothing, and the log springs back. Once the switch has landed it
+  is an ordinary page, so its pop transition and back gestures are the
+  platform's, and it lets go of the route it replaced.
 - A dialog fades in while it settles from 0.97 to full size over `standard`,
   and leaves with a plain fade on `exit`. `showDialog` takes one duration for
   both directions, so the exit is shorter in effect rather than in time. The

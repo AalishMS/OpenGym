@@ -259,6 +259,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
     final direction = index > currentIndex ? 1.0 : -1.0;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    // What the header shows now, for the next one to cross from.
+    final plans = context.read<WorkoutPlanProvider>().plans;
+    final left = currentIndex >= 0 ? plans[currentIndex] : widget.plan;
+    final fromMarker = planColorOf(left.planColor, context);
+    final fromAccent = accentColor(context);
     if (!reduceMotion) {
       // The log leaves at once, before the save, so the hand's motion never
       // stalls; the chosen plan's log comes in over it when it is pushed.
@@ -273,21 +278,27 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final tabs = _planTabs;
     await _c.saveBeforeNavigation(() {
       setState(() => _handedOver = true);
-      Navigator.pushReplacement(
-        context,
-        PlanSwitchRoute(
-          direction: direction,
-          replacing: replaced,
-          reduceMotion: reduceMotion,
-          fromIndex: currentIndex,
-          tabOffset: tabs != null && tabs.hasClients ? tabs.offset : 0,
-          builder:
-              (_) => PlanTheme(
-                planColor: plan.planColor,
-                child: WorkoutScreen(plan: plan, planIndex: index),
-              ),
-        ),
+      final route = PlanSwitchRoute(
+        direction: direction,
+        replacing: replaced,
+        reduceMotion: reduceMotion,
+        fromIndex: currentIndex,
+        tabOffset: tabs != null && tabs.hasClients ? tabs.offset : 0,
+        fromTitle: titleCase(left.name),
+        fromMarker: fromMarker,
+        fromAccent: fromAccent,
+        builder:
+            (_) => PlanTheme(
+              planColor: plan.planColor,
+              child: WorkoutScreen(plan: plan, planIndex: index),
+            ),
       );
+      Navigator.pushReplacement(context, route);
+      // From here the old log clears out on the new one's arrival, so the
+      // two cross instead of one going before the other comes.
+      if (!reduceMotion) {
+        if (route.animation case final arrival?) _log.handOver(arrival);
+      }
     }, leavesScreen: true);
     // A failed save pushes nothing: the log comes back.
     if (mounted && !_c.isNavigating) _settlePlanSwipe();
@@ -477,6 +488,18 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       child: child,
     );
     final planColor = planColorOf(activePlan.planColor, context);
+    // The title crosses from the one the switch left, with the logs.
+    Widget crossTitle(Widget title) =>
+        arriving
+            ? PlanTitleCrossing(
+              animation: arrival!.animation,
+              left: WorkoutPlanTitle.left(
+                name: arrival.fromTitle,
+                color: arrival.fromMarker,
+              ),
+              child: title,
+            )
+            : title;
     final timerBase = Theme.of(context).textTheme.bodySmall!;
     final timerStyle = AppTypography.figures(
       fontSize: timerBase.fontSize,
@@ -530,11 +553,15 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   onPreviousPlan: onPreviousPlan,
                   onDragProgress: _updatePlanSwipe,
                   onDragCancel: _settlePlanSwipe,
-                  child: WorkoutPlanTitle(
-                    plan: activePlan,
-                    color: planColor,
-                    heroTag:
-                        activePlan.id == widget.plan.id ? widget.heroTag : null,
+                  child: crossTitle(
+                    WorkoutPlanTitle(
+                      plan: activePlan,
+                      color: planColor,
+                      heroTag:
+                          activePlan.id == widget.plan.id
+                              ? widget.heroTag
+                              : null,
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -600,6 +627,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       selectedIndex: currentPlanIndex,
                       controller: _planTabs,
                       previousIndex: arriving ? arrival!.fromIndex : null,
+                      previousAccent: arriving ? arrival!.fromAccent : null,
                       onSelect: _switchPlan,
                     ),
           ),

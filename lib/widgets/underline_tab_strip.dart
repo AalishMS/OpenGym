@@ -77,6 +77,11 @@ class UnderlineTabStrip extends StatefulWidget {
   /// Read when the strip is first built; null starts it at rest.
   final int? previousIndex;
 
+  /// The colour the mark had under [previousIndex], when the strip it took
+  /// the place of marked in another colour (a plan switch, each plan
+  /// dressing its own day). The mark turns to [color] as it slides.
+  final Color? previousColor;
+
   const UnderlineTabStrip({
     super.key,
     required this.tabs,
@@ -87,6 +92,7 @@ class UnderlineTabStrip extends StatefulWidget {
     this.height = 48,
     this.controller,
     this.previousIndex,
+    this.previousColor,
   });
 
   @override
@@ -318,7 +324,12 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
                                 _markFrom == null
                                     ? i == widget.selectedIndex
                                     : _markSlide == null && i == _markFrom,
-                            color: widget.color,
+                            // Until it slides, the mark keeps the colour it
+                            // had where it was left.
+                            color:
+                                _markFrom != null && i == _markFrom
+                                    ? widget.previousColor ?? widget.color
+                                    : widget.color,
                           ),
                         if (widget.trailing != null)
                           Padding(
@@ -332,16 +343,20 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
                     if (_markSlide case final slide?)
                       AnimatedBuilder(
                         animation: slide,
-                        builder:
-                            (context, _) => Positioned.fromRect(
-                              rect:
-                                  Rect.lerp(
-                                    _markStart,
-                                    _markEnd,
-                                    AppMotion.move.transform(slide.value),
+                        builder: (context, _) {
+                          final moved = AppMotion.move.transform(slide.value);
+                          return Positioned.fromRect(
+                            rect: Rect.lerp(_markStart, _markEnd, moved)!,
+                            child: ColoredBox(
+                              color:
+                                  Color.lerp(
+                                    widget.previousColor ?? widget.color,
+                                    widget.color,
+                                    moved,
                                   )!,
-                              child: ColoredBox(color: widget.color),
                             ),
+                          );
+                        },
                       ),
                   ],
                 ),

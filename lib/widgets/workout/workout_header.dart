@@ -13,21 +13,38 @@ import '../underline_tab_strip.dart';
 
 /// The plan's marker and name, the first line of the workout header.
 class WorkoutPlanTitle extends StatelessWidget {
-  final WorkoutPlan plan;
+  /// The plan's name as shown, title-cased.
+  final String name;
 
   /// The active plan's resolved identity-marker colour.
   final Color color;
   final String? heroTag;
 
-  const WorkoutPlanTitle({
+  /// Whether this is the title a switch left ([WorkoutPlanTitle.left]).
+  final bool _left;
+
+  WorkoutPlanTitle({
     super.key,
-    required this.plan,
+    required WorkoutPlan plan,
     required this.color,
     this.heroTag,
-  });
+  }) : name = titleCase(plan.name),
+       _left = false;
+
+  /// The title a plan switch left, as the arriving page's header crosses
+  /// from it: the same look, without the hero.
+  const WorkoutPlanTitle.left({
+    super.key,
+    required this.name,
+    required this.color,
+  }) : heroTag = null,
+       _left = true;
 
   @override
   Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.headlineSmall!.copyWith(color: textPrimaryColor(context));
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -45,15 +62,21 @@ class WorkoutPlanTitle extends StatelessWidget {
         ),
         const SizedBox(width: AppSpacing.sm),
         Flexible(
-          child: PlanTitleHero(
-            tag: heroTag,
-            text: titleCase(plan.name),
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-            style: Theme.of(context).textTheme.headlineSmall!.copyWith(
-              color: textPrimaryColor(context),
-            ),
-          ),
+          child:
+              _left
+                  ? Text(
+                    name,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: style,
+                  )
+                  : PlanTitleHero(
+                    tag: heroTag,
+                    text: name,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: style,
+                  ),
         ),
       ],
     );
@@ -222,6 +245,9 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
   /// The plan tab a switch left, while this page arrives by it.
   final int? previousIndex;
 
+  /// The accent the switch left, which the underline turns from.
+  final Color? previousAccent;
+
   /// Chooses the plan at an index other than [selectedIndex].
   final void Function(WorkoutPlan plan, int index) onSelect;
 
@@ -232,6 +258,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
     required this.selectedIndex,
     required this.controller,
     required this.previousIndex,
+    this.previousAccent,
     required this.onSelect,
   });
 
@@ -249,6 +276,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
       // Arriving by a switch, the underline slides over from the plan
       // switched away from, where the replaced strip had it.
       previousIndex: previousIndex,
+      previousColor: previousAccent,
       tabs: [
         for (var index = 0; index < plans.length; index++)
           UnderlineTabData(
