@@ -85,6 +85,34 @@ void main() {
       expect(all.exercises.single.unperformed, hasLength(1));
     });
 
+    test('a set marked done marks the waiting sets before it, and taking it '
+        'back is that set alone', () {
+      final session = draft([
+        Exercise(
+          name: 'Bench Press',
+          sets: [
+            pending(60, 8),
+            gym.Set(weight: 0, reps: 0, done: false),
+            pending(60, 8),
+            pending(60, 6),
+            pending(60, 8),
+          ],
+        ),
+        Exercise(name: 'Overhead Press', sets: [pending(40, 8)]),
+      ]);
+      List<bool?> states(WorkoutSession s, int i) => [
+        for (final set in s.exercises[i].sets) set.done,
+      ];
+      final third = WorkoutSessionEdits.withSetDone(session, 0, 3, true);
+      // A row with nothing entered can't have been done; the row after it
+      // and the other exercise are not touched.
+      expect(states(third, 0), [true, false, true, true, false]);
+      expect(states(third, 1), [false]);
+      expect(third.exercises.first.sets[3].reps, 6);
+      final back = WorkoutSessionEdits.withSetDone(third, 0, 3, false);
+      expect(states(back, 0), [true, false, true, false, false]);
+    });
+
     test('a skipped exercise logs nothing and keeps its rows', () {
       final session = WorkoutSessionEdits.withSkipped(
         draft([

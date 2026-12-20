@@ -237,7 +237,10 @@ abstract final class WorkoutSessionEdits {
     return session.copyWith(exercises: updatedExercises);
   }
 
-  /// Marks set [setIndex] performed, or pending again.
+  /// Marks set [setIndex] performed, or pending again. A set marked done
+  /// says the lifter is past the ones before it, so the exercise's earlier
+  /// rows still waiting with values are marked done too, as planned. Taking
+  /// a set back is that set alone.
   static WorkoutSession withSetDone(
     WorkoutSession session,
     int index,
@@ -246,6 +249,13 @@ abstract final class WorkoutSessionEdits {
   ) {
     final sets = List<gym.Set>.from(session.exercises[index].sets);
     sets[setIndex] = sets[setIndex].copyWith(done: done);
+    if (done) {
+      for (var i = 0; i < setIndex; i++) {
+        if (!sets[i].performed && sets[i].reps > 0) {
+          sets[i] = sets[i].copyWith(done: true);
+        }
+      }
+    }
     return _withSets(session, index, sets);
   }
 

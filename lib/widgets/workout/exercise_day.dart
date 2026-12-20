@@ -66,6 +66,10 @@ class ExerciseDay {
 class ExerciseDayActions {
   final void Function(int exercise, int set, bool done) onToggleDone;
 
+  /// The set's figures were changed and the keypad has left it: marks it
+  /// done if it is still waiting with reps.
+  final void Function(int exercise, int set) onSetEntered;
+
   /// Marks every filled-in pending row of the exercise done.
   final void Function(int exercise) onConfirmExercise;
   final void Function(int exercise, bool skipped) onSkip;
@@ -79,6 +83,7 @@ class ExerciseDayActions {
 
   const ExerciseDayActions({
     required this.onToggleDone,
+    required this.onSetEntered,
     required this.onConfirmExercise,
     required this.onSkip,
     required this.onDoLater,

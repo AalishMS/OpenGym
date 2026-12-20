@@ -16,6 +16,7 @@ import '../exercise_picker_sheet.dart';
 import '../motion/app_modals.dart';
 import '../sheet_kit.dart';
 import 'exercise_day.dart';
+import 'set_entry_table.dart';
 
 /// How Finish logs the rows still pending.
 enum FinishChoice {
@@ -125,21 +126,29 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     });
   }
 
+  /// A superset moves on to its next exercise once the frame is built,
+  /// unless the keypad is still open: it went on to another set, and the
+  /// list follows the keys instead.
+  void _moveOn(int exercise, SetPointer? next) {
+    if (next == null || next.exercise == exercise) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !SetEntryTable.keypadOpen) {
+        _scrollTo(exercise, next.exercise);
+      }
+    });
+  }
+
   String _name(int index) {
     final e = workout.currentSession().exercises[index];
     return ExerciseCatalog.label(e.name, e.exerciseId);
   }
 
   ExerciseDayActions get dayActions => ExerciseDayActions(
-    onToggleDone: (exercise, set, done) {
-      final next = workout.toggleSet(exercise, set, done);
-      if (next != null && next.exercise != exercise) {
-        // A superset moves on to its next exercise once the frame is built.
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => mounted ? _scrollTo(exercise, next.exercise) : null,
-        );
-      }
-    },
+    onToggleDone:
+        (exercise, set, done) =>
+            _moveOn(exercise, workout.toggleSet(exercise, set, done)),
+    onSetEntered:
+        (exercise, set) => _moveOn(exercise, workout.enterSet(exercise, set)),
     onConfirmExercise: (index) {
       final name = _name(index);
       final before = workout.confirmExercise(index);

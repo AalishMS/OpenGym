@@ -250,6 +250,36 @@ void main() {
       });
     }
 
+    testWidgets('a set still in the keypad at Finish is counted as done', (
+      tester,
+    ) async {
+      await tester.runAsync(harness.open);
+      try {
+        await openDraft(tester, [
+          Exercise(name: 'Bench Press', sets: [done(60, 8), planned(80, 5)]),
+        ]);
+        await tester.tap(find.bySemanticsLabel('Set 2 Reps'));
+        await pumpWithStorage(tester);
+        await tester.tap(find.widgetWithText(TextButton, '6').last);
+        await pumpWithStorage(tester);
+        // Straight to Finish with the keys still on set 2: it was entered,
+        // so nothing is left to ask about.
+        await tester.tap(find.byKey(const ValueKey('finish-workout')));
+        await pumpWithStorage(tester);
+        await tester.pumpAndSettle();
+        expect(find.text('Log workout?'), findsOneWidget);
+        expect(find.textContaining('marked done'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('finish-log')));
+        await pumpWithStorage(tester);
+        final logged = HiveService.getSessionById('day')!;
+        expect(logged.isCompleted, isTrue);
+        expect(logged.exercises.single.sets.map((s) => s.reps), [8, 6]);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await closeStorageWithFrames(tester, harness.close);
+      }
+    });
+
     testWidgets('a mix makes the ticked sets the filled default, and three '
         'actions fit a 320dp phone at 1.3x text', (tester) async {
       await tester.runAsync(harness.open);

@@ -246,6 +246,9 @@ class SetEntryTable extends StatefulWidget {
   /// would. An exercise picked up to be moved does this.
   static void closeKeypad() => _SetEntryTableState._activeKeyboard?._close();
 
+  /// Whether a table's keypad is open.
+  static bool get keypadOpen => _SetEntryTableState._activeKeyboard != null;
+
   final List<SetEntry> sets;
   final bool isTimed;
   final void Function(int index, double weight, int reps) onChanged;
@@ -281,6 +284,12 @@ class SetEntryTable extends StatefulWidget {
   /// logged workout).
   final void Function(int index, bool done)? onToggleDone;
 
+  /// A row whose weight, reps or RPE the lifter changed, once the keypad
+  /// leaves it for another set or closes: in a workout under way, entering a
+  /// set's figures is doing it. Rows the keys only pass through, and a row
+  /// filled by *Copy to set N*, are not reported. Null in a plan or a log.
+  final ValueChanged<int>? onEntered;
+
   /// The weight column's heading in place of the unit, for assisted or
   /// added-load exercises (`Assist kg`, `+kg`).
   final String? weightLabel;
@@ -302,6 +311,7 @@ class SetEntryTable extends StatefulWidget {
     this.weightUnit,
     this.onShowPlates,
     this.onToggleDone,
+    this.onEntered,
     this.weightLabel,
   });
 
@@ -382,6 +392,10 @@ class _SetEntryTableState extends State<SetEntryTable> {
   Offset? _tapStart;
   int? _tapPointer;
   bool _changed = false;
+
+  /// The row whose weight, reps or RPE the lifter has changed since the keys
+  /// came to it, reported to [SetEntryTable.onEntered] once they leave it.
+  int? _editedRow;
   bool _disposing = false;
   String _weightUnit = kWeightUnitKg;
   final Map<int, GlobalKey> _rowKeys = {};
@@ -413,18 +427,35 @@ class _SetEntryTableState extends State<SetEntryTable> {
 
   void _close() => _keypad?.history.remove();
 
+  /// Reports the row the lifter changed as entered, unless the keys are
+  /// [staying] on it (moving from its weight to its reps).
+  void _leaveEditedRow({int? staying}) {
+    final row = _editedRow;
+    if (row == null || row == staying) return;
+    _editedRow = null;
+    if (row < sets.length) widget.onEntered?.call(row);
+  }
+
   /// The keypad's Plates key: the keypad sits above every route, so it steps
   /// aside for the plates and returns to the cell it was on.
   Future<void> _showPlates(int index, double kilograms) async {
     final show = widget.onShowPlates;
     if (show == null) return;
     final field = _keyboardKey.currentState?._field ?? _SetField.weight;
+    // The keys come back to this set, so it has not been left.
+    final edited = _editedRow;
+    _editedRow = null;
     _close();
     await show(kilograms);
     if (!mounted || _disposing || index >= sets.length) return;
+    _editedRow = edited;
     // Another cell may have taken the keys while the plates were up.
-    if (_activeKeyboard != null) return;
+    if (_activeKeyboard != null) {
+      _leaveEditedRow();
+      return;
+    }
     _open(context, index, field);
+    _editedRow = edited;
   }
 
   @override
@@ -447,6 +478,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
               ? null
               : _RemovedSet(deleting, oldWidget.sets[deleting]);
     }
+    // A row gone from above the one in edit moves it: it can't be told apart.
+    if (sets.length < oldWidget.sets.length) _editedRow = null;
     final keyboard = _keyboardKey.currentState;
     if (keyboard == null) return;
     if (keyboard.widget.sets.length != sets.length) {
@@ -471,7 +504,10 @@ class _SetEntryTableState extends State<SetEntryTable> {
     _removeOverlays(animate: true);
     if (mounted && !_disposing) {
       setState(() {});
+      _leaveEditedRow();
       if (_changed) widget.onEntryFinished?.call();
+    } else {
+      _editedRow = null;
     }
   }
 
@@ -574,6 +610,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
         ModalRoute.of(previous.context) == ModalRoute.of(context) &&
         Overlay.of(previous.context) == Overlay.of(context)) {
       final session = previous._keypad!;
+      previous._leaveEditedRow();
       previous.setState(() => previous._keypad = null);
       session.owner = this;
       session.index = index;
@@ -581,6 +618,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
       _keypad = session;
       _activeKeyboard = this;
       _changed = false;
+      _editedRow = null;
       SetEntryTable._keyboardHeight.value = _hostReserves ? _keyboardSpace : 0;
       session.overlay.markNeedsBuild();
       _refreshKeyboard(index);
@@ -592,6 +630,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
     SetEntryTable._keyboardHeight.value = _hostReserves ? _keyboardSpace : 0;
     FocusManager.instance.primaryFocus?.unfocus();
     _changed = false;
+    _editedRow = null;
     final session = _keypad = _SetKeypadSession(this, index, field);
     session.history = LocalHistoryEntry(
       onRemove: () => session.owner._removeKeyboard(),
@@ -673,7 +712,11 @@ class _SetEntryTableState extends State<SetEntryTable> {
                               owner.setState(() {});
                             }
                           },
-                          onSelectionChanged: owner._revealRow,
+                          onSelectionChanged: (index) {
+                            owner._leaveEditedRow(staying: index);
+                            owner._revealRow(index);
+                          },
+                          onEdited: (index) => owner._editedRow = index,
                           onChanged: (index, weight, reps) {
                             owner._changed = true;
                             owner.onChanged(index, weight, reps);
@@ -1687,6 +1730,10 @@ class _SetKeyboard extends StatefulWidget {
   final void Function(int index, double kilograms)? onPlates;
   final VoidCallback onEditingChanged;
   final ValueChanged<int> onSelectionChanged;
+
+  /// The lifter changed a value of this set with the keys. Copying into the
+  /// next set is not an edit of it.
+  final ValueChanged<int> onEdited;
   final void Function(int, double, int) onChanged;
   final void Function(int, int?)? onRpeChanged;
 
@@ -1701,6 +1748,7 @@ class _SetKeyboard extends StatefulWidget {
     this.onPlates,
     required this.onEditingChanged,
     required this.onSelectionChanged,
+    required this.onEdited,
     required this.onChanged,
     this.onRpeChanged,
   });
@@ -1820,6 +1868,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
       next: _set.next,
     );
     widget.sets[_index] = updated;
+    widget.onEdited(_index);
     if (_field == _SetField.rpe) {
       widget.onRpeChanged?.call(_index, updated.rpe);
     } else {

@@ -21,6 +21,7 @@ import 'package:gymapp/widgets/app_button.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/exercise_day.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
+import 'package:gymapp/widgets/workout/workout_gestures_hint.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -277,6 +278,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  screenTest('entering a set\'s figures marks it done with the waiting sets '
+      'before it; one without reps is left quietly', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
+    final week = await activeWeek(tester);
+    await putDraft(tester, week, [
+      Exercise(
+        name: 'Squat',
+        sets: [
+          pending(80, 5),
+          pending(80, 5),
+          pending(80, 5),
+          gym.Set(weight: 0, reps: 0, done: false),
+        ],
+      ),
+    ]);
+    await open(tester);
+    List<gym.Set> saved() =>
+        HiveService.getSessionById('draft')!.exercises.single.sets;
+    // Marking a set done saves, so each key lets storage finish.
+    Future<void> key(String label) async {
+      await tester.tap(find.widgetWithText(TextButton, label).last);
+      await pumpWithStorage(tester);
+    }
+
+    // Set 3 went short: its reps are entered, and the keypad closes.
+    await tester.tap(find.bySemanticsLabel('Set 3 Reps'));
+    await tester.pumpAndSettle();
+    await key('4');
+    await key('Next');
+    expect(find.bySemanticsLabel('Set 4 Kg'), findsWidgets);
+    expect([for (final s in saved()) s.done], [true, true, true, false]);
+    expect(saved()[2].reps, 4);
+
+    // A weight on the empty row with no reps can't be done: nothing is
+    // marked and nothing is said.
+    await key('2');
+    await key('0');
+    await tester.binding.handlePopRoute();
+    await pumpWithStorage(tester);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(saved().last.done, isFalse);
+    expect(saved().last.weight, 20);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   screenTest('a week that cannot start has no ticks', (tester) async {
     await activeWeek(tester);
     await tester.runAsync(
@@ -294,7 +343,7 @@ void main() {
     expect(find.text('Next · Week 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('set-done-0')), findsNothing);
     expect(find.byKey(const ValueKey('set-done-button-0')), findsNothing);
-    expect(find.textContaining('Tick sets off'), findsNothing);
+    expect(find.textContaining(kSetDoneGuideTitle), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -929,6 +929,7 @@ class WorkoutController extends ChangeNotifier {
     double weight,
     int reps,
   ) {
+    _enteringWeek = currentWeek;
     updateSession(
       WorkoutSessionEdits.withSetValues(
         currentSession(),
@@ -942,6 +943,7 @@ class WorkoutController extends ChangeNotifier {
   }
 
   void changeSetRpe(int exerciseIndex, int setIndex, int? rpe) {
+    _enteringWeek = currentWeek;
     updateSession(
       WorkoutSessionEdits.withSetRpe(
         currentSession(),
@@ -1051,6 +1053,30 @@ class WorkoutController extends ChangeNotifier {
       ),
     );
   }
+
+  /// The lifter changed set [setIndex]'s weight, reps or RPE and the keys
+  /// have left it: a set entered is a set done. Only a waiting set with reps
+  /// (or seconds) in a workout that can be logged now is marked, and quietly
+  /// left alone otherwise, so passing through a row never nags. Returns
+  /// where a superset goes next, as [toggleSet] does.
+  SetPointer? enterSet(int exerciseIndex, int setIndex) {
+    // The keypad closes after a tap has been handled, and that tap may have
+    // brought up another week: its rows are not the ones that were changed.
+    if (_weeks.isEmpty || currentWeek != _enteringWeek) return null;
+    final session = currentSession();
+    if (session.isCompleted || !canUseTimer(session)) return null;
+    if (exerciseIndex >= session.exercises.length) return null;
+    final exercise = session.exercises[exerciseIndex];
+    if (WorkoutToday.isSkipped(exercise) || setIndex >= exercise.sets.length) {
+      return null;
+    }
+    final set = exercise.sets[setIndex];
+    if (set.performed || set.reps <= 0) return null;
+    return toggleSet(exerciseIndex, setIndex, true);
+  }
+
+  /// The week whose sets the keypad last changed.
+  String? _enteringWeek;
 
   /// The last exercise of a superset whose round the lifter just finished,
   /// until the next set is confirmed or undone.

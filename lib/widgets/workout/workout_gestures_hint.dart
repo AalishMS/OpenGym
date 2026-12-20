@@ -16,10 +16,10 @@ const String kWorkoutGesturesHint =
     'exercise name to reorder.';
 
 /// How sets are marked done, said above a set number to try it on.
-const String kSetDoneGuideTitle = 'Tick sets off as you go';
+const String kSetDoneGuideTitle = 'Sets tick off as you go';
 const String kSetDoneGuide =
-    'Tap a set\'s number when you finish it, or use the button under the '
-    'sets. Tap the check to undo.';
+    'Change a set\'s weight or reps and it ticks off when you move on, '
+    'with the sets before it. Done as planned? Tap its number.';
 
 /// A one-time notice at the top of the log, scrolling with it, that teaches what the workout
 /// log does not show: its hidden gestures, and how a set is marked done,

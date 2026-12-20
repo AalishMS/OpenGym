@@ -295,6 +295,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   Future<void> _stopWorkout() async {
     if (_c.timerAction != null || _c.isNavigating || _c.isSaving) return;
+    // A set still in the keypad is entered before the sets are counted.
+    SetEntryTable.closeKeypad();
     final draft = _c.currentSession();
     if (draft.isCompleted || !draft.hasStarted) return;
     final duration = formatDuration(draft.elapsedSeconds());

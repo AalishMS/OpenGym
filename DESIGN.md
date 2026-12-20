@@ -575,7 +575,22 @@ done or not done alone, and is the control that changes it
 bold for the workout's next set (the only mark of *next*, in weight as well
 as colour), and an accent check in the number's place once done. Nothing is
 drawn round it, no ring, disc or box, and the rows have no column after
-their figures. Tap the check to undo a single set. Under the table, beside
+their figures. Tap the check to undo a single set.
+
+Most sets need no tap of their own. Entering a set's figures is doing it:
+a waiting row whose weight, reps or RPE the lifter changes on the keypad is
+marked done once the keys leave it, for another set (Next, or a tap on
+another cell) or by closing (`SetEntryTable.onEntered`,
+`WorkoutController.enterSet`). Moving from a row's weight to its reps is not
+leaving it, and the Plates key steps aside without leaving it, so nothing
+lands mid-entry and a record waits until the row is finished. Opening a set
+to read or plan it, passing through it with Next, and filling it with *Copy
+to set N* mark nothing. A row with no reps is left waiting without a word.
+And a set marked done, by any of these, says the lifter is past the sets
+before it: the exercise's earlier rows still waiting with values are marked
+done too, as planned (`WorkoutSessionEdits.withSetDone`), while taking a set
+back is that set alone. So a lifter who does what the plan says touches only
+the sets that went differently, or the last one. Under the table, beside
 *Add set*, *Set 3 done* marks the exercise's first waiting set: the large
 target for a set just finished. It is the filled button only on the exercise
 the workout is up to and tonal on the others, so one filled button says where
@@ -589,8 +604,9 @@ changes. Rows with `done == null` are logs from before this existed and count
 as performed. Live record marks judge `WorkoutToday.performedView`, where
 pending rows weigh nothing.
 
-Finish (from the screen or the timer notification) asks for confirmation. A
-lifter who ticked nothing, or ticked every filled-in row, gets the plain
+Finish (from the screen or the timer notification) asks for confirmation.
+It closes the keypad first, so a set still in it is entered before the sets
+are counted. A lifter who ticked nothing, or ticked every filled-in row, gets the plain
 confirm (*Log workout?*, *Duration 42:10 · 13 sets.*, *Cancel* and *Log
 workout*), which logs every filled-in row. Only a mix asks which: *8 of 13
 sets are marked done. Sets you leave out stay planned for next time.* The
@@ -1558,9 +1574,10 @@ predate it never see it. While pending, a draft workout shows it at the top of
 the log, scrolling with it, as a raised notice (`WorkoutGesturesHint`), folded
 by `Collapsible`, read in place rather than announced; *Got it* clears it.
 
-The same notice teaches how a set is marked done: *Tick sets off as you go*,
-one sentence (tap a set's number, or the button under the sets; tap the check
-to undo), and a sample set number to try it on, drawn by the rows' own
+The same notice teaches how a set is marked done: *Sets tick off as you go*,
+two short sentences (a set you change ticks off when you move on, with the
+sets before it; one done as planned is a tap on its number), and a sample set
+number to try it on, whose answer says the check undoes it, drawn by the rows' own
 `SetDoneMark`. The sample logs nothing and is left out of the semantics tree,
 where the sentence says it. This part defaults to on (`set_done_guide_v1`), so
 every installation sees it once, including those that predate the tour, and
@@ -1715,8 +1732,9 @@ signature:
   header and the keypad say the cells can be changed. Only the cell the
   keypad is editing lifts into the accent wash (`accentMuted`), easing in
   from the same colour at no opacity. The set number is a plain quiet
-  number; in the live workout it is also how a set is marked done, turning
-  into an accent check, still with nothing drawn round it.
+  number; in the live workout it is also how a set is marked done (as is
+  changing its figures), turning into an accent check, still with nothing
+  drawn round it.
 - Unknown data is left out rather than given a placeholder. A session
   duration that is null or under a minute counts as unknown
   (`knownDurationSeconds`), so History never shows "0m".

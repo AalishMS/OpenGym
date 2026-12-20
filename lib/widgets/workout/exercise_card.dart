@@ -481,6 +481,10 @@ class ExerciseCard extends StatelessWidget {
                         ? null
                         : (index) => onDeleteSet(exerciseIndex, index),
                 onToggleDone: ticks ? toggle : null,
+                onEntered:
+                    ticks
+                        ? (set) => actions.onSetEntered(exerciseIndex, set)
+                        : null,
                 weightLabel: mode.columnLabel(weightUnit),
                 sets: [
                   for (var i = 0; i < exercise.sets.length; i++)

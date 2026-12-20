@@ -226,6 +226,7 @@ void main() {
     Widget log(
       List<SetEntry> entries, {
       void Function(int, bool)? onToggleDone,
+      ValueChanged<int>? onEntered,
       Brightness brightness = Brightness.light,
     }) => MaterialApp(
       theme: buildTheme(const Color(0xFF00BCD4), brightness),
@@ -238,6 +239,7 @@ void main() {
             onChanged: (_, _, _) {},
             onRpeChanged: (_, _) {},
             onToggleDone: onToggleDone,
+            onEntered: onEntered,
           ),
         ),
       ),
@@ -369,6 +371,56 @@ void main() {
       await tester.tap(target);
       await tester.tap(find.byKey(const ValueKey('set-done-0')));
       expect(toggled, [(1, true), (0, false)]);
+    });
+
+    testWidgets('a set whose figures change is entered once the keys leave '
+        'it; rows passed through or copied into are not', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      final entered = <int>[];
+      await tester.pumpWidget(
+        log(
+          const [
+            SetEntry(weight: 80, reps: 5, pending: true, next: true),
+            SetEntry(weight: 80, reps: 5, pending: true),
+            SetEntry(weight: 80, reps: 5, pending: true),
+          ],
+          onToggleDone: (_, _) {},
+          onEntered: entered.add,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Weight to reps is the same set; a change counts when the keys move
+      // to the next one.
+      await tester.tap(find.bySemanticsLabel('Set 1 Kg'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Next');
+      await tap(tester, '6');
+      expect(entered, isEmpty);
+      await tap(tester, 'Next');
+      expect(entered, [0]);
+
+      // Copying set 2 into set 3 is planning: neither is entered.
+      await tap(tester, 'Copy to set 3');
+      expect(entered, [0]);
+
+      // Set 3 is changed, and entered when the keypad closes.
+      await tap(tester, '+2.5');
+      await tap(tester, 'Next');
+      expect(entered, [0]);
+      await tap(tester, 'Done');
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(entered, [0, 2]);
+
+      // Opening a set and closing again enters nothing.
+      await tester.tap(find.bySemanticsLabel('Set 2 Reps'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(entered, [0, 2]);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('pending and done values share one style', (tester) async {
