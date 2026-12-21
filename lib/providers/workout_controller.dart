@@ -540,6 +540,19 @@ class WorkoutController extends ChangeNotifier {
     return true;
   }
 
+  /// As [replayProgress], after another workout on the same screen has run
+  /// the replay: progress is replayed for the whole account, so this one
+  /// only reads the structure it left, without reloading the shared store
+  /// for every workout listening to it.
+  bool adoptReplay() {
+    if (_disposed) return false;
+    if (_hasUnsavedChanges || isSaving) return true;
+    _loadStructure(initial: true);
+    progressError = false;
+    _notify();
+    return true;
+  }
+
   void progressFailed() {
     progressError = true;
     _notify();

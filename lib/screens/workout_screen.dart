@@ -128,6 +128,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   WorkoutSessionProvider? _sessionProvider;
   TrainingBlockProvider? _training;
+  WorkoutPlanProvider? _planProvider;
 
   /// Whether a drag is carrying the pages.
   bool _dragging = false;
@@ -145,6 +146,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     _sessionProvider =
         context.read<WorkoutSessionProvider>()..addListener(_sessionsChanged);
     _training = context.read<TrainingBlockProvider?>();
+    _planProvider =
+        context.read<WorkoutPlanProvider>()..addListener(_plansChanged);
     _initialKey = _currentKey = _keyOf(widget.plan);
     _build(widget.plan, destination: widget.destination);
     // The header's week bar comes from the page, which exists from the
@@ -185,6 +188,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   void dispose() {
     // The pages have gone first; their workouts go with the screen.
     _sessionProvider?.removeListener(_sessionsChanged);
+    _planProvider?.removeListener(_plansChanged);
+    _settlingDown?.cancel();
     for (final workout in _workouts.values) {
       workout.dispose();
     }
@@ -239,6 +244,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           ),
     )..addListener(_workoutChanged);
     _workouts[key] = workout;
+    if (_replayed) _replayedBefore.add(key);
     _plans[key] = plan;
     _pages[key] = GlobalKey<WorkoutPlanPageState>();
     _shown[key] = ValueNotifier(key == _currentKey);
@@ -284,12 +290,106 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// True while a log is being scrolled.
   bool _scrolling = false;
 
-  /// Builds the pages of plans further off, one a frame and only in a quiet
-  /// moment, so tapping a far tab finds its log built instead of building
-  /// it on the frame the slide starts. [nudge] asks for a frame to do it in;
-  /// without it the next frame anything else draws will do.
+  /// The next piece of work for a quiet frame, if there is any: a page off
+  /// show catching up with its workout, nearest first, else the page of a
+  /// plan further off being built.
+  VoidCallback? _quietWork() {
+    final plans = context.read<WorkoutPlanProvider>().plans;
+    final index = _indexOf(plans, _currentKey);
+    Object? behind;
+    var nearest = plans.length + 1;
+    for (final key in _workouts.keys) {
+      if (key == _currentKey || !_needsFreshening(key)) continue;
+      final at = _indexOf(plans, key);
+      final away = at < 0 || index < 0 ? plans.length : (at - index).abs();
+      if (away < nearest) {
+        nearest = away;
+        behind = key;
+      }
+    }
+    if (behind != null) return () => _freshen(behind!);
+    final plan = _nextToWarm();
+    if (plan == null) return null;
+    return () {
+      _build(plan);
+      setState(() {});
+    };
+  }
+
+  /// A page that has never read its progress needs to once; one that has
+  /// only fallen behind waits until its workouts have stopped changing, so
+  /// a burst of changes (a sync applying rows) rebuilds it once, not once
+  /// per change.
+  bool _needsFreshening(Object key) {
+    final page = _pages[key]?.currentState;
+    if (page != null && !page.replayed) return true;
+    return _settledDown &&
+        (_stale.contains(key) ||
+            _stalePreviews.contains(key) ||
+            (page?.needsFreshening ?? false));
+  }
+
+  /// False for a moment after a workout off show last changed.
+  bool _settledDown = true;
+  Timer? _settlingDown;
+
+  /// A workout off show changed: its page catches up once they have been
+  /// still for a moment.
+  void _fellBehind() {
+    _settledDown = false;
+    _settlingDown?.cancel();
+    _settlingDown = Timer(PlanPager.catchUpAfter, () {
+      _settledDown = true;
+      _warmSoon(nudge: true);
+    });
+  }
+
+  /// The replay of training progress the pages share. Progress is replayed
+  /// for the whole account, so the first page's replay serves every plan: a
+  /// page built since has read what it left, and one built before reads it
+  /// now. Each page replaying for itself reloaded the shared training store
+  /// once per page, and every workout listening to it rebuilt its log each
+  /// time.
+  Future<bool>? _replay;
+  bool _replayed = false;
+
+  /// The pages built after the shared replay finished.
+  final Set<Object> _replayedBefore = {};
+
+  Future<bool> _replayFor(Object key, {required bool again}) async {
+    final workout = _workouts[key]!;
+    // A workout with its own training store has its own to reload.
+    if (_training == null) return workout.replayProgress();
+    final shared = again ? null : _replay;
+    if (shared == null) {
+      final run = workout.replayProgress();
+      _replay = run;
+      try {
+        final replayed = await run;
+        if (identical(_replay, run)) _replayed = replayed;
+        return replayed;
+      } catch (_) {
+        // The next page to ask replays for itself.
+        if (identical(_replay, run)) _replay = null;
+        rethrow;
+      }
+    }
+    var replayed = false;
+    try {
+      replayed = await shared;
+    } catch (_) {}
+    if (!replayed) return workout.replayProgress();
+    return _replayedBefore.remove(key) || workout.adoptReplay();
+  }
+
+  /// Does the pages' background work one piece a frame, and only in a quiet
+  /// moment: pages off show catch up with their workouts, and the pages of
+  /// plans further off are built, so neither a swipe nor a tap on a far tab
+  /// pays for it on the frame the pages start to move. [nudge] asks for a
+  /// frame to do it in; without it the next frame anything else draws will
+  /// do.
   void _warmSoon({bool nudge = false}) {
-    if (!mounted || !_neighboursAllowed || _nextToWarm() == null) return;
+    if (!mounted || !_neighboursAllowed || _quietWork() == null) return;
     if (nudge) WidgetsBinding.instance.scheduleFrame();
     if (_warmScheduled) return;
     _warmScheduled = true;
@@ -300,8 +400,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   }
 
   void _warm() {
-    final plan = _nextToWarm();
-    if (plan == null) return;
+    final work = _quietWork();
+    if (work == null) return;
     // Something is moving: wait for it, a frame at a time.
     if (_dragging ||
         _scrolling ||
@@ -309,28 +409,50 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         SchedulerBinding.instance.transientCallbackCount > 0) {
       return _warmSoon();
     }
-    _build(plan);
-    setState(() {});
-    _warmSoon();
+    work();
+    _warmSoon(nudge: true);
   }
 
-  /// Plans whose saved sessions changed while they were off show.
+  /// Plans whose saved sessions changed while they were off show, where
+  /// each workout has its own training store to reload.
   final Set<Object> _stale = {};
 
-  /// Saved sessions changed: the plan on show reloads now, and the rest when
-  /// they are next about to be seen. Every page shares one training store,
-  /// so reloading each would read it once per page, and rebuild each log.
+  /// Plans whose previews of weeks not yet saved may be out of date: the
+  /// plans or their programs changed. (A change to the blocks or the saved
+  /// sessions reaches each workout through the training store.)
+  final Set<Object> _stalePreviews = {};
+
+  /// Saved sessions changed. Workouts on one training store reload it once
+  /// and all hear it; without one, the plan on show reloads now and the
+  /// rest as they catch up. Their pages catch up in quiet frames, or at the
+  /// latest as they are about to be seen: reloading and rebuilding every
+  /// log on one frame is what this avoids.
   void _sessionsChanged() {
-    _stale.addAll(_workouts.keys);
-    _freshen(_currentKey);
+    final store = _training;
+    if (store != null) {
+      store.reload();
+    } else {
+      _stale.addAll(_workouts.keys);
+      _freshen(_currentKey);
+    }
+    _fellBehind();
   }
 
-  /// Brings [key]'s workout up to date before it is seen.
+  /// The plans changed: a program saved for every plan changes what the
+  /// pages off show preview.
+  void _plansChanged() {
+    _stalePreviews.addAll(_workouts.keys.where((key) => key != _currentKey));
+    _fellBehind();
+  }
+
+  /// Brings [key]'s workout and page up to date before they are seen.
   void _freshen(Object key) {
     final workout = _workouts[key];
     if (workout == null) return;
     if (_stale.remove(key)) workout.reloadFromSessions();
-    if (key != _currentKey) workout.refreshPreviews();
+    if (_stalePreviews.remove(key) && key != _currentKey) {
+      workout.refreshPreviews();
+    }
     _pages[key]?.currentState?.freshen();
   }
 
@@ -346,7 +468,10 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   }
 
   void _workoutChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // A page off show may have fallen behind its workout.
+    _fellBehind();
   }
 
   /// One frame later, for a header built before its page existed.
@@ -689,6 +814,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         controller: _workouts[key]!,
         active: _shown[key]!,
         onLeaveScreen: _leaveScreen,
+        replay: ({required again}) => _replayFor(key, again: again),
         showLogConfirmationOnOpen:
             key == _initialKey && widget.showLogConfirmationOnOpen,
       ),
@@ -786,6 +912,16 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final before = _planBeside(plans, index, -1);
     final after = _planBeside(plans, index, 1);
 
+    // The plan's colour for a part of the header that carries the accent:
+    // blended toward the neighbour's as the pages are carried to it.
+    Widget carried(Widget child) => CarriedPlanTheme(
+      planColor: activePlan.planColor,
+      previous: before == null ? null : PlanColor(before.planColor),
+      next: after == null ? null : PlanColor(after.planColor),
+      offset: _offset,
+      child: child,
+    );
+
     Widget swipeRegion(Widget child) => PlanSwipeRegion(
       enabled: canSwipe,
       onDragStart: _dragStart,
@@ -812,12 +948,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       child: AbsorbPointer(
         absorbing: _busy,
         // The header wears the plan on show; each page wears its own.
-        // It blends toward a neighbour's colour as the pages are carried.
-        child: CarriedPlanTheme(
+        // The parts that carry the accent blend toward a neighbour's colour
+        // as the pages are carried ([carried]); the rest changes at once.
+        child: PlanTheme(
           planColor: activePlan.planColor,
-          previous: before == null ? null : PlanColor(before.planColor),
-          next: after == null ? null : PlanColor(after.planColor),
-          offset: _offset,
+          eases: false,
           child: Scaffold(
             appBar: AppHeader(
               toolbarHeight: toolbarHeight,
@@ -841,48 +976,55 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
               ),
               actions: [
-                if (!session.isCompleted) ...[
-                  WorkoutTimerButton(
-                    running: session.isTimerRunning,
-                    started: session.hasStarted,
-                    // Once the clock has run, the header drops to icons
-                    // so the clock, Finish and the title can share one
-                    // row; large text on a narrow phone needs the room
-                    // before that.
-                    compact:
-                        session.hasStarted ||
-                        (width < 400 && textScaler.scale(1) > 1.5),
-                    onPressed:
-                        current.isSaving ||
-                                current.timerAction != null ||
-                                !current.canUseTimer(session)
-                            ? null
-                            : current.toggleTimer,
+                carried(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!session.isCompleted) ...[
+                        WorkoutTimerButton(
+                          running: session.isTimerRunning,
+                          started: session.hasStarted,
+                          // Once the clock has run, the header drops to icons
+                          // so the clock, Finish and the title can share one
+                          // row; large text on a narrow phone needs the room
+                          // before that.
+                          compact:
+                              session.hasStarted ||
+                              (width < 400 && textScaler.scale(1) > 1.5),
+                          onPressed:
+                              current.isSaving ||
+                                      current.timerAction != null ||
+                                      !current.canUseTimer(session)
+                                  ? null
+                                  : current.toggleTimer,
+                        ),
+                        // Nothing to finish before Start, so Finish waits
+                        // for it.
+                        if (session.hasStarted)
+                          FinishWorkoutButton(
+                            // Large text on a narrow phone needs the label's
+                            // room for the title, so Finish falls back to its
+                            // icon.
+                            compact: width < 400 && textScaler.scale(1) > 1.3,
+                            onPressed:
+                                !current.isSaving &&
+                                        current.timerAction == null &&
+                                        current.canUseTimer(session)
+                                    ? () => page?.stopWorkout()
+                                    : null,
+                          )
+                        else
+                          const SizedBox(width: AppSpacing.xs),
+                      ],
+                      WorkoutActionsMenu(
+                        logged: session.isCompleted,
+                        canDelete: session.id != null,
+                        onDiscard: () => page?.discardCurrentWorkout(),
+                        onEditTime: () => page?.editWorkoutTime(),
+                        onDelete: () => page?.deleteLoggedWorkout(),
+                      ),
+                    ],
                   ),
-                  // Nothing to finish before Start, so Finish waits
-                  // for it.
-                  if (session.hasStarted)
-                    FinishWorkoutButton(
-                      // Large text on a narrow phone needs the label's
-                      // room for the title, so Finish falls back to its
-                      // icon.
-                      compact: width < 400 && textScaler.scale(1) > 1.3,
-                      onPressed:
-                          !current.isSaving &&
-                                  current.timerAction == null &&
-                                  current.canUseTimer(session)
-                              ? () => page?.stopWorkout()
-                              : null,
-                    )
-                  else
-                    const SizedBox(width: AppSpacing.xs),
-                ],
-                WorkoutActionsMenu(
-                  logged: session.isCompleted,
-                  canDelete: session.id != null,
-                  onDiscard: () => page?.discardCurrentWorkout(),
-                  onEditTime: () => page?.editWorkoutTime(),
-                  onDelete: () => page?.deleteLoggedWorkout(),
                 ),
               ],
               bottom:
@@ -893,11 +1035,13 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         selectedIndex: index,
                         controller: null,
                         markOffset: _markOffset,
+                        carry: carried,
                         onSelect: _selectPlan,
                       ),
             ),
-            bottomNavigationBar:
-                page?.buildWeekBar() ?? _waitingWeekBar(current),
+            bottomNavigationBar: carried(
+              page?.buildWeekBar() ?? _waitingWeekBar(current),
+            ),
             body: swipeRegion(
               NotificationListener<ScrollNotification>(
                 onNotification: (notification) {

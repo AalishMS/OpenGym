@@ -86,6 +86,11 @@ class UnderlineTabStrip extends StatefulWidget {
   /// case it is for.
   final Animation<double>? markOffset;
 
+  /// What the mark is painted with while [markOffset] carries it, in place
+  /// of [color]: a pager whose pages have their own colours blends the mark
+  /// between them as it travels.
+  final Widget? carriedMark;
+
   const UnderlineTabStrip({
     super.key,
     required this.tabs,
@@ -97,6 +102,7 @@ class UnderlineTabStrip extends StatefulWidget {
     this.controller,
     this.previousIndex,
     this.markOffset,
+    this.carriedMark,
   });
 
   @override
@@ -389,13 +395,13 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
                     if (_carried && widget.markOffset != null)
                       AnimatedBuilder(
                         animation: widget.markOffset!,
-                        builder: (context, _) {
+                        child:
+                            widget.carriedMark ??
+                            ColoredBox(color: widget.color),
+                        builder: (context, mark) {
                           final rect = _carriedMark(widget.markOffset!.value);
                           if (rect == null) return const SizedBox.shrink();
-                          return Positioned.fromRect(
-                            rect: rect,
-                            child: ColoredBox(color: widget.color),
-                          );
+                          return Positioned.fromRect(rect: rect, child: mark!);
                         },
                       ),
                   ],

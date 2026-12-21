@@ -18,7 +18,9 @@ import '../theme/motion.dart';
 /// the theme from that context.
 ///
 /// A plan with no colour ([planColor] null) keeps the app's accent. When the
-/// plan's colour changes, the theme eases to the new one.
+/// plan's colour changes, the theme eases to the new one, unless [eases] is
+/// false: easing rebuilds everything under it that reads the theme on every
+/// frame, which a whole screen can't afford while something else moves.
 ///
 /// Nested inside another plan's theme (the workout pager dresses its header
 /// in the current plan's colour and each plan's log in its own), it still
@@ -27,9 +29,15 @@ import '../theme/motion.dart';
 class PlanTheme extends StatelessWidget {
   /// `WorkoutPlan.planColor`: the stored colour value, or null.
   final int? planColor;
+  final bool eases;
   final Widget child;
 
-  const PlanTheme({required this.planColor, required this.child, super.key});
+  const PlanTheme({
+    required this.planColor,
+    required this.child,
+    this.eases = true,
+    super.key,
+  });
 
   static final Map<(int, Brightness), ThemeData> _themes = {};
 
@@ -50,7 +58,10 @@ class PlanTheme extends StatelessWidget {
       builder:
           (context, base) => AnimatedTheme(
             data: stored == null ? base : themeFor(stored, base.brightness),
-            duration: AppMotion.of(context, AppMotion.standard),
+            duration:
+                eases
+                    ? AppMotion.of(context, AppMotion.standard)
+                    : Duration.zero,
             curve: AppMotion.curve,
             child: child,
           ),
@@ -59,13 +70,15 @@ class PlanTheme extends StatelessWidget {
 }
 
 /// A plan's colour for something that moves between plans with the finger:
-/// the workout pager's header, which is the current plan's colour at rest
-/// and blends toward a neighbour's as the pages are carried to it.
+/// the accented parts of the workout pager's header, which are the current
+/// plan's colour at rest and blend toward a neighbour's as the pages are
+/// carried to it.
 ///
 /// [offset] is how far the pages have been carried, in pages, positive
 /// toward the next plan. A side with no plan to go to ([previous] or [next]
-/// null) keeps the current colour. Only what reads the theme rebuilds as it
-/// moves; [child] is passed through.
+/// null) keeps the current colour. Everything under it that reads the theme
+/// rebuilds on every frame of the move, so wrap the few things that carry
+/// the accent (a button, a mark), never a screen.
 class CarriedPlanTheme extends StatelessWidget {
   /// The current plan's stored colour, or null for the app's accent.
   final int? planColor;
@@ -104,11 +117,7 @@ class CarriedPlanTheme extends StatelessWidget {
               data:
                   toward == null || identical(toward, current)
                       ? current
-                      : ThemeData.lerp(
-                        current,
-                        toward,
-                        carried.abs().clamp(0.0, 1.0),
-                      ),
+                      : _blend(current, toward, carried.abs().clamp(0.0, 1.0)),
               child: child!,
             );
           },
@@ -116,6 +125,23 @@ class CarriedPlanTheme extends StatelessWidget {
       },
     );
   }
+}
+
+/// The last blend made: several parts of one header ask for the same one on
+/// the same frame.
+(ThemeData, ThemeData, double, ThemeData)? _lastBlend;
+
+ThemeData _blend(ThemeData from, ThemeData to, double t) {
+  final last = _lastBlend;
+  if (last != null &&
+      identical(last.$1, from) &&
+      identical(last.$2, to) &&
+      last.$3 == t) {
+    return last.$4;
+  }
+  final blend = ThemeData.lerp(from, to, t);
+  _lastBlend = (from, to, t, blend);
+  return blend;
 }
 
 /// A neighbouring plan's stored colour, null inside for the app's accent,

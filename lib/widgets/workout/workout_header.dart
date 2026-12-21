@@ -198,6 +198,14 @@ class _SessionClock extends StatelessWidget {
   }
 }
 
+/// The plan tabs' underline in the accent where it is built.
+class _AccentMark extends StatelessWidget {
+  const _AccentMark();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: accentColor(context));
+}
+
 /// The plan switcher under the app bar.
 ///
 /// Every tab used to carry a 2px bottom border, which made the "active"
@@ -224,6 +232,10 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
   /// plan, for the underline to travel with the pages.
   final Animation<double>? markOffset;
 
+  /// Dresses the underline while it travels in the colours of the plans it
+  /// travels between; without it the underline keeps [accent].
+  final Widget Function(Widget mark)? carry;
+
   /// Chooses the plan at an index other than [selectedIndex].
   final void Function(WorkoutPlan plan, int index) onSelect;
 
@@ -234,6 +246,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
     required this.selectedIndex,
     required this.controller,
     this.markOffset,
+    this.carry,
     required this.onSelect,
   });
 
@@ -250,6 +263,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
       controller: controller,
       // The underline travels with the pages as they are swiped.
       markOffset: markOffset,
+      carriedMark: carry?.call(const _AccentMark()),
       tabs: [
         for (var index = 0; index < plans.length; index++)
           UnderlineTabData(

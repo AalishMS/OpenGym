@@ -1721,9 +1721,9 @@ signature:
   and sheets opened from the workout capture the theme and wear it too; the
   keypad overlay copies it from its table. `PlanTheme` wraps the route, not
   the screen's body: a screen's own `context` sits above whatever its
-  `build` returns. The workout's header, which belongs to whichever plan
-  is on show, wears `CarriedPlanTheme` instead: the same themes, blended
-  as the pager moves between two plans. A plan with no colour keeps the
+  `build` returns. The workout's header belongs to whichever plan is on
+  show; its accented parts wear `CarriedPlanTheme`: the same themes,
+  blended as the pager moves between two plans. A plan with no colour keeps the
   app's accent. The app's
   own accent (Settings) colours everything that belongs to no plan: the
   wordmark, the main tabs, Stats, Settings, links on Home. The plan editor
@@ -2544,19 +2544,30 @@ handles reduced motion itself.
   underline crosses the tabs between. The header follows the pages rather
   than waiting for them to land: the title and clock on show fade out over
   the first six tenths of a page and the next plan's fade in over the last
-  six, in the same place (`PlanTitles`), and the header's theme is the
-  blend of the two plans' themes by how far the pages have gone
-  (`CarriedPlanTheme`; each page wears its own `PlanTheme`). Both are
+  six, in the same place (`PlanTitles`), and the parts of the header that
+  carry the accent (Start and Finish, the travelling underline, the week
+  bar) wear the blend of the two plans' themes by how far the pages have
+  gone (`CarriedPlanTheme`; each page wears its own `PlanTheme`). Both are
   functions of the pages' position alone, and symmetric, so the plan on
   show changing as the settle starts, with a selection tick, moves nothing
-  on screen. The actions and the week bar change with it. Neighbours are
-  built once the screen has arrived, so the push never pays for them; the
-  plans further off follow, nearest first, one in each frame where nothing
-  is moving, up to seven pages in all, so a far tab finds its log built.
-  Pages off show read their progress and catch up with
-  saved sessions only as a drag or tap is about to bring them in; only the
-  page on show takes taps, focus and semantics, runs tickers, rebuilds for
-  its workout's changes or asks the boundary question. A plan swiped away
+  on screen. The actions and the week bar change with it. Only those parts
+  wear the blend: everything under a theme that changes rebuilds on each
+  frame, and blending the whole header's cost a third of a 90Hz frame on a
+  Pixel 7. The rest of the header takes the new plan's theme at once.
+  Nothing a swipe can wait for is done on a frame the pages move in.
+  Neighbours are built once the screen has arrived, so the push never pays
+  for them; the plans further off follow, nearest first, up to seven pages
+  in all, so a far tab finds its log built. A page off show doesn't rebuild
+  when its workout changes: it catches up once the workouts have been still
+  for 400ms, so a sync applying rows rebuilds it once and not once per row.
+  All of this is done one piece a frame, in frames where nothing is moving
+  or being scrolled, and at the latest as a drag or tap is about to bring
+  the page in. Training progress is replayed for the whole account, so the
+  pages share the first page's replay; each replaying for itself reloaded
+  the training store once per plan and rebuilt every log each time. Saved
+  sessions changing reloads that store once, for every workout on it. Only
+  the page on show takes taps, focus and semantics, runs tickers, rebuilds
+  at once for its workout's changes or asks the boundary question. A plan swiped away
   saves in the background; if that save fails, the pager goes back to it
   with its error on show. Leaving the screen, by Back or by deleting the
   log on show, saves every plan swiped away first, and the pages hold

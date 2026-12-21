@@ -37,6 +37,10 @@ abstract final class PlanPager {
   static const double edgeFollow = 0.3;
   static const double edgeReach = AppMotion.shift * 2;
 
+  /// How long the workouts off show have to be still before their pages
+  /// catch up with them.
+  static const Duration catchUpAfter = Duration(milliseconds: 400);
+
   /// How many plans' pages the pager builds before they are asked for: the
   /// neighbours a swipe brings in, then the nearest plans a tab tap would.
   static const int kept = 7;

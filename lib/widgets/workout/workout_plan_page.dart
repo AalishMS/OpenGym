@@ -57,11 +57,17 @@ class WorkoutPlanPage extends StatefulWidget {
   /// this page's log does.
   final Future<void> Function() onLeaveScreen;
 
+  /// Replays training progress for this page's workout. The pager shares
+  /// one replay between its pages; [again] asks for a new one, after one
+  /// failed.
+  final Future<bool> Function({required bool again}) replay;
+
   const WorkoutPlanPage({
     super.key,
     required this.controller,
     required this.active,
     required this.onLeaveScreen,
+    required this.replay,
     this.showLogConfirmationOnOpen = false,
   });
 
@@ -156,10 +162,15 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
     setState(() {});
   }
 
-  /// This page is about to come into sight: it catches up with its workout,
-  /// and reads its progress the first time, so the notices it shows are
-  /// there as it slides in. Waiting until then keeps the pages beside the
-  /// current one from each reading progress as the screen opens.
+  /// Whether this page has read its progress, or begun to.
+  bool get replayed => _firstReplay != null;
+
+  /// Whether [freshen] has anything to do.
+  bool get needsFreshening => _stale || !replayed;
+
+  /// This page is about to come into sight, or the pager has a quiet frame
+  /// for it: it catches up with its workout, and reads its progress the
+  /// first time, so the notices it shows are there as it slides in.
   void freshen() {
     if (!mounted) return;
     _firstReplay ??= _replay();
@@ -168,10 +179,10 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
     setState(() {});
   }
 
-  Future<bool> _replay() async {
+  Future<bool> _replay({bool again = false}) async {
     if (_c.weeks.isEmpty) return false;
     try {
-      return await _c.replayProgress();
+      return await widget.replay(again: again);
     } catch (_) {
       if (mounted) _c.progressFailed();
       return false;
@@ -205,7 +216,7 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
   }
 
   Future<void> _retryProgress() async {
-    if (await _replay() && mounted && widget.active.value) {
+    if (await _replay(again: true) && mounted && widget.active.value) {
       await maybeBoundaryPrompt();
     }
   }

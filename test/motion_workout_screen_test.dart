@@ -8,6 +8,7 @@ import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
@@ -87,6 +88,7 @@ void main() {
     bool fromHome = false,
     TargetPlatform? platform,
     List<WorkoutPlan>? of,
+    void Function(TrainingBlockProvider training)? sharedTraining,
   }) async {
     final plans = of ?? allPlans;
     tester.view.devicePixelRatio = 1;
@@ -94,6 +96,15 @@ void main() {
     addTearDown(tester.view.reset);
     final sessions = _Sessions();
     await tester.runAsync(() => harness.prepareTraining(plans));
+    TrainingBlockProvider? training;
+    if (sharedTraining != null) {
+      training = TrainingBlockProvider(
+        splitIdProvider: () => plans.first.splitId,
+        ownerId: () => null,
+      );
+      addTearDown(training.dispose);
+      sharedTraining(training);
+    }
     Widget workout() => WorkoutScreen(plan: plans[index], planIndex: index);
     await tester.pumpWidget(
       MultiProvider(
@@ -102,6 +113,10 @@ void main() {
             value: _Plans(plans),
           ),
           ChangeNotifierProvider<WorkoutSessionProvider>.value(value: sessions),
+          if (training != null)
+            ChangeNotifierProvider<TrainingBlockProvider>.value(
+              value: training,
+            ),
         ],
         child: MaterialApp(
           theme: buildTheme(
@@ -539,6 +554,37 @@ void main() {
       await switchTo(tester, 'Legs');
       await tester.pumpAndSettle();
       expect(ticks, ['HapticFeedbackType.selectionClick']);
+    });
+
+    testWidgets('the pages share one replay of training progress, so the '
+        'training store is reloaded once and not once per plan', (
+      tester,
+    ) async {
+      var reloads = 0;
+      await open(
+        tester,
+        sharedTraining: (training) => training.addListener(() => reloads++),
+      );
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      // Three pages, each of which has read its progress.
+      final pages = tester.stateList<WorkoutPlanPageState>(
+        find.byType(WorkoutPlanPage, skipOffstage: false),
+      );
+      expect(pages, hasLength(3));
+      expect(pages.every((page) => page.replayed), isTrue);
+      expect(reloads, 1);
+      // And a swipe to the next plan asks for no other.
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(-200, 0),
+        1200,
+      );
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
+      expect(reloads, 1);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('plans further off are built in quiet frames, so a far tab '
