@@ -82,8 +82,7 @@ class PageSwitcher extends StatelessWidget {
 /// pages outside anything that rebuilds per frame and pass them in.
 class PageSwitchTransition extends StatusTransitionWidget {
   /// How a leaving page fades over the trade: it clears out in the first 35%.
-  /// Public so a trade driven differently (the workout's plan switch, whose
-  /// leaving page carries a swipe's speed) keeps the same shape.
+  /// Public so a trade driven by another animation keeps the same shape.
   static const Interval leavingFade = Interval(0, 0.35);
 
   /// How an arriving page fades over the trade: from 30% on, so the two pages

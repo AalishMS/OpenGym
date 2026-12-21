@@ -302,12 +302,11 @@ void main() {
         home: Scaffold(
           body: Column(
             children: [
-              const WorkoutProgressLine(label: 'Saving workout', hidden: false),
+              const WorkoutProgressLine(label: 'Saving workout'),
               WorkoutSaveErrorLine(
                 open: true,
                 message: "Workout wasn't saved.",
                 onRetry: () => retried++,
-                hidden: false,
               ),
             ],
           ),

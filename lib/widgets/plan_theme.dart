@@ -19,6 +19,11 @@ import '../theme/motion.dart';
 ///
 /// A plan with no colour ([planColor] null) keeps the app's accent. When the
 /// plan's colour changes, the theme eases to the new one.
+///
+/// Nested inside another plan's theme (the workout pager dresses its header
+/// in the current plan's colour and each plan's log in its own), it still
+/// solves from the app's theme, never from the plan theme around it, and
+/// doesn't rebuild while that one eases.
 class PlanTheme extends StatelessWidget {
   /// `WorkoutPlan.planColor`: the stored colour value, or null.
   final int? planColor;
@@ -41,12 +46,29 @@ class PlanTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stored = planColor;
-    final base = Theme.of(context);
-    return AnimatedTheme(
+    final outer =
+        context.dependOnInheritedWidgetOfExactType<_AppThemeUnderPlans>();
+    final base = outer?.theme ?? Theme.of(context);
+    final themed = AnimatedTheme(
       data: stored == null ? base : themeFor(stored, base.brightness),
       duration: AppMotion.of(context, AppMotion.standard),
       curve: AppMotion.curve,
       child: child,
     );
+    return outer != null
+        ? themed
+        : _AppThemeUnderPlans(theme: base, child: themed);
   }
+}
+
+/// The app's theme as the outermost [PlanTheme] found it, for any plan theme
+/// nested inside it to solve from.
+class _AppThemeUnderPlans extends InheritedWidget {
+  final ThemeData theme;
+
+  const _AppThemeUnderPlans({required this.theme, required super.child});
+
+  @override
+  bool updateShouldNotify(_AppThemeUnderPlans oldWidget) =>
+      theme != oldWidget.theme;
 }

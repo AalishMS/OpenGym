@@ -12,7 +12,7 @@ void main() {
     double width = 360,
     ScrollController? controller,
     int? previousIndex,
-    Color? previousColor,
+    Animation<double>? markOffset,
     bool reduceMotion = false,
   }) {
     return MaterialApp(
@@ -34,7 +34,7 @@ void main() {
               color: accent,
               controller: controller,
               previousIndex: previousIndex,
-              previousColor: previousColor,
+              markOffset: markOffset,
               tabs: [
                 for (var i = 0; i < count; i++)
                   UnderlineTabData(label: 'WEEK ${i + 1}', onTap: () {}),
@@ -216,38 +216,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a mark left in another colour turns to the strip\'s as it '
-      'slides', (tester) async {
-    const left = Color(0xFFE0A030);
-    await tester.pumpWidget(host(4, 2, previousIndex: 1, previousColor: left));
-    // Where it was left, in the colour it was left in.
-    final first = tester
-        .widgetList<Container>(find.byType(Container))
-        .map((container) => container.decoration)
-        .whereType<BoxDecoration>()
-        .map((decoration) => decoration.border)
-        .whereType<Border>()
-        .where((border) => border.bottom.width == 2)
-        .map((border) => border.bottom.color)
-        .where((color) => color != Colors.transparent);
-    expect(first, [left]);
-    Color markColor() =>
-        tester
-            .widget<ColoredBox>(
-              find.descendant(
-                of: slidingMark,
-                matching: find.byType(ColoredBox),
-              ),
-            )
-            .color;
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(markColor(), isNot(left));
-    expect(markColor(), isNot(accent));
-    await tester.pumpAndSettle();
-    expect(ownMarks(tester), hasLength(1));
-  });
-
   testWidgets('a strip taking another place lands at once under reduced '
       'motion', (tester) async {
     await tester.pumpWidget(host(4, 2, previousIndex: 1, reduceMotion: true));
@@ -269,4 +237,56 @@ void main() {
     expect(slidingMark, findsNothing);
     expect(ownMarks(tester), hasLength(1));
   });
+
+  testWidgets('a pager carries the mark between two tabs with the finger, '
+      'and it lands under the selection', (tester) async {
+    final offset = ValueNotifier<double>(0);
+    addTearDown(offset.dispose);
+    final carried = _ValueAnimation(offset);
+    await tester.pumpWidget(host(4, 1, markOffset: carried));
+    await tester.pumpAndSettle();
+    expect(slidingMark, findsNothing);
+    expect(ownMarks(tester), hasLength(1));
+    final from = tester.getRect(find.text('WEEK 2'));
+    final to = tester.getRect(find.text('WEEK 3'));
+
+    offset.value = 0.25;
+    await tester.pump();
+    expect(ownMarks(tester), isEmpty);
+    final quarter = tester.getRect(slidingMark);
+    expect(quarter.left, inExclusiveRange(from.left - 1, to.left - 1));
+    offset.value = 0.75;
+    await tester.pump();
+    expect(tester.getRect(slidingMark).left, greaterThan(quarter.left));
+
+    // Carried back to rest, the selected tab draws its own mark again.
+    offset.value = 0;
+    await tester.pump();
+    expect(slidingMark, findsNothing);
+    expect(ownMarks(tester), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// A plain value as an animation, for a test to drive by hand.
+class _ValueAnimation extends Animation<double>
+    with
+        AnimationLazyListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  _ValueAnimation(this._value);
+
+  final ValueNotifier<double> _value;
+
+  @override
+  double get value => _value.value;
+
+  @override
+  AnimationStatus get status => AnimationStatus.forward;
+
+  @override
+  void didStartListening() => _value.addListener(notifyListeners);
+
+  @override
+  void didStopListening() => _value.removeListener(notifyListeners);
 }

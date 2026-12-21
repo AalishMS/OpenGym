@@ -176,11 +176,17 @@ leans on small services: `WorkoutSessionEdits` (pure exercise and set
 edits), `LiveRecordTracker` (live PR marks and the record haptic) and
 `RunningTimerConflicts` (another workout's running timer). The screen itself
 reads the controller and sends it intents. It keeps the UI flows (dialogs,
-sheets, snackbars, navigation, the plan switch), with the exercise and the
-block-and-week flows in two State mixins (`WorkoutExerciseActions`,
-`WorkoutWeekActions`), and composes widgets from `lib/widgets/workout/`: the
-header pieces, `WorkoutExerciseList`, the save status lines,
-`TrainingBoundaryPrompt` and the plan switch motion.
+sheets, snackbars, navigation), with the exercise, day and block-and-week
+flows in State mixins (`WorkoutExerciseActions`, `WorkoutDayActions`,
+`WorkoutWeekActions`). The screen is a pager over the split's plans
+(`WorkoutScreen`): it owns the header, the plan tabs and the week bar, and
+each plan's workout is a `WorkoutPlanPage` with its own controller, built
+before it is seen as the neighbour a swipe brings in and kept for the life
+of the screen, so a plan swiped away keeps its edits, scroll position and
+any save still running. The header asks the page on show for what it shows
+and does. Pages compose widgets from `lib/widgets/workout/`: the header
+pieces, `WorkoutExerciseList`, the save status lines,
+`TrainingBoundaryPrompt` and the pager (`plan_pager.dart`).
 
 On Android, the activity requests the display's highest supported refresh rate
 whenever it resumes, without changing the display resolution. This is automatic
@@ -2341,9 +2347,8 @@ that follow:
   departure reads shorter than its arrival, and leaves the way it came.
 - Distances are small: lifts and shifts of 8 to 24px, and scale stays within
   about 0.96 to 1 (a press and a dialog use 0.97). The one longer travel
-  follows a swipe: the workout's log is carried by the finger one to one, so
-  when it switches plan the logs trade over a quarter of the width
-  (`AppMotion.swipeShift`), the distance the hand began. A plan card picked up to
+  follows a swipe: the workout's plans are pages carried by the finger one
+  to one, a whole width apart. A plan card picked up to
   drag, or an exercise held to be moved, lifts to 1.025 under a deepening
   shadow, the one scale above full size. A record badge earned just now is the one mark that pops in from
   nothing: it pops only as it is earned, never when the log opens with it or
@@ -2402,10 +2407,9 @@ that follow:
 | `AppMotion.spring` | ease out back | A settle that goes slightly past its place: a button let go, a tab chosen, a mark earned, the summary's block landing. Not for a value read while it moves, or for long travel |
 | `AppMotion.lift` | 8px | How far an arrival rises into place |
 | `AppMotion.shift` | 24px | How far a page travels sideways when it trades places with another (`PageSwitcher`) |
-| `AppMotion.swipeShift(width)` | a quarter of the width, 72 to 144px | How far a page travels when a swipe trades it for another: the workout's plan switch |
 | `AppMotion.scale` | 0.97 | A card or button giving under the finger, a dialog arriving |
 | `AppMotion.keyScale` | 0.93 | A keypad key giving: small, so it gives further to be seen under a thumb |
-| `AppMotion.settle` | critically damped spring | Content that tracked a gesture springing back to rest, or carrying on out at the hand's speed |
+| `AppMotion.settle` | critically damped spring | Content that tracked a gesture settling at the hand's speed: the workout's plan pages, back or on to the next plan |
 
 `AppMotion.of(context, duration)` returns the duration, or zero under reduced
 motion.
@@ -2477,9 +2481,8 @@ handles reduced motion itself.
   views. `PageSwitchTransition` is the same trade driven by an animation of
   the caller's, for two pages that must both stay alive (the preset
   browser's catalog and details); its fade intervals are public for a trade
-  driven another way. The workout's plan switch does not use them: its
-  leaving log is already in flight from a swipe, so its logs cross instead
-  (`PlanSwitchFades`). Each page owns its scroll position: pages
+  driven another way. The workout's plans are not a trade but a pager (see
+  below). Each page owns its scroll position: pages
   don't inherit the route's primary scroll controller, and a caller never
   hands both pages one controller; `OwnScrollController`
   (`lib/widgets/own_scroll_controller.dart`) gives each copy its own and
@@ -2519,33 +2522,35 @@ handles reduced motion itself.
   grey in dark mode, so the app passes the page colour. Under reduced motion a
   push or pop lands at once, and a back swipe still follows the finger.
 - There is no second route style for task flows. On iOS a full-screen-dialog
-  route would lose edge-swipe back. The workout's plan switch is the one
-  bespoke page route, and it trades only the log, as two pages of one book:
-  the header, the plan tabs and the week bar hold still. The moment a plan
-  is chosen (a swipe or a tab), the current log carries on out the way it
-  was going, from wherever the finger left it and at the hand's speed (the
-  `settle` spring, a `swipeShift` further), before the save that must come
-  first has finished. It stays in sight while it goes: on its own it fades
-  only on `exit` over `long`, so a save of a frame or two barely dims it,
-  and only a save that outlasts that leaves the page without a log. The
-  chosen plan's workout is then pushed over it: opaque where it holds
-  still, with a body that lets the replaced page show through until it has
-  landed, so its log comes in over the old one from the other side,
-  travelling `swipeShift` over `enter` on `curve`. From the push on, both
-  logs run on that one arrival (`WorkoutLogMotion.handOver`), and they
-  cross rather than fade through (`PlanSwitchFades`): the new log is seen
-  from 10% of the way, while it still moves fast enough to carry on the
-  old one's speed, and the old one is gone by 40%. A fade-through here,
-  with the old log already in flight, read as a blink between two separate
-  moves. Work still going after `patience` shows the progress line, which
-  stays in place. The title crosses in place from the one the switch left
-  on the same fades, the plan marker with it; the timer controls change in
-  place; and the plan tabs' underline slides from the tab left to the one
-  chosen over `standard` on `move`, turning from the old plan's accent to
-  the new one's, the strip starting where the old one stood. A failed save
-  pushes nothing, and the log springs back. Once the switch has landed it
-  is an ordinary page, so its pop transition and back gestures are the
-  platform's, and it lets go of the route it replaced.
+  route would lose edge-swipe back, and the workout's plans are not routes
+  at all: they are pages of one screen (`PlanPager`), the way a photo
+  viewer pages through photos. The logs sit side by side, a gap apart, and
+  a horizontal drag on the log or the title carries them with the finger
+  one to one, so the next plan's log is seen coming in as the current one
+  goes; the plan tabs' underline travels between the two tabs with them.
+  The header and the week bar hold still. Let go, the pages settle on the
+  `settle` spring carrying the hand's speed, never past their place: on to
+  the plan the drag was heading for when it was flicked (300px/s) or
+  carried 15% of the width, else back. Past the first or last plan the log
+  creeps a twentieth of the drag, at most `shift`, and comes back without
+  the flick. A drag can catch the pages mid-settle; let go slowly, they go
+  to whichever plan is nearer. A tab tap settles the
+  same way; a tab further than one plan away brings its plan in beside the
+  one left, so the pages never race past the plans between, while the
+  underline crosses the tabs between. The plan on show changes as the
+  settle starts: the title and clock cross in place over `quick`, and the
+  header eases to the plan's colour (`PlanTheme`, which a plan's own page
+  also wears). Neighbours are built once the screen has arrived, so the
+  push never pays for them, and read their progress and catch up with
+  saved sessions only as a drag or tap is about to bring them in; only the
+  page on show takes taps, focus and semantics, runs tickers, rebuilds for
+  its workout's changes or asks the boundary question. A plan swiped away
+  saves in the background; if that save fails, the pager goes back to it
+  with its error on show. Leaving the screen, by Back or by deleting the
+  log on show, saves every plan swiped away first, and the pages hold
+  still while it does.
+  Under reduced motion the log doesn't follow the finger and the plan
+  changes at once.
 - A dialog fades in while it settles from 0.97 to full size over `standard`,
   and leaves with a plain fade on `exit`. `showDialog` takes one duration for
   both directions, so the exit is shorter in effect rather than in time. The

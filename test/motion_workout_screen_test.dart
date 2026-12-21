@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -19,8 +18,9 @@ import 'package:gymapp/widgets/motion/collapsible.dart';
 import 'package:gymapp/widgets/plan_title_hero.dart';
 import 'package:gymapp/widgets/underline_tab_strip.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
-import 'package:gymapp/widgets/workout/plan_switch_motion.dart';
+import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
+import 'package:gymapp/widgets/workout/workout_header.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,10 +29,10 @@ import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
-/// Motion on the workout screen itself: the log following a plan swipe and
-/// settling, the plan switch trading one log for the next while the header
-/// holds still and then leaving like any page, the progress line that waits
-/// a beat before it moves the log, and the drag lift.
+/// Motion on the workout screen itself: the plans as pages, carried by the
+/// finger and settling while the header holds still, the screen leaving
+/// like any page, the progress line that waits a beat before it moves the
+/// log, and the drag lift.
 void main() {
   final harness = HiveTestHarness();
   final plans = [
@@ -138,25 +138,17 @@ void main() {
     return sessions;
   }
 
-  String currentPlan(WidgetTester tester) =>
-      tester.widget<WorkoutScreen>(find.byType(WorkoutScreen).last).plan.name;
+  /// The plan on show: the one the plan tabs have selected.
+  String currentPlan(WidgetTester tester) {
+    final tabs = tester.widget<WorkoutPlanTabs>(find.byType(WorkoutPlanTabs));
+    return tabs.plans[tabs.selectedIndex].name;
+  }
 
   /// [plan]'s log: the scroll view holding its exercises.
   Finder log(String plan) => find.ancestor(
     of: find.text('$plan exercise 0'),
     matching: find.byType(CustomScrollView),
   );
-
-  /// How far [plan]'s log has moved sideways.
-  double offsetOf(WidgetTester tester, String plan) =>
-      tester
-          .widget<Transform>(
-            find
-                .ancestor(of: log(plan), matching: find.byType(Transform))
-                .first,
-          )
-          .transform
-          .storage[12];
 
   /// How visible [plan]'s log is through every fade above it.
   double opacityOf(WidgetTester tester, String plan) => tester
@@ -217,53 +209,161 @@ void main() {
     tester.getRect(find.byType(TrainingBlockStrip).last),
   ];
 
-  /// Pumps past the frame a switch is pushed in. A page route's first frame
-  /// is built offstage while the hero controller measures it, so the chosen
-  /// plan's workout is first seen, and first takes taps, on the frame after.
-  Future<void> pushed(WidgetTester tester) async {
-    await tester.pump();
-    await tester.pump();
-  }
-
   /// The plan tabs' underline while it slides between two tabs.
   Finder slidingMark() =>
       find.descendant(of: planStrip.last, matching: find.byType(Positioned));
 
-  group('plan swipe', () {
-    testWidgets('the log follows the finger one to one and fades as it goes, '
-        'while the header holds still', (tester) async {
+  /// Where [plan]'s page stands: how far its log is from its place.
+  double pageOffset(WidgetTester tester, String plan) =>
+      tester
+          .widget<Transform>(
+            find
+                .descendant(
+                  of: find.ancestor(
+                    of: log(plan),
+                    matching: find.byType(PlanPageSlot),
+                  ),
+                  matching: find.byType(Transform),
+                )
+                .first,
+          )
+          .transform
+          .storage[12];
+
+  bool onScreen(String plan) =>
+      find.text('$plan exercise 0').evaluate().isNotEmpty;
+
+  /// The page width plus the gap between two pages.
+  const pitch = 600 + PlanPager.gap;
+
+  group('plan pager', () {
+    test('a release goes on when flicked or carried far enough, and a '
+        'catch mid-settle goes to the nearest plan', () {
+      const reach = 0.25;
+      int decide(double offset, double velocity, {bool caught = false}) =>
+          PlanPager.decide(
+            offset: offset,
+            velocity: velocity,
+            reach: reach,
+            caught: caught,
+          );
+      // From rest: a short slow drag goes back, a longer one goes on.
+      expect(decide(0.1, 0), 0);
+      expect(decide(0.3, 0), 1);
+      expect(decide(-0.3, 0), -1);
+      // A flick goes on however short the drag, and one back against the
+      // drag returns.
+      expect(decide(0.05, PlanPager.flingVelocity), 1);
+      expect(decide(0.4, -PlanPager.flingVelocity), 0);
+      // Caught on its way back to rest, a slow release goes to whichever
+      // plan is nearer, not on from where the catch began.
+      expect(decide(0.3, 0, caught: true), 0);
+      expect(decide(0.6, 0, caught: true), 1);
+      expect(decide(-0.6, 0, caught: true), -1);
+      // Never more than a plan at a time.
+      expect(decide(0.9, PlanPager.flingVelocity * 4), 1);
+    });
+
+    testWidgets('a drag carries the log with the finger and brings the next '
+        'one in beside it, while the header holds still', (tester) async {
       await open(tester);
       final rest = frame(tester, 'Pull');
+      // The neighbours are there before the first swipe, but off screen.
+      expect(onScreen('Legs'), isFalse);
       final gesture = await tester.startGesture(const Offset(300, 450));
       // Recognised as a swipe: the log starts from where it is, rather than
       // jumping by the slop to catch the finger up.
       await gesture.moveBy(const Offset(-20, 0));
       await tester.pump();
-      expect(offsetOf(tester, 'Pull'), 0);
-      await gesture.moveBy(const Offset(-80, 0));
-      await tester.pump();
-      expect(offsetOf(tester, 'Pull'), -80);
-      final early = opacityOf(tester, 'Pull');
-      expect(early, inExclusiveRange(0.5, 1));
-      await gesture.moveBy(const Offset(-80, 0));
-      await tester.pump();
-      expect(offsetOf(tester, 'Pull'), -160);
-      expect(opacityOf(tester, 'Pull'), inExclusiveRange(0.5, early));
-      // Past 40% of the width it holds at half, still legible.
+      expect(pageOffset(tester, 'Pull'), 0);
       await gesture.moveBy(const Offset(-120, 0));
       await tester.pump();
-      expect(offsetOf(tester, 'Pull'), -280);
-      expect(opacityOf(tester, 'Pull'), closeTo(0.5, 1e-9));
+      expect(pageOffset(tester, 'Pull'), -120);
+      // The next plan's log, one page and a gap along, already in sight.
+      expect(pageOffset(tester, 'Legs'), closeTo(pitch - 120, 1e-6));
+      expect(opacityOf(tester, 'Pull'), 1);
+      expect(opacityOf(tester, 'Legs'), 1);
       expect(frame(tester, 'Pull'), rest);
       expect(currentPlan(tester), 'Pull');
+      // The underline travels with the pages.
+      final mark = tester.getRect(slidingMark());
+      final pullTab = tester.getRect(
+        find.descendant(of: planStrip.last, matching: find.text('Pull')),
+      );
+      final legsTab = tester.getRect(
+        find.descendant(of: planStrip.last, matching: find.text('Legs')),
+      );
+      expect(mark.left, inExclusiveRange(pullTab.left - 1, legsTab.left));
+
       await gesture.up();
-      await pumpWithStorage(tester);
       await tester.pumpAndSettle();
       expect(currentPlan(tester), 'Legs');
+      expect(pageOffset(tester, 'Legs'), 0);
+      expect(onScreen('Pull'), isFalse);
+      expect(slidingMark(), findsNothing);
+      expect(frame(tester, 'Legs'), rest);
+      expect(find.byType(WorkoutScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('past the last plan it rubber-bands without fading, and a '
-        'flick springs back without overshoot', (tester) async {
+    testWidgets('let go, the pages settle carrying on the hand\'s way, with '
+        'no blank frame and no overshoot', (tester) async {
+      await open(tester);
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      await gesture.up();
+      var previous = pageOffset(tester, 'Legs');
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final legs = pageOffset(tester, 'Legs');
+        // Always closing on its place, never past it.
+        expect(legs, lessThanOrEqualTo(previous + 1e-6));
+        expect(legs, greaterThanOrEqualTo(-1e-6));
+        // The pages fill the width between them: no frame shows neither.
+        if (onScreen('Pull')) {
+          expect(pageOffset(tester, 'Pull'), closeTo(legs - pitch, 1e-6));
+        } else {
+          expect(legs, lessThan(PlanPager.gap + 1));
+        }
+        previous = legs;
+      }
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
+      expect(pageOffset(tester, 'Legs'), 0);
+    });
+
+    testWidgets('a quick flick goes on however short, and a slow short drag '
+        'springs back', (tester) async {
+      await open(tester);
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(-60, 0),
+        1200,
+      );
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
+
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(20, 0));
+      await gesture.moveBy(const Offset(50, 0));
+      await tester.pump();
+      expect(pageOffset(tester, 'Legs'), 50);
+      expect(onScreen('Pull'), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(pageOffset(tester, 'Legs'), inExclusiveRange(0, 50));
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
+      expect(pageOffset(tester, 'Legs'), 0);
+      expect(onScreen('Pull'), isFalse);
+    });
+
+    testWidgets('past the last plan it rubber-bands, and a flick springs back '
+        'without overshoot', (tester) async {
       await open(tester, index: 2);
       final gesture = await tester.startGesture(const Offset(300, 450));
       await gesture.moveBy(const Offset(-20, 0));
@@ -271,7 +371,6 @@ void main() {
       await tester.pump();
       // A small fraction of the travel: the edge reads as an edge.
       expect(bodyOffset(tester), inInclusiveRange(-AppMotion.shift, -1));
-      expect(opacityOf(tester, 'Legs'), 1);
       await gesture.up();
       await tester.pumpAndSettle();
       await tester.fling(
@@ -283,7 +382,6 @@ void main() {
       for (var frame = 0; frame < 40; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
         offsets.add(bodyOffset(tester));
-        expect(opacityOf(tester, 'Legs'), 1);
       }
       expect(currentPlan(tester), 'Legs');
       // It moved with the flick, and only ever on the side it was pulled.
@@ -297,366 +395,151 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a drag let go short of a switch springs back to full '
-        'opacity', (tester) async {
-      await open(tester);
-      final gesture = await tester.startGesture(const Offset(300, 450));
-      // 38px in all: short of the 40 a switch takes.
-      await gesture.moveBy(const Offset(-20, 0));
-      await gesture.moveBy(const Offset(-18, 0));
-      await tester.pump();
-      expect(offsetOf(tester, 'Pull'), -18);
-      final pulled = opacityOf(tester, 'Pull');
-      expect(pulled, lessThan(1));
-      await gesture.up();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
-      // On its way back, and its opacity coming back with it.
-      expect(offsetOf(tester, 'Pull'), inExclusiveRange(-18, 0));
-      expect(opacityOf(tester, 'Pull'), inExclusiveRange(pulled, 1));
-      await tester.pump(AppMotion.standard);
-      expect(offsetOf(tester, 'Pull').abs(), lessThan(1));
-      await tester.pumpAndSettle();
-      expect(offsetOf(tester, 'Pull'), 0);
-      expect(opacityOf(tester, 'Pull'), 1);
-      expect(currentPlan(tester), 'Pull');
-      expect(find.byType(WorkoutScreen), findsOneWidget);
-    });
-
-    testWidgets('under reduced motion the log does not follow the finger', (
-      tester,
-    ) async {
-      await open(tester, reduceMotion: true);
-      final gesture = await tester.startGesture(const Offset(300, 450));
-      await gesture.moveBy(const Offset(-30, 0));
-      await tester.pump();
-      expect(bodyOffset(tester), 0);
-      expect(opacityOf(tester, 'Pull'), 1);
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(bodyOffset(tester), 0);
-    });
-  });
-
-  group('plan switch', () {
-    testWidgets('a swipe carries the log out as the next one comes in over '
-        'it from the other side, and only the log moves', (tester) async {
+    testWidgets('a tab tap slides the pages the same way', (tester) async {
       await open(tester);
       final rest = frame(tester, 'Pull');
-      final handle = tester.ensureSemantics();
-      final gesture = await tester.startGesture(const Offset(300, 450));
-      await gesture.moveBy(const Offset(-20, 0));
-      await gesture.moveBy(const Offset(-100, 0));
+      await switchTo(tester, 'Push');
       await tester.pump();
-      final released = offsetOf(tester, 'Pull');
-      expect(released, -100);
-      await gesture.up();
-      await pushed(tester);
-
-      // The switch has been pushed: both logs are here, the new one over
-      // the old, and only one header shows, standing where it stood.
-      final route = ModalRoute.of(tester.element(title('Legs')))!;
-      expect(route.animation!.value, 0);
-      expect(find.text('Pull exercise 0'), findsOneWidget);
-      // The old log carries on from where the finger left it.
-      expect(offsetOf(tester, 'Pull'), lessThanOrEqualTo(released));
-      // The new one starts a quarter of the width out on the right, unseen
-      // but laid out, announced and tappable already.
-      final from = AppMotion.swipeShift(600);
-      expect(offsetOf(tester, 'Legs'), closeTo(from, 0.01));
-      expect(opacityOf(tester, 'Legs'), 0);
-      expect(
-        tester.getSemantics(find.text('Legs exercise 0')).label,
-        contains('Legs exercise 0'),
-      );
-      expect(frame(tester, 'Legs'), rest);
-
       await tester.pump(const Duration(milliseconds: 40));
-      final leaving = offsetOf(tester, 'Pull');
-      expect(leaving, lessThan(released));
-      expect(opacityOf(tester, 'Pull'), inExclusiveRange(0, 1));
-      await tester.pump(const Duration(milliseconds: 100));
-      // The old log has gone on further and cleared out; the new one is
-      // fading in and closing on its place.
-      expect(offsetOf(tester, 'Pull'), lessThan(leaving));
-      expect(opacityOf(tester, 'Pull'), 0);
-      final arriving = offsetOf(tester, 'Legs');
-      expect(arriving, inExclusiveRange(0, from));
-      expect(opacityOf(tester, 'Legs'), inExclusiveRange(0, 1));
-      expect(route.animation!.value, inExclusiveRange(0, 1));
-      expect(frame(tester, 'Legs'), rest);
-      // The underline slides from the tab it left to the chosen one.
+      // Toward an earlier plan: it comes in from the left, the old log going
+      // right, side by side.
+      final push = pageOffset(tester, 'Push');
+      expect(push, inExclusiveRange(-pitch, 0));
+      expect(pageOffset(tester, 'Pull'), closeTo(push + pitch, 1e-6));
+      expect(currentPlan(tester), 'Push');
+      await tester.pumpAndSettle();
+      expect(pageOffset(tester, 'Push'), 0);
+      expect(frame(tester, 'Push'), rest);
+    });
+
+    testWidgets('a tab further off brings its plan in beside the one left, '
+        'without passing the plans between', (tester) async {
+      await open(tester, index: 0);
+      // Settle any neighbour building before the tap.
+      await tester.pumpAndSettle();
+      await switchTo(tester, 'Legs');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final legs = pageOffset(tester, 'Legs');
+      expect(legs, inExclusiveRange(0, pitch));
+      expect(pageOffset(tester, 'Push'), closeTo(legs - pitch, 1e-6));
+      expect(onScreen('Pull'), isFalse);
+      // The underline crosses the tabs between.
       final mark = tester.getRect(slidingMark());
-      final pullTab = tester.getRect(
-        find.descendant(of: planStrip.last, matching: find.text('Pull')),
-      );
       final legsTab = tester.getRect(
         find.descendant(of: planStrip.last, matching: find.text('Legs')),
       );
-      expect(mark.left, inExclusiveRange(pullTab.left - 1, legsTab.left));
-
-      await tester.pump(const Duration(milliseconds: 80));
-      expect(offsetOf(tester, 'Legs'), inExclusiveRange(0, arriving));
-
-      await pumpWithStorage(tester);
+      expect(mark.left, lessThan(legsTab.left));
       await tester.pumpAndSettle();
-      expect(route.animation!.value, 1);
       expect(currentPlan(tester), 'Legs');
-      expect(find.text('Pull exercise 0'), findsNothing);
-      expect(find.byType(WorkoutScreen), findsOneWidget);
-      expect(offsetOf(tester, 'Legs'), 0);
-      expect(opacityOf(tester, 'Legs'), 1);
-      expect(slidingMark(), findsNothing);
-      expect(frame(tester, 'Legs'), rest);
-      // Landed, the page is opaque again.
-      final scaffold = tester.widget<Scaffold>(
-        find.ancestor(of: log('Legs'), matching: find.byType(Scaffold)).first,
+      expect(pageOffset(tester, 'Legs'), 0);
+      expect(onScreen('Push'), isFalse);
+      // Its neighbour is there for the next swipe.
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(160, 0),
+        1200,
       );
-      expect(
-        scaffold.backgroundColor,
-        backgroundColor(tester.element(log('Legs'))),
-      );
-      handle.dispose();
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Pull');
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the two logs cross: from the release to the landing, '
-        'no frame is without one', (tester) async {
-      await open(tester);
-      final gesture = await tester.startGesture(const Offset(300, 450));
-      await gesture.moveBy(const Offset(-20, 0));
-      await gesture.moveBy(const Offset(-200, 0));
-      await tester.pump();
-      await gesture.up();
-      var seen = 1.0;
-      var crossed = false;
-      for (var frame = 0; frame < 30; frame++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        final old =
-            find.text('Pull exercise 0').evaluate().isEmpty
-                ? 0.0
-                : opacityOf(tester, 'Pull');
-        final arriving =
-            find.text('Legs exercise 0').evaluate().isEmpty
-                ? 0.0
-                : opacityOf(tester, 'Legs');
-        if (old > 0 && arriving > 0) crossed = true;
-        seen = math.min(seen, math.max(old, arriving));
-        seen < (old > arriving ? old : arriving)
-            ? seen
-            : (old > arriving ? old : arriving);
-      }
-      expect(crossed, isTrue);
-      expect(seen, greaterThan(0.25));
-      await pumpWithStorage(tester);
-      await tester.pumpAndSettle();
-      expect(currentPlan(tester), 'Legs');
-      expect(opacityOf(tester, 'Legs'), 1);
-    });
-
-    testWidgets('the title crosses in place with the logs', (tester) async {
+    testWidgets('the title crosses in place to the plan settled on', (
+      tester,
+    ) async {
       await open(tester);
       final rest = tester.getRect(title('Pull'));
       await switchTo(tester, 'Legs');
-      await pushed(tester);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
       double fade(Finder text) => tester
           .widgetList<FadeTransition>(
             find.ancestor(of: text, matching: find.byType(FadeTransition)),
           )
           .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
-      // The title the switch left, as the new page's title starts.
-      final leaving = find.descendant(
-        of: find.byType(PlanTitleCrossing),
-        matching: find.text('Pull'),
-      );
-      expect(fade(leaving), 1);
-      expect(fade(title('Legs')), 0);
-      expect(tester.getRect(leaving).topLeft, rest.topLeft);
-      expect(tester.getRect(title('Legs')).topLeft, rest.topLeft);
-      // Only the new title is announced or tapped.
-      expect(
-        find.ancestor(of: leaving, matching: find.byType(ExcludeSemantics)),
-        findsWidgets,
-      );
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(fade(leaving), inExclusiveRange(0, 1));
+      expect(fade(title('Pull')), inExclusiveRange(0, 1));
       expect(fade(title('Legs')), inExclusiveRange(0, 1));
-      await pumpWithStorage(tester);
+      expect(tester.getRect(title('Legs')).topLeft, rest.topLeft);
       await tester.pumpAndSettle();
-      expect(currentPlan(tester), 'Legs');
+      expect(title('Pull'), findsNothing);
       expect(fade(title('Legs')), 1);
-      expect(find.byType(PlanTitleCrossing), findsNothing);
     });
 
-    testWidgets('the arriving log takes a tap on its first frame', (
+    testWidgets('only the page on show takes taps and is announced', (
       tester,
     ) async {
+      final handle = tester.ensureSemantics();
       await open(tester);
-      await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
-      await pushed(tester);
-      expect(opacityOf(tester, 'Legs'), 0);
-      final card = find.descendant(
-        of: log('Legs'),
-        matching: find.byType(ExerciseCard),
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.moveBy(const Offset(-300, 0));
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('Legs exercise 0')), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(find.text('Legs exercise 0')).label,
+        contains('Legs exercise 0'),
       );
+      final card = find.byType(ExerciseCard).first;
       await tester.tap(
-        find.descendant(of: card.first, matching: find.text('Add set')),
+        find.descendant(of: card, matching: find.text('Add set')),
       );
       await tester.pump();
-      expect(
-        tester.widget<ExerciseCard>(card.first).exercise.sets,
-        hasLength(1),
-      );
+      expect(tester.widget<ExerciseCard>(card).exercise.sets, hasLength(1));
       await pumpWithStorage(tester);
-      await tester.pumpAndSettle();
-      expect(currentPlan(tester), 'Legs');
-      expect(
-        tester.widget<ExerciseCard>(card.first).exercise.sets,
-        hasLength(1),
-      );
-      expect(tester.takeException(), isNull);
+      handle.dispose();
     });
 
-    testWidgets('a tab tap plays the same trade, the old log leaving from '
-        'rest', (tester) async {
-      await open(tester);
-      final rest = frame(tester, 'Pull');
-      await switchTo(tester, 'Push');
-      await pushed(tester);
-      // Toward an earlier plan: the old log leaves to the right, from rest,
-      // and the new one comes in from the left.
-      expect(offsetOf(tester, 'Pull'), 0);
-      expect(opacityOf(tester, 'Pull'), 1);
-      expect(
-        offsetOf(tester, 'Push'),
-        closeTo(-AppMotion.swipeShift(600), 0.01),
-      );
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(offsetOf(tester, 'Pull'), greaterThan(0));
-      expect(opacityOf(tester, 'Pull'), inExclusiveRange(0, 1));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(opacityOf(tester, 'Pull'), 0);
-      expect(
-        offsetOf(tester, 'Push'),
-        inExclusiveRange(-AppMotion.swipeShift(600), 0),
-      );
-      expect(opacityOf(tester, 'Push'), inExclusiveRange(0, 1));
-      expect(frame(tester, 'Push'), rest);
-      await pumpWithStorage(tester);
-      await tester.pumpAndSettle();
-      expect(currentPlan(tester), 'Push');
-      expect(offsetOf(tester, 'Push'), 0);
-      expect(opacityOf(tester, 'Push'), 1);
-      expect(frame(tester, 'Push'), rest);
-    });
-
-    testWidgets('a slow save keeps the new log waiting, not half arrived, '
-        'and lets the old one go only once it outlasts a beat', (tester) async {
+    testWidgets('a plan swiped away saves in the background, and the pager '
+        'comes back to it if that fails', (tester) async {
       final sessions = await open(tester);
       sessions.pending = Completer<void>();
       tester.widget<ExerciseCard>(find.byType(ExerciseCard).first).onAddSet(0);
       await tester.pump();
-      await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      // Still in sight while the save runs: a save of a frame or two never
-      // leaves the page without a log.
-      final waiting = opacityOf(tester, 'Pull');
-      expect(waiting, inExclusiveRange(0.3, 1));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(opacityOf(tester, 'Pull'), inExclusiveRange(0, waiting));
-      await tester.pump(AppMotion.long);
-      // Past a long beat, it has gone without waiting for the save.
-      expect(opacityOf(tester, 'Pull'), 0);
-      expect(find.text('Legs exercise 0'), findsNothing);
-      sessions.pending!.complete();
-      await tester.pump();
-      await tester.pump();
-      // The new one starts its arrival only now it is here.
-      expect(
-        offsetOf(tester, 'Legs'),
-        closeTo(AppMotion.swipeShift(600), 0.01),
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(-160, 0),
+        1200,
       );
-      expect(opacityOf(tester, 'Legs'), 0);
-      await pumpWithStorage(tester);
       await tester.pumpAndSettle();
+      // Gone on at once, without waiting for the save.
       expect(currentPlan(tester), 'Legs');
-      expect(offsetOf(tester, 'Legs'), 0);
-      expect(opacityOf(tester, 'Legs'), 1);
-    });
-
-    testWidgets('a failed save pushes nothing and the log comes back', (
-      tester,
-    ) async {
-      final sessions = await open(tester);
-      sessions.pending = Completer<void>();
-      tester.widget<ExerciseCard>(find.byType(ExerciseCard).first).onAddSet(0);
-      await tester.pump();
-      await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(offsetOf(tester, 'Pull'), lessThan(-160));
-      expect(opacityOf(tester, 'Pull'), lessThan(0.5));
       sessions.pending!.completeError(StateError('disk full'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(offsetOf(tester, 'Pull'), lessThan(0));
       await tester.pumpAndSettle();
       expect(currentPlan(tester), 'Pull');
-      expect(find.byType(WorkoutScreen), findsOneWidget);
-      expect(offsetOf(tester, 'Pull'), 0);
-      expect(opacityOf(tester, 'Pull'), 1);
       expect(find.text('Retry'), findsOneWidget);
-      // Back in the semantics tree, and taking taps again.
       expect(
-        tester.getSemantics(find.text('Pull exercise 0')).label,
-        contains('Pull exercise 0'),
+        tester
+            .widget<ExerciseCard>(find.byType(ExerciseCard).first)
+            .exercise
+            .sets,
+        hasLength(1),
       );
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('under reduced motion the switch lands at once', (
-      tester,
-    ) async {
+    testWidgets('under reduced motion the log stays put and the plan '
+        'changes at once', (tester) async {
       await open(tester, reduceMotion: true);
-      await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(-30, 0));
+      await gesture.moveBy(const Offset(-100, 0));
       await tester.pump();
-      final route = ModalRoute.of(tester.element(title('Legs')))!;
-      expect(route.animation!.isCompleted, isTrue);
-      expect(find.text('Pull exercise 0'), findsNothing);
-      expect(offsetOf(tester, 'Legs'), 0);
-      expect(opacityOf(tester, 'Legs'), 1);
+      expect(bodyOffset(tester), 0);
+      await gesture.up();
+      await tester.pump();
+      expect(currentPlan(tester), 'Legs');
+      expect(pageOffset(tester, 'Legs'), 0);
+      expect(onScreen('Pull'), isFalse);
       expect(slidingMark(), findsNothing);
       await pumpWithStorage(tester);
       await tester.pumpAndSettle();
-      expect(currentPlan(tester), 'Legs');
     });
 
-    testWidgets('once it has landed, it lets go of the workout it replaced', (
-      tester,
-    ) async {
-      await open(tester, fromHome: true);
-      final replaced =
-          ModalRoute.of(tester.element(title('Pull')))!
-              as TransitionRoute<dynamic>;
-      await switchTo(tester, 'Legs');
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      final route =
-          ModalRoute.of(tester.element(title('Legs')))!
-              as TransitionRoute<dynamic>;
-      // While it arrives, the workout it replaces is singled out to hold
-      // still under it.
-      expect(route.canTransitionFrom(replaced), isFalse);
-      await pumpWithStorage(tester);
-      await tester.pumpAndSettle();
-      expect(replaced.isActive, isFalse);
-      // Landed, it no longer refers to the disposed route; held, every
-      // switch would keep the whole chain of workouts before it alive.
-      expect(route.canTransitionFrom(replaced), isTrue);
-    });
-
-    testWidgets('once it has landed, Back plays the page transition', (
+    testWidgets('after a switch, Back leaves the whole screen as a page', (
       tester,
     ) async {
       await open(tester, fromHome: true);
@@ -665,28 +548,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Back'));
       await tester.pump();
-      await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       final route = ModalRoute.of(tester.element(title('Legs')))!;
       expect(route.animation!.value, inExclusiveRange(0, 1));
-      // The page leaves as a page; its log's arrival doesn't play backwards.
-      final logTransform = tester.widget<Transform>(
-        find.ancestor(of: log('Legs'), matching: find.byType(Transform)).first,
-      );
-      expect(logTransform.transform.storage[12], 0);
-      final logFade = tester.widget<Opacity>(
-        find.ancestor(of: log('Legs'), matching: find.byType(Opacity)).first,
-      );
-      expect(logFade.opacity, 1);
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutScreen), findsNothing);
       expect(find.text('Open workout'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('once it has landed, an iOS edge swipe goes back', (
-      tester,
-    ) async {
+    testWidgets('after a switch, an iOS edge swipe goes back', (tester) async {
       await open(tester, fromHome: true, platform: TargetPlatform.iOS);
       await switchTo(tester, 'Legs');
       await pumpWithStorage(tester);

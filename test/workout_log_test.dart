@@ -25,6 +25,7 @@ import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
+import 'package:gymapp/widgets/workout/workout_header.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,6 +34,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
+
+/// The plan on show: the one the plan tabs have selected.
+String shownPlan(WidgetTester tester) {
+  final tabs = tester.widget<WorkoutPlanTabs>(find.byType(WorkoutPlanTabs));
+  return tabs.plans[tabs.selectedIndex].name;
+}
 
 void main() {
   final harness = HiveTestHarness();
@@ -407,10 +414,7 @@ void main() {
       );
       await tester.flingFrom(tester.getCenter(row), const Offset(120, 0), 1000);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<WorkoutScreen>(find.byType(WorkoutScreen)).plan.name,
-        'Full body',
-      );
+      expect(shownPlan(tester), 'Full body');
       expect(selectedWeek(), 1);
       await tester.flingFrom(
         tester.getCenter(row),
@@ -418,10 +422,7 @@ void main() {
         1000,
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<WorkoutScreen>(find.byType(WorkoutScreen)).plan.name,
-        'Push day',
-      );
+      expect(shownPlan(tester), 'Push day');
       expect(selectedWeek(), 6);
       expect(tester.widget<ExerciseCard>(card).exercise.sets.first.weight, 70);
       expect(writes, isEmpty);

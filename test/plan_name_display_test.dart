@@ -34,7 +34,6 @@ void main() {
             plans: [upper, lower],
             selectedIndex: 0,
             controller: null,
-            previousIndex: null,
             onSelect: (_, _) {},
           ),
           body: WorkoutPlanTitle(

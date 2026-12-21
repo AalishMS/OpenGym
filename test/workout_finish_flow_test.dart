@@ -14,6 +14,7 @@ import 'package:gymapp/screens/workout_summary_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/workout_day_actions.dart';
+import 'package:gymapp/widgets/workout/workout_plan_page.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -297,9 +298,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(
-          find.text(
-            '1 of 3 sets marked done. The rest stay planned.',
-          ),
+          find.text('1 of 3 sets marked done. The rest stay planned.'),
           findsOneWidget,
         );
         final performed = find.byKey(const ValueKey('finish-performed-only'));
@@ -399,7 +398,7 @@ void main() {
       expect(again, findsOneWidget);
       final late = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
       final controller =
-          (tester.state(find.byType(WorkoutScreen)) as WorkoutDayActions)
+          (tester.state(find.byType(WorkoutPlanPage)) as WorkoutDayActions)
               .workout;
       final before = controller.currentSession();
       final after = before.copyWith(exercises: [...before.exercises.reversed]);

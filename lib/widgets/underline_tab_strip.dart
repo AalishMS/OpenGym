@@ -77,10 +77,14 @@ class UnderlineTabStrip extends StatefulWidget {
   /// Read when the strip is first built; null starts it at rest.
   final int? previousIndex;
 
-  /// The colour the mark had under [previousIndex], when the strip it took
-  /// the place of marked in another colour (a plan switch, each plan
-  /// dressing its own day). The mark turns to [color] as it slides.
-  final Color? previousColor;
+  /// How far a pager driving this strip has carried the selection toward a
+  /// neighbouring tab, in tabs: -0.5 is halfway to the tab before
+  /// [selectedIndex], 0.25 a quarter of the way to the one after. While it
+  /// is off zero the mark is drawn between the two, so it travels with the
+  /// finger and lands under the new selection as the pager settles; null
+  /// leaves the mark under [selectedIndex]. The workout's plan pager is the
+  /// case it is for.
+  final Animation<double>? markOffset;
 
   const UnderlineTabStrip({
     super.key,
@@ -92,7 +96,7 @@ class UnderlineTabStrip extends StatefulWidget {
     this.height = 48,
     this.controller,
     this.previousIndex,
-    this.previousColor,
+    this.markOffset,
   });
 
   @override
@@ -117,10 +121,19 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
   Rect _markStart = Rect.zero;
   Rect _markEnd = Rect.zero;
 
-  /// The tabs' row, and the underlines at either end of the mark's slide.
+  /// The tabs' row, and each tab's underline, to measure the mark's travel.
   final GlobalKey _contentKey = GlobalKey();
-  final GlobalKey _fromMarkKey = GlobalKey();
-  final GlobalKey _toMarkKey = GlobalKey();
+  final List<GlobalKey> _markKeys = [];
+
+  GlobalKey _markKey(int index) {
+    while (_markKeys.length <= index) {
+      _markKeys.add(GlobalKey());
+    }
+    return _markKeys[index];
+  }
+
+  /// Whether [UnderlineTabStrip.markOffset] has the mark between two tabs.
+  bool _carried = false;
 
   /// Whether there are tabs past each end. Only a scrollable edge is faded:
   /// fading an edge with nothing beyond it just dims the outermost label.
@@ -138,6 +151,8 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
       _markFrom = from;
     }
     _controller.addListener(_syncFades);
+    widget.markOffset?.addListener(_syncCarried);
+    _carried = _isCarried;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final continuing = _markFrom != null;
@@ -156,6 +171,11 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
       (oldWidget.controller ?? _ownController)?.removeListener(_syncFades);
       _controller.addListener(_syncFades);
     }
+    if (oldWidget.markOffset != widget.markOffset) {
+      oldWidget.markOffset?.removeListener(_syncCarried);
+      widget.markOffset?.addListener(_syncCarried);
+    }
+    _carried = _isCarried;
     // Switching plans or adding a week can select a tab off the end of the strip.
     if (oldWidget.selectedIndex != widget.selectedIndex ||
         oldWidget.tabs.length != widget.tabs.length) {
@@ -171,8 +191,15 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
     }
   }
 
+  bool get _isCarried => (widget.markOffset?.value.abs() ?? 0) > 0.001;
+
+  void _syncCarried() {
+    if (_isCarried != _carried) setState(() => _carried = _isCarried);
+  }
+
   @override
   void dispose() {
+    widget.markOffset?.removeListener(_syncCarried);
     _controller.removeListener(_syncFades);
     _ownController?.dispose();
     _markSlide?.dispose();
@@ -184,8 +211,8 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
   /// [AppMotion.move]. It lands at once under reduced motion, or when the
   /// strip is covered.
   void _slideMark() {
-    final start = _underline(_fromMarkKey);
-    final end = _underline(_toMarkKey);
+    final start = _underline(_markKey(_markFrom!));
+    final end = _underline(_markKey(widget.selectedIndex));
     if (start == null ||
         end == null ||
         MediaQuery.disableAnimationsOf(context) ||
@@ -210,6 +237,21 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
         _markFrom = null;
       });
     });
+  }
+
+  /// Where the mark stands carried [offset] tabs from the selection,
+  /// between the underlines of the two tabs it is between. Past the first or
+  /// last tab it stays under the end one.
+  Rect? _carriedMark(double offset) {
+    final last = widget.tabs.length - 1;
+    if (last < 0) return null;
+    final at = (widget.selectedIndex + offset).clamp(0.0, last.toDouble());
+    final from = at.floor();
+    final to = from < last ? from + 1 : from;
+    final start = _underline(_markKey(from));
+    final end = _underline(_markKey(to));
+    if (start == null || end == null) return null;
+    return Rect.lerp(start, end, at - from);
   }
 
   /// The underline of the tab under [key], in the row's coordinates.
@@ -309,27 +351,17 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
                                 i == widget.selectedIndex
                                     ? _selectedTabKey
                                     : null,
-                            markKey:
-                                _markFrom == null
-                                    ? null
-                                    : i == _markFrom
-                                    ? _fromMarkKey
-                                    : i == widget.selectedIndex
-                                    ? _toMarkKey
-                                    : null,
+                            markKey: _markKey(i),
                             data: widget.tabs[i],
                             selected: i == widget.selectedIndex,
-                            // While the mark slides, no tab draws its own.
+                            // While the mark slides or is carried, no tab
+                            // draws its own.
                             marked:
-                                _markFrom == null
+                                !_carried &&
+                                (_markFrom == null
                                     ? i == widget.selectedIndex
-                                    : _markSlide == null && i == _markFrom,
-                            // Until it slides, the mark keeps the colour it
-                            // had where it was left.
-                            color:
-                                _markFrom != null && i == _markFrom
-                                    ? widget.previousColor ?? widget.color
-                                    : widget.color,
+                                    : _markSlide == null && i == _markFrom),
+                            color: widget.color,
                           ),
                         if (widget.trailing != null)
                           Padding(
@@ -343,18 +375,26 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
                     if (_markSlide case final slide?)
                       AnimatedBuilder(
                         animation: slide,
-                        builder: (context, _) {
-                          final moved = AppMotion.move.transform(slide.value);
-                          return Positioned.fromRect(
-                            rect: Rect.lerp(_markStart, _markEnd, moved)!,
-                            child: ColoredBox(
-                              color:
-                                  Color.lerp(
-                                    widget.previousColor ?? widget.color,
-                                    widget.color,
-                                    moved,
+                        builder:
+                            (context, _) => Positioned.fromRect(
+                              rect:
+                                  Rect.lerp(
+                                    _markStart,
+                                    _markEnd,
+                                    AppMotion.move.transform(slide.value),
                                   )!,
+                              child: ColoredBox(color: widget.color),
                             ),
+                      ),
+                    if (_carried && widget.markOffset != null)
+                      AnimatedBuilder(
+                        animation: widget.markOffset!,
+                        builder: (context, _) {
+                          final rect = _carriedMark(widget.markOffset!.value);
+                          if (rect == null) return const SizedBox.shrink();
+                          return Positioned.fromRect(
+                            rect: rect,
+                            child: ColoredBox(color: widget.color),
                           );
                         },
                       ),

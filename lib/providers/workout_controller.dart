@@ -221,6 +221,24 @@ class WorkoutController extends ChangeNotifier {
     training.reload();
   }
 
+  /// Drops the previews of weeks not yet saved, so they are built again
+  /// from the plan and its programs as they are now: a page kept beside the
+  /// one where a program was saved for every plan shows its loads. Only
+  /// while nothing is being edited or saved here.
+  void refreshPreviews() {
+    if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
+      return;
+    }
+    final before = _weekSessions.length;
+    _weekSessions.removeWhere(
+      (_, s) =>
+          !s.isCompleted &&
+          s.id != null &&
+          HiveService.getSessionById(s.id!) == null,
+    );
+    if (_weekSessions.length != before) _notify();
+  }
+
   void _onTrainingChanged() {
     if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
       return;
@@ -513,6 +531,9 @@ class WorkoutController extends ChangeNotifier {
     await progression.replay();
     if (_disposed) return false;
     training.reload();
+    // An edit begun while the replay ran keeps its week and draft; the
+    // structure is read again once it has saved.
+    if (_hasUnsavedChanges || isSaving) return true;
     _loadStructure(initial: true);
     progressError = false;
     _notify();

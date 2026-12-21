@@ -58,10 +58,21 @@ class _WorkoutGesturesHintState extends State<WorkoutGesturesHint> {
   /// The sample set has been ticked.
   bool _tried = false;
 
+  /// Counts dismissals, so every hint already built (the workout pager keeps
+  /// a page per plan) folds away with the one dismissed.
+  static final ValueNotifier<int> _dismissals = ValueNotifier(0);
+
   @override
   void initState() {
     super.initState();
+    _dismissals.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _dismissals.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -89,6 +100,7 @@ class _WorkoutGesturesHintState extends State<WorkoutGesturesHint> {
         await TutorialPreferences.dismissWorkoutGesturesHint();
       }
       if (shown.setDone) await TutorialPreferences.dismissSetDoneGuide();
+      _dismissals.value++;
     } catch (error) {
       debugPrint('Could not save the workout hint preference: $error');
     }
