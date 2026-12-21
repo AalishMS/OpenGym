@@ -190,13 +190,17 @@ void main() {
                 : (widget as FadeTransition).opacity.value),
       );
 
-  /// How far the only log on screen has followed a plan swipe.
+  /// How far the only log on screen has followed a plan swipe: its plan
+  /// page's own transform, above the week trade's.
   double bodyOffset(WidgetTester tester) =>
       tester
           .widget<Transform>(
             find
-                .ancestor(
-                  of: find.byType(CustomScrollView),
+                .descendant(
+                  of: find.ancestor(
+                    of: find.byType(CustomScrollView),
+                    matching: find.byType(PlanPageSlot),
+                  ),
                   matching: find.byType(Transform),
                 )
                 .first,

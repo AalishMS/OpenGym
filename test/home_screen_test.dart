@@ -28,6 +28,7 @@ import 'package:gymapp/widgets/home/plan_card.dart';
 import 'package:gymapp/widgets/home/plan_marker.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/home/up_next_card.dart';
+import 'package:gymapp/widgets/motion/page_switcher.dart';
 import 'package:gymapp/widgets/raised_card.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
@@ -718,13 +719,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(selectedWeek(), expected);
       }
+      // The one switcher is the log's trade between weeks.
       expect(
         find.descendant(
           of: find.byType(WorkoutScreen),
           matching: find.byType(AnimatedSwitcher),
         ),
-        findsNothing,
+        findsOneWidget,
       );
+      expect(find.byType(PageSwitcher), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

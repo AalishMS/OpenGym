@@ -16,6 +16,7 @@ import '../../services/workout_today.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../utils/haptics.dart';
+import '../motion/page_switcher.dart';
 import 'exercise_reorder.dart';
 import 'set_entry_table.dart';
 import 'training_boundary_sheet.dart';
@@ -135,6 +136,15 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
     if (active == _wasActive) return;
     _wasActive = active;
     if (active) {
+      // A week changed while this page was off show was never seen to go,
+      // so the page comes on show with it at rest.
+      if (_shownWeek != null &&
+          _c.weeks.isNotEmpty &&
+          _shownWeek != _c.currentWeek) {
+        _shownWeek = _c.currentWeek;
+        _weekRests++;
+        _stale = true;
+      }
       freshen();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.active.value) unawaited(_shown());
@@ -333,6 +343,31 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
     await widget.onLeaveScreen();
   }
 
+  /// The week the log last showed, to tell which way the next one is.
+  String? _shownWeek;
+
+  /// Whether the last change of week went to a later week.
+  bool _weekForward = true;
+
+  /// Counts the changes of week that land at rest: a new count starts a new
+  /// switcher, which shows its first page without a trade.
+  int _weekRests = 0;
+
+  /// Notes a change of week on this build. A change the reader can't see
+  /// (this page off show, or the screen covered) lands at rest, so a page
+  /// swiped back to doesn't play a trade it was not there for.
+  void _followWeek(BuildContext context, String week) {
+    final shown = _shownWeek;
+    _shownWeek = week;
+    if (shown == null || shown == week) return;
+    if (!widget.active.value || !TickerMode.valuesOf(context).enabled) {
+      _weekRests++;
+      return;
+    }
+    final from = _c.weeks.indexOf(shown);
+    _weekForward = from < 0 || _c.weeks.indexOf(week) >= from;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_c.weeks.isEmpty) {
@@ -344,6 +379,8 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
     final nextSet = WorkoutToday.nextSet(session);
     final unit = SettingsProvider.unitOf(context);
     final accent = accentColor(context);
+    final week = _c.currentWeek;
+    _followWeek(context, week);
     return ColoredBox(
       color: backgroundColor(context),
       child: Column(
@@ -356,22 +393,6 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
               actionLabel: 'Try again',
               onAction: _retryProgress,
             ),
-          if (!_c.progressError &&
-              session.isCompleted &&
-              _c.progress?.activeWeekId == _c.currentWeek)
-            _c.progress?.state == WorkoutProgressState.awaitingBoundary
-                ? TrainingProgressNotice(
-                  icon: LucideIcons.flagTriangleRight,
-                  message: 'Block complete.',
-                  actionLabel: 'Choose next week',
-                  onAction: maybeBoundaryPrompt,
-                )
-                : TrainingProgressNotice(
-                  icon: LucideIcons.circleCheck,
-                  message: 'Workout logged.',
-                  actionLabel: 'Continue',
-                  onAction: continueCompleted,
-                ),
           WorkoutProgressLine(
             label:
                 _c.isSaving || (_c.timerAction != null && !_c.confirmingFinish)
@@ -384,45 +405,81 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
             onRetry: _c.isSaving ? null : _c.autoSave,
           ),
           Expanded(
-            child: ExerciseReorderScope(
-              items: WorkoutExerciseList.reorderItems(session.exercises),
-              onReorder: dragExercise,
-              child: WorkoutExerciseList(
-                // Once: the gestures nobody can guess, and how a set is
-                // marked done.
-                header: WorkoutGesturesHint(
-                  show: !session.isCompleted,
-                  ticks: _c.canUseTimer(session),
-                ),
-                weekNote: switch (_c.weekProgram) {
-                  final p? when !p.isEmpty => p.describe(),
-                  _ => null,
-                },
-                session: session,
-                weekId: _c.currentWeek,
-                accent: accent,
-                recordSetIndexes: liveRecords,
-                previousSetsFor: _c.previousFor,
-                onAddExercise: addExercise,
-                onMove: moveExercise,
-                onSetChanged: _c.changeSetValues,
-                onSetRpeChanged: _c.changeSetRpe,
-                onEntryFinished: () {
-                  if (!mounted) return;
-                  _c.celebrateNewRecords();
-                  _c.autoSave();
-                },
-                onAddSet: _c.addSet,
-                onDeleteSet: _c.deleteSet,
-                onAddNote: editExerciseNote,
-                onRename: renameExercise,
-                onReplace: session.isCompleted ? null : replaceExercise,
-                onDeleteExercise: deleteExercise,
-                dayFor:
-                    (index) =>
-                        _c.dayFor(session, index, unit: unit, next: nextSet),
-                dayActions: dayActions,
-                cardKey: cardKey,
+            // Another week trades places with the one on show, along the
+            // week bar's own direction: a later week comes in from the end
+            // side. Its notice goes with it, since the notice is the week's.
+            child: PageSwitcher(
+              key: ValueKey(_weekRests),
+              forward: _weekForward,
+              child: Column(
+                key: ValueKey(week),
+                children: [
+                  if (!_c.progressError &&
+                      session.isCompleted &&
+                      _c.progress?.activeWeekId == _c.currentWeek)
+                    _c.progress?.state == WorkoutProgressState.awaitingBoundary
+                        ? TrainingProgressNotice(
+                          icon: LucideIcons.flagTriangleRight,
+                          message: 'Block complete.',
+                          actionLabel: 'Choose next week',
+                          onAction: maybeBoundaryPrompt,
+                        )
+                        : TrainingProgressNotice(
+                          icon: LucideIcons.circleCheck,
+                          message: 'Workout logged.',
+                          actionLabel: 'Continue',
+                          onAction: continueCompleted,
+                        ),
+                  Expanded(
+                    child: ExerciseReorderScope(
+                      items: WorkoutExerciseList.reorderItems(
+                        session.exercises,
+                      ),
+                      onReorder: dragExercise,
+                      child: WorkoutExerciseList(
+                        // Once: the gestures nobody can guess, and how a set is
+                        // marked done.
+                        header: WorkoutGesturesHint(
+                          show: !session.isCompleted,
+                          ticks: _c.canUseTimer(session),
+                        ),
+                        weekNote: switch (_c.weekProgram) {
+                          final p? when !p.isEmpty => p.describe(),
+                          _ => null,
+                        },
+                        session: session,
+                        weekId: _c.currentWeek,
+                        accent: accent,
+                        recordSetIndexes: liveRecords,
+                        previousSetsFor: _c.previousFor,
+                        onAddExercise: addExercise,
+                        onMove: moveExercise,
+                        onSetChanged: _c.changeSetValues,
+                        onSetRpeChanged: _c.changeSetRpe,
+                        onEntryFinished: () {
+                          if (!mounted) return;
+                          _c.celebrateNewRecords();
+                          _c.autoSave();
+                        },
+                        onAddSet: _c.addSet,
+                        onDeleteSet: _c.deleteSet,
+                        onAddNote: editExerciseNote,
+                        onRename: renameExercise,
+                        onReplace: session.isCompleted ? null : replaceExercise,
+                        onDeleteExercise: deleteExercise,
+                        dayFor:
+                            (index) => _c.dayFor(
+                              session,
+                              index,
+                              unit: unit,
+                              next: nextSet,
+                            ),
+                        dayActions: dayActions,
+                        cardKey: cardKey,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

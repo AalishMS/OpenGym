@@ -22,6 +22,7 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/motion/page_switcher.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/training_block_dialogs.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
@@ -82,6 +83,7 @@ void main() {
     ValueChanged<String>? onAction,
     bool enabled = true,
     String? active,
+    bool animate = false,
   }) {
     return MaterialApp(
       theme: buildTheme(const Color(0xFF008D8D), Brightness.light),
@@ -90,7 +92,7 @@ void main() {
             (context, setState) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 textScaler: TextScaler.linear(scale),
-                disableAnimations: true,
+                disableAnimations: !animate,
               ),
               child: Scaffold(
                 body: Text('Selected $selected'),
@@ -277,6 +279,91 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  group('the week underline', () {
+    /// The underline on its way between two tabs, painted over the row.
+    final travelling = find.descendant(
+      of: find.byType(TrainingBlockStrip),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter.runtimeType.toString() == '_TravellingLine',
+      ),
+    );
+
+    /// The colour of [weekId]'s own underline.
+    Color lineOf(WidgetTester tester, String weekId) {
+      final box = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byKey(ValueKey('training-week-$weekId')),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      return ((box.decoration! as BoxDecoration).border! as Border)
+          .bottom
+          .color;
+    }
+
+    testWidgets('travels from the week left to the week chosen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(structure: blocks(1), slots: weeks(1, 4), animate: true),
+      );
+      await tester.pumpAndSettle();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b0-w1'), isNot(Colors.transparent));
+
+      await tester.tap(find.text('Week 3'));
+      await tester.pump();
+      // On its way, neither tab draws an underline of its own.
+      expect(travelling, findsOneWidget);
+      expect(lineOf(tester, 'b0-w1'), Colors.transparent);
+      expect(lineOf(tester, 'b0-w3'), Colors.transparent);
+
+      await tester.pumpAndSettle();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b0-w1'), Colors.transparent);
+      expect(lineOf(tester, 'b0-w3'), isNot(Colors.transparent));
+    });
+
+    testWidgets('lands at once under reduced motion', (tester) async {
+      await tester.pumpWidget(host(structure: blocks(1), slots: weeks(1, 4)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Week 3'));
+      await tester.pump();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b0-w3'), isNot(Colors.transparent));
+    });
+
+    testWidgets('does not travel to another block, whose row fades in', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(structure: blocks(2), slots: weeks(2, 3), animate: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block 2'));
+      await tester.pump();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b1-w1'), isNot(Colors.transparent));
+      final rowFade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey('training-week-b1-w1')),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(rowFade.opacity.value, lessThan(1));
+      await tester.pumpAndSettle();
+      expect(rowFade.opacity.value, 1);
+    });
   });
 
   testWidgets(
@@ -492,16 +579,23 @@ void main() {
       );
     }
 
-    locationTest('superset advances to a partner outside the list cache', (tester) async {
-      plan = plan.copyWith(exercises: [
-        for (final name in ['Bench Press', 'Barbell Row'])
-          ExerciseTemplate(
-            name: name,
-            supersetGroup: 'A',
-            sets: 18,
-            setTargets: List.generate(18, (_) => SetTemplate(reps: 8, weight: 40)),
-          ),
-      ]);
+    locationTest('superset advances to a partner outside the list cache', (
+      tester,
+    ) async {
+      plan = plan.copyWith(
+        exercises: [
+          for (final name in ['Bench Press', 'Barbell Row'])
+            ExerciseTemplate(
+              name: name,
+              supersetGroup: 'A',
+              sets: 18,
+              setTargets: List.generate(
+                18,
+                (_) => SetTemplate(reps: 8, weight: 40),
+              ),
+            ),
+        ],
+      );
       await tester.runAsync(() => HiveService.putPlanRaw(plan));
       await open(tester);
       expect(find.text('Barbell Row'), findsNothing);
@@ -590,10 +684,7 @@ void main() {
             startedAt: now,
             durationSeconds: 60,
             exercises: [
-              Exercise(
-                name: 'Squat',
-                sets: [gym_set.Set(reps: 5, weight: 60)],
-              ),
+              Exercise(name: 'Squat', sets: [gym_set.Set(reps: 5, weight: 60)]),
             ],
           ),
         );
@@ -843,6 +934,90 @@ void main() {
       await pumpWithStorage(tester);
       expect(find.text("You can't delete the only week."), findsOneWidget);
       expect(find.byKey(ValueKey('training-week-${ids[1]}')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    locationTest('another week trades places with the log the way the weeks '
+        'run', (tester) async {
+      final ids = await tester.runAsync(() async {
+        await TrainingBlockMigration().normalize(ownerId: null);
+        final repo = TrainingBlockRepository(ownerId: () => null);
+        final first = repo.blocksForSplit('s').single;
+        await repo.appendWeek('s', first.id);
+        final p = HiveService.progressForPlan('s', 'p')!;
+        await HiveService.putWorkoutProgressRaw(
+          p.copyWith(
+            availableWeekIds:
+                HiveService.getAllTrainingWeeksRaw().map((w) => w.id).toList(),
+          ),
+        );
+        return [for (final week in repo.weeksForBlock('s', first.id)) week.id];
+      });
+      await open(tester);
+      final strip = find.byType(TrainingBlockStrip);
+      String? shown() =>
+          tester.widget<TrainingBlockStrip>(strip).selectedWeekId;
+
+      /// Lets the save before the change finish without moving the clock,
+      /// so the trade is caught on the frame it starts.
+      Future<void> changeTo(String weekId) async {
+        await tester.tap(find.byKey(ValueKey('training-week-$weekId')));
+        for (var i = 0; i < 100 && shown() != weekId; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        expect(shown(), weekId);
+      }
+
+      /// How far each page of the trade stands from its place, the arriving
+      /// page's first.
+      (double, double) trade() {
+        final pages =
+            tester
+                .widgetList<PageSwitchTransition>(
+                  find.byType(PageSwitchTransition),
+                )
+                .toList();
+        expect(pages, hasLength(2));
+        double offsetOf(PageSwitchTransition page) =>
+            tester
+                .widget<Transform>(
+                  find
+                      .descendant(
+                        of: find.byWidget(page),
+                        matching: find.byType(Transform),
+                      )
+                      .first,
+                )
+                .transform
+                .storage[12];
+        final arriving = pages.firstWhere(
+          (page) => page.animation.isForwardOrCompleted,
+        );
+        final leaving = pages.firstWhere((page) => page != arriving);
+        return (offsetOf(arriving), offsetOf(leaving));
+      }
+
+      expect(shown(), ids![0]);
+      await changeTo(ids[1]);
+      await tester.pump(const Duration(milliseconds: 110));
+      // A later week comes in from the end side as the one left goes.
+      final (arriving, leaving) = trade();
+      expect(arriving, greaterThan(0));
+      expect(leaving, lessThan(0));
+      await pumpWithStorage(tester);
+      expect(find.byType(CustomScrollView), findsOneWidget);
+      expect(find.text('Squat'), findsOneWidget);
+
+      await changeTo(ids[0]);
+      await tester.pump(const Duration(milliseconds: 110));
+      final (back, gone) = trade();
+      expect(back, lessThan(0));
+      expect(gone, greaterThan(0));
+      await pumpWithStorage(tester);
+      expect(find.byType(CustomScrollView), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

@@ -34,16 +34,22 @@ enum FinishChoice {
 mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   WorkoutController get workout;
 
-  /// The key of the exercise card at [index], to scroll a superset to it.
-  final Map<int, GlobalKey> _cardKeys = {};
+  /// The key of the exercise card at [index] in the week on show, to scroll
+  /// a superset to it. Keyed by week too: the week left keeps its cards
+  /// while it trades places with the next, and a key can't be in both.
+  final Map<(String, int), GlobalKey> _cardKeys = {};
 
-  GlobalKey cardKey(int index) => _cardKeys.putIfAbsent(index, GlobalKey.new);
+  GlobalKey cardKey(int index) =>
+      _cardKeys.putIfAbsent((workout.currentWeek, index), GlobalKey.new);
+
+  GlobalKey? _shownCardKey(int index) =>
+      workout.weeks.isEmpty ? null : _cardKeys[(workout.currentWeek, index)];
 
   int _scrollRequest = 0;
 
   Future<void> _scrollTo(int from, int index) async {
     final request = ++_scrollRequest;
-    final origin = _cardKeys[from]?.currentContext;
+    final origin = _shownCardKey(from)?.currentContext;
     if (origin == null) return;
     final position = Scrollable.maybeOf(origin)?.position;
     if (position == null) return;
@@ -51,9 +57,11 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     final duration = AppMotion.of(context, AppMotion.standard);
     // An unusually tall card can put even its neighbour outside the lazy
     // list's cache. Bring the next viewport into layout before aligning it.
-    while (mounted && request == _scrollRequest &&
-        workout.weeks.isNotEmpty && workout.currentWeek == week) {
-      final target = _cardKeys[index]?.currentContext;
+    while (mounted &&
+        request == _scrollRequest &&
+        workout.weeks.isNotEmpty &&
+        workout.currentWeek == week) {
+      final target = _shownCardKey(index)?.currentContext;
       if (target != null && target.mounted) {
         await Scrollable.ensureVisible(
           target,
@@ -63,10 +71,13 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
         );
         return;
       }
-      if (!position.hasContentDimensions || position.viewportDimension <= 0) return;
+      if (!position.hasContentDimensions || position.viewportDimension <= 0) {
+        return;
+      }
       final step = position.viewportDimension * (index > from ? 0.8 : -0.8);
       final offset = (position.pixels + step).clamp(
-        position.minScrollExtent, position.maxScrollExtent,
+        position.minScrollExtent,
+        position.maxScrollExtent,
       );
       if (offset == position.pixels) return;
       position.jumpTo(offset);

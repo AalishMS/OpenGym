@@ -521,7 +521,8 @@ The workout's bottom navigation always fills the available width. The selected
 week's block name stays at the left and Add week (+) stays at the right; only
 that block's week tabs scroll between them. The selected week keeps its accent
 underline and scrolls into view; a reload that brings the same weeks leaves the
-row where it was scrolled. The week the workout is training now carries a small
+row where it was scrolled. Choosing another week in the row carries the
+underline to it, and the log trades places with the next week's (see Motion). The week the workout is training now carries a small
 accent dot before its label, so it reads apart from a week that is only being
 browsed. The block name sits on a quiet ground, since a
 ground means tappable, and opens a compact menu above it, shaped like the
@@ -2481,10 +2482,10 @@ handles reduced motion itself.
   back (mirrored under right-to-left), fading in from 30% of the way, while
   the leaving page clears out the other way in the first 35%. The arriving
   page is tappable and announced from its first frame; the leaving one takes
-  no taps, focus or semantics. For the exercise picker's pages and Stats'
-  views. `PageSwitchTransition` is the same trade driven by an animation of
-  the caller's, for two pages that must both stay alive (the preset
-  browser's catalog and details); its fade intervals are public for a trade
+  no taps, focus or semantics. For the exercise picker's pages, Stats'
+  views and the workout's weeks. `PageSwitchTransition` is the same trade
+  driven by an animation of the caller's, for two pages that must both stay
+  alive (the preset browser's catalog and details); its fade intervals are public for a trade
   driven another way. The workout's plans are not a trade but a pager (see
   below). Each page owns its scroll position: pages
   don't inherit the route's primary scroll controller, and a caller never
@@ -2592,6 +2593,18 @@ handles reduced motion itself.
   dialog does: it fades in while it settles from 0.97 to full size out of the
   button's start edge over `standard`, and leaves with a plain fade at full
   size on `exit`.
+- Changing week in the workout is a step along the week bar, so it moves
+  the way the bar runs. The log trades places with the next week's
+  (`PageSwitcher`): a later week comes in from the end side and an earlier
+  one from the start, and the week's notice (*Workout logged*, *Block
+  complete*) goes with its log. The selected tab's underline travels from
+  the week left to the week chosen over `standard` on `move`, painted over
+  the row so no tab relays out for it. Another block's weeks are a new row:
+  the row and the block name fade in from `SurfaceFade.floor` with the
+  chosen week already underlined, while the log trades as before. A change
+  of week made while a plan's page is off show, or under a pushed page,
+  lands at rest. While the logs trade, both keep their own exercise cards,
+  so the cards' keys are kept per week.
 - The split menu is a `MenuAnchor` overlay with no transition that can be put
   on the tokens. It settles out of the split name like a dialog (a fade and
   0.97 to full size over `standard`) and closes at once.
@@ -2609,9 +2622,8 @@ handles reduced motion itself.
   delays the next entry. A set deleted from its hold menu is the
   one row that moves: it folds away so the rows below rise into its place.
   Ink and haptics carry the feedback.
-- Changing week in the workout. The log swaps as tab content does while the
-  tab underline eases, and the header's timer controls and clock change in
-  place.
+- The workout header through a change of week. Its timer controls and clock
+  change in place.
 - Content that was already there. A plan's own exercises when its editor
   opens, a list loaded with its screen and the History ledger appear without
   an arrival: staggering a screen's content on every visit is decoration.

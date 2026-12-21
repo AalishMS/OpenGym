@@ -11,6 +11,7 @@ import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../motion/surface_fade.dart';
 
 /// A block's intended length. A migrated block with no stored length falls
 /// back to its highest week number, the same rule
@@ -79,13 +80,31 @@ class TrainingBlockStrip extends StatefulWidget {
   State<TrainingBlockStrip> createState() => _TrainingBlockStripState();
 }
 
-class _TrainingBlockStripState extends State<TrainingBlockStrip> {
+class _TrainingBlockStripState extends State<TrainingBlockStrip>
+    with SingleTickerProviderStateMixin {
   final _scroll = ScrollController();
   final _selected = GlobalKey();
   final _blockButton = GlobalKey();
   bool _menuOpen = false;
   bool _fadeStart = false;
   bool _fadeEnd = false;
+
+  /// The row of tabs the underline travels in, and each tab's underlined
+  /// box by week, to measure where the underline is and where it goes.
+  final _track = GlobalKey();
+  final Map<String, GlobalKey> _lineKeys = {};
+
+  /// Carries the underline from the week left to the week chosen.
+  late final AnimationController _travel = AnimationController(
+    vsync: this,
+    duration: AppMotion.standard,
+  )..addStatusListener(_travelled);
+
+  /// Where the travelling underline starts and ends, in the row's space.
+  /// Set while it travels, when the tabs draw no underline of their own;
+  /// [_to] is null for the frame before the chosen tab has been laid out.
+  Rect? _from;
+  Rect? _to;
 
   TrainingBlock? get _block => _blockOf(widget);
 
@@ -119,12 +138,85 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip> {
   @override
   void didUpdateWidget(covariant TrainingBlockStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final moved = oldWidget.selectedWeekId != widget.selectedWeekId;
+    final sameRow = listEquals(_shownWeekIds(oldWidget), _shownWeekIds(widget));
     // Only a new selection or a changed row scrolls. A sync that rebuilds the
     // same weeks must not pull the row back while someone is scrolling it.
-    if (oldWidget.selectedWeekId != widget.selectedWeekId ||
-        !listEquals(_shownWeekIds(oldWidget), _shownWeekIds(widget))) {
-      _reveal();
+    if (moved || !sameRow) _reveal();
+    // The underline travels only along the same row: another block's weeks
+    // fade in as a new row with the chosen week already underlined.
+    if (moved && sameRow) {
+      _travelFrom(oldWidget.selectedWeekId);
+    } else if (!sameRow) {
+      _settle();
     }
+  }
+
+  /// The bottom edge of [weekId]'s underlined box, where its underline is
+  /// drawn, in the row's space; null when it isn't laid out.
+  Rect? _lineOf(String? weekId) {
+    final track = _track.currentContext?.findRenderObject();
+    final line = _lineKeys[weekId]?.currentContext?.findRenderObject();
+    if (track is! RenderBox || line is! RenderBox) return null;
+    if (!track.hasSize || !line.hasSize || !line.attached) return null;
+    final origin = line.localToGlobal(Offset.zero, ancestor: track);
+    return Rect.fromLTWH(
+      origin.dx,
+      origin.dy + line.size.height - _WeekTab.lineWidth,
+      line.size.width,
+      _WeekTab.lineWidth,
+    );
+  }
+
+  /// Where the travelling underline is now.
+  Rect? get _travelling {
+    final from = _from;
+    if (from == null) return null;
+    return Rect.lerp(
+      from,
+      _to ?? from,
+      AppMotion.move.transform(_travel.value),
+    );
+  }
+
+  /// Starts the underline from where it is (mid-travel, or under
+  /// [weekId]) toward the tab now chosen, which is measured once it has been
+  /// laid out. A change the reader can't see lands at rest.
+  void _travelFrom(String? weekId) {
+    final from = _travelling ?? _lineOf(weekId);
+    if (from == null ||
+        !TickerMode.valuesOf(context).enabled ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _settle();
+      return;
+    }
+    _travel.stop();
+    _from = from;
+    _to = null;
+    final target = widget.selectedWeekId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _from != from || widget.selectedWeekId != target) {
+        return;
+      }
+      final to = _lineOf(target);
+      if (to == null) {
+        setState(_settle);
+        return;
+      }
+      _to = to;
+      _travel.forward(from: 0);
+    });
+  }
+
+  void _travelled(AnimationStatus status) {
+    if (status.isCompleted && mounted) setState(_settle);
+  }
+
+  /// Puts the underline back under the chosen tab.
+  void _settle() {
+    _travel.stop();
+    _from = null;
+    _to = null;
   }
 
   /// Fades only the edge that hides more weeks, so a short block reads as a
@@ -205,6 +297,7 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip> {
 
   @override
   void dispose() {
+    _travel.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -241,14 +334,17 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip> {
                           constraints: BoxConstraints(
                             maxWidth: math.min(168, constraints.maxWidth * .42),
                           ),
-                          child: _BlockButton(
-                            key: _blockButton,
-                            name: block?.name ?? 'Blocks',
-                            open: _menuOpen,
-                            onPressed:
-                                widget.enabled && block != null
-                                    ? () => _showBlocks(block)
-                                    : null,
+                          child: SurfaceFade(
+                            identity: block?.id,
+                            child: _BlockButton(
+                              key: _blockButton,
+                              name: block?.name ?? 'Blocks',
+                              open: _menuOpen,
+                              onPressed:
+                                  widget.enabled && block != null
+                                      ? () => _showBlocks(block)
+                                      : null,
+                            ),
                           ),
                         ),
                       ),
@@ -301,33 +397,71 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip> {
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.xs,
                             ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final week in weeks)
-                                  _WeekTab(
-                                    key:
-                                        week.id == widget.selectedWeekId
-                                            ? _selected
-                                            : null,
-                                    buttonKey: ValueKey(
-                                      'training-week-${week.id}',
-                                    ),
-                                    number: week.number,
-                                    selected: week.id == widget.selectedWeekId,
-                                    active: week.id == widget.activeWeekId,
-                                    onPressed:
-                                        widget.enabled
-                                            ? () => widget.onSelectWeek(week.id)
-                                            : null,
-                                    onLongPress:
-                                        widget.enabled &&
-                                                widget.onDeleteWeek != null
-                                            ? () =>
-                                                widget.onDeleteWeek!(week.id)
-                                            : null,
+                            // Another block's weeks are a new row, which
+                            // fades in where the last one was.
+                            child: SurfaceFade(
+                              identity: block?.id,
+                              child: Stack(
+                                key: _track,
+                                fit: StackFit.passthrough,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final week in weeks)
+                                        _WeekTab(
+                                          key:
+                                              week.id == widget.selectedWeekId
+                                                  ? _selected
+                                                  : null,
+                                          buttonKey: ValueKey(
+                                            'training-week-${week.id}',
+                                          ),
+                                          number: week.number,
+                                          lineKey: _lineKeys.putIfAbsent(
+                                            week.id,
+                                            GlobalKey.new,
+                                          ),
+                                          selected:
+                                              week.id == widget.selectedWeekId,
+                                          underlined:
+                                              week.id ==
+                                                  widget.selectedWeekId &&
+                                              _from == null,
+                                          active:
+                                              week.id == widget.activeWeekId,
+                                          onPressed:
+                                              widget.enabled
+                                                  ? () => widget.onSelectWeek(
+                                                    week.id,
+                                                  )
+                                                  : null,
+                                          onLongPress:
+                                              widget.enabled &&
+                                                      widget.onDeleteWeek !=
+                                                          null
+                                                  ? () => widget.onDeleteWeek!(
+                                                    week.id,
+                                                  )
+                                                  : null,
+                                        ),
+                                    ],
                                   ),
-                              ],
+                                  if (_from != null)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: CustomPaint(
+                                          painter: _TravellingLine(
+                                            at: () => _travelling,
+                                            color: accentColor(context),
+                                            repaint: _travel,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -462,9 +596,20 @@ class _BlockButton extends StatelessWidget {
 /// strips that frame the log speak the same language. The week being trained
 /// now carries a small leading dot, whether or not it is selected.
 class _WeekTab extends StatelessWidget {
+  /// How thick the selected week's underline is.
+  static const double lineWidth = 2;
+
   final Key buttonKey;
+
+  /// The underlined box, which the strip measures to carry the underline
+  /// from one tab to another.
+  final Key lineKey;
   final int number;
   final bool selected;
+
+  /// Whether this tab draws its underline: the selected tab's, except while
+  /// the strip carries the underline to it.
+  final bool underlined;
   final bool active;
   final VoidCallback? onPressed;
   final VoidCallback? onLongPress;
@@ -472,8 +617,10 @@ class _WeekTab extends StatelessWidget {
   const _WeekTab({
     super.key,
     required this.buttonKey,
+    required this.lineKey,
     required this.number,
     required this.selected,
+    required this.underlined,
     required this.active,
     required this.onPressed,
     this.onLongPress,
@@ -508,17 +655,16 @@ class _WeekTab extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Center(
-              child: AnimatedContainer(
-                duration: AppMotion.of(context, AppMotion.quick),
-                curve: AppMotion.curve,
+              child: Container(
+                key: lineKey,
                 // Top padding matches the underline's depth, so the label
                 // shares a centre line with the block button beside it.
                 padding: const EdgeInsets.only(top: 8, bottom: 6),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: selected ? accent : Colors.transparent,
-                      width: 2,
+                      color: underlined ? accent : Colors.transparent,
+                      width: lineWidth,
                     ),
                   ),
                 ),
@@ -1037,4 +1183,22 @@ class _BlockMenuAction extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The selected week's underline on its way from the week left to the week
+/// chosen, painted over the row so the tabs never relay out for it.
+class _TravellingLine extends CustomPainter {
+  final Rect? Function() at;
+  final Color color;
+
+  _TravellingLine({required this.at, required this.color, super.repaint});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = at();
+    if (rect != null) canvas.drawRect(rect, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_TravellingLine oldDelegate) => oldDelegate.color != color;
 }
