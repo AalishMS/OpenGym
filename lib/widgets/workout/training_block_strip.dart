@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/training_block.dart';
@@ -12,6 +13,7 @@ import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../motion/surface_fade.dart';
+import 'plan_pager.dart';
 
 /// A block's intended length. A migrated block with no stored length falls
 /// back to its highest week number, the same rule
@@ -94,10 +96,10 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip>
   final _track = GlobalKey();
   final Map<String, GlobalKey> _lineKeys = {};
 
-  /// Carries the underline from the week left to the week chosen.
-  late final AnimationController _travel = AnimationController(
+  /// Carries the underline from the week left to the week chosen, from 0 to
+  /// 1, on the spring the log slides to the week on.
+  late final AnimationController _travel = AnimationController.unbounded(
     vsync: this,
-    duration: AppMotion.standard,
   )..addStatusListener(_travelled);
 
   /// Where the travelling underline starts and ends, in the row's space.
@@ -172,11 +174,7 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip>
   Rect? get _travelling {
     final from = _from;
     if (from == null) return null;
-    return Rect.lerp(
-      from,
-      _to ?? from,
-      AppMotion.move.transform(_travel.value),
-    );
+    return Rect.lerp(from, _to ?? from, _travel.value.clamp(0.0, 1.0));
   }
 
   /// Starts the underline from where it is (mid-travel, or under
@@ -204,7 +202,10 @@ class _TrainingBlockStripState extends State<TrainingBlockStrip>
         return;
       }
       _to = to;
-      _travel.forward(from: 0);
+      _travel.value = 0;
+      _travel.animateWith(
+        SpringSimulation(AppMotion.settle, 0, 1, 0, tolerance: PlanPager.rest),
+      );
     });
   }
 
@@ -629,12 +630,33 @@ class _WeekTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = accentColor(context);
-    final label = Text(
-      'Week $number',
-      style: AppTypography.figures(
-        fontSize: AppFontSize.labelLarge,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        color: selected ? accent : textSecondaryColor(context),
+    final text = 'Week $number';
+    TextStyle style(FontWeight weight, Color color) => AppTypography.figures(
+      fontSize: AppFontSize.labelLarge,
+      fontWeight: weight,
+      color: color,
+    );
+    // Every tab is as wide as its label in bold, so choosing a week never
+    // pushes the tabs after it along the row.
+    final bold = TextPainter(
+      text: TextSpan(text: text, style: style(FontWeight.w700, accent)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = bold.width.ceilToDouble();
+    bold.dispose();
+    final label = SizedBox(
+      width: width,
+      child: Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        textAlign: TextAlign.center,
+        style:
+            selected
+                ? style(FontWeight.w700, accent)
+                : style(FontWeight.w500, textSecondaryColor(context)),
       ),
     );
     return Semantics(

@@ -22,8 +22,8 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/motion/page_switcher.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
+import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/training_block_dialogs.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:provider/provider.dart';
@@ -937,8 +937,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    locationTest('another week trades places with the log the way the weeks '
-        'run', (tester) async {
+    locationTest('another week slides in beside the log the way the weeks run, '
+        'starting once it is built', (tester) async {
       final ids = await tester.runAsync(() async {
         await TrainingBlockMigration().normalize(ownerId: null);
         final repo = TrainingBlockRepository(ownerId: () => null);
@@ -959,7 +959,7 @@ void main() {
           tester.widget<TrainingBlockStrip>(strip).selectedWeekId;
 
       /// Lets the save before the change finish without moving the clock,
-      /// so the trade is caught on the frame it starts.
+      /// so the slide is caught on the frame the new week is built.
       Future<void> changeTo(String weekId) async {
         await tester.tap(find.byKey(ValueKey('training-week-$weekId')));
         for (var i = 0; i < 100 && shown() != weekId; i++) {
@@ -971,51 +971,50 @@ void main() {
         expect(shown(), weekId);
       }
 
-      /// How far each page of the trade stands from its place, the arriving
-      /// page's first.
-      (double, double) trade() {
-        final pages =
-            tester
-                .widgetList<PageSwitchTransition>(
-                  find.byType(PageSwitchTransition),
-                )
-                .toList();
-        expect(pages, hasLength(2));
-        double offsetOf(PageSwitchTransition page) =>
-            tester
-                .widget<Transform>(
-                  find
-                      .descendant(
-                        of: find.byWidget(page),
-                        matching: find.byType(Transform),
-                      )
-                      .first,
-                )
-                .transform
-                .storage[12];
-        final arriving = pages.firstWhere(
-          (page) => page.animation.isForwardOrCompleted,
-        );
-        final leaving = pages.firstWhere((page) => page != arriving);
-        return (offsetOf(arriving), offsetOf(leaving));
-      }
+      /// The page holding [weekId]'s log.
+      Finder page(String weekId) => find.byWidgetPredicate(
+        (widget) =>
+            widget is Transform &&
+            widget.key is ValueKey &&
+            (widget.key! as ValueKey).value == weekId,
+      );
+      double offsetOf(String weekId) =>
+          tester.widget<Transform>(page(weekId)).transform.storage[12];
+      const pitch = 800 + PlanPager.gap;
 
       expect(shown(), ids![0]);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of: page(ids[0]), matching: find.byType(Scrollable)),
+      );
       await changeTo(ids[1]);
-      await tester.pump(const Duration(milliseconds: 110));
-      // A later week comes in from the end side as the one left goes.
-      final (arriving, leaving) = trade();
-      expect(arriving, greaterThan(0));
-      expect(leaving, lessThan(0));
+      // The frame that builds the new week is not one of the slide's: the
+      // new week waits beside the one on show.
+      expect(offsetOf(ids[1]), pitch);
+      expect(offsetOf(ids[0]), 0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // A later week comes in from the end side as the one left goes, a
+      // page apart, and the week left is the same log, not a rebuilt one.
+      final arriving = offsetOf(ids[1]);
+      expect(arriving, inExclusiveRange(0, pitch));
+      expect(offsetOf(ids[0]), moreOrLessEquals(arriving - pitch));
+      expect(
+        tester.state<ScrollableState>(
+          find.descendant(of: page(ids[0]), matching: find.byType(Scrollable)),
+        ),
+        same(scroll),
+      );
       await pumpWithStorage(tester);
+      expect(page(ids[0]), findsNothing);
+      expect(offsetOf(ids[1]), 0);
       expect(find.byType(CustomScrollView), findsOneWidget);
       expect(find.text('Squat'), findsOneWidget);
 
       await changeTo(ids[0]);
-      await tester.pump(const Duration(milliseconds: 110));
-      final (back, gone) = trade();
-      expect(back, lessThan(0));
-      expect(gone, greaterThan(0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(offsetOf(ids[0]), inExclusiveRange(-pitch, 0));
+      expect(offsetOf(ids[1]), greaterThan(0));
       await pumpWithStorage(tester);
       expect(find.byType(CustomScrollView), findsOneWidget);
       expect(tester.takeException(), isNull);

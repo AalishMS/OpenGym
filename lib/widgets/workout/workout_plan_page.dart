@@ -16,10 +16,10 @@ import '../../services/workout_today.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../utils/haptics.dart';
-import '../motion/page_switcher.dart';
 import 'exercise_reorder.dart';
 import 'set_entry_table.dart';
 import 'training_boundary_sheet.dart';
+import 'week_slide.dart';
 import 'workout_confirm_dialogs.dart';
 import 'workout_day_actions.dart';
 import 'workout_dialogs.dart';
@@ -142,7 +142,7 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
           _c.weeks.isNotEmpty &&
           _shownWeek != _c.currentWeek) {
         _shownWeek = _c.currentWeek;
-        _weekRests++;
+        _weekSeen = false;
         _stale = true;
       }
       freshen();
@@ -349,21 +349,18 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
   /// Whether the last change of week went to a later week.
   bool _weekForward = true;
 
-  /// Counts the changes of week that land at rest: a new count starts a new
-  /// switcher, which shows its first page without a trade.
-  int _weekRests = 0;
+  /// Whether the last change of week was made where the reader could see
+  /// it, so the log slides to it rather than landing at rest.
+  bool _weekSeen = false;
 
   /// Notes a change of week on this build. A change the reader can't see
   /// (this page off show, or the screen covered) lands at rest, so a page
-  /// swiped back to doesn't play a trade it was not there for.
+  /// swiped back to doesn't play a slide it was not there for.
   void _followWeek(BuildContext context, String week) {
     final shown = _shownWeek;
     _shownWeek = week;
     if (shown == null || shown == week) return;
-    if (!widget.active.value || !TickerMode.valuesOf(context).enabled) {
-      _weekRests++;
-      return;
-    }
+    _weekSeen = widget.active.value && TickerMode.valuesOf(context).enabled;
     final from = _c.weeks.indexOf(shown);
     _weekForward = from < 0 || _c.weeks.indexOf(week) >= from;
   }
@@ -405,12 +402,13 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
             onRetry: _c.isSaving ? null : _c.autoSave,
           ),
           Expanded(
-            // Another week trades places with the one on show, along the
-            // week bar's own direction: a later week comes in from the end
-            // side. Its notice goes with it, since the notice is the week's.
-            child: PageSwitcher(
-              key: ValueKey(_weekRests),
+            // Another week slides in beside the one on show, along the week
+            // bar's own direction: a later week comes in from the end side.
+            // Its notice goes with it, since the notice is the week's.
+            child: WeekSlide(
+              identity: week,
               forward: _weekForward,
+              animate: _weekSeen,
               child: Column(
                 key: ValueKey(week),
                 children: [
@@ -475,7 +473,7 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
                               next: nextSet,
                             ),
                         dayActions: dayActions,
-                        cardKey: cardKey,
+                        cardKey: cardKeysFor(week),
                       ),
                     ),
                   ),

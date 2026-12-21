@@ -39,8 +39,11 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   /// while it trades places with the next, and a key can't be in both.
   final Map<(String, int), GlobalKey> _cardKeys = {};
 
-  GlobalKey cardKey(int index) =>
-      _cardKeys.putIfAbsent((workout.currentWeek, index), GlobalKey.new);
+  /// The card keys of [week]'s log. Bound to the week when the log is built,
+  /// since its cards are built lazily: a card the week left lays out while
+  /// it slides away must not take the week arriving's key.
+  GlobalKey Function(int index) cardKeysFor(String week) =>
+      (index) => _cardKeys.putIfAbsent((week, index), GlobalKey.new);
 
   GlobalKey? _shownCardKey(int index) =>
       workout.weeks.isEmpty ? null : _cardKeys[(workout.currentWeek, index)];
