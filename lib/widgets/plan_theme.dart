@@ -46,15 +46,99 @@ class PlanTheme extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stored = planColor;
+    return _UnderAppTheme(
+      builder:
+          (context, base) => AnimatedTheme(
+            data: stored == null ? base : themeFor(stored, base.brightness),
+            duration: AppMotion.of(context, AppMotion.standard),
+            curve: AppMotion.curve,
+            child: child,
+          ),
+    );
+  }
+}
+
+/// A plan's colour for something that moves between plans with the finger:
+/// the workout pager's header, which is the current plan's colour at rest
+/// and blends toward a neighbour's as the pages are carried to it.
+///
+/// [offset] is how far the pages have been carried, in pages, positive
+/// toward the next plan. A side with no plan to go to ([previous] or [next]
+/// null) keeps the current colour. Only what reads the theme rebuilds as it
+/// moves; [child] is passed through.
+class CarriedPlanTheme extends StatelessWidget {
+  /// The current plan's stored colour, or null for the app's accent.
+  final int? planColor;
+
+  /// The plans a page away each side, where there is one.
+  final PlanColor? previous;
+  final PlanColor? next;
+  final Animation<double> offset;
+  final Widget child;
+
+  const CarriedPlanTheme({
+    required this.planColor,
+    required this.previous,
+    required this.next,
+    required this.offset,
+    required this.child,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _UnderAppTheme(
+      builder: (context, base) {
+        ThemeData themeOf(int? stored) =>
+            stored == null ? base : PlanTheme.themeFor(stored, base.brightness);
+        final current = themeOf(planColor);
+        final before = previous == null ? null : themeOf(previous!.stored);
+        final after = next == null ? null : themeOf(next!.stored);
+        return AnimatedBuilder(
+          animation: offset,
+          child: child,
+          builder: (context, child) {
+            final carried = offset.value;
+            final toward = carried > 0 ? after : (carried < 0 ? before : null);
+            return Theme(
+              data:
+                  toward == null || identical(toward, current)
+                      ? current
+                      : ThemeData.lerp(
+                        current,
+                        toward,
+                        carried.abs().clamp(0.0, 1.0),
+                      ),
+              child: child!,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// A neighbouring plan's stored colour, null inside for the app's accent,
+/// so that "no plan there" and "a plan with no colour" stay apart.
+class PlanColor {
+  final int? stored;
+
+  const PlanColor(this.stored);
+}
+
+/// Builds a plan's theme from the app's theme, and records that theme for
+/// any plan theme nested inside to solve from.
+class _UnderAppTheme extends StatelessWidget {
+  final Widget Function(BuildContext context, ThemeData base) builder;
+
+  const _UnderAppTheme({required this.builder});
+
+  @override
+  Widget build(BuildContext context) {
     final outer =
         context.dependOnInheritedWidgetOfExactType<_AppThemeUnderPlans>();
     final base = outer?.theme ?? Theme.of(context);
-    final themed = AnimatedTheme(
-      data: stored == null ? base : themeFor(stored, base.brightness),
-      duration: AppMotion.of(context, AppMotion.standard),
-      curve: AppMotion.curve,
-      child: child,
-    );
+    final themed = builder(context, base);
     return outer != null
         ? themed
         : _AppThemeUnderPlans(theme: base, child: themed);

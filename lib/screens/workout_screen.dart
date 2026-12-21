@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
 import '../data/plan_colors.dart';
@@ -12,10 +13,10 @@ import '../providers/training_block_provider.dart';
 import '../providers/workout_controller.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
-import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
+import '../utils/haptics.dart';
 import '../widgets/app_header.dart';
 import '../widgets/plan_theme.dart';
 import '../widgets/workout/plan_pager.dart';
@@ -244,7 +245,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     return key;
   }
 
-  /// Builds the current plan's neighbours, so a swipe finds them there.
+  /// Builds the current plan's neighbours, so a swipe finds them there,
+  /// then the plans further off, so a tab tap does.
   void _ensureWindow() {
     if (!mounted || !_neighboursAllowed) return;
     final plans = context.read<WorkoutPlanProvider>().plans;
@@ -258,6 +260,58 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       built = true;
     }
     if (built) setState(() {});
+    _warmSoon(nudge: true);
+  }
+
+  /// The nearest plan further off than a neighbour whose page isn't built,
+  /// while fewer than [PlanPager.kept] are.
+  WorkoutPlan? _nextToWarm() {
+    if (_workouts.length >= PlanPager.kept) return null;
+    final plans = context.read<WorkoutPlanProvider>().plans;
+    final index = _indexOf(plans, _currentKey);
+    if (index < 0) return null;
+    for (var away = 2; away < plans.length; away++) {
+      for (final at in [index + away, index - away]) {
+        if (at < 0 || at >= plans.length) continue;
+        if (_builtKeyOf(plans[at]) == null) return plans[at];
+      }
+    }
+    return null;
+  }
+
+  bool _warmScheduled = false;
+
+  /// True while a log is being scrolled.
+  bool _scrolling = false;
+
+  /// Builds the pages of plans further off, one a frame and only in a quiet
+  /// moment, so tapping a far tab finds its log built instead of building
+  /// it on the frame the slide starts. [nudge] asks for a frame to do it in;
+  /// without it the next frame anything else draws will do.
+  void _warmSoon({bool nudge = false}) {
+    if (!mounted || !_neighboursAllowed || _nextToWarm() == null) return;
+    if (nudge) WidgetsBinding.instance.scheduleFrame();
+    if (_warmScheduled) return;
+    _warmScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _warmScheduled = false;
+      if (mounted) _warm();
+    });
+  }
+
+  void _warm() {
+    final plan = _nextToWarm();
+    if (plan == null) return;
+    // Something is moving: wait for it, a frame at a time.
+    if (_dragging ||
+        _scrolling ||
+        _offset.isAnimating ||
+        SchedulerBinding.instance.transientCallbackCount > 0) {
+      return _warmSoon();
+    }
+    _build(plan);
+    setState(() {});
+    _warmSoon();
   }
 
   /// Plans whose saved sessions changed while they were off show.
@@ -332,6 +386,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       });
     }
     _freshenNeighbours();
+    _scrolling = false;
     _dragging = true;
     _dragFrom = _offset.value;
   }
@@ -413,7 +468,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   /// Makes the plan at [index] the one on show and settles the pages on it,
   /// at [velocity] pages a second.
-  void _goTo(List<WorkoutPlan> plans, int index, {double velocity = 0}) {
+  void _goTo(
+    List<WorkoutPlan> plans,
+    int index, {
+    double velocity = 0,
+    bool felt = true,
+  }) {
     final from = _indexOf(plans, _currentKey);
     if (index == from || index < 0 || index >= plans.length || _busy) {
       return _settle(velocity);
@@ -449,6 +509,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     _shown[left]?.value = false;
     _shown[key]?.value = true;
     _offset.value = offset;
+    // The plan changed under the hand: a tick, as the main tabs give.
+    if (felt) Haptics.selection();
     _saveLeft(left);
     _settle(velocity);
   }
@@ -488,7 +550,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final plans = context.read<WorkoutPlanProvider>().plans;
     final index = _indexOf(plans, key);
     if (index >= 0 && _indexOf(plans, _currentKey) >= 0) {
-      _goTo(plans, index);
+      _goTo(plans, index, felt: false);
     } else {
       _show(key);
     }
@@ -560,6 +622,59 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       if (index - current == _leftSide) return null;
     }
     return index - current;
+  }
+
+  /// The plan whose page stands a page to [side] of the current one, if
+  /// there is one.
+  WorkoutPlan? _planBeside(List<WorkoutPlan> plans, int index, int side) {
+    final left = _leftBehind;
+    if (left != null && _leftSide == side) {
+      final at = _indexOf(plans, left);
+      return at >= 0 ? plans[at] : _plans[left];
+    }
+    final at = index + side;
+    return index < 0 || at < 0 || at >= plans.length ? null : plans[at];
+  }
+
+  /// The header's two lines for [plan], in its own colour: its name, then
+  /// where its log sits in the block and the session clock.
+  Widget _title(Object key, WorkoutPlan plan, TextStyle timerStyle) {
+    final workout = _workouts[key]!;
+    return PlanTheme(
+      planColor: plan.planColor,
+      child: Builder(
+        builder:
+            (context) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WorkoutPlanTitle(
+                  plan: plan,
+                  color: planColorOf(plan.planColor, context),
+                  heroTag: key == _initialKey ? widget.heroTag : null,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                WorkoutSessionMeta(
+                  label: workout.contextLabel,
+                  session: workout.currentSession(),
+                  now: workout.now,
+                  timerStyle: timerStyle,
+                ),
+              ],
+            ),
+      ),
+    );
+  }
+
+  /// The title of a plan beside the current one, once its page is built.
+  ({Object key, Widget title})? _titleBeside(
+    WorkoutPlan? plan,
+    TextStyle timerStyle,
+  ) {
+    if (plan == null) return null;
+    final key = _builtKeyOf(plan);
+    if (key == null || _workouts[key]!.weeks.isEmpty) return null;
+    return (key: key, title: _title(key, plan, timerStyle));
   }
 
   /// [key]'s page, the same widget from one build to the next, so the
@@ -668,6 +783,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             AppSpacing.sm * 2)
         .clamp(kToolbarHeight + AppSpacing.sm, double.infinity);
     final others = _workouts.entries.where((e) => e.key != _currentKey);
+    final before = _planBeside(plans, index, -1);
+    final after = _planBeside(plans, index, 1);
 
     Widget swipeRegion(Widget child) => PlanSwipeRegion(
       enabled: canSwipe,
@@ -695,116 +812,107 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       child: AbsorbPointer(
         absorbing: _busy,
         // The header wears the plan on show; each page wears its own.
-        child: PlanTheme(
+        // It blends toward a neighbour's colour as the pages are carried.
+        child: CarriedPlanTheme(
           planColor: activePlan.planColor,
-          child: Builder(
-            builder: (context) {
-              // Read under the plan's own theme: a plan with no colour takes
-              // the app's accent, not the one the screen opened on.
-              final planColor = planColorOf(activePlan.planColor, context);
-              return Scaffold(
-                appBar: AppHeader(
-                  toolbarHeight: toolbarHeight,
-                  titleSpacing: AppSpacing.sm,
-                  leading: AppBackButton(
-                    onPressed: _handleBack,
-                    enabled:
-                        !current.isSaving &&
-                        current.timerAction == null &&
-                        !current.isNavigating,
-                  ),
-                  // A swipe here moves the pages too; the title holds
-                  // still and crosses to the next plan's in place.
-                  title: swipeRegion(
-                    PlanTitleCrossing(
-                      child: Column(
-                        key: ValueKey(_currentKey),
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          WorkoutPlanTitle(
-                            plan: activePlan,
-                            color: planColor,
-                            heroTag:
-                                _currentKey == _initialKey
-                                    ? widget.heroTag
-                                    : null,
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          WorkoutSessionMeta(
-                            label: current.contextLabel,
-                            session: session,
-                            now: current.now,
-                            timerStyle: timerStyle,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  actions: [
-                    if (!session.isCompleted) ...[
-                      WorkoutTimerButton(
-                        running: session.isTimerRunning,
-                        started: session.hasStarted,
-                        // Once the clock has run, the header drops to icons
-                        // so the clock, Finish and the title can share one
-                        // row; large text on a narrow phone needs the room
-                        // before that.
-                        compact:
-                            session.hasStarted ||
-                            (width < 400 && textScaler.scale(1) > 1.5),
-                        onPressed:
-                            current.isSaving ||
-                                    current.timerAction != null ||
-                                    !current.canUseTimer(session)
-                                ? null
-                                : current.toggleTimer,
-                      ),
-                      // Nothing to finish before Start, so Finish waits
-                      // for it.
-                      if (session.hasStarted)
-                        FinishWorkoutButton(
-                          // Large text on a narrow phone needs the label's
-                          // room for the title, so Finish falls back to its
-                          // icon.
-                          compact: width < 400 && textScaler.scale(1) > 1.3,
-                          onPressed:
-                              !current.isSaving &&
-                                      current.timerAction == null &&
-                                      current.canUseTimer(session)
-                                  ? () => page?.stopWorkout()
-                                  : null,
-                        )
-                      else
-                        const SizedBox(width: AppSpacing.xs),
-                    ],
-                    WorkoutActionsMenu(
-                      logged: session.isCompleted,
-                      canDelete: session.id != null,
-                      onDiscard: () => page?.discardCurrentWorkout(),
-                      onEditTime: () => page?.editWorkoutTime(),
-                      onDelete: () => page?.deleteLoggedWorkout(),
-                    ),
-                  ],
-                  bottom:
-                      plans.isEmpty
-                          ? null
-                          : WorkoutPlanTabs(
-                            accent: accentColor(context),
-                            plans: plans,
-                            selectedIndex: index,
-                            controller: null,
-                            markOffset: _markOffset,
-                            onSelect: _selectPlan,
-                          ),
+          previous: before == null ? null : PlanColor(before.planColor),
+          next: after == null ? null : PlanColor(after.planColor),
+          offset: _offset,
+          child: Scaffold(
+            appBar: AppHeader(
+              toolbarHeight: toolbarHeight,
+              titleSpacing: AppSpacing.sm,
+              leading: AppBackButton(
+                onPressed: _handleBack,
+                enabled:
+                    !current.isSaving &&
+                    current.timerAction == null &&
+                    !current.isNavigating,
+              ),
+              // A swipe here moves the pages too; the title holds
+              // still and gives way to the next plan's as they go.
+              title: swipeRegion(
+                PlanTitles(
+                  offset: _offset,
+                  currentKey: _currentKey,
+                  current: _title(_currentKey, activePlan, timerStyle),
+                  previous: _titleBeside(before, timerStyle),
+                  next: _titleBeside(after, timerStyle),
                 ),
-                bottomNavigationBar:
-                    page?.buildWeekBar() ?? _waitingWeekBar(current),
-                body: swipeRegion(
-                  ClipRect(child: Stack(fit: StackFit.expand, children: slots)),
+              ),
+              actions: [
+                if (!session.isCompleted) ...[
+                  WorkoutTimerButton(
+                    running: session.isTimerRunning,
+                    started: session.hasStarted,
+                    // Once the clock has run, the header drops to icons
+                    // so the clock, Finish and the title can share one
+                    // row; large text on a narrow phone needs the room
+                    // before that.
+                    compact:
+                        session.hasStarted ||
+                        (width < 400 && textScaler.scale(1) > 1.5),
+                    onPressed:
+                        current.isSaving ||
+                                current.timerAction != null ||
+                                !current.canUseTimer(session)
+                            ? null
+                            : current.toggleTimer,
+                  ),
+                  // Nothing to finish before Start, so Finish waits
+                  // for it.
+                  if (session.hasStarted)
+                    FinishWorkoutButton(
+                      // Large text on a narrow phone needs the label's
+                      // room for the title, so Finish falls back to its
+                      // icon.
+                      compact: width < 400 && textScaler.scale(1) > 1.3,
+                      onPressed:
+                          !current.isSaving &&
+                                  current.timerAction == null &&
+                                  current.canUseTimer(session)
+                              ? () => page?.stopWorkout()
+                              : null,
+                    )
+                  else
+                    const SizedBox(width: AppSpacing.xs),
+                ],
+                WorkoutActionsMenu(
+                  logged: session.isCompleted,
+                  canDelete: session.id != null,
+                  onDiscard: () => page?.discardCurrentWorkout(),
+                  onEditTime: () => page?.editWorkoutTime(),
+                  onDelete: () => page?.deleteLoggedWorkout(),
                 ),
-              );
-            },
+              ],
+              bottom:
+                  plans.isEmpty
+                      ? null
+                      : WorkoutPlanTabs(
+                        plans: plans,
+                        selectedIndex: index,
+                        controller: null,
+                        markOffset: _markOffset,
+                        onSelect: _selectPlan,
+                      ),
+            ),
+            bottomNavigationBar:
+                page?.buildWeekBar() ?? _waitingWeekBar(current),
+            body: swipeRegion(
+              NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification is ScrollStartNotification) {
+                    _scrolling = true;
+                  } else if (notification is ScrollEndNotification) {
+                    _scrolling = false;
+                  }
+                  return false;
+                },
+                child: ClipRect(
+                  child: Stack(fit: StackFit.expand, children: slots),
+                ),
+              ),
+            ),
           ),
         ),
       ),

@@ -214,7 +214,8 @@ class _SessionClock extends StatelessWidget {
 class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
   static const double _barHeight = 48;
 
-  final Color accent;
+  /// The underline's colour; the accent where this is built when null.
+  final Color? accent;
   final List<WorkoutPlan> plans;
   final int selectedIndex;
   final ScrollController? controller;
@@ -228,7 +229,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
 
   const WorkoutPlanTabs({
     super.key,
-    required this.accent,
+    this.accent,
     required this.plans,
     required this.selectedIndex,
     required this.controller,
@@ -244,7 +245,7 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
     return UnderlineTabStrip(
       rule: StripRule.bottom,
       height: _barHeight,
-      color: accent,
+      color: accent ?? accentColor(context),
       selectedIndex: selectedIndex,
       controller: controller,
       // The underline travels with the pages as they are swiped.

@@ -1721,7 +1721,10 @@ signature:
   and sheets opened from the workout capture the theme and wear it too; the
   keypad overlay copies it from its table. `PlanTheme` wraps the route, not
   the screen's body: a screen's own `context` sits above whatever its
-  `build` returns. A plan with no colour keeps the app's accent. The app's
+  `build` returns. The workout's header, which belongs to whichever plan
+  is on show, wears `CarriedPlanTheme` instead: the same themes, blended
+  as the pager moves between two plans. A plan with no colour keeps the
+  app's accent. The app's
   own accent (Settings) colours everything that belongs to no plan: the
   wordmark, the main tabs, Stats, Settings, links on Home. The plan editor
   keeps the accent, since the plan's colour can change while it is open.
@@ -1840,16 +1843,17 @@ signature:
   cross sits in the header, outside the image. Done returns to the log.
 - The workout moves sparingly, because it is used mid-set in glances. The
   exception is changing plan, which is swiping between pages and should feel
-  like it. During a swipe the log follows the finger one to one and fades as
-  it goes, to half by 40% of the width; at the first and last plan, with
-  nothing to go to, it gives only a twentieth of the travel and doesn't fade,
-  so the edge reads as an edge. Let go short of a switch, it springs back
-  with its opacity, carrying the flick, without overshoot. A switch, by swipe
-  or tab, trades the logs: the old one carries on out and the chosen plan's
-  comes in over it from the other side (see Pages, dialogs and sheets), while
-  the header, the plan tabs and the week bar hold still and change in place.
-  Once the new workout has landed it leaves like any page, so Back,
-  Android's predictive back and iOS's edge swipe work after a switch. A
+  like it. During a swipe the log follows the finger one to one with the
+  next plan's log beside it, and the header goes with them without moving:
+  the title gives way to the next plan's in place and the plan's colour
+  blends toward the next plan's. At the first and last plan, with nothing
+  to go to, the log gives a little and then resists, and the title and
+  colour stay, so the edge reads as an edge. Let go short of a switch, the
+  pages spring back, carrying the flick, without overshoot. A switch, by
+  swipe or tab, settles the pages on the chosen plan (see Pages, dialogs
+  and sheets) with a selection tick, while the header, the plan tabs and
+  the week bar hold still. The plans are pages of one screen, so Back,
+  Android's predictive back and iOS's edge swipe leave it after a switch. A
   set deleted from its hold menu folds away so the rows below rise into its
   place, in the workout and the plan editor. Work in flight (saving, starting
   or pausing the clock, logging, changing blocks) shows its progress line
@@ -1874,8 +1878,8 @@ signature:
   Under reduced motion every change is immediate: the log doesn't follow a
   swipe, and a switch lands at once.
 - Haptics are named for the moment (`lib/utils/haptics.dart`): a selection
-  tick when the main tab changes or a plan or exercise is dropped into a new
-  place, a light impact when a plan card or exercise is picked up to drag, a
+  tick when the main tab changes, the workout changes plan, or a plan or
+  exercise is dropped into a new place, a light impact when a plan card or exercise is picked up to drag, a
   medium impact when
   the workout clock starts, a heavy one for a new record or a logged workout.
   Keypad keys keep their own selection clicks. A selection tick also marks
@@ -2532,16 +2536,24 @@ handles reduced motion itself.
   `settle` spring carrying the hand's speed, never past their place: on to
   the plan the drag was heading for when it was flicked (300px/s) or
   carried 15% of the width, else back. Past the first or last plan the log
-  creeps a twentieth of the drag, at most `shift`, and comes back without
-  the flick. A drag can catch the pages mid-settle; let go slowly, they go
+  follows three tenths of the drag at first and less the further it is
+  pulled, never as far as twice `shift`, and comes back without the flick. A drag can catch the pages mid-settle; let go slowly, they go
   to whichever plan is nearer. A tab tap settles the
   same way; a tab further than one plan away brings its plan in beside the
   one left, so the pages never race past the plans between, while the
-  underline crosses the tabs between. The plan on show changes as the
-  settle starts: the title and clock cross in place over `quick`, and the
-  header eases to the plan's colour (`PlanTheme`, which a plan's own page
-  also wears). Neighbours are built once the screen has arrived, so the
-  push never pays for them, and read their progress and catch up with
+  underline crosses the tabs between. The header follows the pages rather
+  than waiting for them to land: the title and clock on show fade out over
+  the first six tenths of a page and the next plan's fade in over the last
+  six, in the same place (`PlanTitles`), and the header's theme is the
+  blend of the two plans' themes by how far the pages have gone
+  (`CarriedPlanTheme`; each page wears its own `PlanTheme`). Both are
+  functions of the pages' position alone, and symmetric, so the plan on
+  show changing as the settle starts, with a selection tick, moves nothing
+  on screen. The actions and the week bar change with it. Neighbours are
+  built once the screen has arrived, so the push never pays for them; the
+  plans further off follow, nearest first, one in each frame where nothing
+  is moving, up to seven pages in all, so a far tab finds its log built.
+  Pages off show read their progress and catch up with
   saved sessions only as a drag or tap is about to bring them in; only the
   page on show takes taps, focus and semantics, runs tickers, rebuilds for
   its workout's changes or asks the boundary question. A plan swiped away

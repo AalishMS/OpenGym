@@ -167,6 +167,56 @@ void main() {
     });
   });
 
+  group('CarriedPlanTheme', () {
+    testWidgets('blends toward the plan the pages are carried to, and stays '
+        'the current plan\'s where there is none', (tester) async {
+      final offset = AnimationController.unbounded(vsync: tester);
+      addTearDown(offset.dispose);
+      late BuildContext inner;
+      var builds = 0;
+      final child = Builder(
+        builder: (context) {
+          inner = context;
+          builds++;
+          accentColor(context);
+          return const SizedBox();
+        },
+      );
+      const brightness = Brightness.dark;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(const Color(0xFF41B9B9), brightness),
+          home: CarriedPlanTheme(
+            planColor: kPlanColors[0],
+            previous: null,
+            next: PlanColor(kPlanColors[5]),
+            offset: offset,
+            child: child,
+          ),
+        ),
+      );
+      final from = deriveColorScheme(planSeed(0), brightness).accent;
+      final to = deriveColorScheme(planSeed(5), brightness).accent;
+      expect(accentColor(inner), from);
+
+      offset.value = 0.5;
+      await tester.pump();
+      expect(accentColor(inner), Color.lerp(from, to, 0.5));
+      offset.value = 1;
+      await tester.pump();
+      expect(accentColor(inner), to);
+
+      // Nothing to go to that way: the colour holds, and nothing rebuilds.
+      offset.value = 0;
+      await tester.pump();
+      final before = builds;
+      offset.value = -0.5;
+      await tester.pump();
+      expect(accentColor(inner), from);
+      expect(builds, before);
+    });
+  });
+
   group('PressGive', () {
     Widget host({
       bool enabled = true,

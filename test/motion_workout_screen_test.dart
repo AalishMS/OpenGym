@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -21,6 +22,7 @@ import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:gymapp/widgets/workout/workout_header.dart';
+import 'package:gymapp/widgets/workout/workout_plan_page.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,6 +48,8 @@ void main() {
         ],
       ),
   ];
+
+  final allPlans = plans;
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -82,7 +86,9 @@ void main() {
     bool reduceMotion = false,
     bool fromHome = false,
     TargetPlatform? platform,
+    List<WorkoutPlan>? of,
   }) async {
+    final plans = of ?? allPlans;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(600, 844);
     addTearDown(tester.view.reset);
@@ -369,8 +375,16 @@ void main() {
       await gesture.moveBy(const Offset(-20, 0));
       await gesture.moveBy(const Offset(-160, 0));
       await tester.pump();
-      // A small fraction of the travel: the edge reads as an edge.
-      expect(bodyOffset(tester), inInclusiveRange(-AppMotion.shift, -1));
+      // It gives at first, then resists: well short of the finger, and
+      // less for each further pixel.
+      final first = bodyOffset(tester);
+      expect(first, inInclusiveRange(-60, -15));
+      await gesture.moveBy(const Offset(-160, 0));
+      await tester.pump();
+      final second = bodyOffset(tester);
+      expect(second, lessThan(first));
+      expect(second - first, greaterThan(first));
+      expect(second, greaterThan(-PlanPager.edgeReach));
       await gesture.up();
       await tester.pumpAndSettle();
       await tester.fling(
@@ -388,7 +402,7 @@ void main() {
       expect(offsets.reduce((a, b) => a < b ? a : b), lessThan(-1));
       for (final offset in offsets) {
         expect(offset, lessThanOrEqualTo(1e-6));
-        expect(offset, greaterThanOrEqualTo(-AppMotion.shift));
+        expect(offset, greaterThan(-PlanPager.edgeReach));
       }
       await tester.pumpAndSettle();
       expect(bodyOffset(tester), 0);
@@ -445,25 +459,116 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the title crosses in place to the plan settled on', (
-      tester,
-    ) async {
+    double fade(WidgetTester tester, Finder text) => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: text, matching: find.byType(FadeTransition)),
+        )
+        .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
+
+    testWidgets('the title gives way with the drag, and the next plan\'s '
+        'takes its place', (tester) async {
       await open(tester);
       final rest = tester.getRect(title('Pull'));
-      await switchTo(tester, 'Legs');
+      // At rest only the title on show is there.
+      expect(title('Legs'), findsNothing);
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.moveBy(const Offset(-pitch * 0.3, 0));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      double fade(Finder text) => tester
-          .widgetList<FadeTransition>(
-            find.ancestor(of: text, matching: find.byType(FadeTransition)),
-          )
-          .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
-      expect(fade(title('Pull')), inExclusiveRange(0, 1));
-      expect(fade(title('Legs')), inExclusiveRange(0, 1));
+      // Three tenths of the way: half gone, the next not yet begun.
+      expect(fade(tester, title('Pull')), closeTo(0.5, 1e-6));
+      expect(fade(tester, title('Legs')), 0);
+      expect(tester.getRect(title('Pull')), rest);
+      await gesture.moveBy(const Offset(-pitch * 0.5, 0));
+      await tester.pump();
+      // Eight tenths: the next plan's title is most of the way in, in the
+      // same place.
+      expect(fade(tester, title('Pull')), 0);
+      expect(fade(tester, title('Legs')), closeTo(2 / 3, 1e-6));
       expect(tester.getRect(title('Legs')).topLeft, rest.topLeft);
+      // Letting go changes which plan is on show, and nothing on screen.
+      await gesture.up();
+      await tester.pump();
+      expect(currentPlan(tester), 'Legs');
+      expect(fade(tester, title('Legs')), closeTo(2 / 3, 0.05));
       await tester.pumpAndSettle();
       expect(title('Pull'), findsNothing);
-      expect(fade(title('Legs')), 1);
+      expect(fade(tester, title('Legs')), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('past the last plan the title stays whole', (tester) async {
+      await open(tester, index: 2);
+      final gesture = await tester.startGesture(const Offset(300, 450));
+      await gesture.moveBy(const Offset(-20, 0));
+      await gesture.moveBy(const Offset(-200, 0));
+      await tester.pump();
+      expect(fade(tester, title('Legs')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('changing plans ticks under the hand, and coming back to '
+        'rest does not', (tester) async {
+      final ticks = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            ticks.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await open(tester);
+      // A short slow drag goes back: nothing changed.
+      await tester.timedDragFrom(
+        const Offset(300, 450),
+        const Offset(-40, 0),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Pull');
+      expect(ticks, isEmpty);
+      await switchTo(tester, 'Legs');
+      await tester.pumpAndSettle();
+      expect(ticks, ['HapticFeedbackType.selectionClick']);
+    });
+
+    testWidgets('plans further off are built in quiet frames, so a far tab '
+        'finds its log there', (tester) async {
+      final five = [
+        ...plans,
+        for (final name in ['Arms', 'Core'])
+          WorkoutPlan(
+            id: name,
+            name: name,
+            exercises: [ExerciseTemplate(name: '$name exercise 0', sets: 1)],
+          ),
+      ];
+      await open(tester, index: 0, of: five);
+      // One page each, built without a swipe or a tap.
+      expect(
+        find.byType(WorkoutPlanPage, skipOffstage: false),
+        findsNWidgets(5),
+      );
+      expect(onScreen('Core'), isFalse);
+      await switchTo(tester, 'Core');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // In sight on the first frame of the slide, beside the plan left.
+      expect(onScreen('Core'), isTrue);
+      expect(onScreen('Push'), isTrue);
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Core');
+      expect(pageOffset(tester, 'Core'), 0);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('only the page on show takes taps and is announced', (

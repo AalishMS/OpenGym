@@ -14,8 +14,10 @@ import '../../theme/spacing.dart';
 /// carrying the hand's speed: on to the plan the drag was heading for once
 /// it was flicked or carried far enough ([decide]), else back. Past the
 /// first or last plan there is nothing to go to, so the log barely moves.
-/// The header and the week bar hold still; the plan tabs' underline travels
-/// with the pages.
+/// The header and the week bar hold still, and the header goes with the
+/// pages in place: the plan tabs' underline travels between the tabs, the
+/// title gives way to the next plan's ([PlanTitles]) and the plan's colour
+/// blends toward it (`CarriedPlanTheme`).
 abstract final class PlanPager {
   /// The space between two plans' logs while both are on screen.
   static const double gap = AppSpacing.lg;
@@ -30,8 +32,14 @@ abstract final class PlanPager {
   static const double minCommit = 40;
 
   /// Past the first or last plan, how far the log moves for each pixel the
-  /// finger drags; it never moves more than [AppMotion.shift].
-  static const double edgeFollow = 0.05;
+  /// finger drags at first. It gives less the further it is pulled, and
+  /// never as far as [edgeReach].
+  static const double edgeFollow = 0.3;
+  static const double edgeReach = AppMotion.shift * 2;
+
+  /// How many plans' pages the pager builds before they are asked for: the
+  /// neighbours a swipe brings in, then the nearest plans a tab tap would.
+  static const int kept = 7;
 
   /// Rest, in pages: a few hundredths of a pixel on a phone.
   static const Tolerance rest = Tolerance(distance: 1e-4, velocity: 1e-3);
@@ -87,9 +95,12 @@ abstract final class PlanPager {
   }
 
   /// How far the log moves for a finger [distance] past the first or last
-  /// plan.
-  static double atEdge(double distance) =>
-      (distance * edgeFollow).clamp(-AppMotion.shift, AppMotion.shift);
+  /// plan: [edgeFollow] of the drag to begin with, then less and less, the
+  /// way a stretched band resists.
+  static double atEdge(double distance) {
+    final pull = distance.abs() * edgeFollow / edgeReach;
+    return distance.sign * edgeReach * (1 - 1 / (pull + 1));
+  }
 }
 
 /// One plan's page in the pager: placed [slot] pages from the current
@@ -151,84 +162,129 @@ class PlanPageSlot extends StatelessWidget {
   }
 }
 
-/// The header's title as the pager changes plans: the title on show, keyed
-/// by its plan, crosses to the next one in place over [AppMotion.quick], the
-/// old one giving way on [AppMotion.exit]. Nothing animates while the plan
-/// stays, and under reduced motion the title simply changes. Only the title
-/// on show is announced or tapped.
-class PlanTitleCrossing extends StatefulWidget {
-  final Widget child;
+/// The header's titles as the pager moves between plans. The title on show
+/// holds its place and gives way as the pages are carried ([offset], in
+/// pages, positive toward the next plan), and the title of the plan coming
+/// in takes the same place, so a title is read through a swipe the way its
+/// log is seen through it. The two cross around half way, and where there
+/// is no plan to go to the title on show stays whole.
+///
+/// At rest only the title on show is in the tree. Each title is keyed by
+/// its plan ([currentKey] and the neighbours' keys), so the one coming in
+/// is the same title once its plan is the one on show. Only that one is
+/// announced or tapped.
+class PlanTitles extends StatefulWidget {
+  final Animation<double> offset;
+  final Object currentKey;
+  final Widget current;
 
-  const PlanTitleCrossing({super.key, required this.child});
+  /// The plans a page away each side, where there is one built.
+  final ({Object key, Widget title})? previous;
+  final ({Object key, Widget title})? next;
+
+  const PlanTitles({
+    super.key,
+    required this.offset,
+    required this.currentKey,
+    required this.current,
+    required this.previous,
+    required this.next,
+  });
+
+  /// How far the pages have been carried when the title on show has gone;
+  /// the one coming in starts as far short of its place.
+  static const double crossed = 0.6;
 
   @override
-  State<PlanTitleCrossing> createState() => _PlanTitleCrossingState();
+  State<PlanTitles> createState() => _PlanTitlesState();
 }
 
-class _PlanTitleCrossingState extends State<PlanTitleCrossing>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _crossing = AnimationController(
-    vsync: this,
-    duration: AppMotion.quick,
-    value: 1,
-  );
-  Widget? _left;
-  int _crossings = 0;
-
-  static final Animatable<double> _arriving = CurveTween(
-    curve: AppMotion.curve,
-  );
-  // The leaving title runs [AppMotion.exit] backwards, as a reverse curve
-  // would: it gives way at once and is mostly gone in the first half.
-  static final Animatable<double> _leaving = CurveTween(
-    curve: AppMotion.exit,
-  ).chain(Tween<double>(begin: 1, end: 0));
+class _PlanTitlesState extends State<PlanTitles> {
+  bool _moving = false;
 
   @override
-  void didUpdateWidget(PlanTitleCrossing oldWidget) {
+  void initState() {
+    super.initState();
+    _moving = widget.offset.value != 0;
+    widget.offset.addListener(_moved);
+  }
+
+  @override
+  void didUpdateWidget(PlanTitles oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.child.key == oldWidget.child.key) return;
-    if (MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.valuesOf(context).enabled) {
-      _left = null;
-      _crossing.value = 1;
-      return;
-    }
-    _left = oldWidget.child;
-    final crossing = ++_crossings;
-    _crossing.forward(from: 0).whenCompleteOrCancel(() {
-      // A crossing cut short by the next keeps that one's title.
-      if (mounted && crossing == _crossings) setState(() => _left = null);
-    });
+    if (oldWidget.offset == widget.offset) return;
+    oldWidget.offset.removeListener(_moved);
+    widget.offset.addListener(_moved);
+    _moving = widget.offset.value != 0;
   }
 
   @override
   void dispose() {
-    _crossing.dispose();
+    widget.offset.removeListener(_moved);
     super.dispose();
+  }
+
+  void _moved() {
+    final moving = widget.offset.value != 0;
+    if (moving != _moving) setState(() => _moving = moving);
+  }
+
+  Widget _title(Object key, Widget title, _TitleFade fade) {
+    final shown = fade.side == 0;
+    return IgnorePointer(
+      key: ValueKey(key),
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: FadeTransition(
+          opacity: widget.offset.drive(fade),
+          alwaysIncludeSemantics: shown,
+          child: title,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final left = _left;
+    final previous = widget.previous;
+    final next = widget.next;
     return Stack(
       alignment: AlignmentDirectional.centerStart,
       children: [
-        if (left != null)
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: FadeTransition(
-                opacity: _crossing.drive(_leaving),
-                child: left,
-              ),
-            ),
-          ),
-        FadeTransition(
-          opacity: _crossing.drive(_arriving),
-          alwaysIncludeSemantics: true,
-          child: widget.child,
+        if (_moving && previous != null)
+          _title(previous.key, previous.title, const _TitleFade(-1)),
+        if (_moving && next != null)
+          _title(next.key, next.title, const _TitleFade(1)),
+        _title(
+          widget.currentKey,
+          widget.current,
+          _TitleFade(0, before: previous != null, after: next != null),
         ),
       ],
     );
+  }
+}
+
+/// A title's opacity for how far the pages have been carried: the title on
+/// show ([side] 0), which gives way toward a side with a plan on it, or the
+/// title of the plan on [side]. A title is as visible coming in at some
+/// distance from its place as it is going out at that distance, so making
+/// the plan coming in the one on show changes nothing on screen.
+class _TitleFade extends Animatable<double> {
+  final int side;
+  final bool before;
+  final bool after;
+
+  const _TitleFade(this.side, {this.before = false, this.after = false});
+
+  @override
+  double transform(double t) {
+    if (side != 0) {
+      final toward = (t * side).clamp(0.0, 1.0);
+      return 1 - ((1 - toward) / PlanTitles.crossed).clamp(0.0, 1.0);
+    }
+    final gives = t > 0 ? after : before;
+    return gives ? 1 - (t.abs() / PlanTitles.crossed).clamp(0.0, 1.0) : 1;
   }
 }
