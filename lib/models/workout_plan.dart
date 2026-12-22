@@ -100,7 +100,9 @@ class WorkoutPlan extends HiveObject {
     'deletedAt': deletedAt?.toIso8601String(),
     'splitId': splitId,
     'position': position,
-    if (blockPrograms != null) 'blockPrograms': blockPrograms,
+    // Always written, null included: the server keeps a field an upload
+    // leaves out (an older app does not know it), so null is how it clears.
+    'blockPrograms': blockPrograms,
   };
 
   factory WorkoutPlan.fromJson(Map<String, dynamic> json) => WorkoutPlan(

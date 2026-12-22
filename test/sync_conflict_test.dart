@@ -7,6 +7,7 @@ import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/backup_service.dart';
+import 'package:gymapp/services/block_program.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/supabase_service.dart';
 import 'package:gymapp/services/sync_service.dart';
@@ -543,6 +544,30 @@ void main() {
       final sent = jsonDecode(posts('workout_sessions').single.body) as Map;
       expect((sent['data'] as Map).containsKey('planExerciseIds'), isTrue);
       expect((sent['data'] as Map)['planExerciseIds'], isNull);
+    });
+
+    test('a plan\'s last block program, once removed, stays removed', () async {
+      final block = HiveService.getAllTrainingBlocksRaw().single;
+      Future<void> save(BlockProgram program) => HiveService.upsertPlan(
+        BlockProgram.store(
+          HiveService.getPlanById(planId)!,
+          block.id,
+          program,
+        ),
+      );
+      await save(BlockProgram(weeks: const [WeekProgram(focus: 'Build')]));
+      await SyncService.instance.syncNow();
+      Object? stored() =>
+          (serverRow('workout_plans', planId)['data'] as Map)['blockPrograms'];
+      expect(stored(), isNotNull);
+
+      serverClock = firstSync.add(_minute);
+      await save(BlockProgram.empty);
+      await SyncService.instance.syncNow();
+      expect(stored(), isNull);
+      final plan = HiveService.getPlanById(planId)!;
+      expect(plan.blockPrograms, isNull);
+      expect(plan.dirty, isFalse);
     });
 
     test('a field this app does not know survives its edit, without '
