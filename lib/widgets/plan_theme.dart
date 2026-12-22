@@ -159,11 +159,21 @@ class _UnderAppTheme extends StatelessWidget {
 
   const _UnderAppTheme({required this.builder});
 
+  /// The app's theme as it was built, before [Theme.of] fills its text styles
+  /// in for the language. The plans' themes are unfilled too (`buildTheme`),
+  /// and a filled theme can't be blended with an unfilled one:
+  /// [TextStyle.lerp] asserts. Whatever reads the theme fills it in.
+  static ThemeData _appThemeOf(BuildContext context) {
+    // Rebuilds this when the app's theme changes, which the lookup doesn't.
+    final filled = Theme.of(context);
+    return context.findAncestorWidgetOfExactType<Theme>()?.data ?? filled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final outer =
         context.dependOnInheritedWidgetOfExactType<_AppThemeUnderPlans>();
-    final base = outer?.theme ?? Theme.of(context);
+    final base = outer?.theme ?? _appThemeOf(context);
     final themed = builder(context, base);
     return outer != null
         ? themed

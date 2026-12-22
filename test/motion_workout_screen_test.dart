@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
@@ -23,6 +24,7 @@ import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:gymapp/widgets/workout/workout_header.dart';
+import 'package:gymapp/widgets/workout/workout_header_actions.dart';
 import 'package:gymapp/widgets/workout/workout_plan_page.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
@@ -515,6 +517,42 @@ void main() {
       expect(fade(tester, title('Legs')), 1);
       expect(tester.takeException(), isNull);
     });
+
+    for (final (name, index, start, dx, end) in [
+      ('from a plan with no colour to a coloured one', 1, null, -1, 0),
+      ('from a coloured plan to one with no colour', 2, 0, 1, null),
+    ]) {
+      testWidgets('the header\'s accent is carried $name', (tester) async {
+        await open(
+          tester,
+          index: index,
+          of: [
+            plans[0],
+            plans[1],
+            plans[2].copyWith(planColor: kPlanColors[0]),
+          ],
+        );
+        final app = accentColor(tester.element(find.byType(WorkoutScreen)));
+        Color accentOf(int? slot) =>
+            slot == null
+                ? app
+                : deriveColorScheme(planSeed(slot), Brightness.light).accent;
+        Color header() =>
+            accentColor(tester.element(find.byType(WorkoutTimerButton)));
+        expect(header(), accentOf(start));
+
+        final gesture = await tester.startGesture(const Offset(300, 450));
+        await gesture.moveBy(Offset(20.0 * dx, 0));
+        await gesture.moveBy(Offset(pitch * 0.25 * dx, 0));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(header(), Color.lerp(accentOf(start), accentOf(end), 0.25));
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(header(), accentOf(end));
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('past the last plan the title stays whole', (tester) async {
       await open(tester, index: 2);
