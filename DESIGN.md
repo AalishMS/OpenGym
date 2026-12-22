@@ -253,8 +253,12 @@ week's completed values within its own block. An exercise that source lacks
 takes the plan's targets, or, if the plan does not have it, the last workout's
 sets. Values, RPE and set count are deep-copied; past set notes are not
 inherited. Untouched previews never create logs. Previous-set references
-instead follow earlier structural slots; plan-editor Last and analytics remain
-date-based. Saved drafts and logs are never changed. Discarding a draft
+follow earlier structural slots, latest first, except in Week 1 of a block:
+there Previous reads the workout the rows are built from (the last block's
+Week 1, or the repeated block's), so the deload or peak a block ended on is
+never the baseline for the next. A movement that workout lacks, or a Week 1
+with no such workout, falls back to the latest earlier slot. Plan-editor Last
+and analytics remain date-based. Saved drafts and logs are never changed. Discarding a draft
 rebuilds the week exactly as a fresh open would. Older backups may still carry
 an `autoFillLast` setting; import ignores it. The logger builds new
 weeks from the plan as currently saved, not the copy it was opened with.

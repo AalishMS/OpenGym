@@ -304,6 +304,10 @@ class WorkoutController extends ChangeNotifier {
             : [
               // A repeated week's earlier log in the same slot comes first.
               ..._repeatedLogs(saved),
+              // Week 1 compares with the week its rows are built from, not
+              // the deload or peak the last block ended on. Movements that
+              // workout lacks fall through to the earlier logs.
+              if (selectedWeek.number == 1) ?_inheritedLog(),
               ...training.previous(
                 plan.id!,
                 currentWeek,
@@ -333,14 +337,17 @@ class WorkoutController extends ChangeNotifier {
   }
 
   /// The logged workout the selected week's rows are built from: a repeated
-  /// week's own earlier log; Week 1 of a repeated block, the repeated
-  /// block's Week 1; otherwise the week before (see
-  /// [TrainingBlockProvider.source]). Null when there is none.
-  WorkoutSession? _rowsSource({WorkoutSession? shown}) {
+  /// week's own earlier log, else [_inheritedLog]. Null when there is none.
+  WorkoutSession? _rowsSource({WorkoutSession? shown}) =>
+      _repeatedLogs(shown).firstOrNull ?? _inheritedLog();
+
+  /// The log the selected week takes over from another week: Week 1 of a
+  /// repeated block, the repeated block's Week 1; otherwise
+  /// [TrainingBlockProvider.source]: the last block's Week 1 for a Week 1,
+  /// the week before for the rest.
+  WorkoutSession? _inheritedLog() {
     final planId = plan.id;
     if (planId == null) return null;
-    final repeated = _repeatedLogs(shown).firstOrNull;
-    if (repeated != null) return repeated;
     final repeatOf = BlockProgram.of(livePlan, selectedWeek.blockId).repeatOf;
     final original = selectedWeek.number == 1 && repeatOf != null
         ? training.weeksByBlock[repeatOf]?.firstOrNull
@@ -433,7 +440,9 @@ class WorkoutController extends ChangeNotifier {
     return training.destination(plan.id!, week);
   }
 
-  /// The sets logged for a movement in this plan's earlier workouts.
+  /// The sets logged for a movement in this plan's earlier workouts: the
+  /// latest one, except that a block's Week 1 looks first at the workout its
+  /// rows are built from.
   List<gym.Set> previousFor(String name) => _previousSets.putIfAbsent(
     name.trim().toLowerCase(),
     () => exerciseSetsFromOrderedHistory(_previousRows, name),

@@ -20,8 +20,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 
-/// What a plan's progression suggestion compares against: the workout
-/// today's rows were built from, matched listing by listing.
+/// What a plan's progression suggestion compares against (the workout
+/// today's rows were built from, matched listing by listing), and what
+/// Previous shows beside those rows.
 void main() {
   final harness = HiveTestHarness();
   final created = DateTime(2026);
@@ -182,6 +183,113 @@ void main() {
       reason: 'Week 1 is built from the first block\'s Week 1, 5% heavier',
     );
     expect(controller.dayFor(session, 0, unit: 'kg').suggestion, isNull);
+    expect(controller.previousFor('builtin:squat').map((s) => s.weight), [
+      100,
+      100,
+      100,
+    ], reason: 'Previous is the Week 1 being repeated, not the deload');
+  });
+
+  group('Previous across blocks', () {
+    Exercise row(double kg) => logged([(kg, 5), (kg, 5), (kg, 5)]);
+    Exercise curl(double kg) => Exercise(
+      name: 'Leg Curl',
+      exerciseId: 'builtin:leg-curl',
+      sets: [gym.Set(weight: kg, reps: 10, done: true)],
+    );
+    WorkoutPlan legs({BlockProgram? b3}) {
+      final plan = WorkoutPlan(
+        id: 'p',
+        name: 'Legs',
+        splitId: 's',
+        exercises: [squat('manual', 100)],
+      );
+      return b3 == null ? plan : BlockProgram.store(plan, 'b3', b3);
+    }
+
+    double? previous(WorkoutController c, [String id = 'builtin:squat']) =>
+        c.previousFor(id).firstOrNull?.weight;
+
+    test('Week 1 reads the last block\'s Week 1, and what that lacks from '
+        'its latest log', () async {
+      await seed(
+        plan: legs(),
+        weeks: {'b1': 3, 'b2': 1},
+        active: 'b2-w1',
+        sessions: [
+          log('w1', 'b1-w1', 1, [row(100)]),
+          log('w2', 'b1-w2', 8, [row(105), curl(12)]),
+          log('w3', 'b1-w3', 15, [row(110), curl(14)]),
+        ],
+      );
+      final controller = open('b2-w1');
+      expect(previous(controller), 100);
+      expect(
+        controller.currentSession().exercises.first.sets.first.weight,
+        100,
+        reason: 'the rows and Previous agree',
+      );
+      expect(previous(controller, 'builtin:leg-curl'), 14);
+    });
+
+    test('Week 1 falls back to the latest log when the last block skipped '
+        'its own', () async {
+      await seed(
+        plan: legs(),
+        weeks: {'b1': 3, 'b2': 1},
+        active: 'b2-w1',
+        sessions: [
+          log('w2', 'b1-w2', 8, [row(105)]),
+          log('w3', 'b1-w3', 15, [row(110)]),
+        ],
+      );
+      expect(previous(open('b2-w1')), 110);
+    });
+
+    test('later weeks read the week before, not the last block\'s same '
+        'week', () async {
+      await seed(
+        plan: legs(),
+        weeks: {'b1': 2, 'b2': 2},
+        active: 'b2-w2',
+        sessions: [
+          log('w1', 'b1-w1', 1, [row(100)]),
+          log('w2', 'b1-w2', 8, [row(110)]),
+          log('w3', 'b2-w1', 15, [row(102.5)]),
+        ],
+      );
+      expect(previous(open('b2-w2')), 102.5);
+    });
+
+    test('Week 1 of a repeated block reads the block it repeats', () async {
+      await seed(
+        plan: legs(b3: const BlockProgram(repeatOf: 'b1')),
+        weeks: {'b1': 2, 'b2': 1, 'b3': 1},
+        active: 'b3-w1',
+        sessions: [
+          log('w1', 'b1-w1', 1, [row(100)]),
+          log('w2', 'b1-w2', 8, [row(110)]),
+          log('w3', 'b2-w1', 15, [row(80)]),
+        ],
+      );
+      expect(previous(open('b3-w1')), 100);
+    });
+
+    test('a repeated Week 1 still reads its own first log', () async {
+      await seed(
+        plan: legs(),
+        weeks: {'b1': 1, 'b2': 1},
+        active: 'b2-w1',
+        sessions: [
+          log('w1', 'b1-w1', 1, [row(100)]),
+          log('w2', 'b2-w1', 8, [row(105)]),
+          log('again', 'b2-w1', 9, completed: false, [row(105)]),
+        ],
+      );
+      final controller = open('b2-w1');
+      expect(controller.currentSession().id, 'again');
+      expect(previous(controller), 105);
+    });
   });
 
   test('a listed-twice lift compares with its own listing', () async {
