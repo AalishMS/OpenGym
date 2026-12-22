@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/semantic_colors.dart';
@@ -8,10 +7,6 @@ import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 
 void main() {
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   Widget host(
     List<SetEntry> entries,
     void Function(int, double, int) onChanged, {

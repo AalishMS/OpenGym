@@ -200,7 +200,7 @@ See [DESIGN.md](DESIGN.md) for architecture and data lifecycle details, and
 | [Provider](https://pub.dev/packages/provider) | State management (ChangeNotifier) |
 | [Hive CE](https://pub.dev/packages/hive_ce) | Local NoSQL database (the maintained fork of Hive) |
 | Flutter canvas | Lightweight dashboard sparkline rendering |
-| [Google Fonts](https://pub.dev/packages/google_fonts) | App typography |
+| [Manrope](https://github.com/googlefonts/manrope) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | App typography, bundled |
 | [SharedPreferences](https://pub.dev/packages/shared_preferences) | Settings persistence |
 | [Supabase](https://supabase.com) | Auth, Postgres, and RLS for cloud sync |
 
@@ -258,6 +258,9 @@ Local release builds require the signing setup described below.
 
 APK output: `build/app/outputs/flutter-apk/app-release.apk`
 
+That build carries code for three processor types. For a much smaller file for
+one phone, add `--target-platform android-arm64`.
+
 ### Other platforms
 Releases are Android APKs only. Flutter can build OpenGym for iOS
 (`flutter build ios --release`) and the web (`flutter build web --release`),
@@ -295,9 +298,18 @@ involved. Publishing is a tag push; GitHub Actions does the rest.
    line-ending-only changes on every build.
 
 `.github/workflows/release.yml` then verifies the tag matches pubspec (and fails
-loudly if not), runs the tests, builds a single universal signed APK, checks it
-is signed with the release key rather than the debug fallback, and publishes it
+loudly if not), runs the tests, builds two signed APKs, checks that both are
+signed with the release key rather than the debug fallback, and publishes them
 as a GitHub Release. Installed apps pick it up on their next check.
+
+| File | For |
+|---|---|
+| `OpenGym-<tag>.apk` | Any 32- or 64-bit ARM phone. This is the one to install by hand |
+| `OpenGym-<tag>-arm64.update` | The app itself, on 64-bit ARM phones. The same version at about half the size. Its name must not end in `.apk`, because versions up to 1.0.30 take the first `.apk` they find |
+
+The run also keeps the debugging symbols as an artifact named `symbols`. Read a
+stack trace from a release build with
+`flutter symbolize -i trace.txt -d <symbols file>`.
 
 The release body is what the in-app update dialog shows as "What's changed".
 It is built from the `feat:`, `fix:`, and `perf:` commit subjects since the
@@ -341,7 +353,8 @@ the updater does not take the release at its word:
 Two things will make a release invisible to the updater, so the workflow avoids
 both: marking it as a **draft** or a **prerelease** (the `/releases/latest`
 endpoint skips those), and attaching more than one `.apk` (which is why the
-build is universal rather than `--split-per-abi`).
+arm64 build has another ending). `--split-per-abi` is out for a second reason: it
+changes each APK's `versionCode`, so the next release would look older.
 
 ### One-time setup
 

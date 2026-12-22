@@ -3,12 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:gymapp/theme/app_typography.dart';
 
-/// Deterministic test typography for behavior/semantics tests. These tests do
-/// not certify the production fonts' layout or fetch fonts from the network.
+/// Deterministic test typography for behavior/semantics tests: the SDK's square
+/// glyphs under the app's own family names. These tests do not certify the
+/// production fonts' layout; [loadBundledFonts] is for the ones that do.
 Future<void> loadTestFonts() async {
-  GoogleFonts.config.allowRuntimeFetching = false;
+  TestWidgetsFlutterBinding.ensureInitialized();
   final configFile = File('.dart_tool/package_config.json');
   final config = jsonDecode(configFile.readAsStringSync()) as Map;
   final flutterPackage = (config['packages'] as List).cast<Map>().singleWhere(
@@ -17,42 +18,31 @@ Future<void> loadTestFonts() async {
   final flutterRoot = configFile.absolute.uri.resolve(
     '${flutterPackage['rootUri']}/',
   );
-  final font = ByteData.sublistView(
-    File.fromUri(
-      flutterRoot.resolve('../flutter_tools/static/Ahem.ttf'),
-    ).readAsBytesSync(),
+  final ahem = File.fromUri(
+    flutterRoot.resolve('../flutter_tools/static/Ahem.ttf'),
   );
-  final manifest = const StandardMessageCodec().encodeMessage({
-    for (final family in ['Manrope', 'JetBrainsMono'])
-      for (final weight in [
-        'Regular',
-        'Medium',
-        'SemiBold',
-        'Bold',
-        'ExtraBold',
-      ])
-        '$family-$weight.ttf': [
-          {'asset': '$family-$weight.ttf'},
-        ],
-  });
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMessageHandler('flutter/assets', (message) async {
-        final asset = utf8.decode(message!.buffer.asUint8List());
-        if (asset == 'AssetManifest.bin') return manifest;
-        if (asset.startsWith('Manrope-') || asset.startsWith('JetBrainsMono-')) {
-          return font;
-        }
-        return null;
-      });
-  for (final weight in [
-    FontWeight.w400,
-    FontWeight.w500,
-    FontWeight.w600,
-    FontWeight.w700,
-    FontWeight.w800,
-  ]) {
-    GoogleFonts.manrope(fontWeight: weight);
-    GoogleFonts.jetBrainsMono(fontWeight: weight);
+  for (final family in [AppFontFamily.manrope, AppFontFamily.jetBrainsMono]) {
+    await _load(family, [ahem]);
   }
-  await GoogleFonts.pendingFonts();
+}
+
+/// The font files the app ships, for tests that measure or picture real text.
+/// A test runner does not read the `fonts:` section of pubspec.yaml by itself.
+Future<void> loadBundledFonts() async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  await _load(AppFontFamily.manrope, [
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold'])
+      File('assets/fonts/Manrope-$weight.ttf'),
+  ]);
+  await _load(AppFontFamily.jetBrainsMono, [
+    File('assets/fonts/JetBrainsMono-SemiBold.ttf'),
+  ]);
+}
+
+Future<void> _load(String family, List<File> files) async {
+  final loader = FontLoader(family);
+  for (final file in files) {
+    loader.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+  }
+  await loader.load();
 }

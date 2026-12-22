@@ -45,7 +45,7 @@ recognizable details rather than a theme that users need to understand. The
 | Settings storage | SharedPreferences |
 | Charts | Flutter canvas and custom chart widgets |
 | Auth and cloud sync | Supabase |
-| Typography | Manrope and JetBrains Mono, bundled in `assets/google_fonts/` and resolved by `google_fonts` with runtime fetching off |
+| Typography | Manrope and JetBrains Mono, bundled in `assets/fonts/` and declared in `pubspec.yaml`, so the engine has them before the first frame. JetBrains Mono ships only its SemiBold, the one weight the app draws |
 
 ## Runtime Architecture
 
@@ -116,7 +116,7 @@ Provider is the only app-wide state pattern.
 | `WorkoutSessionProvider` | Completed-session list and session mutations for the active split; the list is kept incrementally (see Logging cost) |
 | `TrainingBlockProvider` | Split structure, per-plan progress and session indexes |
 | `SettingsProvider` | Theme mode, accent color, units, week start, Coach |
-| `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install; refuses non-GitHub sources, missing checksums and APKs signed by another key |
+| `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install; takes the smaller arm64 build where the phone runs it; refuses non-GitHub sources, missing checksums and APKs signed by another key |
 
 Providers mutate data through `HiveService` (`SplitProvider` goes through
 `SplitRepository`), reload local state, notify listeners, and schedule sync
@@ -811,7 +811,12 @@ migration, adoption and recovery got is kept in one record,
 `RecoveryLedger`; see
 [Migrations And Recovery On This Device](#migrations-and-recovery-on-this-device).
 
-Normalization durably writes an owner-scoped safety artifact before changing links. Legacy
+Normalization durably writes an owner-scoped safety artifact before changing links.
+It runs at every launch and twice in every sync, and almost always finds nothing
+to do, so a settled pass only reads: `prepareGraph` returns a row it left alone as
+the same object, only rows that differ are compared and written, and with none
+there is no journal phase, no flush and no preference write. Keep it that way: a
+step that copies every row makes each sync as slow as the history is long. Legacy
 weeks use deterministic split/number IDs inside one Block 1, preserving gaps,
 all session IDs/values/timers, and orphan history. Explicit new structure uses
 UUID4. Empty splits receive Block 1 / Week 1; a new split's Block 1 has an

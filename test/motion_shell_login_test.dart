@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/screens/login_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
@@ -16,7 +15,6 @@ void main() {
   Completer<http.Response>? pendingAuth;
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://example.supabase.co',

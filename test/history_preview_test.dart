@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -18,6 +16,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/test_fonts.dart';
 
 /// Renders the History journal with realistic data in both themes. Run with
 /// `--dart-define=HISTORY_PREVIEW=true` to also write PNGs to build/previews.
@@ -28,7 +27,6 @@ void main() {
     await hiveHarness.open();
   });
   tearDownAll(() => hiveHarness.close());
-  setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   WorkoutSession session(
     String id,
@@ -168,37 +166,10 @@ class _Sessions extends WorkoutSessionProvider {
   String? get activeSplitId => 'a';
 }
 
-/// Serves the real Manrope weights from build/previews/fonts to google_fonts.
+/// The app's own fonts and icons, so a preview looks like the app.
 Future<void> _loadPreviewFonts() async {
   await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
     rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
   )).load();
-  const weights = ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold'];
-  final manifest = const StandardMessageCodec().encodeMessage({
-    for (final weight in weights)
-      'Manrope-$weight.ttf': [
-        {'asset': 'Manrope-$weight.ttf'},
-      ],
-  });
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMessageHandler('flutter/assets', (message) async {
-        final asset = utf8.decode(message!.buffer.asUint8List());
-        if (asset == 'AssetManifest.bin') return manifest;
-        if (asset.startsWith('Manrope-')) {
-          return ByteData.sublistView(
-            File('build/previews/fonts/$asset').readAsBytesSync(),
-          );
-        }
-        return null;
-      });
-  for (final weight in [
-    FontWeight.w400,
-    FontWeight.w500,
-    FontWeight.w600,
-    FontWeight.w700,
-    FontWeight.w800,
-  ]) {
-    GoogleFonts.manrope(fontWeight: weight);
-  }
-  await GoogleFonts.pendingFonts();
+  await loadBundledFonts();
 }

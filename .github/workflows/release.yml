@@ -1,4 +1,4 @@
-# Builds, signs, and publishes a release APK when a v* tag is pushed.
+# Builds, signs, and publishes the release APKs when a v* tag is pushed.
 #
 # The whole in-app updater depends on two invariants this workflow enforces:
 #
@@ -21,7 +21,7 @@ on:
     tags:
       - 'v*'
 
-# Needed to create the release and upload the APK to it.
+# Needed to create the release and upload the APKs to it.
 permissions:
   contents: write
 
@@ -121,45 +121,108 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
-      # One universal APK on purpose. --split-per-abi would attach several
-      # .apk assets and the updater picks the first one it finds by extension,
-      # so it could hand the user an APK for the wrong architecture.
-      - name: Build the release APK
-        run: flutter build apk --release
-
-      # Confirms the APK carries the release key rather than the debug fallback
-      # in android/app/build.gradle. A debug-signed release would install for
-      # nobody and is the one failure this workflow must never publish.
-      - name: Verify the APK is signed with the release key
+      # Two builds of the same version:
+      #
+      #   universal  32- and 64-bit ARM, which is every phone. The one .apk on
+      #              the release, for people installing from this page and for
+      #              app versions up to 1.0.30, which take the first .apk they
+      #              find.
+      #   arm64      64-bit ARM only, about half the size. The app itself
+      #              downloads it on phones that run it. Its name must end in
+      #              kArm64UpdateSuffix (lib/services/update_service.dart) and
+      #              never in .apk.
+      #
+      # Not --split-per-abi: it rewrites each APK's versionCode (arm64 becomes
+      # 2000 + N), and the next release's plain N+1 would then look older than
+      # what is installed.
+      #
+      # --split-debug-info keeps the debugging symbols out of the APK. They are
+      # attached to this workflow run instead; `flutter symbolize` reads them.
+      - name: Build the release APKs
         run: |
           set -euo pipefail
-          apk=build/app/outputs/flutter-apk/app-release.apk
-          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner \
-            2>/dev/null | sort | tail -1)"
-          if [ -z "$apksigner" ]; then
-            echo "::error::No apksigner under \$ANDROID_HOME/build-tools." \
-                 "Refusing to publish an APK whose signature was never checked."
-            exit 1
-          fi
-          "$apksigner" verify --print-certs "$apk" | tee certs.txt
+          out=build/app/outputs/flutter-apk/app-release.apk
+          mkdir -p dist symbols
 
-          if grep -qi 'CN=Android Debug' certs.txt; then
-            echo "::error::The APK is signed with the DEBUG key. Check that the" \
-                 "signing secrets are set correctly."
+          flutter build apk --release --target-platform android-arm64 \
+            --split-debug-info=symbols/arm64
+          cp "$out" dist/arm64.apk
+
+          flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
+            --split-debug-info=symbols/universal
+          cp "$out" dist/universal.apk
+
+      - name: Keep the debugging symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols
+          path: symbols/
+          retention-days: 90
+
+      # Confirms both APKs carry the release key rather than the debug fallback
+      # in android/app/build.gradle. A debug-signed release would install for
+      # nobody and is the one failure this workflow must never publish. Both must
+      # also carry the build number from pubspec, and only the code they claim.
+      - name: Verify the APKs
+        run: |
+          set -euo pipefail
+          tool() {
+            find "$ANDROID_HOME/build-tools" -name "$1" 2>/dev/null \
+              | sort | tail -1
+          }
+          apksigner="$(tool apksigner)"
+          aapt2="$(tool aapt2)"
+          if [ -z "$apksigner" ] || [ -z "$aapt2" ]; then
+            echo "::error::No apksigner or aapt2 under" \
+                 "\$ANDROID_HOME/build-tools. Refusing to publish an APK that" \
+                 "was never checked."
             exit 1
           fi
+
+          build="${GITHUB_REF_NAME##*+}"
+          check() {
+            local apk="$1" abis="$2"
+            echo "== $apk ($(stat -c %s "$apk") bytes)"
+
+            "$apksigner" verify --print-certs "$apk" | tee certs.txt
+            if grep -qi 'CN=Android Debug' certs.txt; then
+              echo "::error::$apk is signed with the DEBUG key. Check that the" \
+                   "signing secrets are set correctly."
+              exit 1
+            fi
+
+            "$aapt2" dump badging "$apk" > badging.txt
+            if ! grep -q "versionCode='$build'" badging.txt; then
+              echo "::error::$apk does not have versionCode $build:" \
+                   "$(head -1 badging.txt)"
+              exit 1
+            fi
+
+            local found
+            found="$(unzip -Z1 "$apk" 'lib/*' | cut -d/ -f2 | sort -u | xargs)"
+            if [ "$found" != "$abis" ]; then
+              echo "::error::$apk has native code for '$found', not '$abis'."
+              exit 1
+            fi
+          }
+          check dist/universal.apk 'arm64-v8a armeabi-v7a'
+          check dist/arm64.apk 'arm64-v8a'
 
       # '+' is legal in a git tag but has to be percent-encoded in a URL, so it
-      # is swapped for '-' in the filename. The updater locates the asset by its
-      # .apk extension, so the exact name is free to change.
-      - name: Name the artifact
+      # is swapped for '-' in the filenames. The updater locates each asset by how
+      # its name ends, so the rest is free to change.
+      - name: Name the artifacts
         id: artifact
         run: |
           set -euo pipefail
           safe_tag="${GITHUB_REF_NAME//+/-}"
-          name="OpenGym-${safe_tag}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$name"
-          echo "path=$name" >> "$GITHUB_OUTPUT"
+          universal="OpenGym-${safe_tag}.apk"
+          arm64="OpenGym-${safe_tag}-arm64.update"
+          cp dist/universal.apk "$universal"
+          cp dist/arm64.apk "$arm64"
+          echo "universal=$universal" >> "$GITHUB_OUTPUT"
+          echo "arm64=$arm64" >> "$GITHUB_OUTPUT"
 
       # The update dialog shows the first few list items of the release body,
       # so the body must be a list of user-facing changes. An annotated tag's
@@ -202,14 +265,18 @@ jobs:
             echo "---"
             echo
             echo "Install the APK below. If OpenGym is already installed, it"
-            echo "offers this update from inside the app."
+            echo "offers this update from inside the app. The \`.update\` file is"
+            echo "for the app itself."
           } >> "$notes"
           cat "$notes"
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.artifact.outputs.path }}
+          files: |
+            ${{ steps.artifact.outputs.universal }}
+            ${{ steps.artifact.outputs.arm64 }}
+          fail_on_unmatched_files: true
           # /releases/latest — the endpoint the app polls — skips drafts and
           # prereleases, so a release marked as either is invisible to the
           # updater.

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/coach_proposal.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/providers/settings_provider.dart';
@@ -16,7 +15,6 @@ import 'support/fixed_unit_settings.dart';
 
 void main() {
   setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
   });
 

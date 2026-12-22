@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/app_shell.dart';
 import 'package:gymapp/auth/auth_gate.dart';
 import 'package:gymapp/auth/data_preparation_failure.dart';
@@ -45,7 +44,6 @@ void main() {
   var online = false;
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     await loadTestFonts();
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(

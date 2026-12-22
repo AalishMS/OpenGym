@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
@@ -21,6 +19,7 @@ import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/test_fonts.dart';
 
 const _capture = bool.fromEnvironment('UI_REVIEW_CAPTURE');
 
@@ -44,53 +43,15 @@ void main() {
   );
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     await harness.open();
+    // Whether a row overflows depends on the production glyphs.
+    await loadBundledFonts();
     if (_capture) {
-      final assets = <String, ByteData>{};
-      for (final family in ['Manrope', 'JetBrainsMono']) {
-        final bytes = ByteData.sublistView(
-          File(
-            'build/previews/${family == 'Manrope' ? 'manrope' : 'jetbrainsmono'}.ttf',
-          ).readAsBytesSync(),
-        );
-        for (final weight in [
-          'Regular',
-          'Medium',
-          'SemiBold',
-          'Bold',
-          'ExtraBold',
-        ]) {
-          assets['$family-$weight.ttf'] = bytes;
-        }
-      }
       await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
         rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
       )).load();
       await (FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-      final manifest = const StandardMessageCodec().encodeMessage({
-        for (final asset in assets.keys)
-          asset: [
-            {'asset': asset},
-          ],
-      });
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler('flutter/assets', (message) async {
-            final asset = utf8.decode(message!.buffer.asUint8List());
-            return asset == 'AssetManifest.bin' ? manifest : assets[asset];
-          });
-      for (final weight in [
-        FontWeight.w400,
-        FontWeight.w500,
-        FontWeight.w600,
-        FontWeight.w700,
-        FontWeight.w800,
-      ]) {
-        GoogleFonts.manrope(fontWeight: weight);
-        GoogleFonts.jetBrainsMono(fontWeight: weight);
-      }
-      await GoogleFonts.pendingFonts();
     }
   });
   tearDownAll(harness.close);

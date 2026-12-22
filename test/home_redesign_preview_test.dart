@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -23,12 +22,12 @@ import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:provider/provider.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/test_fonts.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();
   setUpAll(() => hiveHarness.open());
   tearDownAll(() => hiveHarness.close());
-  setUp(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   final fullBody = WorkoutPlan(
     id: 'full-body',
@@ -79,17 +78,10 @@ void main() {
     addTearDown(tester.view.reset);
     const capture = bool.fromEnvironment('HOME_PREVIEW');
     if (capture) {
-      final font = File('build/previews/manrope.ttf');
-      if (font.existsSync()) {
-        final bytes = ByteData.sublistView(font.readAsBytesSync());
-        for (final weight in ['regular', '400', '500', '600', '700', '800']) {
-          await (FontLoader('Manrope_$weight')
-            ..addFont(Future.value(bytes))).load();
-        }
-        await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
-          rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
-        )).load();
-      }
+      await loadBundledFonts();
+      await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
+        rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
+      )).load();
     }
     final now = DateTime.now();
     final plans = [

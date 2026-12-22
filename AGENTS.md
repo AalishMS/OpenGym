@@ -113,8 +113,10 @@ git tag v1.0.2+3 && git push && git push origin v1.0.2+3
 - Every APK must be signed with the same keystore (`android/key.properties`,
   git-ignored; CI writes it from repository secrets). A key change strands
   every installed copy, and the workflow refuses to publish a debug-signed APK
-- One universal APK, never `--split-per-abi`: the updater picks the first
-  `.apk` asset it finds, so multiple assets could hand out the wrong ABI
+- One `.apk` asset, never `--split-per-abi`: app versions up to 1.0.30 take the
+  first `.apk` they find, and splitting changes the `versionCode`. The smaller
+  build for 64-bit ARM phones ships beside it as `…-arm64.update`
+  (`kArm64UpdateSuffix`), which only newer versions look for
 - The release must not be a draft or prerelease - the `/releases/latest`
   endpoint the app polls skips both
 - The update dialog shows the first four list items of the release body. The

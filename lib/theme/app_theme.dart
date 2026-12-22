@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'app_typography.dart';
@@ -506,10 +505,9 @@ const double _accentChromaCapDark = 0.14;
 /// and not split across two build passes.
 ///
 /// Public so `test/theme_contrast_test.dart` can assert the role table without
-/// building a [ThemeData] — which would pull in a [TextTheme] and, with it, a
-/// google_fonts network fetch that a test runner cannot serve. Widgets have no
-/// business calling this: they read the solved values through the accessors
-/// above, which pick up the theme the app was actually built with.
+/// building a [ThemeData]. Widgets have no business calling this: they read the
+/// solved values through the accessors above, which pick up the theme the app
+/// was actually built with.
 AppColorScheme deriveColorScheme(Color seed, Brightness brightness) =>
     _deriveScheme(seed, brightness == Brightness.dark);
 
@@ -851,7 +849,7 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
     ),
     extensions: [c],
     pageTransitionsTheme: _pageTransitions(background),
-    fontFamily: GoogleFonts.manrope().fontFamily,
+    fontFamily: AppFontFamily.manrope,
     textTheme: textTheme,
     // One header everywhere: flat on the page colour with a permanent hairline,
     // so scrolling content never tints it. Back is neutral; actions keep the

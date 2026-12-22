@@ -17,7 +17,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/settings_provider.dart';
@@ -88,16 +87,6 @@ Map<String, Color> _schemeGrounds(AppColorScheme scheme) => {
 };
 
 void main() {
-  setUpAll(() {
-    // `buildTheme` builds a TextTheme, which resolves JetBrains Mono through
-    // google_fonts — and google_fonts fetches over HTTP when the font is not
-    // bundled. A test runner has no network, and the request failing *after* the
-    // test body completes fails the test for a reason unrelated to any
-    // assertion here. Nothing below is about glyphs, so fall back to the default
-    // font rather than reaching for the network.
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
-
   testWidgets('ink reads on every ground, for every accent', (tester) async {
     // Three grounds now carry text: the page, the raised surface and the control
     // fill. The ink roles are solved against the hardest of them, so each must

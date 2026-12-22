@@ -1,21 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/segment_track.dart';
 import 'package:gymapp/widgets/statistics/block_trend.dart';
 
+import 'support/test_fonts.dart';
+
 void main() {
   // Whether a label fits depends on the production glyphs, not test squares.
-  setUpAll(() async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    GoogleFonts.config.allowRuntimeFetching = false;
-    for (final weight in [FontWeight.w500, FontWeight.w600]) {
-      GoogleFonts.manrope(fontWeight: weight);
-    }
-    await GoogleFonts.pendingFonts();
-  });
+  setUpAll(loadBundledFonts);
 
   Widget host(Widget track, {double width = 312}) => MaterialApp(
     theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
