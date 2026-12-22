@@ -8,6 +8,7 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/app_button.dart';
+import 'package:gymapp/widgets/motion/app_modals.dart';
 import 'package:gymapp/widgets/motion/press_give.dart';
 import 'package:gymapp/widgets/plan_theme.dart';
 
@@ -164,6 +165,38 @@ void main() {
           Brightness.dark,
         ).accentFill,
       );
+    });
+
+    testWidgets("a sheet's field types in the plan's colour", (tester) async {
+      Future<(EditableText, ColorScheme)> openField(int? planColor) async {
+        final (_, inner) = await pump(
+          tester,
+          planColor: planColor,
+          brightness: Brightness.dark,
+        );
+        final scheme = Theme.of(inner).colorScheme;
+        final sheet = showAppSheet<void>(
+          context: inner,
+          builder: (_) => const Material(child: TextField(autofocus: true)),
+        );
+        await tester.pumpAndSettle();
+        final field = tester.widget<EditableText>(find.byType(EditableText));
+        Navigator.of(inner).pop();
+        await tester.pumpAndSettle();
+        await sheet;
+        // A fresh tree for the next plan, not an ease between the two.
+        await tester.pumpWidget(const SizedBox());
+        return (field, scheme);
+      }
+
+      final (appField, app) = await openField(null);
+      final (planField, plan) = await openField(0xFFE573B5);
+      expect(plan.primary, isNot(app.primary));
+
+      for (final (field, scheme) in [(appField, app), (planField, plan)]) {
+        expect(field.cursorColor, scheme.primary);
+        expect(field.selectionColor, scheme.primary.withAlpha(102));
+      }
     });
   });
 

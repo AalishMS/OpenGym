@@ -962,6 +962,12 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
         side: BorderSide(color: accent, width: 1),
       ),
     ),
+    // Material's own defaults, set explicitly: a nested `Theme` (`PlanTheme`)
+    // otherwise inherits the cursor and selection of the app's theme.
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: accent,
+      selectionColor: accent.withAlpha(102),
+    ),
     // Filled fields: the fill is the field, so a ring only appears for focus or
     // an error. The label floats inside the fill, never onto an edge.
     inputDecorationTheme: InputDecorationTheme(
