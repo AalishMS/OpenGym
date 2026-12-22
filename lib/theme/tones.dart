@@ -192,7 +192,7 @@ double contrastRatio(Color a, Color b) {
 /// wrong, so the constant is gone rather than corrected.
 ///
 /// This is the one function in the app allowed to name black or white; see the
-/// `onColor` contract in AGENTS.md.
+/// `onColor` contract in docs/ui-rules.md.
 Color bestForeground(Color ground) {
   const black = Color(0xFF000000);
   const white = Color(0xFFFFFFFF);

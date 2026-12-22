@@ -545,7 +545,7 @@ request.
   each of these simply changes.
 
 All of this uses the theme helpers, radius tokens, and sentence-case copy from
-`AGENTS.md`.
+[ui-rules.md](ui-rules.md).
 
 ### UI implementation notes
 

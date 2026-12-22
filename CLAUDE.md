@@ -2,14 +2,16 @@
 
 @AGENTS.md
 
-AGENTS.md (imported above) holds the commands, code style, UI rules and release
+AGENTS.md (imported above) holds the commands, code style and release
 procedure. This file holds what spans several files: how data is written, and
-which mistakes lose or corrupt a user's training log.
+which mistakes lose or corrupt a user's training log. The UI rules are in
+`docs/ui-rules.md`; `.claude/rules/ui.md` links to it, so they load on their own
+once you open a UI file. Read them first when planning UI work.
 
 ## Finding context
 
-`DESIGN.md` is about 2,700 lines. List its headings with
-`grep -n '^##' DESIGN.md` and read the section you need, not the whole file.
+`DESIGN.md` is about 2,700 lines, so read the section you need, not the whole
+file.
 
 | Working on | Read |
 | --- | --- |
@@ -21,9 +23,7 @@ which mistakes lose or corrupt a user's training log.
 | Exercise names, renames, merges | `docs/exercises.md` |
 | Stats, records | `docs/statistics-design.md`; DESIGN: *Personal records* |
 | The Coach | `docs/coach.md` |
-
-When a change alters behaviour a document describes, update the document in the
-same change.
+| How a screen looks, reads and moves | `docs/ui-rules.md`; DESIGN: *UI Design*, *Accessibility*, *Motion* |
 
 ## Startup and gating
 
@@ -128,14 +128,6 @@ server refuses is set aside and retried while the rest sync.
 
 CI runs `flutter analyze`, `flutter test` and the SQL tests on every pull request
 and on `main`. A release build runs `flutter test` again.
-
-```bash
-dart format --language-version=3.7 <files you edited>
-supabase/tests/run_sql_tests.sh    # after any change under supabase/; needs Docker
-```
-
-The code is in the Dart 3.7 format style. Plain `dart format`, or formatting a
-whole directory, rewrites files you didn't touch.
 
 - `test/support/hive_test_harness.dart` opens real Hive boxes in a temp folder.
   Use `open(includeSplits: true)` for split-aware code and `prepareTraining(...)`
