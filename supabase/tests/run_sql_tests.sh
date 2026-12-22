@@ -166,6 +166,7 @@ PY="$CACHE_DIR/venv/bin/python"
 "$PY" test_lazy_weeks.py
 "$PY" test_block_lifecycle.py
 "$PY" test_exercise_identity.py
+"$PY" test_nested_exercise_settings.py
 "$PY" test_fresh_database.py
 "$PY" test_client_delete_api.py
 "$PY" test_batch_upsert.py

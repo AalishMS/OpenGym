@@ -21,7 +21,8 @@ class ReplicaApi {
 
   /// 3 models a server without the block lifecycle migration: activation
   /// refuses header 4 and block rows have no duration clock column. 4 models
-  /// the migrated server.
+  /// the server with it, and 5 one that can also fence off apps which would
+  /// erase the settings nested in exercises.
   int serverSchema = 3;
 
   /// The account's `minimum_training_schema`; null until it is first activated.

@@ -27,8 +27,8 @@ No remote schema change or account activation was performed for this inventory.
 
 ## Running the SQL tests with one command
 
-`supabase/tests/run_sql_tests.sh` does the whole setup below and runs all eight
-Python suites. CI runs the same script (`.github/workflows/ci.yml`, job `sql`).
+`supabase/tests/run_sql_tests.sh` does the whole setup below and runs every
+Python suite. CI runs the same script (`.github/workflows/ci.yml`, job `sql`).
 It needs Docker, curl, xz, and Python 3 with `venv`.
 
 ```bash
@@ -56,8 +56,8 @@ To do it manually instead, use PostgreSQL 17.6 and PostgREST 16.5, listening onl
 `127.0.0.1:55440` (or the ports named by `OPENGYM_TEST_PG_PORT` / `OPENGYM_TEST_API_PORT`). Create the database `opengym_training_blocks_test` owned by your
 local OS user, load `base_schema.sql`, then every migration from
 `20261028072415` onward, in order (the training-block schema, lazy independent
-weeks, the exercise identity catalog, the block lifecycle, and the server
-clock for conflicts). The fixture already contains the earlier split
+weeks, the exercise identity catalog, the block lifecycle, the server clock
+for conflicts, and the nested exercise settings gate). The fixture already contains the earlier split
 migrations. Do not
 load this fixture into a Supabase project. The Python tests truncate **only this
 named loopback test database** before every case.
@@ -80,6 +80,7 @@ python3 supabase/tests/training_blocks/test_api.py
 python3 supabase/tests/training_blocks/test_lazy_weeks.py
 python3 supabase/tests/training_blocks/test_block_lifecycle.py
 python3 supabase/tests/training_blocks/test_exercise_identity.py
+python3 supabase/tests/training_blocks/test_nested_exercise_settings.py
 python3 supabase/tests/training_blocks/test_batch_upsert.py
 python3 supabase/tests/training_blocks/test_sync_conflicts.py
 python3 supabase/tests/training_blocks/test_conflict_function_sources.py
@@ -167,7 +168,15 @@ for an unknown or foreign id, and is idempotent. An account activated at 4
 rejects headers 1-3 with PT426. `test_lazy_weeks.py` must keep passing unchanged:
 it is the proof that the legacy rule survives.
 
-`RescueAndLosingUpsertTest` (same file) covers the rescue contract: a session in a
+The nested exercise settings migration adds schema 5
+(`test_nested_exercise_settings.py`). It changes no row and no conflict rule:
+`exercises` is one key of `data`, so an app that does not know the settings
+inside it erases them with any save, which the suite shows at schema 4. An
+account activated at 5 refuses headers 1-4 with PT426 for reads, saves and
+activation, installing the migration refuses nobody, and accounts rise one by
+one.
+
+`RescueAndLosingUpsertTest` (in `test_block_lifecycle.py`) covers the rescue contract: a session in a
 tombstoned week can move to a live week of another block with its completion
 evidence re-pointed (and only re-pointed), a progress row that wins last-write-wins
 is accepted, and an upsert that loses it is a silent no-op even when the stored

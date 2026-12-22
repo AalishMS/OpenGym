@@ -83,10 +83,10 @@ void main() {
       expect(HiveService.getAllTrainingWeeksRaw(), isNotEmpty);
       expect(HiveService.getAllWorkoutProgressRaw(), isNotEmpty);
       expect(HiveService.getAllSessionsRaw(), isNotEmpty);
-      // Header 4 is tried first; a server without the block lifecycle
-      // migration refuses it and everything after uses 3.
+      // Header 5 is tried first; a server without a level's migration refuses
+      // it and everything after uses the highest it accepts.
       final negotiated = headers.last;
-      expect(negotiated, anyOf('3', '4'));
+      expect(negotiated, anyOf('3', '4', '5'));
       expect(headers.skip(2).every((h) => h == negotiated), isTrue);
       final beforeCount = HiveService.getAllSessionsRaw().length;
       final template = HiveService.getAllSessionsRaw().first;

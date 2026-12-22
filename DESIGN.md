@@ -944,8 +944,9 @@ does not reduce memory.
 `SyncService` implements a small last-write-wins sync loop between Hive and
 Supabase Postgres.
 
-The capable client sends `x-opengym-training-schema: 3`. After a successful
-local safety copy and preparation, the additive SQL RPC activates an irreversible
+The client sends the level it syncs at as `x-opengym-training-schema`: it asks
+for 5 and falls back to 4, then 3, on a server without that level's migration.
+After a successful local safety copy and preparation, the additive SQL RPC activates an irreversible
 per-account schema boundary. Activated accounts reject old reads and writes
 through the API pre-request guard; unactivated accounts retain legacy access.
 RLS and grants remain separate required deployment checks. Local tests do not
@@ -964,6 +965,8 @@ last; capacity/name reuse may require uploading a pending parent tombstone first
 Schema 2 activation backfills intended duration and per-plan availability
 without rewinding progress, then rejects schema 1 clients for that account.
 Installing the migration alone does not activate an account. Schema 3 adds the exercise catalog and protects exercise IDs from older clients.
+Schema 4 adds the block lifecycle, and schema 5 protects the settings nested in
+exercises (both below).
 Session JSON remains training schema 1 because its slot representation has not
 changed.
 Exercise definitions, blocks, weeks, plans, sessions, progress and the active
@@ -1051,11 +1054,28 @@ know `planExerciseIds`), so the client writes every field, null included,
 and a field is cleared by sending null, never by leaving it out. Add new
 fields at the top level of `data`: one nested inside exercises or sets would
 still be dropped by an older app's whole-row upload and needs the training
-schema gate instead. Intended block length resolves on its own clock at schema 4: the newer
+schema gate instead.
+
+That gate is schema 5 (`20261222130000_nested_exercise_settings_gate.sql`) for
+what plans and workouts keep inside exercises and sets: supersets, progression,
+load type, rep ranges, prescription, effort, rest, unperformed rows, today's
+adjustments and done marks. An account rises to 5 when an updated app first
+syncs it, and from then on apps that would erase those fields (1.0.29 and older)
+are refused with PT426 and stop syncing until updated. Apply the migration
+before releasing the client: against a server without it the client stays at 4
+and the fields are exposed. A device that reaches 5 reads every row in full once,
+because an older app on it may have stored copies without the fields under the
+same stamps, and saving such a copy would erase them. The web app sends 5 too and
+keeps every field it does not know. Known limit: an edit made on an older version
+while it is refused uploads after the update like any offline edit, so if it is
+the newest edit of that plan or workout it replaces the whole row, these fields
+included.
+
+Intended block length resolves on its own clock at schema 4: the newer
 duration change wins and a tie (including every pre-4 writer, which sends no
 clock) keeps the larger count, so a rename never undoes a shorten or an
-extension. Before schema 4 the count only grows. The client negotiates schema 4
-and falls back to 3 against a server without
+extension. Before schema 4 the count only grows. The client falls back to schema
+3 against a server without
 `20261116120000_block_lifecycle.sql`, where shortening and deleting stay
 unavailable. Deleting a block goes through a guarded RPC that refuses a split's
 last block and a block in use. A block deleted on another device while this one

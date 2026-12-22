@@ -117,13 +117,13 @@ class BlockLifecycleTest(unittest.TestCase):
         self.activate(4)
         self.assertEqual(len(self.get(f'training_blocks?split_id=eq.{SPLIT}')), 1)
         self.assertEqual(sql(f"select count(*) from workout_progress where user_id='{OWNER}'"), '1')
-        status, body = api('rpc/activate_training_schema', 'POST', {}, owner=OTHER, schema=5)
+        status, body = api('rpc/activate_training_schema', 'POST', {}, owner=OTHER, schema=6)
         self.assertEqual((status, body['code']), (426, 'PT426'), body)
         self.assertEqual(sql('select count(*) from account_training_capabilities'), '1')
-        # The capability check constraint knows level 4 and nothing above it.
-        sql(f"update account_training_capabilities set minimum_training_schema=4 where user_id='{OWNER}'")
+        # The capability check constraint knows level 5 and nothing above it.
+        sql(f"update account_training_capabilities set minimum_training_schema=5 where user_id='{OWNER}'")
         with self.assertRaises(psycopg.errors.CheckViolation):
-            sql(f"update account_training_capabilities set minimum_training_schema=5 where user_id='{OWNER}'")
+            sql(f"update account_training_capabilities set minimum_training_schema=6 where user_id='{OWNER}'")
 
     def test_activation_to_4_backfills_lazy_metadata_like_3_and_leaves_the_clock_null(self):
         self.assertLess(api('workout_sessions', 'POST', session_row(2), capable=False)[0], 300)
