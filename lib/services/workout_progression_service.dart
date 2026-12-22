@@ -34,10 +34,12 @@ class WorkoutProgressionService {
        _writeSession = writeSession ?? HiveService.putSessionRaw,
        _writeProgress = writeProgress ?? HiveService.putWorkoutProgressRaw;
 
+  /// [recorded] is [completed]'s transition when the caller has read it.
   static WorkoutProgress? applyCompletion(
     WorkoutProgress progress,
-    WorkoutSession completed,
-  ) {
+    WorkoutSession completed, [
+    CompletionTransition? recorded,
+  ]) {
     if (!completed.isCompleted ||
         completed.completionTransition == null ||
         progress.deletedAt != null ||
@@ -47,9 +49,9 @@ class WorkoutProgressionService {
         progress.userId != completed.userId) {
       return null;
     }
-    final event = CompletionTransition.fromJson(
-      completed.completionTransition!,
-    );
+    final event =
+        recorded ??
+        CompletionTransition.fromJson(completed.completionTransition!);
     if (event.resultRevision != completed.id ||
         event.sourceWeekId != completed.trainingWeekId ||
         progress.revision != event.expectedRevision ||
@@ -79,24 +81,27 @@ class WorkoutProgressionService {
   static TrainingBlockGraph reconcileGraph(TrainingBlockGraph graph) {
     final progress = {for (final p in graph.progress) p.id: p};
     final weeks = {for (final w in graph.weeks) w.id: w};
-    final evidence =
-        graph.sessions
-            .where((s) => s.isCompleted && s.completionTransition != null)
-            .toList()
-          ..sort((a, b) {
-            final left = CompletionTransition.fromJson(a.completionTransition!);
-            final right = CompletionTransition.fromJson(
-              b.completionTransition!,
-            );
-            final order = left.committedAt.compareTo(right.committedAt);
-            return order == 0 ? a.id!.compareTo(b.id!) : order;
-          });
+    // Each transition is read once, not at every comparison and pass: every
+    // finished workout has one, and this runs over all of them at each launch
+    // and sync.
+    final evidence = [
+      for (final s in graph.sessions)
+        if (s.isCompleted && s.completionTransition != null)
+          (
+            session: s,
+            event: CompletionTransition.fromJson(s.completionTransition!),
+          ),
+    ]..sort((a, b) {
+      final order = a.event.committedAt.compareTo(b.event.committedAt);
+      return order == 0 ? a.session.id!.compareTo(b.session.id!) : order;
+    });
+    final progressIds = <(String?, String?), List<String>>{};
+    for (final p in progress.values) {
+      progressIds.putIfAbsent((p.planId, p.splitId), () => []).add(p.id);
+    }
     for (var pass = 0; pass < evidence.length; pass++) {
       var changed = false;
-      for (final session in evidence) {
-        final event = CompletionTransition.fromJson(
-          session.completionTransition!,
-        );
+      for (final (:session, :event) in evidence) {
         final source = weeks[event.sourceWeekId];
         final target = weeks[event.nextWeekId];
         if (source == null ||
@@ -106,12 +111,12 @@ class WorkoutProgressionService {
                     target.number <= source.number))) {
           continue;
         }
-        for (final p in progress.values.toList().where(
-          (p) => p.planId == session.planId && p.splitId == session.splitId,
-        )) {
-          final next = applyCompletion(p, session);
+        for (final id
+            in progressIds[(session.planId, session.splitId)] ??
+                const <String>[]) {
+          final next = applyCompletion(progress[id]!, session, event);
           if (next != null) {
-            progress[p.id] = next;
+            progress[id] = next;
             changed = true;
           }
         }

@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/exercise_definition.dart';
 import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
+import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -109,6 +111,35 @@ void main() {
       isTrue,
       reason: 'a draft is not in the list, so the list is the same list',
     );
+  });
+
+  test('a sync that brings nothing keeps the list, and any change replaces '
+      'it', () async {
+    await seed(20);
+    final provider = WorkoutSessionProvider();
+    addTearDown(provider.dispose);
+    var notified = 0;
+    provider.addListener(() => notified++);
+
+    final list = provider.sessions;
+    provider.loadSessions();
+    expect(identical(provider.sessions, list), isTrue);
+    expect(notified, 1, reason: 'a reload is still announced');
+
+    // A pull stores what it received as a new row.
+    await HiveService.putSessionRaw(session('s3', day: 3, reps: 12));
+    provider.loadSessions();
+    expect(identical(provider.sessions, list), isFalse);
+    final pulled = provider.sessions.firstWhere((s) => s.id == 's3');
+    expect(pulled.exercises.single.sets.single.reps, 12);
+
+    // A renamed exercise changes no workout, only the names shown for them.
+    final beforeRename = provider.sessions;
+    await ExerciseCatalog.put(
+      ExerciseDefinition(id: 'custom', name: 'Renamed', updatedAt: start),
+    );
+    provider.loadSessions();
+    expect(identical(provider.sessions, beforeRename), isFalse);
   });
 
   test('a finished workout is inserted in order without a reload', () async {

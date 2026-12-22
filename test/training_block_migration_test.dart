@@ -14,6 +14,7 @@ import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/adopt_local_data.dart';
+import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_graph.dart';
 import 'package:gymapp/services/training_block_migration.dart';
@@ -39,6 +40,24 @@ class InterruptedMigration extends TrainingBlockMigration {
   ) async {
     await super.checkpoint(owner, journal, phase);
     if (phase == stopAfter) throw const FileSystemException('Interrupted');
+  }
+}
+
+/// Notes each journal phase, and runs [at] when one is reached.
+class _WatchedMigration extends TrainingBlockMigration {
+  _WatchedMigration([this.at]);
+  final Future<void> Function(String phase)? at;
+  final List<String> phases = [];
+
+  @override
+  Future<void> checkpoint(
+    String? owner,
+    Map<String, dynamic> journal,
+    String phase,
+  ) async {
+    await super.checkpoint(owner, journal, phase);
+    phases.add(phase);
+    await at?.call(phase);
   }
 }
 
@@ -88,6 +107,86 @@ void main() {
       ],
     ),
   );
+
+  group('data an earlier pass already settled', () {
+    /// Runs [body] and returns every row written to any training box.
+    Future<List<String>> rowsWritten(Future<void> Function() body) async {
+      final written = <String>[];
+      final watches = [
+        for (final (name, events) in [
+          ('plan', Hive.box<WorkoutPlan>(HiveService.plansBox).watch()),
+          (
+            'session',
+            Hive.box<WorkoutSession>(HiveService.sessionsBox).watch(),
+          ),
+          (
+            'block',
+            Hive.box<TrainingBlock>(HiveService.trainingBlocksBox).watch(),
+          ),
+          (
+            'week',
+            Hive.box<TrainingWeek>(HiveService.trainingWeeksBox).watch(),
+          ),
+          (
+            'progress',
+            Hive.box<WorkoutProgress>(HiveService.workoutProgressBox).watch(),
+          ),
+          ('exercise', Hive.box<dynamic>(ExerciseCatalog.boxName).watch()),
+        ])
+          events.listen((event) => written.add('$name ${event.key}')),
+      ];
+      await body();
+      await pumpEventQueue();
+      for (final watch in watches) {
+        await watch.cancel();
+      }
+      return written;
+    }
+
+    test('is only read', () async {
+      await session('one', 1);
+      await session('two', 2);
+      await TrainingBlockMigration().normalize(ownerId: null);
+
+      final again = _WatchedMigration();
+      expect(await rowsWritten(() => again.normalize(ownerId: null)), isEmpty);
+      expect(again.phases, isEmpty);
+    });
+
+    test('is repaired once something in it is wrong again', () async {
+      await session('one', 1);
+      await session('two', 2);
+      await TrainingBlockMigration().normalize(ownerId: null);
+      final before = HiveService.getSessionById('one')!.trainingWeekId;
+      expect(before, isNotNull);
+
+      // A row an older version of the app synced, without its week.
+      await session('late', 1);
+      final repair = _WatchedMigration();
+      final written = await rowsWritten(() => repair.normalize(ownerId: null));
+      expect(repair.phases.last, 'complete');
+      expect(HiveService.getSessionById('late')!.trainingWeekId, before);
+      expect(written.where((row) => row.startsWith('session')), [
+        'session late',
+      ]);
+    });
+
+    test('keeps a workout saved while the pass is writing', () async {
+      await session('one', 1);
+      await TrainingBlockMigration().normalize(ownerId: null);
+
+      await session('late', 1);
+      final repair = _WatchedMigration((phase) async {
+        if (phase != 'parents') return;
+        await HiveService.upsertSession(
+          HiveService.getSessionById('one')!.copyWith(durationSeconds: 1234),
+        );
+      });
+      await repair.normalize(ownerId: null);
+      expect(HiveService.getSessionById('one')!.durationSeconds, 1234);
+      expect(HiveService.getSessionById('late')!.trainingWeekId, isNotNull);
+    });
+  });
 
   test('frozen URL UUID vectors canonicalize UUID case', () {
     expect(
