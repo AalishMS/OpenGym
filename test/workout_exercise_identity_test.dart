@@ -11,6 +11,7 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/menu_action_label.dart';
@@ -29,7 +30,10 @@ void main() {
 
   setUpAll(() async {
     await loadTestFonts();
-    SharedPreferences.setMockInitialValues({});
+    // The set-done guide is not what these measure, and it moves the log.
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
     await Supabase.initialize(
       url: 'https://example.supabase.co',
       publishableKey: 'test-publishable-key',
@@ -217,6 +221,11 @@ void main() {
     expect(labels, [
       'Exercise note',
       'Plate calculator',
+      'Load type',
+      'Mark all sets done',
+      'Do later',
+      'Skip today',
+      'Swap for today',
       'Rename exercise',
       'Replace exercise',
       'Move down',
@@ -234,8 +243,8 @@ void main() {
           find.descendant(of: find.byWidget(row), matching: find.byType(Icon)),
         ),
     ];
-    expect(icons, hasLength(6));
-    for (final icon in icons.take(5)) {
+    expect(icons, hasLength(11));
+    for (final icon in icons.take(10)) {
       expect(icon.size, 18);
       expect(icon.color, accentColor(context));
     }
@@ -244,13 +253,14 @@ void main() {
       tester.widget<Text>(find.text('Delete exercise')).style?.color,
       errorColor(context),
     );
-    expect(find.byType(PopupMenuDivider), findsOneWidget);
+    // Rules set today's changes apart, then Delete.
+    expect(find.byType(PopupMenuDivider), findsNWidgets(3));
     expect(
-      tester.getTopLeft(find.byType(PopupMenuDivider)).dy,
+      tester.getTopLeft(find.byType(PopupMenuDivider).last).dy,
       lessThan(tester.getTopLeft(find.text('Delete exercise')).dy),
     );
     expect(
-      tester.getTopLeft(find.byType(PopupMenuDivider)).dy,
+      tester.getTopLeft(find.byType(PopupMenuDivider).last).dy,
       greaterThan(tester.getTopLeft(find.text('Move down')).dy),
     );
   });
@@ -637,9 +647,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  workoutTest('replace without history keeps reps and starts at weight 0', (
-    tester,
-  ) async {
+  workoutTest('replace without history starts from empty rows', (tester) async {
     await open(tester);
     await openMenu(tester, 'Bench Press');
     await tester.tap(find.text('Replace exercise'));
@@ -658,7 +666,7 @@ void main() {
     expect(draft.exercises.first.name, 'Romanian Deadlift');
     expect(
       [for (final s in draft.exercises.first.sets) (s.weight, s.reps)],
-      [(0.0, 8), (0.0, 10)],
+      [(0.0, 0), (0.0, 0)],
     );
   });
 

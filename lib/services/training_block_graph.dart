@@ -11,6 +11,7 @@ import '../models/workout_session.dart';
 import '../utils/training_block_identity.dart';
 import 'sync_service.dart';
 import 'training_week_choices.dart';
+import 'workout_today.dart';
 
 /// A validated value used by normalization, backup and replacement recovery.
 /// It has no storage, cache, or notification responsibilities.
@@ -576,6 +577,12 @@ class TrainingBlockGraph {
   /// stay stable for structural restores. Foreign/unknown-provenance imports
   /// explicitly copy catalog identities too, including pending merge targets.
   /// Historical dangling plan references remain dangling.
+  ///
+  /// References nested in plan and session data follow too: a plan's
+  /// `blockPrograms` keys and each program's `repeatOf` (block IDs), and the
+  /// exercise a today-only swap stands in for (`swappedFrom`). A block they
+  /// name that is not in the graph gets a fresh ID of its own, like a dangling
+  /// plan, so it can never come to name a real block.
   TrainingBlockGraph remap({
     required String? ownerId,
     required bool remapExerciseIds,
@@ -589,8 +596,7 @@ class TrainingBlockGraph {
         for (final e in p.exercises)
           if (e.exerciseId != null) e.exerciseId!,
       for (final s in sessions) ...[
-        for (final e in s.exercises)
-          if (e.exerciseId != null) e.exerciseId!,
+        for (final e in s.exercises) ..._exerciseReferences(e.toJson()),
         ...?s.planExerciseIds,
       ],
     };
@@ -616,6 +622,8 @@ class TrainingBlockGraph {
         revisions.putIfAbsent(value, () => _uuid.v4());
     String? planReference(String? id) =>
         id == null ? null : planIds.putIfAbsent(id, () => _uuid.v4());
+    String blockReference(String id) =>
+        blockIds.putIfAbsent(id, () => _uuid.v4());
     final copied = copyWith(
       ownerId: ownerId,
       exerciseDefinitions: [
@@ -642,6 +650,7 @@ class TrainingBlockGraph {
               for (final e in r.exercises)
                 e.copyWith(exerciseId: exerciseReference(e.exerciseId)),
             ],
+            blockPrograms: _remapBlockPrograms(r.blockPrograms, blockReference),
           )..userId = ownerId,
       ],
       blocks: [
@@ -667,7 +676,13 @@ class TrainingBlockGraph {
             id: sessionIds[r.id],
             exercises: [
               for (final e in r.exercises)
-                e.copyWith(exerciseId: exerciseReference(e.exerciseId)),
+                e.copyWith(
+                  exerciseId: exerciseReference(e.exerciseId),
+                  adjustments: _remapAdjustments(
+                    e.adjustments,
+                    exerciseReference,
+                  ),
+                ),
             ],
             planExerciseIds:
                 r.planExerciseIds == null
@@ -705,6 +720,65 @@ class TrainingBlockGraph {
       ],
     );
     return TrainingBlockGraph.fromJson(copied.toJson());
+  }
+
+  /// Every exercise ID in an exercise's JSON, including the one its
+  /// today-only swap replaced.
+  static Iterable<String> _exerciseReferences(Map<String, dynamic> json) sync* {
+    if (json['exerciseId'] case final String id) yield id;
+    final adjustments = json['adjustments'];
+    if (adjustments is Map) {
+      final original = adjustments[TodayAdjustments.swappedFrom];
+      if (original is Map) {
+        yield* _exerciseReferences(Map<String, dynamic>.from(original));
+      }
+    }
+  }
+
+  static Map<String, dynamic>? _remapAdjustments(
+    Map<String, dynamic>? adjustments,
+    String? Function(String?) exercise,
+  ) {
+    final original = adjustments?[TodayAdjustments.swappedFrom];
+    if (original is! Map) return adjustments;
+    return {
+      ...adjustments!,
+      TodayAdjustments.swappedFrom: _remapExerciseJson(original, exercise),
+    };
+  }
+
+  static Map<String, dynamic> _remapExerciseJson(
+    Map json,
+    String? Function(String?) exercise,
+  ) {
+    final copy = Map<String, dynamic>.from(json);
+    if (copy['exerciseId'] is String) {
+      copy['exerciseId'] = exercise(copy['exerciseId'] as String);
+    }
+    if (copy['adjustments'] case final Map adjustments) {
+      copy['adjustments'] = _remapAdjustments(
+        Map<String, dynamic>.from(adjustments),
+        exercise,
+      );
+    }
+    return copy;
+  }
+
+  static Map<String, dynamic>? _remapBlockPrograms(
+    Map<String, dynamic>? programs,
+    String Function(String) block,
+  ) {
+    if (programs == null) return null;
+    return {
+      for (final entry in programs.entries)
+        block(entry.key): switch (entry.value) {
+          final Map program => {
+            ...Map<String, dynamic>.from(program),
+            if (program['repeatOf'] case final String of) 'repeatOf': block(of),
+          },
+          final other => other,
+        },
+    };
   }
 
   CompletionTransition _remapTransition(

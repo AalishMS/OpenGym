@@ -198,6 +198,14 @@ class _SessionClock extends StatelessWidget {
   }
 }
 
+/// The plan tabs' underline in the accent where it is built.
+class _AccentMark extends StatelessWidget {
+  const _AccentMark();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: accentColor(context));
+}
+
 /// The plan switcher under the app bar.
 ///
 /// Every tab used to carry a 2px bottom border, which made the "active"
@@ -214,24 +222,31 @@ class _SessionClock extends StatelessWidget {
 class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
   static const double _barHeight = 48;
 
-  final Color accent;
+  /// The underline's colour; the accent where this is built when null.
+  final Color? accent;
   final List<WorkoutPlan> plans;
   final int selectedIndex;
   final ScrollController? controller;
 
-  /// The plan tab a switch left, while this page arrives by it.
-  final int? previousIndex;
+  /// How far the plan pager has carried the selection toward a neighbouring
+  /// plan, for the underline to travel with the pages.
+  final Animation<double>? markOffset;
+
+  /// Dresses the underline while it travels in the colours of the plans it
+  /// travels between; without it the underline keeps [accent].
+  final Widget Function(Widget mark)? carry;
 
   /// Chooses the plan at an index other than [selectedIndex].
   final void Function(WorkoutPlan plan, int index) onSelect;
 
   const WorkoutPlanTabs({
     super.key,
-    required this.accent,
+    this.accent,
     required this.plans,
     required this.selectedIndex,
     required this.controller,
-    required this.previousIndex,
+    this.markOffset,
+    this.carry,
     required this.onSelect,
   });
 
@@ -243,12 +258,12 @@ class WorkoutPlanTabs extends StatelessWidget implements PreferredSizeWidget {
     return UnderlineTabStrip(
       rule: StripRule.bottom,
       height: _barHeight,
-      color: accent,
+      color: accent ?? accentColor(context),
       selectedIndex: selectedIndex,
       controller: controller,
-      // Arriving by a switch, the underline slides over from the plan
-      // switched away from, where the replaced strip had it.
-      previousIndex: previousIndex,
+      // The underline travels with the pages as they are swiped.
+      markOffset: markOffset,
+      carriedMark: carry?.call(const _AccentMark()),
       tabs: [
         for (var index = 0; index < plans.length; index++)
           UnderlineTabData(

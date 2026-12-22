@@ -146,3 +146,19 @@ the shorter backup. Training graph IDs should change as required by structural
 recovery, while the custom exercise ID and saved merge remain intact and its
 strength history stays combined. Repeat with a deleted session and an added
 lazy week omitted by the backup.
+
+## Settings inside exercises (schema 5)
+
+The order matters. Deploy the web app that sends schema 5 first (it works
+against the server as it is), then apply
+`20261222130000_nested_exercise_settings_gate.sql`, then release the app.
+Applied last, the migration would leave updated phones at schema 4, where an
+older phone can still erase the settings; a web app left at 4 would be refused
+by every account an updated phone has synced.
+
+With isolated test accounts on two phones, one updated and one on 1.0.29, sync
+both, then give a plan a superset and a progression rule on the updated phone
+and sync it. The older phone must report that it needs an update and upload
+nothing. Rename the plan in the web app: the superset and the rule must still be
+there on the updated phone. Then update the older phone and sync: it must show
+them before anything is edited on it.

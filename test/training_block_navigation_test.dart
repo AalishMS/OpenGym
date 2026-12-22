@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym_set;
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/split.dart' as gym;
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
@@ -16,11 +17,13 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/screens/plan_editor_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
+import 'package:gymapp/services/block_program.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
+import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/training_block_dialogs.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:provider/provider.dart';
@@ -80,6 +83,7 @@ void main() {
     ValueChanged<String>? onAction,
     bool enabled = true,
     String? active,
+    bool animate = false,
   }) {
     return MaterialApp(
       theme: buildTheme(const Color(0xFF008D8D), Brightness.light),
@@ -88,7 +92,7 @@ void main() {
             (context, setState) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 textScaler: TextScaler.linear(scale),
-                disableAnimations: true,
+                disableAnimations: !animate,
               ),
               child: Scaffold(
                 body: Text('Selected $selected'),
@@ -277,6 +281,91 @@ void main() {
     );
   });
 
+  group('the week underline', () {
+    /// The underline on its way between two tabs, painted over the row.
+    final travelling = find.descendant(
+      of: find.byType(TrainingBlockStrip),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter.runtimeType.toString() == '_TravellingLine',
+      ),
+    );
+
+    /// The colour of [weekId]'s own underline.
+    Color lineOf(WidgetTester tester, String weekId) {
+      final box = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byKey(ValueKey('training-week-$weekId')),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      return ((box.decoration! as BoxDecoration).border! as Border)
+          .bottom
+          .color;
+    }
+
+    testWidgets('travels from the week left to the week chosen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(structure: blocks(1), slots: weeks(1, 4), animate: true),
+      );
+      await tester.pumpAndSettle();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b0-w1'), isNot(Colors.transparent));
+
+      await tester.tap(find.text('Week 3'));
+      await tester.pump();
+      // On its way, neither tab draws an underline of its own.
+      expect(travelling, findsOneWidget);
+      expect(lineOf(tester, 'b0-w1'), Colors.transparent);
+      expect(lineOf(tester, 'b0-w3'), Colors.transparent);
+
+      await tester.pumpAndSettle();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b0-w1'), Colors.transparent);
+      expect(lineOf(tester, 'b0-w3'), isNot(Colors.transparent));
+    });
+
+    testWidgets('lands at once under reduced motion', (tester) async {
+      await tester.pumpWidget(host(structure: blocks(1), slots: weeks(1, 4)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Week 3'));
+      await tester.pump();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b0-w3'), isNot(Colors.transparent));
+    });
+
+    testWidgets('does not travel to another block, whose row fades in', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(structure: blocks(2), slots: weeks(2, 3), animate: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block 2'));
+      await tester.pump();
+      expect(travelling, findsNothing);
+      expect(lineOf(tester, 'b1-w1'), isNot(Colors.transparent));
+      final rowFade = tester.widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey('training-week-b1-w1')),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(rowFade.opacity.value, lessThan(1));
+      await tester.pumpAndSettle();
+      expect(rowFade.opacity.value, 1);
+    });
+  });
+
   testWidgets(
     'rebuilding the same weeks keeps the strip where it was scrolled',
     (tester) async {
@@ -400,7 +489,13 @@ void main() {
         id: 'p',
         splitId: 's',
         name: 'Push',
-        exercises: [ExerciseTemplate(name: 'Squat', sets: 1)],
+        exercises: [
+          ExerciseTemplate(
+            name: 'Squat',
+            sets: 1,
+            setTargets: [SetTemplate(reps: 5, weight: 60)],
+          ),
+        ],
       );
       await HiveService.putPlanRaw(plan);
     });
@@ -469,7 +564,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Finish workout'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Log workout'));
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
       // Logging opens the summary over the workout; Done returns to it.
       final done = find.byKey(const ValueKey('summary-done'));
       await waitFor(tester, () => done.evaluate().isNotEmpty);
@@ -483,6 +578,38 @@ void main() {
                 .enabled,
       );
     }
+
+    locationTest('superset advances to a partner outside the list cache', (
+      tester,
+    ) async {
+      plan = plan.copyWith(
+        exercises: [
+          for (final name in ['Bench Press', 'Barbell Row'])
+            ExerciseTemplate(
+              name: name,
+              supersetGroup: 'A',
+              sets: 18,
+              setTargets: List.generate(
+                18,
+                (_) => SetTemplate(reps: 8, weight: 40),
+              ),
+            ),
+        ],
+      );
+      await tester.runAsync(() => HiveService.putPlanRaw(plan));
+      await open(tester);
+      expect(find.text('Barbell Row'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('set-done-0')).first);
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Barbell Row').hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('set-done-0')).hitTestable());
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Bench Press').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Round 2 of 18'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
 
     locationTest(
       'logging reveals the next week without reopening the workout',
@@ -507,7 +634,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           return week;
@@ -551,7 +683,9 @@ void main() {
             isCompleted: false,
             startedAt: now,
             durationSeconds: 60,
-            exercises: [],
+            exercises: [
+              Exercise(name: 'Squat', sets: [gym_set.Set(reps: 5, weight: 60)]),
+            ],
           ),
         );
       });
@@ -600,7 +734,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
         });
@@ -649,7 +788,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           final service = WorkoutProgressionService(ownerId: () => null);
@@ -706,7 +850,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           await WorkoutProgressionService(
@@ -785,6 +934,89 @@ void main() {
       await pumpWithStorage(tester);
       expect(find.text("You can't delete the only week."), findsOneWidget);
       expect(find.byKey(ValueKey('training-week-${ids[1]}')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    locationTest('another week slides in beside the log the way the weeks run, '
+        'starting once it is built', (tester) async {
+      final ids = await tester.runAsync(() async {
+        await TrainingBlockMigration().normalize(ownerId: null);
+        final repo = TrainingBlockRepository(ownerId: () => null);
+        final first = repo.blocksForSplit('s').single;
+        await repo.appendWeek('s', first.id);
+        final p = HiveService.progressForPlan('s', 'p')!;
+        await HiveService.putWorkoutProgressRaw(
+          p.copyWith(
+            availableWeekIds:
+                HiveService.getAllTrainingWeeksRaw().map((w) => w.id).toList(),
+          ),
+        );
+        return [for (final week in repo.weeksForBlock('s', first.id)) week.id];
+      });
+      await open(tester);
+      final strip = find.byType(TrainingBlockStrip);
+      String? shown() =>
+          tester.widget<TrainingBlockStrip>(strip).selectedWeekId;
+
+      /// Lets the save before the change finish without moving the clock,
+      /// so the slide is caught on the frame the new week is built.
+      Future<void> changeTo(String weekId) async {
+        await tester.tap(find.byKey(ValueKey('training-week-$weekId')));
+        for (var i = 0; i < 100 && shown() != weekId; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        expect(shown(), weekId);
+      }
+
+      /// The page holding [weekId]'s log.
+      Finder page(String weekId) => find.byWidgetPredicate(
+        (widget) =>
+            widget is Transform &&
+            widget.key is ValueKey &&
+            (widget.key! as ValueKey).value == weekId,
+      );
+      double offsetOf(String weekId) =>
+          tester.widget<Transform>(page(weekId)).transform.storage[12];
+      const pitch = 800 + PlanPager.gap;
+
+      expect(shown(), ids![0]);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of: page(ids[0]), matching: find.byType(Scrollable)),
+      );
+      await changeTo(ids[1]);
+      // The frame that builds the new week is not one of the slide's: the
+      // new week waits beside the one on show.
+      expect(offsetOf(ids[1]), pitch);
+      expect(offsetOf(ids[0]), 0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // A later week comes in from the end side as the one left goes, a
+      // page apart, and the week left is the same log, not a rebuilt one.
+      final arriving = offsetOf(ids[1]);
+      expect(arriving, inExclusiveRange(0, pitch));
+      expect(offsetOf(ids[0]), moreOrLessEquals(arriving - pitch));
+      expect(
+        tester.state<ScrollableState>(
+          find.descendant(of: page(ids[0]), matching: find.byType(Scrollable)),
+        ),
+        same(scroll),
+      );
+      await pumpWithStorage(tester);
+      expect(page(ids[0]), findsNothing);
+      expect(offsetOf(ids[1]), 0);
+      expect(find.byType(CustomScrollView), findsOneWidget);
+      expect(find.text('Squat'), findsOneWidget);
+
+      await changeTo(ids[0]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(offsetOf(ids[0]), inExclusiveRange(-pitch, 0));
+      expect(offsetOf(ids[1]), greaterThan(0));
+      await pumpWithStorage(tester);
+      expect(find.byType(CustomScrollView), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -904,6 +1136,131 @@ void main() {
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
     }
+
+    locationTest(
+      'program, review and repeat a block without advancing progress',
+      (tester) async {
+        await open(tester);
+        final initial = HiveService.progressForPlan('s', 'p')!;
+        final block = HiveService.blocksForSplit('s').single;
+        Future<void> choose(String action) async {
+          await tester.tap(find.text('Block 1'));
+          await tester.pumpAndSettle();
+          await tapVisible(tester, find.text(action));
+          await tester.pumpAndSettle();
+        }
+
+        await choose('Program weeks');
+        await tapVisible(
+          tester,
+          find.byKey(const ValueKey('program-week-1-focus')),
+        );
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.widgetWithText(TextButton, 'Deload'));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.byTooltip('Done'));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.text('Save'));
+        await waitFor(
+          tester,
+          () => HiveService.getPlanById('p')!.blockPrograms != null,
+        );
+        expect(
+          BlockProgram.of(
+            HiveService.getPlanById('p')!,
+            block.id,
+          ).week(1)!.isDeload,
+          isTrue,
+        );
+        expect(find.byKey(const ValueKey('week-program')), findsOneWidget);
+        await choose('Review block');
+        expect(find.byKey(const ValueKey('review-week-1')), findsOneWidget);
+        expect(find.textContaining('Deload'), findsWidgets);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await choose('Repeat block');
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Repeat'));
+        await waitFor(
+          tester,
+          () => (HiveService.getPlanById('p')!.blockPrograms?.length ?? 0) == 2,
+        );
+        final copy = HiveService.blocksForSplit('s').last;
+        expect(
+          BlockProgram.of(HiveService.getPlanById('p')!, copy.id).repeatOf,
+          block.id,
+        );
+        expect(
+          HiveService.progressForPlan('s', 'p')!.activeWeekId,
+          initial.activeWeekId,
+        );
+        expect(HiveService.getAllSessionsRaw(), isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    locationTest(
+      'repeat week creates a separate pending workout and preserves progress',
+      (tester) async {
+        await tester.runAsync(() async {
+          await TrainingBlockMigration().normalize(ownerId: null);
+          final slot = HiveService.progressForPlan('s', 'p')!.activeWeekId;
+          await HiveService.putSessionRaw(
+            WorkoutSession(
+              id: 'original',
+              planId: 'p',
+              splitId: 's',
+              planName: 'Push',
+              trainingWeekId: slot,
+              date: now,
+              startedAt: now,
+              isCompleted: false,
+              durationSeconds: 30,
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(weight: 50, reps: 5)],
+                ),
+              ],
+            ),
+          );
+        });
+        await open(tester);
+        await finishWorkout(tester);
+        final original = HiveService.getSessionById('original')!;
+        final revision = HiveService.progressForPlan('s', 'p')!.revision;
+        await tester.longPress(
+          find.byKey(ValueKey('training-week-${original.trainingWeekId}')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Repeat week'));
+        await waitFor(
+          tester,
+          () => HiveService.getAllSessionsRaw().length == 2,
+        );
+        final repeat = HiveService.getAllSessionsRaw().singleWhere(
+          (s) => !s.isCompleted,
+        );
+        expect(repeat.id, isNot(original.id));
+        expect(repeat.exercises.single.sets.single.done, isFalse);
+        expect(repeat.exercises.single.sets.single.weight, 50);
+        await tester.tap(find.bySemanticsLabel('Start workout'));
+        await waitFor(
+          tester,
+          () => find.byTooltip('Finish workout').evaluate().isNotEmpty,
+        );
+        await finishWorkout(tester);
+        expect(
+          HiveService.getAllSessionsRaw().where((s) => s.isCompleted),
+          hasLength(2),
+        );
+        expect(
+          HiveService.getSessionById('original')!.toJson(),
+          original.toJson(),
+        );
+        expect(HiveService.progressForPlan('s', 'p')!.revision, revision);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     locationTest(
       'deleting the block being viewed falls back to the active week',
@@ -1083,7 +1440,12 @@ void main() {
               isCompleted: false,
               startedAt: now,
               durationSeconds: 60,
-              exercises: [],
+              exercises: [
+                Exercise(
+                  name: 'Squat',
+                  sets: [gym_set.Set(reps: 5, weight: 60)],
+                ),
+              ],
             ),
           );
           await service.complete('done-$number');

@@ -11,11 +11,12 @@ import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/widgets/underline_tab_strip.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
+import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
+import 'package:gymapp/widgets/workout/workout_header.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -137,8 +138,13 @@ void main() {
     }
   }
 
-  String currentPlan(WidgetTester tester) =>
-      tester.widget<WorkoutScreen>(find.byType(WorkoutScreen)).plan.name;
+  /// The plan on show: the one the plan tabs have selected.
+  String currentPlan(WidgetTester tester) {
+    final tabs = tester.widget<WorkoutPlanTabs>(find.byType(WorkoutPlanTabs));
+    return tabs.selectedIndex < 0
+        ? tester.widget<WorkoutScreen>(find.byType(WorkoutScreen)).plan.name
+        : tabs.plans[tabs.selectedIndex].name;
+  }
 
   int selectedWeek(WidgetTester tester) {
     final strip = tester.widget<TrainingBlockStrip>(
@@ -272,29 +278,26 @@ void main() {
     expect(selectedWeek(tester), 1);
   });
 
-  /// How far [plan]'s log has moved sideways, and how visible it is.
-  (double, double) logOf(WidgetTester tester, String plan) {
+  /// How far [plan]'s page stands from its place.
+  double pageOffset(WidgetTester tester, String plan) {
     final log = find.ancestor(
       of: find.text('$plan exercise 0'),
       matching: find.byType(CustomScrollView),
     );
-    final offset =
-        tester
-            .widget<Transform>(
-              find.ancestor(of: log, matching: find.byType(Transform)).first,
-            )
-            .transform
-            .storage[12];
-    final opacity =
-        tester
-            .widget<Opacity>(
-              find.ancestor(of: log, matching: find.byType(Opacity)).first,
-            )
-            .opacity;
-    return (offset, opacity);
+    return tester
+        .widget<Transform>(
+          find
+              .descendant(
+                of: find.ancestor(of: log, matching: find.byType(PlanPageSlot)),
+                matching: find.byType(Transform),
+              )
+              .first,
+        )
+        .transform
+        .storage[12];
   }
 
-  testWidgets('plan transitions trade logs in the swipe direction', (
+  testWidgets('plan transitions move both logs the way the swipe went', (
     tester,
   ) async {
     await open(tester);
@@ -303,27 +306,18 @@ void main() {
       final to = dx < 0 ? 'Legs' : 'Pull';
       await tester.drag(find.byType(CustomScrollView), Offset(dx, 0));
       await tester.pump();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 140));
-      final title =
-          find
-              .descendant(of: find.byType(AppBar), matching: find.text(to))
-              .last;
-      final route = ModalRoute.of(tester.element(title))!;
-      expect(route.animation!.value, inExclusiveRange(0, 1));
-      // The old log went on the way the finger went, and has cleared out.
-      final (leaving, leavingOpacity) = logOf(tester, from);
+      await tester.pump(const Duration(milliseconds: 60));
+      // The old log goes on the way the finger went, and the new one comes
+      // in beside it from the side the finger came from.
+      final leaving = pageOffset(tester, from);
+      final arriving = pageOffset(tester, to);
       expect(leaving.sign, dx.sign);
-      expect(leavingOpacity, 0);
-      // The new one comes in from the side the finger came from, fading in.
-      final (arriving, arrivingOpacity) = logOf(tester, to);
       expect(arriving.sign, -dx.sign);
-      expect(arriving.abs(), lessThan(AppMotion.swipeShift(600)));
-      expect(arrivingOpacity, inExclusiveRange(0, 1));
+      expect((arriving - leaving).abs(), closeTo(600 + PlanPager.gap, 1e-6));
       await pumpWithStorage(tester);
       await tester.pumpAndSettle();
       expect(currentPlan(tester), to);
-      expect(logOf(tester, to), (0.0, 1.0));
+      expect(pageOffset(tester, to), 0);
       expect(tester.takeException(), isNull);
     }
   });
@@ -336,10 +330,10 @@ void main() {
     await gesture.moveBy(const Offset(-20, 0));
     await gesture.moveBy(const Offset(-80, 0));
     await tester.pump();
-    final (offset, opacity) = logOf(tester, 'Pull');
-    expect(offset, -80);
-    expect(opacity, inExclusiveRange(0.5, 1));
+    expect(pageOffset(tester, 'Pull'), closeTo(-80, 1e-6));
+    expect(pageOffset(tester, 'Legs'), closeTo(600 + PlanPager.gap - 80, 1e-6));
     expect(currentPlan(tester), 'Pull');
+    await gesture.moveBy(const Offset(-60, 0));
     await gesture.up();
     await pumpWithStorage(tester);
     await tester.pumpAndSettle();
@@ -384,15 +378,17 @@ void main() {
 
   testWidgets('reduced motion switches plans immediately', (tester) async {
     await open(tester, reduceMotion: true);
-    await swipe(tester, -160);
-    final route = ModalRoute.of(tester.element(find.byType(WorkoutScreen)))!;
+    await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
+    await tester.pump();
     expect(currentPlan(tester), 'Legs');
-    expect(route.transitionDuration, Duration.zero);
+    expect(pageOffset(tester, 'Legs'), 0);
+    expect(find.text('Pull exercise 0'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'swipes wait for saving and a failed save keeps edits available',
+    'a swipe goes on while saving, and a failed save brings its plan back '
+    'with the edits kept',
     (tester) async {
       final sessions = _Sessions()..pending = Completer<void>();
       await open(tester, sessions: sessions);
@@ -400,10 +396,9 @@ void main() {
       await tester.pump();
       expect(sessions.writes, hasLength(1));
       await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
-      await tester.pump();
-      expect(currentPlan(tester), 'Pull');
-      await tester.dragFrom(const Offset(300, 450), const Offset(-160, 0));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      // The swipe doesn't wait for the save, and starts no second one.
+      expect(currentPlan(tester), 'Legs');
       expect(sessions.writes, hasLength(1));
       sessions.pending!.completeError(StateError('disk full'));
       await tester.pumpAndSettle();
@@ -419,8 +414,8 @@ void main() {
 
       sessions.pending = Completer<void>();
       await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
-      await tester.pump();
-      expect(currentPlan(tester), 'Pull');
+      await tester.pumpAndSettle();
+      expect(currentPlan(tester), 'Legs');
       expect(sessions.writes, hasLength(2));
       sessions.pending!.complete();
       await pumpWithStorage(tester);

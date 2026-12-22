@@ -275,6 +275,7 @@ class WorkoutDialogs {
     BuildContext context, {
     required int week,
     required String blockName,
+    VoidCallback? onRepeat,
     required VoidCallback onDelete,
   }) {
     final error = errorColor(context);
@@ -321,7 +322,42 @@ class WorkoutDialogs {
                       ],
                     ),
                   ),
-                  Divider(height: 1, thickness: 1, color: borderColor(sheet)),
+                  Divider(height: 1, thickness: 1, color: hairlineColor(sheet)),
+                  if (onRepeat != null)
+                    InkWell(
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        onRepeat();
+                      },
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                LucideIcons.repeat,
+                                size: 16,
+                                color: textSecondaryColor(sheet),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Text(
+                                  'Repeat week',
+                                  style: Theme.of(sheet).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: textPrimaryColor(sheet),
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   InkWell(
                     onTap: () {
                       Navigator.pop(sheet);

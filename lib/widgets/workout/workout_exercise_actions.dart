@@ -9,6 +9,7 @@ import '../../providers/workout_plan_provider.dart';
 import '../../services/exercise_catalog.dart';
 import '../../services/tutorial_preferences.dart';
 import '../../services/workout_session_edits.dart';
+import '../../services/workout_today.dart';
 import '../../utils/format.dart';
 import '../exercise_picker_sheet.dart';
 import '../exercise_rename_dialog.dart';
@@ -74,6 +75,10 @@ mixin WorkoutExerciseActions<T extends StatefulWidget> on State<T> {
     if (session.isCompleted) return;
     final replaced = session.exercises[exerciseIndex];
     String key(Exercise e) => ExerciseCatalog.identity(e.name, e.exerciseId);
+    if (WorkoutToday.hasPerformed(replaced)) {
+      _cannotReplace(replaced);
+      return;
+    }
     final picked = await pickSingleExercise(
       context,
       title:
@@ -95,8 +100,23 @@ mixin WorkoutExerciseActions<T extends StatefulWidget> on State<T> {
       name: picked.name,
       exerciseId: picked.exerciseId,
     );
+    if (offer == null) {
+      // A set was marked done while the picker was open.
+      _cannotReplace(replaced);
+      return;
+    }
     if (!await workout.autoSave() || !mounted) return;
     await _offerPlanSwap(offer);
+  }
+
+  /// Replace keeps the sets marked done: the lifter unticks them first.
+  void _cannotReplace(Exercise exercise) {
+    final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$name has sets marked done. Untick them to replace it.'),
+      ),
+    );
   }
 
   /// After a swap in the workout, asks whether the plan should have it too.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -19,6 +21,8 @@ import '../providers/training_block_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
+import '../services/load_mode.dart';
+import '../services/load_progression.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/breakpoints.dart';
@@ -35,8 +39,10 @@ import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/plan_color_picker.dart';
+import '../widgets/plan_exercise_options.dart';
 import '../widgets/raised_card.dart';
 import '../widgets/rolling_figure.dart';
+import '../widgets/workout/exercise_day.dart';
 import '../widgets/workout/set_entry_table.dart';
 import '../widgets/workout/training_block_actions.dart';
 import '../widgets/workout/training_block_dialogs.dart';
@@ -144,6 +150,10 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
             name: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
             exerciseId: exercise.exerciseId,
             note: exercise.note,
+            source: exercise,
+            supersetGroup: exercise.supersetGroup,
+            progression: exercise.progression,
+            loadMode: exercise.loadMode,
             sets: List.generate(exercise.sets, (index) {
               final target = exercise.targetAt(index);
               return ExerciseSetData(
@@ -212,7 +222,9 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
           final sets = exercise.sets
               .map((set) => '${set.reps}x${set.weight}@${set.rpe}')
               .join(',');
-          return '${exercise.name}:${exercise.note ?? ''}:$sets';
+          return '${exercise.name}:${exercise.note ?? ''}:$sets:'
+              '${exercise.supersetGroup}:${exercise.progression}:'
+              '${exercise.loadMode}';
         })
         .join('|');
     return '${_nameController.text.trim()}|$_selectedColor|$exerciseParts|${_startingWeekId ?? ''}';
@@ -382,27 +394,9 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
     // the stored plan kept the starter's exercises.
     _dismissStarterUndo();
 
-    final templates =
-        _exercises
-            .map(
-              (exercise) => ExerciseTemplate(
-                name: exercise.name,
-                exerciseId: exercise.exerciseId,
-                sets: exercise.sets.length,
-                note: exercise.note,
-                setTargets:
-                    exercise.sets
-                        .map(
-                          (set) => SetTemplate(
-                            reps: set.reps,
-                            weight: set.weight,
-                            rpe: set.rpe,
-                          ),
-                        )
-                        .toList(),
-              ),
-            )
-            .toList();
+    final templates = [
+      for (final exercise in _exercises) exercise.toTemplate(),
+    ];
     final provider = context.read<WorkoutPlanProvider>();
     final existing = widget.plan;
     final plan = WorkoutPlan(
@@ -416,6 +410,14 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
       name: _nameController.text.trim(),
       exercises: templates,
       planColor: _selectedColor,
+      // Block programs are edited from the workout and saved at once; keep
+      // the stored ones, which may be newer than this editor's copy.
+      blockPrograms:
+          (existing?.id == null
+                  ? null
+                  : HiveService.getPlanById(existing!.id!))
+              ?.blockPrograms ??
+          existing?.blockPrograms,
     );
 
     setState(() => _isSaving = true);
@@ -507,6 +509,82 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
     });
   }
 
+  /// Opens an exercise's progression, load type and superset options.
+  Future<void> _exerciseOptions(int index) async {
+    final exercise = _exercises[index];
+    final unit = SettingsProvider.unitOf(context, listen: false);
+    final next = index + 1 < _exercises.length ? _exercises[index + 1] : null;
+    final paired =
+        exercise.supersetGroup != null &&
+        next?.supersetGroup == exercise.supersetGroup;
+    final range = exercise.source?.setTargets?.where((t) => t.hasRange).firstOrNull;
+    final rule = ProgressionRule.fromMap(exercise.progression);
+    final chosen = await showPlanExerciseOptions(
+      context,
+      exerciseName: exercise.name,
+      initial: PlanExerciseOptions(
+        rule: rule.copyWith(
+          repsMin: rule.repsMin ?? range?.repsMin,
+          repsMax: rule.repsMax ?? range?.repsMax,
+          targetTotal: rule.targetTotal ??
+              LoadProgression.defaultTargetTotal(
+                plan: exercise.toTemplate().setTargets,
+                rowCount: exercise.sets.isEmpty ? 1 : exercise.sets.length,
+                repsMax: rule.repsMax,
+              ),
+          incrementKg:
+              exercise.progression == null
+                  ? ProgressionRule.defaultIncrement(unit)
+                  : null,
+        ),
+        loadMode: exercise.mode,
+        pairedWithNext: paired,
+      ),
+      canPair: next != null,
+      timed: ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId),
+      unit: unit,
+    );
+    if (chosen == null || !mounted || !_exercises.contains(exercise)) return;
+    _dismissStarterUndo();
+    setState(() {
+      exercise.progression = chosen.rule.toMap();
+      final mode = chosen.loadMode;
+      if ((mode == LoadMode.assisted) != (exercise.mode == LoadMode.assisted)) {
+        // Rows keep their magnitude: help of 20 reads as 20 either way.
+        exercise.sets = [
+          for (final set in exercise.sets)
+            ExerciseSetData(reps: set.reps, weight: -set.weight, rpe: set.rpe),
+        ];
+      }
+      exercise.loadMode = mode.stored ?? 'weight';
+      final at = _exercises.indexOf(exercise);
+      final after = at + 1 < _exercises.length ? _exercises[at + 1] : null;
+      if (chosen.pairedWithNext && after != null) {
+        final group =
+            exercise.supersetGroup ?? after.supersetGroup ?? _freeGroup();
+        exercise.supersetGroup = group;
+        after.supersetGroup = group;
+      } else if (!chosen.pairedWithNext && paired && after != null) {
+        // Unpair from the next; a group left with one member dissolves.
+        final group = exercise.supersetGroup;
+        final before = at > 0 ? _exercises[at - 1] : null;
+        if (before?.supersetGroup != group) exercise.supersetGroup = null;
+        final afterNext =
+            at + 2 < _exercises.length ? _exercises[at + 2] : null;
+        if (afterNext?.supersetGroup != group) after.supersetGroup = null;
+      }
+    });
+  }
+
+  /// A superset letter no exercise uses yet.
+  String _freeGroup() {
+    final used = {for (final e in _exercises) e.supersetGroup};
+    for (var c = 'A'.codeUnitAt(0); ; c++) {
+      final letter = String.fromCharCode(c);
+      if (!used.contains(letter)) return letter;
+    }
+  }
+
   void _addSetToExercise(int exerciseIndex) {
     _dismissStarterUndo();
     setState(() {
@@ -531,6 +609,7 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
           rpe: lastSet.rpe,
         ),
       );
+      _exercises[exerciseIndex].setCountChanged();
     });
   }
 
@@ -543,7 +622,10 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
       return;
     }
     _dismissStarterUndo();
-    setState(() => sets.removeAt(setIndex));
+    setState(() {
+      sets.removeAt(setIndex);
+      _exercises[exerciseIndex].setCountChanged();
+    });
   }
 
   void _onReorder(int oldIndex, int newIndex) {
@@ -1054,6 +1136,11 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
             onRpeChanged: (setIndex, rpe) => _updateRpe(index, setIndex, rpe),
             onSetDeleted: (setIndex) => _deleteSet(index, setIndex),
             onSetAdded: () => _addSetToExercise(index),
+            onOptions: () => _exerciseOptions(index),
+            supersetLabel:
+                exercise.supersetGroup == null
+                    ? null
+                    : 'Superset ${exercise.supersetGroup}',
           ),
         );
       },
@@ -1070,6 +1157,13 @@ class _EditorExercise {
   List<ExerciseSetData> sets;
   bool expanded;
 
+  /// The saved template this card was opened from, which carries guidance
+  /// the editor shows but doesn't edit (prescription, effort, rest, ranges).
+  final ExerciseTemplate? source;
+  String? supersetGroup;
+  Map<String, dynamic>? progression;
+  String? loadMode;
+
   _EditorExercise({
     required this.id,
     required this.name,
@@ -1077,7 +1171,76 @@ class _EditorExercise {
     this.note,
     required this.sets,
     required this.expanded,
+    this.source,
+    this.supersetGroup,
+    this.progression,
+    this.loadMode,
   });
+
+  LoadMode get mode => LoadMode.resolve(
+    name: name,
+    exerciseId: exerciseId,
+    stored: loadMode,
+    weights: [for (final set in sets) set.weight],
+  );
+
+  /// The source's written prescription while it still describes these
+  /// sets. Once sets are added or removed it would state the old count, and
+  /// the guidance line is rebuilt from the sets' ranges instead.
+  String? get _prescription =>
+      source?.sets == sets.length ? source?.prescription : null;
+
+  /// The source's rep range for set [index]; a set added after its last
+  /// target takes the last one's.
+  SetTemplate? _rangeAt(int index) {
+    final targets = source?.setTargets;
+    if (targets == null || targets.isEmpty) return null;
+    return targets[math.min(index, targets.length - 1)];
+  }
+
+  /// A chosen total reps target counted the old sets: once the count
+  /// changes it is forgotten, and the rule works it out from the sets.
+  void setCountChanged() {
+    final rule = progression;
+    if (rule == null || !rule.containsKey('targetTotal')) return;
+    progression = {...rule}..remove('targetTotal');
+  }
+
+  /// The card as a plan template, keeping its source's guidance.
+  ExerciseTemplate toTemplate() => ExerciseTemplate(
+    name: name,
+    exerciseId: exerciseId,
+    sets: sets.length,
+    note: note,
+    prescription: _prescription,
+    effort: source?.effort,
+    rest: source?.rest,
+    supersetGroup: supersetGroup,
+    progression: progression,
+    loadMode: loadMode,
+    setTargets: [
+      for (final (i, set) in sets.indexed)
+        SetTemplate(
+          reps: set.reps,
+          weight: set.weight,
+          rpe: set.rpe,
+          repsMin: _rangeAt(i)?.repsMin,
+          repsMax: _rangeAt(i)?.repsMax,
+        ),
+    ],
+  );
+
+  /// Guidance as one line, from the source and the rule.
+  String? get guidance {
+    final parts = [
+      ?source
+          ?.copyWith(sets: sets.length, prescription: _prescription)
+          .guidanceLine,
+      if (ProgressionRule.fromMap(progression).model != ProgressionModel.manual)
+        ProgressionRule.fromMap(progression).model.label,
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 }
 
 /// Save on the accent ground once the plan is complete. Until then it sits
@@ -1414,6 +1577,10 @@ class _ExerciseEditorSection extends StatelessWidget {
   final void Function(int setIndex, int? rpe) onRpeChanged;
   final ValueChanged<int> onSetDeleted;
   final VoidCallback onSetAdded;
+  final VoidCallback onOptions;
+
+  /// `Superset A`, when paired.
+  final String? supersetLabel;
 
   const _ExerciseEditorSection({
     super.key,
@@ -1428,6 +1595,8 @@ class _ExerciseEditorSection extends StatelessWidget {
     required this.onRpeChanged,
     required this.onSetDeleted,
     required this.onSetAdded,
+    required this.onOptions,
+    this.supersetLabel,
   });
 
   /// What this exercise prescribes, so a collapsed card reads as a plan
@@ -1551,7 +1720,12 @@ class _ExerciseEditorSection extends StatelessWidget {
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
+                  if (exercise.guidance != null)
+                    DayNote(text: exercise.guidance!),
                   SetEntryTable(
+                    weightLabel: exercise.mode.columnLabel(
+                      SettingsProvider.unitOf(context),
+                    ),
                     isTimed: ExerciseCatalog.isTimed(
                       exercise.name,
                       exercise.exerciseId,
@@ -1563,14 +1737,17 @@ class _ExerciseEditorSection extends StatelessWidget {
                     sets: [
                       for (final set in exercise.sets)
                         SetEntry(
-                          weight: set.weight,
+                          weight: exercise.mode.shown(set.weight),
                           reps: set.reps,
                           rpe: set.rpe,
                         ),
                     ],
                     onChanged:
-                        (index, weight, reps) =>
-                            onSetChanged(index, reps, weight),
+                        (index, weight, reps) => onSetChanged(
+                          index,
+                          reps,
+                          exercise.mode.toStored(weight),
+                        ),
                     onRpeChanged: onRpeChanged,
                     onDelete: onSetDeleted,
                   ),
@@ -1668,6 +1845,15 @@ class _ExerciseEditorSection extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (supersetLabel != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
+                            child: DayNote(
+                              icon: LucideIcons.link,
+                              text: supersetLabel!,
+                              accent: true,
+                            ),
+                          ),
                         // The summary stands in for the table while folded,
                         // and gives way to it as the card opens.
                         Collapsible(
@@ -1720,6 +1906,12 @@ class _ExerciseEditorSection extends StatelessWidget {
                 onTap: onSetAdded,
               ),
             ),
+          ),
+          _FooterAction(
+            semanticLabel: 'Exercise options',
+            icon: LucideIcons.slidersHorizontal,
+            color: textSecondaryColor(context),
+            onTap: onOptions,
           ),
           _FooterAction(
             semanticLabel: 'Delete exercise',

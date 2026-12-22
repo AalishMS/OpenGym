@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import 'exercise_card.dart';
+import 'exercise_day.dart';
 import 'exercise_reorder.dart';
 import 'set_entry_table.dart';
 
@@ -45,6 +46,20 @@ class WorkoutExerciseList extends StatelessWidget {
   final void Function(int)? onReplace;
   final void Function(int) onDeleteExercise;
 
+  /// Today's state of each exercise, and its handlers. Null leaves the
+  /// cards as plain logs.
+  final ExerciseDay Function(int index)? dayFor;
+  final ExerciseDayActions? dayActions;
+
+  /// A key for each card, so a superset can scroll to its next exercise.
+  final GlobalKey Function(int index)? cardKey;
+
+  /// This week's program line from the block, shown above the first exercise.
+  final String? weekNote;
+
+  /// Scrolls with the log, above everything in it: the one-time hint.
+  final Widget? header;
+
   const WorkoutExerciseList({
     super.key,
     required this.session,
@@ -63,6 +78,11 @@ class WorkoutExerciseList extends StatelessWidget {
     required this.onRename,
     required this.onReplace,
     required this.onDeleteExercise,
+    this.dayFor,
+    this.dayActions,
+    this.cardKey,
+    this.weekNote,
+    this.header,
   });
 
   /// The rows an [ExerciseReorderScope] lifts while an exercise is dragged.
@@ -86,6 +106,24 @@ class WorkoutExerciseList extends StatelessWidget {
         parent: AlwaysScrollableScrollPhysics(),
       ),
       slivers: [
+        if (header case final header?) SliverToBoxAdapter(child: header),
+        if (weekNote case final note?)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              0,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: DayNote(
+                key: const ValueKey('week-program'),
+                icon: LucideIcons.calendarRange,
+                text: note,
+                accent: true,
+              ),
+            ),
+          ),
         // One gutter keeps the exercise tables aligned as a log.
         // No top inset, and the first exercise drops its own:
         // its title sits snug under the plan tabs' rule.
@@ -129,6 +167,9 @@ class WorkoutExerciseList extends StatelessWidget {
                   ),
                 ),
                 child: ExerciseCard(
+                  key: cardKey?.call(index),
+                  day: dayFor?.call(index),
+                  dayActions: dayActions,
                   exercise: exercise,
                   exerciseIndex: index,
                   first: index == 0,

@@ -27,13 +27,14 @@ class WorkoutPlanAdapter extends TypeAdapter<WorkoutPlan> {
       dirty: fields[8] as bool?,
       splitId: fields[9] as String?,
       position: (fields[10] as num?)?.toInt(),
+      blockPrograms: (fields[11] as Map?)?.cast<String, dynamic>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, WorkoutPlan obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.name)
       ..writeByte(1)
@@ -53,7 +54,9 @@ class WorkoutPlanAdapter extends TypeAdapter<WorkoutPlan> {
       ..writeByte(9)
       ..write(obj.splitId)
       ..writeByte(10)
-      ..write(obj.position);
+      ..write(obj.position)
+      ..writeByte(11)
+      ..write(obj.blockPrograms);
   }
 
   @override

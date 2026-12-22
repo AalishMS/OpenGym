@@ -19,6 +19,7 @@ import '../../utils/weight_units.dart';
 import '../motion/collapsible.dart';
 import '../motion/press_give.dart';
 import '../readable_table_viewport.dart';
+import 'set_done_toggle.dart';
 
 /// A display snapshot. Editing it never mutates a session or a plan implicitly.
 ///
@@ -39,6 +40,13 @@ class SetEntry {
   /// The entered values go past the set shown in Previous.
   final bool beatsPrevious;
 
+  /// The row is prefilled and not performed yet: it shows its number until
+  /// the lifter marks it done. Its values read as a done row's do.
+  final bool pending;
+
+  /// The row is the workout's next set to do.
+  final bool next;
+
   const SetEntry({
     required this.weight,
     required this.reps,
@@ -47,6 +55,8 @@ class SetEntry {
     this.rpe,
     this.record = false,
     this.beatsPrevious = false,
+    this.pending = false,
+    this.next = false,
   });
 
   bool get isPrMarker {
@@ -187,22 +197,36 @@ double _rpeColumnWidth(
   return rpeWidth < 48 ? 48 : rpeWidth;
 }
 
-/// An exercise heading whose action is centered over the log's RPE column.
+/// An exercise heading whose action is centered over the log's last column,
+/// RPE.
 class SetEntryHeading extends StatelessWidget {
   final Widget title;
   final Widget action;
 
-  const SetEntryHeading({super.key, required this.title, required this.action});
+  /// The rows' set numbers mark sets done, which makes that column a full
+  /// tap target and the others a little narrower.
+  final bool tick;
+
+  const SetEntryHeading({
+    super.key,
+    required this.title,
+    required this.action,
+    this.tick = false,
+  });
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final rpeWidth = _rpeColumnWidth(context, constraints.maxWidth);
+      final width = _rpeColumnWidth(
+        context,
+        constraints.maxWidth,
+        numberIsAction: tick,
+      );
       return Row(
         children: [
           Expanded(child: title),
           ConstrainedBox(
-            constraints: BoxConstraints(minWidth: rpeWidth, minHeight: 48),
+            constraints: BoxConstraints(minWidth: width, minHeight: 48),
             child: Center(child: action),
           ),
         ],
@@ -221,6 +245,9 @@ class SetEntryTable extends StatefulWidget {
   /// Closes the keypad if one is open, finishing its entry as a tap elsewhere
   /// would. An exercise picked up to be moved does this.
   static void closeKeypad() => _SetEntryTableState._activeKeyboard?._close();
+
+  /// Whether a table's keypad is open.
+  static bool get keypadOpen => _SetEntryTableState._activeKeyboard != null;
 
   final List<SetEntry> sets;
   final bool isTimed;
@@ -252,6 +279,21 @@ class SetEntryTable extends StatefulWidget {
   /// cell afterwards.
   final Future<void> Function(double kilograms)? onShowPlates;
 
+  /// Makes each row's set number the control that toggles it between
+  /// performed and pending. Null leaves the number plain (a plan, or a
+  /// logged workout).
+  final void Function(int index, bool done)? onToggleDone;
+
+  /// A row whose weight, reps or RPE the lifter changed, once the keypad
+  /// leaves it for another set or closes: in a workout under way, entering a
+  /// set's figures is doing it. Rows the keys only pass through, and a row
+  /// filled by *Copy to set N*, are not reported. Null in a plan or a log.
+  final ValueChanged<int>? onEntered;
+
+  /// The weight column's heading in place of the unit, for assisted or
+  /// added-load exercises (`Assist kg`, `+kg`).
+  final String? weightLabel;
+
   const SetEntryTable({
     super.key,
     required this.sets,
@@ -268,6 +310,9 @@ class SetEntryTable extends StatefulWidget {
     this.hostReservesSpace = false,
     this.weightUnit,
     this.onShowPlates,
+    this.onToggleDone,
+    this.onEntered,
+    this.weightLabel,
   });
 
   @override
@@ -347,6 +392,10 @@ class _SetEntryTableState extends State<SetEntryTable> {
   Offset? _tapStart;
   int? _tapPointer;
   bool _changed = false;
+
+  /// The row whose weight, reps or RPE the lifter has changed since the keys
+  /// came to it, reported to [SetEntryTable.onEntered] once they leave it.
+  int? _editedRow;
   bool _disposing = false;
   String _weightUnit = kWeightUnitKg;
   final Map<int, GlobalKey> _rowKeys = {};
@@ -378,18 +427,35 @@ class _SetEntryTableState extends State<SetEntryTable> {
 
   void _close() => _keypad?.history.remove();
 
+  /// Reports the row the lifter changed as entered, unless the keys are
+  /// [staying] on it (moving from its weight to its reps).
+  void _leaveEditedRow({int? staying}) {
+    final row = _editedRow;
+    if (row == null || row == staying) return;
+    _editedRow = null;
+    if (row < sets.length) widget.onEntered?.call(row);
+  }
+
   /// The keypad's Plates key: the keypad sits above every route, so it steps
   /// aside for the plates and returns to the cell it was on.
   Future<void> _showPlates(int index, double kilograms) async {
     final show = widget.onShowPlates;
     if (show == null) return;
     final field = _keyboardKey.currentState?._field ?? _SetField.weight;
+    // The keys come back to this set, so it has not been left.
+    final edited = _editedRow;
+    _editedRow = null;
     _close();
     await show(kilograms);
     if (!mounted || _disposing || index >= sets.length) return;
+    _editedRow = edited;
     // Another cell may have taken the keys while the plates were up.
-    if (_activeKeyboard != null) return;
+    if (_activeKeyboard != null) {
+      _leaveEditedRow();
+      return;
+    }
     _open(context, index, field);
+    _editedRow = edited;
   }
 
   @override
@@ -412,6 +478,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
               ? null
               : _RemovedSet(deleting, oldWidget.sets[deleting]);
     }
+    // A row gone from above the one in edit moves it: it can't be told apart.
+    if (sets.length < oldWidget.sets.length) _editedRow = null;
     final keyboard = _keyboardKey.currentState;
     if (keyboard == null) return;
     if (keyboard.widget.sets.length != sets.length) {
@@ -436,7 +504,10 @@ class _SetEntryTableState extends State<SetEntryTable> {
     _removeOverlays(animate: true);
     if (mounted && !_disposing) {
       setState(() {});
+      _leaveEditedRow();
       if (_changed) widget.onEntryFinished?.call();
+    } else {
+      _editedRow = null;
     }
   }
 
@@ -539,6 +610,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
         ModalRoute.of(previous.context) == ModalRoute.of(context) &&
         Overlay.of(previous.context) == Overlay.of(context)) {
       final session = previous._keypad!;
+      previous._leaveEditedRow();
       previous.setState(() => previous._keypad = null);
       session.owner = this;
       session.index = index;
@@ -546,6 +618,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
       _keypad = session;
       _activeKeyboard = this;
       _changed = false;
+      _editedRow = null;
       SetEntryTable._keyboardHeight.value = _hostReserves ? _keyboardSpace : 0;
       session.overlay.markNeedsBuild();
       _refreshKeyboard(index);
@@ -557,6 +630,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
     SetEntryTable._keyboardHeight.value = _hostReserves ? _keyboardSpace : 0;
     FocusManager.instance.primaryFocus?.unfocus();
     _changed = false;
+    _editedRow = null;
     final session = _keypad = _SetKeypadSession(this, index, field);
     session.history = LocalHistoryEntry(
       onRemove: () => session.owner._removeKeyboard(),
@@ -638,7 +712,11 @@ class _SetEntryTableState extends State<SetEntryTable> {
                               owner.setState(() {});
                             }
                           },
-                          onSelectionChanged: owner._revealRow,
+                          onSelectionChanged: (index) {
+                            owner._leaveEditedRow(staying: index);
+                            owner._revealRow(index);
+                          },
+                          onEdited: (index) => owner._editedRow = index,
                           onChanged: (index, weight, reps) {
                             owner._changed = true;
                             owner.onChanged(index, weight, reps);
@@ -794,7 +872,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
     _RemovedSet removed, {
     required String weightUnit,
     required bool showPrevious,
-    required bool numberIsAction,
+    required bool detailsNumber,
     required bool showTrailing,
   }) {
     final entry = removed.entry;
@@ -817,7 +895,10 @@ class _SetEntryTableState extends State<SetEntryTable> {
             rpe: entry.rpe,
             isPrMarker: entry.isPrMarker,
             beatsPrevious: entry.beatsPrevious,
-            onDetails: numberIsAction ? inert : null,
+            onDetails: detailsNumber ? inert : null,
+            onToggle: widget.onToggleDone == null ? null : inert,
+            pending: entry.pending,
+            weightLabel: widget.weightLabel,
             onWeight: inert,
             onReps: inert,
             onRpe: onRpeChanged == null ? null : inert,
@@ -840,12 +921,19 @@ class _SetEntryTableState extends State<SetEntryTable> {
   String _rowSummary(int index, String weightUnit) {
     final entry = sets[index];
     final weight = formatEntryWeight(entry.weight, weightUnit);
+    final state =
+        widget.onToggleDone == null
+            ? null
+            : entry.pending
+            ? (entry.next ? 'next set, not done yet' : 'not done yet')
+            : 'done';
     if (entry.weight == 0 && entry.reps == 0 && entry.rpe == null) {
-      return 'Set ${index + 1}, empty';
+      return ['Set ${index + 1}', 'empty', ?state].join(', ');
     }
     final unit = widget.isTimed ? 'second' : 'rep';
     return [
       'Set ${index + 1}',
+      ?state,
       _spokenWeight(weight, weightUnit),
       '${entry.reps} $unit${entry.reps == 1 ? '' : 's'}',
       if (onRpeChanged != null && entry.rpe != null) 'RPE ${entry.rpe}',
@@ -855,12 +943,14 @@ class _SetEntryTableState extends State<SetEntryTable> {
 
   Widget _buildTable(BuildContext context, String weightUnit) => LayoutBuilder(
     builder: (context, constraints) {
-      final numberIsAction = onDetails != null && onDelete != null;
+      final detailsNumber = onDetails != null && onDelete != null;
+      // Either way the number is a control, and its column a tap target.
+      final numberIsAction = detailsNumber || widget.onToggleDone != null;
       final showTrailing =
           onDetails != null || (onDelete != null && !continuousLog);
       final showPrevious =
           widget.showPrevious &&
-          (!numberIsAction ||
+          (!detailsNumber ||
               constraints.maxWidth >=
                   400 * MediaQuery.textScalerOf(context).scale(1));
       final shownRecords = _markedRecords;
@@ -890,7 +980,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
           removed,
           weightUnit: weightUnit,
           showPrevious: showPrevious,
-          numberIsAction: numberIsAction,
+          detailsNumber: detailsNumber,
           showTrailing: showTrailing,
         ),
       );
@@ -899,6 +989,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
           _EntryHeader(
             isTimed: widget.isTimed,
             weightUnit: weightUnit,
+            weightLabel: widget.weightLabel,
             trailing: showTrailing,
             showHistoryColumns: showHistoryColumns,
             showRpe: onRpeChanged != null,
@@ -966,6 +1057,19 @@ class _SetEntryTableState extends State<SetEntryTable> {
                               isPrMarker: sets[index].isPrMarker,
                               liveRecord: earnedNow(index),
                               beatsPrevious: sets[index].beatsPrevious,
+                              weightLabel: widget.weightLabel,
+                              pending: sets[index].pending,
+                              next: sets[index].next,
+                              onToggle:
+                                  widget.onToggleDone == null
+                                      ? null
+                                      : () {
+                                        _close();
+                                        widget.onToggleDone!(
+                                          index,
+                                          sets[index].pending,
+                                        );
+                                      },
                               onDetails:
                                   onDetails != null && onDelete != null
                                       ? () {
@@ -1165,6 +1269,7 @@ Widget _columns(
 class _EntryHeader extends StatelessWidget {
   final bool isTimed;
   final String weightUnit;
+  final String? weightLabel;
   final bool trailing;
   final bool showHistoryColumns;
   final bool showRpe;
@@ -1174,6 +1279,7 @@ class _EntryHeader extends StatelessWidget {
   const _EntryHeader({
     this.isTimed = false,
     required this.weightUnit,
+    this.weightLabel,
     this.trailing = false,
     this.showHistoryColumns = true,
     this.showRpe = false,
@@ -1195,7 +1301,7 @@ class _EntryHeader extends StatelessWidget {
           for (final label in [
             'Set',
             continuousLog ? 'Previous' : 'Prev',
-            weightColumnLabel(weightUnit),
+            weightLabel ?? weightColumnLabel(weightUnit),
             isTimed ? 'Seconds' : 'Reps',
             if (showRpe) 'RPE',
           ])
@@ -1236,6 +1342,12 @@ class _EntryRow extends StatelessWidget {
   final bool liveRecord;
   final bool beatsPrevious;
   final VoidCallback? onDetails;
+
+  /// Toggles the row between performed and pending, from its set number.
+  final VoidCallback? onToggle;
+  final bool pending;
+  final bool next;
+  final String? weightLabel;
   final VoidCallback onWeight;
   final VoidCallback onReps;
   final VoidCallback? onRpe;
@@ -1258,6 +1370,10 @@ class _EntryRow extends StatelessWidget {
     this.liveRecord = false,
     this.beatsPrevious = false,
     this.onDetails,
+    this.onToggle,
+    this.pending = false,
+    this.next = false,
+    this.weightLabel,
     required this.onWeight,
     required this.onReps,
     this.onRpe,
@@ -1276,7 +1392,7 @@ class _EntryRow extends StatelessWidget {
         _field(
           context,
           weight,
-          weightColumnLabel(weightUnit),
+          weightLabel ?? weightColumnLabel(weightUnit),
           onWeight,
           _SetField.weight,
         ),
@@ -1295,7 +1411,7 @@ class _EntryRow extends StatelessWidget {
     trailing: trailing,
     showHistoryColumns: showHistoryColumns,
     showRpe: onRpe != null,
-    numberIsAction: onDetails != null,
+    numberIsAction: onDetails != null || onToggle != null,
     showPrevious: showPrevious,
   );
 
@@ -1341,7 +1457,46 @@ class _EntryRow extends StatelessWidget {
     );
   }
 
+  /// The PR mark under a set's number.
+  Widget _recordBadge(BuildContext context) => Semantics(
+    label: 'Personal record',
+    excludeSemantics: true,
+    child: _PopIn(
+      key: ValueKey('live-record-$index'),
+      enabled: liveRecord,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.xxs,
+        ),
+        decoration: BoxDecoration(
+          color: accentFillColor(context),
+          borderRadius: AppRadius.badge,
+        ),
+        child: Text(
+          'PR',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: onAccentColor(context),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _setNumber(BuildContext context) {
+    // In a workout under way the number is how the set is marked done.
+    if (onToggle != null) {
+      return Center(
+        child: SetDoneToggle(
+          index: index,
+          done: !pending,
+          next: next,
+          onTap: onToggle,
+          badge: isPrMarker ? _recordBadge(context) : null,
+        ),
+      );
+    }
     final number = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1355,31 +1510,7 @@ class _EntryRow extends StatelessWidget {
         ),
         if (isPrMarker) ...[
           const SizedBox(height: AppSpacing.xxs),
-          Semantics(
-            label: 'Personal record',
-            excludeSemantics: true,
-            child: _PopIn(
-              key: ValueKey('live-record-$index'),
-              enabled: liveRecord,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                  vertical: AppSpacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: accentFillColor(context),
-                  borderRadius: AppRadius.badge,
-                ),
-                child: Text(
-                  'PR',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: onAccentColor(context),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          _recordBadge(context),
         ],
       ],
     );
@@ -1463,6 +1594,9 @@ class _EntryRow extends StatelessWidget {
                 ? AppFontSize.headlineSmall
                 : AppFontSize.headlineMedium,
         fontFeatures: const [FontFeature.tabularFigures()],
+        // A pending row reads as a done one: the set about to be lifted is
+        // the most legible thing on screen, and its number alone says
+        // whether it is done. Previous, beside it, is the quiet record.
         fontWeight: FontWeight.bold,
         color: active ? accentColor(context) : textPrimaryColor(context),
       );
@@ -1502,10 +1636,9 @@ class _EntryRow extends StatelessWidget {
         borderRadius: AppRadius.field,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
-          // A value that can be changed sits on the control fill, so the
-          // cells read as keys to press and Previous, beside them, as a
-          // record. The cell the keys edit takes the accent wash; the
-          // keypad header carries the value and replace mode.
+          // Figures sit bare in the table. Only the cell the keys edit
+          // lifts into an accent wash; the keypad header carries the value
+          // and replace mode.
           child: AnimatedContainer(
             duration: AppMotion.of(context, AppMotion.quick),
             curve: AppMotion.curve,
@@ -1516,7 +1649,7 @@ class _EntryRow extends StatelessWidget {
               color:
                   _active(field)
                       ? accentMutedColor(context)
-                      : controlFillColor(context),
+                      : accentMutedColor(context).withAlpha(0),
               borderRadius: AppRadius.field,
             ),
             child:
@@ -1597,6 +1730,10 @@ class _SetKeyboard extends StatefulWidget {
   final void Function(int index, double kilograms)? onPlates;
   final VoidCallback onEditingChanged;
   final ValueChanged<int> onSelectionChanged;
+
+  /// The lifter changed a value of this set with the keys. Copying into the
+  /// next set is not an edit of it.
+  final ValueChanged<int> onEdited;
   final void Function(int, double, int) onChanged;
   final void Function(int, int?)? onRpeChanged;
 
@@ -1611,6 +1748,7 @@ class _SetKeyboard extends StatefulWidget {
     this.onPlates,
     required this.onEditingChanged,
     required this.onSelectionChanged,
+    required this.onEdited,
     required this.onChanged,
     this.onRpeChanged,
   });
@@ -1726,8 +1864,11 @@ class _SetKeyboardState extends State<_SetKeyboard> {
           _field == _SetField.rpe
               ? (_input.isEmpty ? null : value.toInt())
               : _set.rpe,
+      pending: _set.pending,
+      next: _set.next,
     );
     widget.sets[_index] = updated;
+    widget.onEdited(_index);
     if (_field == _SetField.rpe) {
       widget.onRpeChanged?.call(_index, updated.rpe);
     } else {

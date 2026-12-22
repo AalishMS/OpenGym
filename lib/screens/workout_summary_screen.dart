@@ -16,6 +16,7 @@ import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/pr_tracking_service.dart';
 import '../services/statistics_analytics_service.dart';
+import '../services/summary_achievements.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/motion.dart';
@@ -29,6 +30,7 @@ import '../widgets/app_wordmark.dart';
 import '../widgets/motion/press_give.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/plan_theme.dart';
+import '../widgets/sheet_kit.dart';
 
 /// What a logged workout came to: the moment after Finish.
 ///
@@ -80,6 +82,35 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
   final _summaryKey = GlobalKey();
   final _shareKey = GlobalKey();
   bool _sharing = false;
+
+  /// What the workout earned, worked out once.
+  List<SummaryAchievement>? _achievements;
+
+  /// The achievement the shared image leads with: null is the strongest,
+  /// an empty string none.
+  String? _headlineId;
+
+  SummaryAchievement? get _headline {
+    final all = _achievements ?? const [];
+    if (_headlineId == '') return null;
+    return all.where((a) => a.id == _headlineId).firstOrNull ?? all.firstOrNull;
+  }
+
+  /// Asks which achievement the shared image leads with, then shares. A
+  /// workout that earned nothing has no choice to make and shares at once.
+  Future<void> _shareWorkout() async {
+    final all = _achievements ?? const <SummaryAchievement>[];
+    if (all.isEmpty) return _share();
+    final chosen = await showFormSheet<String>(
+      context,
+      (sheet) => _ShareSheet(achievements: all, initial: _headline?.id ?? ''),
+    );
+    if (chosen == null || !mounted) return;
+    setState(() => _headlineId = chosen);
+    // The summary rebuilds with its headline before it is captured.
+    await WidgetsBinding.instance.endOfFrame;
+    if (mounted) await _share();
+  }
 
   /// The summary's one arrival: the workout's block settles in, its figures
   /// count up and the lifts follow. It plays once, when the summary opens.
@@ -200,6 +231,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
         1;
     final lifts = _liftsOf(session, history, widget.records);
     final standout = _standoutOf(lifts);
+    final achievements =
+        _achievements ??= summaryAchievements(session, history, unit: unit);
 
     return Scaffold(
       backgroundColor: backgroundColor(context),
@@ -210,7 +243,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
           IconButton(
             key: _shareKey,
             tooltip: 'Share workout',
-            onPressed: _sharing ? null : _share,
+            onPressed: _sharing ? null : _shareWorkout,
             // Share crosses to its progress and back in place. It sits in the
             // header, outside the captured summary, so no part of the cross
             // can reach the shared image.
@@ -267,6 +300,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
                           if (!identical(lift, standout)) lift,
                       ],
                       unit: unit,
+                      headline: _headline,
+                      achievements: _unsaidBy(achievements, lifts, unit),
                     ),
                   ),
                 ),
@@ -317,6 +352,9 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
 /// logged twice in the workout is one lift.
 class _Lift {
   final String name;
+
+  /// The exercise's catalog identity, which achievements name it by.
+  final String identity;
   final bool timed;
 
   /// The lift's top set: the longest hold of a timed exercise, otherwise the
@@ -337,6 +375,7 @@ class _Lift {
 
   const _Lift({
     required this.name,
+    required this.identity,
     required this.timed,
     required this.weight,
     required this.reps,
@@ -520,6 +559,7 @@ List<_Lift> _liftsOf(
     lifts.add(
       _Lift(
         name: exercise.name,
+        identity: identity,
         timed: timed,
         weight: record?.newPR ?? top.weight,
         reps: record?.reps ?? top.reps,
@@ -530,6 +570,54 @@ List<_Lift> _liftsOf(
     );
   }
   return lifts;
+}
+
+/// [achievements] less a gain in reps that the lift comparison already
+/// shows: the lift's top set gained on last time, which the standout or Other
+/// lifts reads as `+2 reps vs last time`.
+List<SummaryAchievement> _unsaidBy(
+  List<SummaryAchievement> achievements,
+  List<_Lift> lifts,
+  String unit,
+) {
+  final compared = {
+    for (final lift in lifts)
+      if (lift.change(unit)?.up ?? false) lift.identity,
+  };
+  return [
+    for (final a in achievements)
+      if (!a.repGain || !compared.contains(a.lift)) a,
+  ];
+}
+
+/// One row of Achievements: achievements about the same set, strongest
+/// first. [told] when the block's headline already says that set: the row
+/// then carries only the titles the headline left out.
+typedef _AchievementRow = ({List<SummaryAchievement> group, bool told});
+
+/// [achievements] as Achievements shows them, less what [headline] already
+/// says. Empty when the page has said it all.
+List<_AchievementRow> _achievementRows(
+  List<SummaryAchievement> achievements,
+  SummaryAchievement? headline,
+) {
+  final byDetail = <String, List<SummaryAchievement>>{};
+  for (final a in achievements) {
+    (byDetail[a.detail] ??= []).add(a);
+  }
+  final rows = <_AchievementRow>[];
+  for (final group in byDetail.values) {
+    if (headline == null || group.first.detail != headline.detail) {
+      rows.add((group: group, told: false));
+      continue;
+    }
+    final rest = [
+      for (final a in group)
+        if (a.id != headline.id) a,
+    ];
+    if (rest.isNotEmpty) rows.add((group: rest, told: true));
+  }
+  return rows;
 }
 
 /// The lift the summary leads with: the heaviest record, or with no record
@@ -655,6 +743,13 @@ class _SummaryContent extends StatelessWidget {
   final List<_Lift> others;
   final String unit;
 
+  /// Leads the block and the shared image; null leaves the block as it was.
+  final SummaryAchievement? headline;
+
+  /// What the workout earned that the lifts don't already show. Whatever
+  /// [headline] says is left out of the list as well.
+  final List<SummaryAchievement> achievements;
+
   const _SummaryContent({
     this.arrival = kAlwaysCompleteAnimation,
     required this.session,
@@ -664,13 +759,17 @@ class _SummaryContent extends StatelessWidget {
     required this.standout,
     required this.others,
     required this.unit,
+    this.headline,
+    this.achievements = const [],
   });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final duration = knownDurationSeconds(session.durationSeconds);
+    final headline = this.headline;
     final standout = this.standout;
+    final achieved = _achievementRows(achievements, headline);
     // The block is the plan's colour, as the launcher that started the
     // workout was; everything on it is ink solved against that colour.
     final ink = onAccentColor(context);
@@ -722,6 +821,29 @@ class _SummaryContent extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
+                if (headline != null) ...[
+                  Row(
+                    key: const ValueKey('summary-headline-text'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(LucideIcons.trophy, size: 18, color: ink),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(
+                        child: Text(
+                          headline.headline,
+                          style: textTheme.titleMedium?.copyWith(
+                            color: ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 Semantics(
                   header: true,
                   child: Text(
@@ -802,6 +924,15 @@ class _SummaryContent extends StatelessWidget {
             from: 0.3,
             to: 0.8,
             child: _StandoutLift(lift: standout, unit: unit),
+          ),
+        ],
+        if (achieved.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xl),
+          _Arrive(
+            arrival: arrival,
+            from: 0.4,
+            to: 0.9,
+            child: _Achievements(rows: achieved),
           ),
         ],
         if (others.isNotEmpty) ...[
@@ -1218,6 +1349,175 @@ class _OtherLifts extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// The share sheet: which achievement the image leads with, or none.
+class _ShareSheet extends StatefulWidget {
+  final List<SummaryAchievement> achievements;
+
+  /// The achievement now leading, or an empty string for none.
+  final String initial;
+
+  const _ShareSheet({required this.achievements, required this.initial});
+
+  @override
+  State<_ShareSheet> createState() => _ShareSheetState();
+}
+
+class _ShareSheetState extends State<_ShareSheet> {
+  late String _chosen = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    return SheetFrame(
+      header: const SheetHeader(title: 'Share workout'),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // A form label, as the exercise options name their load type.
+          Semantics(
+            header: true,
+            child: Text(
+              'Headline',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: textPrimaryColor(context),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          SettingGroup(
+            children: [
+              ChoiceRow(
+                title: 'None',
+                selected: _chosen.isEmpty,
+                onTap: () => setState(() => _chosen = ''),
+              ),
+              for (final a in widget.achievements)
+                ChoiceRow(
+                  title: a.title,
+                  detail: a.detail,
+                  selected: _chosen == a.id,
+                  onTap: () => setState(() => _chosen = a.id),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: SheetActions(
+        secondary: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        primary: ElevatedButton(
+          onPressed: () => Navigator.pop(context, _chosen),
+          child: const Text('Share'),
+        ),
+      ),
+    );
+  }
+}
+
+/// What the workout earned, as a ledger: each row a small accent badge, its
+/// title in ink and its detail beneath, a hairline between rows.
+///
+/// Achievements about the same set share one row: the strongest leads and
+/// the rest follow in accent ink, so `Bench Press · 100 kg × 3` is said once.
+/// The set the block's headline names is not said again: its row is only the
+/// titles the headline left out.
+class _Achievements extends StatelessWidget {
+  final List<_AchievementRow> rows;
+
+  const _Achievements({required this.rows});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      key: const ValueKey('summary-achievements'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            'Achievements',
+            style: text.titleSmall?.copyWith(
+              color: textSecondaryColor(context),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        for (final (i, (:group, :told)) in rows.indexed)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+            decoration: BoxDecoration(
+              border:
+                  i == 0
+                      ? null
+                      : Border(top: BorderSide(color: hairlineColor(context))),
+            ),
+            child: MergeSemantics(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // No ground of its own: the workout's block is the summary's
+                  // one ground.
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                    child: Icon(
+                      group.first.rank >= 60
+                          ? LucideIcons.trophy
+                          : LucideIcons.trendingUp,
+                      size: 20,
+                      color: accentColor(context),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          told
+                              ? [for (final a in group) a.title].join(' · ')
+                              : group.first.title,
+                          style: text.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: textPrimaryColor(context),
+                          ),
+                        ),
+                        if (!told) ...[
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            group.first.detail,
+                            style: text.bodySmall?.copyWith(
+                              color: textSecondaryColor(context),
+                            ),
+                          ),
+                        ],
+                        if (!told && group.length > 1) ...[
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            [
+                              for (final also in group.skip(1)) also.title,
+                            ].join(' · '),
+                            style: text.bodySmall?.copyWith(
+                              color: accentColor(context),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

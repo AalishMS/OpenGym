@@ -14,6 +14,7 @@ import '../providers/settings_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/exercise_catalog.dart';
+import '../services/workout_today.dart';
 import '../theme/app_theme.dart';
 import '../theme/spacing.dart';
 import '../utils/memo.dart';
@@ -652,12 +653,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
   void _replaceSets(int exerciseIndex, List<gym.Set> sets) {
     final exercises = List<Exercise>.of(_session.exercises);
     final old = exercises[exerciseIndex];
-    exercises[exerciseIndex] = Exercise(
-      name: old.name,
-      exerciseId: old.exerciseId,
-      sets: sets,
-      note: old.note,
-    );
+    exercises[exerciseIndex] = old.copyWith(sets: sets);
     setState(() => _session = _session.copyWith(exercises: exercises));
   }
 
@@ -667,10 +663,13 @@ class _EditSessionScreenState extends State<EditSessionScreen>
       exerciseName: _session.exercises[exerciseIndex].name,
       exerciseId: _session.exercises[exerciseIndex].exerciseId,
       onAdd: (set) {
-        _replaceSets(exerciseIndex, [
-          ..._session.exercises[exerciseIndex].sets,
+        // A set left for next time that is logged late leaves next time.
+        final exercises = List<Exercise>.of(_session.exercises);
+        exercises[exerciseIndex] = WorkoutToday.withLoggedSet(
+          exercises[exerciseIndex],
           set,
-        ]);
+        );
+        setState(() => _session = _session.copyWith(exercises: exercises));
       },
     );
   }

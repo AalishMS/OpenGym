@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'exercise_template.dart';
 import 'set_template.dart';
 import 'workout_plan.dart';
@@ -127,42 +129,64 @@ class CoachExercise {
       custom = false,
       stored = template;
 
-  /// The Coach does not prescribe RPE. Retain the user's effort targets on
-  /// existing set positions when applying its weight, rep, or note changes.
+  /// The Coach does not prescribe RPE, rep ranges, effort or rest. Retain
+  /// the user's on existing set positions when applying its weight, rep, or
+  /// note changes, as long as they still describe the sets.
   ExerciseTemplate toTemplate({ExerciseTemplate? effortSource}) {
     final stored = this.stored;
     if (stored != null) {
-      return ExerciseTemplate(
-        name: stored.name,
-        exerciseId: stored.exerciseId,
-        sets: stored.sets,
-        setTargets:
-            stored.setTargets == null
-                ? null
-                : [
-                  for (final target in stored.setTargets!)
-                    SetTemplate(
-                      reps: target.reps,
-                      weight: target.weight,
-                      rpe: target.rpe,
-                    ),
-                ],
-        note: stored.note,
-      );
+      // Unchanged by the Coach: a fresh copy of every field it had.
+      return ExerciseTemplate.fromJson(stored.toJson());
     }
+    final source = effortSource;
+    // A set's range stays while the Coach's reps sit inside it; a set the
+    // Coach added takes the last one's.
+    SetTemplate? range(int index) {
+      final targets = source?.setTargets ?? const <SetTemplate>[];
+      if (targets.isEmpty) return null;
+      final target = targets[math.min(index, targets.length - 1)];
+      final reps = sets[index].reps;
+      return target.hasRange &&
+              reps >= target.repsMin! &&
+              reps <= target.repsMax!
+          ? target
+          : null;
+    }
+
+    // The written prescription (`3 x 8-12`) stays only while every set still
+    // matches it; a changed count or reps outside it would make it false,
+    // and the guidance line is rebuilt from the ranges instead.
+    final prescriptionHolds =
+        source != null &&
+        source.sets == sets.length &&
+        [
+          for (var i = 0; i < sets.length; i++)
+            range(i) != null ||
+                (source.targetAt(i)?.hasRange == false &&
+                    source.targetAt(i)!.reps == sets[i].reps),
+        ].every((holds) => holds);
     return ExerciseTemplate(
       name: name,
-      exerciseId: effortSource?.exerciseId,
+      exerciseId: source?.exerciseId,
       sets: sets.length,
       setTargets: [
         for (var index = 0; index < sets.length; index++)
           SetTemplate(
             reps: sets[index].reps,
             weight: sets[index].kg,
-            rpe: effortSource?.targetAt(index)?.rpe,
+            rpe: source?.targetAt(index)?.rpe,
+            repsMin: range(index)?.repsMin,
+            repsMax: range(index)?.repsMax,
           ),
       ],
       note: note,
+      prescription: prescriptionHolds ? source.prescription : null,
+      effort: source?.effort,
+      rest: source?.rest,
+      // How the user trains the slot stays: pairing, progression, load type.
+      supersetGroup: source?.supersetGroup,
+      progression: source?.progression,
+      loadMode: source?.loadMode,
     );
   }
 }

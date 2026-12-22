@@ -6,7 +6,6 @@ import 'package:provider/provider.dart';
 
 import '../data/plan_colors.dart';
 import '../models/exercise_template.dart';
-import '../models/set_template.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import '../navigation/open_workout.dart';
@@ -231,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+            vertical: AppSpacing.sm,
           ),
           child: LayoutBuilder(
             // The title reads as a path; only the split name yields to the
@@ -483,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     UpNextCard(
                       plan: plans[upNext],
                       day: upNext + 1,
-                      rotation: plans,
+                      workoutCount: plans.length,
                       inProgress: inProgress,
                       onStart:
                           inProgress
@@ -809,25 +808,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         exercises:
                             plan.exercises
                                 .map(
-                                  (e) => ExerciseTemplate(
-                                    name: e.name,
-                                    exerciseId: e.exerciseId,
-                                    sets: e.sets,
-                                    note: e.note,
-                                    setTargets:
-                                        e.setTargets
-                                            ?.map(
-                                              (t) => SetTemplate(
-                                                reps: t.reps,
-                                                weight: t.weight,
-                                                rpe: t.rpe,
-                                              ),
-                                            )
-                                            .toList(),
-                                  ),
+                                  // A fresh copy of every field, guidance,
+                                  // pairing and progression included.
+                                  (e) => ExerciseTemplate.fromJson(e.toJson()),
                                 )
                                 .toList(),
                         planColor: plan.planColor,
+                        // Its own copy of each block's program.
+                        blockPrograms:
+                            WorkoutPlan.fromJson(plan.toJson()).blockPrograms,
                       );
                       final provider = context.read<WorkoutPlanProvider>();
                       // The dialog reports a failed save itself.

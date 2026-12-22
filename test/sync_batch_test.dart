@@ -176,6 +176,8 @@ void main() {
   group('uploads', () {
     test('1,000 dirty workouts upload in ceil(1000 / batch) requests, and '
         'every other table in ceil(rows / batch)', () async {
+      // An up-to-date server takes the first schema level asked for.
+      api.serverSchema = 5;
       await seedSessions(1000);
       await SyncService.instance.syncNow();
 

@@ -2,18 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../data/exercise_library.dart';
-import '../../data/plan_colors.dart';
 import '../../models/workout_plan.dart';
 import '../../services/exercise_catalog.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/radii.dart';
+import '../../theme/app_typography.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 import '../../utils/haptics.dart';
 import '../app_button.dart';
 import '../plan_title_hero.dart';
 import '../raised_card.dart';
-import 'plan_marker.dart';
 
 /// A workout launcher; weekly activity lives outside this card.
 ///
@@ -27,11 +25,10 @@ class UpNextCard extends StatelessWidget {
 
   final WorkoutPlan plan;
 
-  /// One-based place of [plan] in [rotation].
+  /// One-based place of [plan] in the split's rotation.
   final int day;
 
-  /// The split's plans in the order they are trained.
-  final List<WorkoutPlan> rotation;
+  final int workoutCount;
   final VoidCallback onStart;
 
   /// This plan's workout is already under way, so the card offers to resume
@@ -41,7 +38,7 @@ class UpNextCard extends StatelessWidget {
   const UpNextCard({
     required this.plan,
     required this.day,
-    required this.rotation,
+    required this.workoutCount,
     required this.onStart,
     this.inProgress = false,
     super.key,
@@ -84,65 +81,44 @@ class UpNextCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The plan's own mark, as the list below draws it, says which
-            // workout this is; the bar beside it places it in the rotation.
-            // The status sits on the marker's top edge and the bar on its
-            // bottom, so the three read as one mark.
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PlanMarker(plan: plan, number: day, count: rotation.length),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          inProgress ? 'In progress' : 'Next up',
-                          // Without the leading above it, the caps meet the
-                          // marker's top instead of hanging below it.
-                          textHeightBehavior: const TextHeightBehavior(
-                            applyHeightToFirstAscent: false,
-                          ),
-                          style: textTheme.labelLarge?.copyWith(
-                            color: textPrimaryColor(context),
-                          ),
-                        ),
-                        // One plan has no rotation to place it in, and a
-                        // single full-width segment reads as finished
-                        // progress. The status keeps the marker's top edge.
-                        if (rotation.length > 1)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.sm),
-                            child: _RotationBar(
-                              plans: rotation,
-                              current: day - 1,
-                            ),
-                          ),
-                      ],
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Text(
+                  inProgress ? 'In progress' : 'Next up',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: textSecondaryColor(context),
+                  ),
+                ),
+                if (workoutCount > 1)
+                  Text(
+                    'Workout $day of $workoutCount',
+                    style: AppTypography.figures(
+                      fontSize: AppFontSize.labelMedium,
+                      color: textSecondaryColor(context),
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.xs),
             PlanTitleHero(
               tag: heroTagFor(plan),
               text: titleCase(plan.name),
-              style: textTheme.displaySmall?.copyWith(
+              style: textTheme.displayLarge?.copyWith(
                 color: textPrimaryColor(context),
                 height: 1.1,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
+                letterSpacing: -0.8,
               ),
             ),
             if (groups.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 groups.join(', '),
-                style: textTheme.bodySmall?.copyWith(
+                style: textTheme.bodyMedium?.copyWith(
                   color: textSecondaryColor(context),
                 ),
               ),
@@ -166,50 +142,6 @@ class UpNextCard extends StatelessWidget {
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The split's rotation: one segment per plan, each in its plan's colour.
-/// Drawn only when the split has more than one plan.
-///
-/// The plan on offer stands taller than the rest. Height is its only
-/// emphasis, so it still reads when two plans share a colour or have none.
-/// The marker beside the bar speaks the place aloud, so the bar is silent.
-class _RotationBar extends StatelessWidget {
-  static const double _rest = 2;
-  static const double _current = 6;
-
-  final List<WorkoutPlan> plans;
-
-  /// Zero-based index of the plan on offer.
-  final int current;
-
-  const _RotationBar({required this.plans, required this.current});
-
-  @override
-  Widget build(BuildContext context) {
-    return ExcludeSemantics(
-      child: SizedBox(
-        height: _current,
-        child: Row(
-          children: [
-            for (var index = 0; index < plans.length; index++) ...[
-              if (index > 0) const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Container(
-                  key: ValueKey('rotation-segment-$index'),
-                  height: index == current ? _current : _rest,
-                  decoration: BoxDecoration(
-                    color: planColorOf(plans[index].planColor, context),
-                    borderRadius: AppRadius.micro,
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/app_button.dart';
+import 'package:gymapp/widgets/motion/app_modals.dart';
 import 'package:gymapp/widgets/motion/press_give.dart';
 import 'package:gymapp/widgets/plan_theme.dart';
 
@@ -19,6 +21,78 @@ import 'support/test_fonts.dart';
 /// Solved tones land on their target and are then rounded to 8 bits a
 /// channel, which can cost a hundredth of a ratio.
 const double _aa = 4.49;
+
+/// The accent a plan whose stored colour is [stored] wears in an app whose
+/// theme is [app].
+Color _accentOf(int? stored, ThemeData app) =>
+    stored == null
+        ? app.colorScheme.primary
+        : deriveColorScheme(
+          planSeed(planSlotOf(stored)),
+          app.brightness,
+        ).accent;
+
+/// A plan's theme changes colours, never type: every text style in [theme] is
+/// [app]'s but for its colour. Only the label the framework gives a merged or
+/// blended style may differ.
+void _expectSameText(ThemeData theme, ThemeData app) {
+  for (final (styles, appStyles) in [
+    (theme.textTheme, app.textTheme),
+    (theme.primaryTextTheme, app.primaryTextTheme),
+  ]) {
+    final expected = _stylesOf(appStyles);
+    for (final (index, style) in _stylesOf(styles).indexed) {
+      expect(
+        style.compareTo(expected[index]),
+        isIn([RenderComparison.identical, RenderComparison.paint]),
+        reason: '$style\nis not\n${expected[index]}',
+      );
+      expect(style.inherit, isFalse);
+    }
+  }
+}
+
+List<TextStyle> _stylesOf(TextTheme theme) => [
+  theme.displayLarge!,
+  theme.displayMedium!,
+  theme.displaySmall!,
+  theme.headlineLarge!,
+  theme.headlineMedium!,
+  theme.headlineSmall!,
+  theme.titleLarge!,
+  theme.titleMedium!,
+  theme.titleSmall!,
+  theme.bodyLarge!,
+  theme.bodyMedium!,
+  theme.bodySmall!,
+  theme.labelLarge!,
+  theme.labelMedium!,
+  theme.labelSmall!,
+];
+
+/// Material's strings for a language written in [script].
+class _ScriptDelegate extends LocalizationsDelegate<MaterialLocalizations> {
+  final ScriptCategory script;
+
+  const _ScriptDelegate(this.script);
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) =>
+      SynchronousFuture(_ScriptLocalizations(script));
+
+  @override
+  bool shouldReload(_ScriptDelegate old) => script != old.script;
+}
+
+class _ScriptLocalizations extends DefaultMaterialLocalizations {
+  @override
+  final ScriptCategory scriptCategory;
+
+  const _ScriptLocalizations(this.scriptCategory);
+}
 
 void main() {
   setUpAll(loadTestFonts);
@@ -146,6 +220,57 @@ void main() {
       expect(accentMutedColor(inner), accentMutedColor(outer));
     });
 
+    testWidgets('an open plan follows a change of the app\'s theme', (
+      tester,
+    ) async {
+      final inner = <int?, BuildContext>{};
+      late BuildContext outer;
+      // The same widgets from one theme to the next, so that only the theme
+      // can rebuild them.
+      final home = Column(
+        children: [
+          Builder(
+            builder: (context) {
+              outer = context;
+              Theme.of(context);
+              return const SizedBox();
+            },
+          ),
+          for (final stored in [null, kPlanColors[0]])
+            PlanTheme(
+              planColor: stored,
+              child: Builder(
+                builder: (context) {
+                  inner[stored] = context;
+                  Theme.of(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+        ],
+      );
+      for (final brightness in [
+        Brightness.light,
+        Brightness.dark,
+        Brightness.light,
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(const Color(0xFF41B9B9), brightness),
+            home: home,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final app = Theme.of(outer);
+        expect(app.brightness, brightness);
+        expect(Theme.of(inner[null]!), app);
+        final plan = Theme.of(inner[kPlanColors[0]]!);
+        expect(plan.brightness, brightness);
+        expect(plan.colorScheme.primary, _accentOf(kPlanColors[0], app));
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('a stored colour from before the palette lands on its slot', (
       tester,
     ) async {
@@ -164,6 +289,260 @@ void main() {
           Brightness.dark,
         ).accentFill,
       );
+    });
+
+    for (final (name, from, to) in [
+      ('no colour to a colour', null, kPlanColors[0]),
+      ('a colour to no colour', kPlanColors[0], null),
+    ]) {
+      testWidgets('eases from $name', (tester) async {
+        for (final brightness in Brightness.values) {
+          final planColor = ValueNotifier<int?>(from);
+          addTearDown(planColor.dispose);
+          late BuildContext outer;
+          late BuildContext inner;
+          final child = Builder(
+            builder: (context) {
+              inner = context;
+              Theme.of(context);
+              return const SizedBox();
+            },
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey(brightness),
+              theme: buildTheme(const Color(0xFF41B9B9), brightness),
+              home: Builder(
+                builder: (context) {
+                  outer = context;
+                  return ValueListenableBuilder(
+                    valueListenable: planColor,
+                    builder:
+                        (context, stored, _) =>
+                            PlanTheme(planColor: stored, child: child),
+                  );
+                },
+              ),
+            ),
+          );
+          final app = Theme.of(outer);
+          expect(accentColor(inner), _accentOf(from, app));
+
+          planColor.value = to;
+          await tester.pump();
+          await tester.pump(AppMotion.standard * 0.25);
+          expect(tester.takeException(), isNull);
+          expect(
+            accentColor(inner),
+            Color.lerp(
+              _accentOf(from, app),
+              _accentOf(to, app),
+              AppMotion.curve.transform(0.25),
+            ),
+          );
+          _expectSameText(Theme.of(inner), app);
+
+          await tester.pumpAndSettle();
+          expect(accentColor(inner), _accentOf(to, app));
+          _expectSameText(Theme.of(inner), app);
+        }
+      });
+    }
+
+    testWidgets("a sheet's field types in the plan's colour", (tester) async {
+      Future<(EditableText, ColorScheme)> openField(int? planColor) async {
+        final (_, inner) = await pump(
+          tester,
+          planColor: planColor,
+          brightness: Brightness.dark,
+        );
+        final scheme = Theme.of(inner).colorScheme;
+        final sheet = showAppSheet<void>(
+          context: inner,
+          builder: (_) => const Material(child: TextField(autofocus: true)),
+        );
+        await tester.pumpAndSettle();
+        final field = tester.widget<EditableText>(find.byType(EditableText));
+        Navigator.of(inner).pop();
+        await tester.pumpAndSettle();
+        await sheet;
+        // A fresh tree for the next plan, not an ease between the two.
+        await tester.pumpWidget(const SizedBox());
+        return (field, scheme);
+      }
+
+      final (appField, app) = await openField(null);
+      final (planField, plan) = await openField(0xFFE573B5);
+      expect(plan.primary, isNot(app.primary));
+
+      for (final (field, scheme) in [(appField, app), (planField, plan)]) {
+        expect(field.cursorColor, scheme.primary);
+        expect(field.selectionColor, scheme.primary.withAlpha(102));
+      }
+    });
+  });
+
+  group('CarriedPlanTheme', () {
+    testWidgets('blends toward the plan the pages are carried to, and stays '
+        'the current plan\'s where there is none', (tester) async {
+      final offset = AnimationController.unbounded(vsync: tester);
+      addTearDown(offset.dispose);
+      late BuildContext inner;
+      var builds = 0;
+      final child = Builder(
+        builder: (context) {
+          inner = context;
+          builds++;
+          accentColor(context);
+          return const SizedBox();
+        },
+      );
+      const brightness = Brightness.dark;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(const Color(0xFF41B9B9), brightness),
+          home: CarriedPlanTheme(
+            planColor: kPlanColors[0],
+            previous: null,
+            next: PlanColor(kPlanColors[5]),
+            offset: offset,
+            child: child,
+          ),
+        ),
+      );
+      final from = deriveColorScheme(planSeed(0), brightness).accent;
+      final to = deriveColorScheme(planSeed(5), brightness).accent;
+      expect(accentColor(inner), from);
+
+      offset.value = 0.5;
+      await tester.pump();
+      expect(accentColor(inner), Color.lerp(from, to, 0.5));
+      offset.value = 1;
+      await tester.pump();
+      expect(accentColor(inner), to);
+
+      // Nothing to go to that way: the colour holds, and nothing rebuilds.
+      offset.value = 0;
+      await tester.pump();
+      final before = builds;
+      offset.value = -0.5;
+      await tester.pump();
+      expect(accentColor(inner), from);
+      expect(builds, before);
+    });
+
+    for (final (name, from, to) in [
+      ('no colour to a colour', null, kPlanColors[0]),
+      ('a colour to no colour', kPlanColors[0], null),
+    ]) {
+      testWidgets('blends from $name, also inside another plan\'s theme', (
+        tester,
+      ) async {
+        final offset = AnimationController.unbounded(vsync: tester);
+        addTearDown(offset.dispose);
+        for (final brightness in Brightness.values) {
+          // What is around it: no plan's theme, then a plan's with no colour
+          // and a coloured one.
+          for (final around in [
+            null,
+            const PlanColor(null),
+            PlanColor(kPlanColors[5]),
+          ]) {
+            offset.value = 0;
+            late BuildContext outer;
+            final parts = <BuildContext>[];
+            Widget part() => CarriedPlanTheme(
+              planColor: from,
+              previous: null,
+              next: PlanColor(to),
+              offset: offset,
+              child: Builder(
+                builder: (context) {
+                  parts.add(context);
+                  Theme.of(context);
+                  return const SizedBox();
+                },
+              ),
+            );
+            final header = Column(children: [part(), part()]);
+            await tester.pumpWidget(
+              MaterialApp(
+                key: UniqueKey(),
+                theme: buildTheme(const Color(0xFF41B9B9), brightness),
+                home: Builder(
+                  builder: (context) {
+                    outer = context;
+                    return around == null
+                        ? header
+                        : PlanTheme(planColor: around.stored, child: header);
+                  },
+                ),
+              ),
+            );
+            final app = Theme.of(outer);
+            final [first, second] = parts.toList();
+            for (final carried in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+              offset.value = carried;
+              await tester.pump();
+              expect(tester.takeException(), isNull);
+              expect(
+                accentColor(first),
+                Color.lerp(_accentOf(from, app), _accentOf(to, app), carried),
+              );
+              _expectSameText(Theme.of(first), app);
+              // Both parts of the header wear one theme, blended once.
+              expect(Theme.of(second), same(Theme.of(first)));
+            }
+          }
+        }
+      });
+    }
+
+    testWidgets('a blend follows the language\'s text geometry', (
+      tester,
+    ) async {
+      final offset = AnimationController.unbounded(vsync: tester);
+      addTearDown(offset.dispose);
+      late BuildContext outer;
+      late BuildContext inner;
+      final home = Builder(
+        builder: (context) {
+          outer = context;
+          Theme.of(context);
+          return CarriedPlanTheme(
+            planColor: null,
+            previous: null,
+            next: PlanColor(kPlanColors[0]),
+            offset: offset,
+            child: Builder(
+              builder: (context) {
+                inner = context;
+                Theme.of(context);
+                return const SizedBox();
+              },
+            ),
+          );
+        },
+      );
+      for (final (script, baseline) in [
+        (ScriptCategory.englishLike, TextBaseline.alphabetic),
+        (ScriptCategory.dense, TextBaseline.ideographic),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(const Color(0xFF41B9B9), Brightness.dark),
+            localizationsDelegates: [_ScriptDelegate(script)],
+            home: home,
+          ),
+        );
+        for (final carried in [0.0, 0.25, 0.75, 1.0]) {
+          offset.value = carried;
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          expect(Theme.of(inner).textTheme.bodyMedium!.textBaseline, baseline);
+          _expectSameText(Theme.of(inner), Theme.of(outer));
+        }
+      }
     });
   });
 

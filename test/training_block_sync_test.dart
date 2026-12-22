@@ -1214,15 +1214,16 @@ void main() {
   }
 
   group('schema negotiation', () {
-    test('an unmigrated server: header 4 is refused, 3 is used for everything '
-        'after, and the clock column is never sent', () async {
+    test('an unmigrated server: headers 5 and 4 are refused, 3 is used for '
+        'everything after, and the clock column is never sent', () async {
       await SyncService.instance.syncNow();
       expect(SyncService.instance.status, SyncStatus.synced);
       expect(activations().map((r) => r.headers['x-opengym-training-schema']), [
+        '5',
         '4',
         '3',
       ]);
-      final afterNegotiation = restRequests().toList().sublist(2);
+      final afterNegotiation = restRequests().toList().sublist(3);
       expect(
         afterNegotiation.every(
           (r) => r.headers['x-opengym-training-schema'] == '3',
@@ -1262,19 +1263,19 @@ void main() {
     });
 
     test(
-      'a migrated server accepts 4 first and every request carries it',
+      'a server at 4 refuses 5, and every request after carries 4',
       () async {
         api.serverSchema = 4;
         await SyncService.instance.syncNow();
         expect(SyncService.instance.status, SyncStatus.synced);
         expect(
           activations().map((r) => r.headers['x-opengym-training-schema']),
-          ['4'],
+          ['5', '4'],
         );
         expect(
-          restRequests().every(
-            (r) => r.headers['x-opengym-training-schema'] == '4',
-          ),
+          restRequests()
+              .skip(1)
+              .every((r) => r.headers['x-opengym-training-schema'] == '4'),
           isTrue,
         );
         expect(api.accountSchema, 4);
@@ -1339,11 +1340,12 @@ void main() {
 
     test('an account that needs a newer app than this one still reports '
         'upgrade required, and uploads nothing', () async {
-      api.serverSchema = 4;
-      api.accountSchema = 5;
+      api.serverSchema = 6;
+      api.accountSchema = 6;
       await SyncService.instance.syncNow();
       expect(SyncService.instance.status, SyncStatus.upgradeRequired);
       expect(activations().map((r) => r.headers['x-opengym-training-schema']), [
+        '5',
         '4',
         '3',
       ]);
@@ -1354,7 +1356,79 @@ void main() {
       expect(SyncService.instance.blockLifecycleAvailable(owner), isFalse);
     });
 
-    test('a transport failure on header 4 does not fall back to 3', () async {
+    test('a server at 5 raises the account, which then refuses the apps that '
+        'would erase nested exercise settings', () async {
+      api.serverSchema = 5;
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.status, SyncStatus.synced);
+      expect(
+        restRequests().map((r) => r.headers['x-opengym-training-schema']),
+        everyElement('5'),
+      );
+      expect(api.accountSchema, 5);
+      expect(SyncService.instance.blockLifecycleAvailable(owner), isTrue);
+      final older = await api.handle(
+        http.Request(
+            'POST',
+            Uri.parse('https://x.supabase.co/rest/v1/workout_plans'),
+          )
+          ..headers['x-opengym-training-schema'] = '4'
+          ..body = jsonEncode(api.tables['workout_plans']!.single),
+      );
+      expect(older.statusCode, 426);
+    });
+
+    test('reaching 5 reads every row again once, so settings an older app on '
+        'this phone dropped come back before they can be erased', () async {
+      api.serverSchema = 4;
+      await SyncService.instance.syncNow();
+      // Another phone's settings, as an older app here left them: on the
+      // server under the stamps this copy already has, behind the cursor.
+      final row = api.tables['workout_plans']!.single;
+      row['server_seq'] = '2025-01-01T00:00:00.000Z';
+      final bare = HiveService.getPlanById(planId)!;
+      row['data'] = {
+        ...row['data'] as Map<String, dynamic>,
+        'exercises': [
+          {
+            'name': 'Bench Press',
+            'exerciseId': 'builtin:bench-press',
+            'sets': 1,
+            'setTargets': null,
+            'note': null,
+            'supersetGroup': 'A',
+          },
+        ],
+      };
+      String? group() =>
+          HiveService.getPlanById(planId)!.exercises.firstOrNull?.supersetGroup;
+      await SyncService.instance.syncNow();
+      expect(group(), isNull, reason: 'an incremental pull passes it over');
+
+      api.serverSchema = 5;
+      // A first try that fails halfway must not use the chance up.
+      api.intercept =
+          (r) async =>
+              r.method == 'GET' && r.url.path.endsWith('/workout_plans')
+                  ? http.Response('{"message":"offline","code":"OFFLINE"}', 503)
+                  : null;
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.status, SyncStatus.retryableError);
+      api.intercept = null;
+      await SyncService.instance.syncNow();
+      expect(SyncService.instance.status, SyncStatus.synced);
+      expect(group(), 'A');
+      expect(HiveService.getPlanById(planId)!.updatedAt, bare.updatedAt);
+
+      Future<String?> lastFull() async => (await SharedPreferences.getInstance())
+          .getString('training_full_pull_$owner');
+      final once = await lastFull();
+      expect(once, isNotNull);
+      await SyncService.instance.syncNow();
+      expect(await lastFull(), once, reason: 'later syncs are incremental');
+    });
+
+    test('a transport failure on header 5 does not fall back', () async {
       api.intercept =
           (r) async =>
               r.url.path.endsWith('/rpc/activate_training_schema')

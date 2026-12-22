@@ -1,3 +1,4 @@
+import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/training_block.dart';
 import '../models/training_week.dart';
@@ -76,4 +77,21 @@ List<gym.Set> exerciseSetsFromOrderedHistory(
     }
   }
   return const [];
+}
+
+/// The exercise [exerciseSetsFromOrderedHistory] takes its sets from.
+Exercise? exerciseFromOrderedHistory(
+  Iterable<WorkoutSession> sessions,
+  String exerciseName,
+) {
+  for (final session in sessions) {
+    for (final exercise in session.exercises) {
+      if (ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
+              ExerciseCatalog.identity(exerciseName) &&
+          exercise.sets.any((set) => set.reps > 0)) {
+        return exercise;
+      }
+    }
+  }
+  return null;
 }

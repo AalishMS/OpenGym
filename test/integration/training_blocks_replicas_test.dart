@@ -289,7 +289,7 @@ void main() {
             headers: {
               'Authorization': 'Bearer $_token',
               // Never below the account's level on either server version.
-              'x-opengym-training-schema': '4',
+              'x-opengym-training-schema': '5',
               'Content-Type': 'application/json',
             },
             body: jsonEncode({'deleted_at': stamp, 'updated_at': stamp}),

@@ -12,6 +12,7 @@ void main() {
     double width = 360,
     ScrollController? controller,
     int? previousIndex,
+    Animation<double>? markOffset,
     bool reduceMotion = false,
   }) {
     return MaterialApp(
@@ -33,6 +34,7 @@ void main() {
               color: accent,
               controller: controller,
               previousIndex: previousIndex,
+              markOffset: markOffset,
               tabs: [
                 for (var i = 0; i < count; i++)
                   UnderlineTabData(label: 'WEEK ${i + 1}', onTap: () {}),
@@ -235,4 +237,56 @@ void main() {
     expect(slidingMark, findsNothing);
     expect(ownMarks(tester), hasLength(1));
   });
+
+  testWidgets('a pager carries the mark between two tabs with the finger, '
+      'and it lands under the selection', (tester) async {
+    final offset = ValueNotifier<double>(0);
+    addTearDown(offset.dispose);
+    final carried = _ValueAnimation(offset);
+    await tester.pumpWidget(host(4, 1, markOffset: carried));
+    await tester.pumpAndSettle();
+    expect(slidingMark, findsNothing);
+    expect(ownMarks(tester), hasLength(1));
+    final from = tester.getRect(find.text('WEEK 2'));
+    final to = tester.getRect(find.text('WEEK 3'));
+
+    offset.value = 0.25;
+    await tester.pump();
+    expect(ownMarks(tester), isEmpty);
+    final quarter = tester.getRect(slidingMark);
+    expect(quarter.left, inExclusiveRange(from.left - 1, to.left - 1));
+    offset.value = 0.75;
+    await tester.pump();
+    expect(tester.getRect(slidingMark).left, greaterThan(quarter.left));
+
+    // Carried back to rest, the selected tab draws its own mark again.
+    offset.value = 0;
+    await tester.pump();
+    expect(slidingMark, findsNothing);
+    expect(ownMarks(tester), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// A plain value as an animation, for a test to drive by hand.
+class _ValueAnimation extends Animation<double>
+    with
+        AnimationLazyListenerMixin,
+        AnimationLocalListenersMixin,
+        AnimationLocalStatusListenersMixin {
+  _ValueAnimation(this._value);
+
+  final ValueNotifier<double> _value;
+
+  @override
+  double get value => _value.value;
+
+  @override
+  AnimationStatus get status => AnimationStatus.forward;
+
+  @override
+  void didStartListening() => _value.addListener(notifyListeners);
+
+  @override
+  void didStopListening() => _value.removeListener(notifyListeners);
 }

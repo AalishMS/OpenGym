@@ -179,6 +179,40 @@ void main() {
     },
   );
 
+  testWidgets('a copy keeps the plan\'s block programs', (tester) async {
+    final programmed = plan.copyWith(
+      blockPrograms: {
+        'block-a': {
+          'weeks': [
+            {'loadPercent': 5},
+          ],
+        },
+      },
+    );
+    final plans = _Plans([programmed]);
+    await tester.runAsync(() => harness.prepareTraining([programmed]));
+    await tester.pumpWidget(host(const HomeScreen(), plans: plans));
+    await tester.tap(find.text('Manage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Plan actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use this week'));
+    await tester.pump();
+    expect(plans.writes.single.blockPrograms, programmed.blockPrograms);
+    expect(
+      identical(
+        plans.writes.single.blockPrograms!['block-a'],
+        programmed.blockPrograms!['block-a'],
+      ),
+      isFalse,
+      reason: 'a deep copy, so editing one plan\'s program leaves the other',
+    );
+    plans.pending.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'settings load guards repeat submission and retains failed confirmation',
     (tester) async {

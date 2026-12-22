@@ -20,19 +20,25 @@ class SetTemplateAdapter extends TypeAdapter<SetTemplate> {
       reps: (fields[0] as num).toInt(),
       weight: (fields[1] as num).toDouble(),
       rpe: (fields[2] as num?)?.toInt(),
+      repsMin: (fields[3] as num?)?.toInt(),
+      repsMax: (fields[4] as num?)?.toInt(),
     );
   }
 
   @override
   void write(BinaryWriter writer, SetTemplate obj) {
     writer
-      ..writeByte(3)
+      ..writeByte(5)
       ..writeByte(0)
       ..write(obj.reps)
       ..writeByte(1)
       ..write(obj.weight)
       ..writeByte(2)
-      ..write(obj.rpe);
+      ..write(obj.rpe)
+      ..writeByte(3)
+      ..write(obj.repsMin)
+      ..writeByte(4)
+      ..write(obj.repsMax);
   }
 
   @override

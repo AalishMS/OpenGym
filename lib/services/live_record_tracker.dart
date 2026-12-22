@@ -2,6 +2,7 @@ import '../models/statistics.dart';
 import '../models/workout_session.dart';
 import 'hive_service.dart';
 import 'statistics_analytics_service.dart';
+import 'workout_today.dart';
 
 /// Judges a workout's sets as they are entered, by the app's one record
 /// definition, and says when a set has just become a record.
@@ -59,7 +60,10 @@ class LiveRecordTracker {
   /// for timed holds.
   Map<int, Set<int>> marksFor(WorkoutSession session) {
     final marks = <int, Set<int>>{};
-    for (final event in _judgeFor(session).recordsFor(session)) {
+    // Only performed rows can be records: a prefilled or suggested value
+    // waiting to be confirmed is not work done yet.
+    final performed = WorkoutToday.performedView(session);
+    for (final event in _judgeFor(session).recordsFor(performed)) {
       for (final achievement in event.achievements) {
         if (achievement.type != RecordType.heaviestWeight) continue;
         final exercise = achievement.exerciseIndex;

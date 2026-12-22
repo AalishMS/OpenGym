@@ -222,6 +222,139 @@ void main() {
     );
   });
 
+  testWidgets(
+    'exercise options persist progression, assistance and a pairing',
+    (tester) async {
+      await pumpEditorWithProvider(
+        tester,
+        plan: WorkoutPlan(
+          id: 'pair',
+          name: 'Pull',
+          exercises: [
+            for (final name in ['Pull-ups', 'Bicep Curl'])
+              ExerciseTemplate(
+                name: name,
+                sets: 1,
+                setTargets: [SetTemplate(weight: 10, reps: 8)],
+              ),
+          ],
+        ),
+      );
+      Future<void> press(Finder choice) async {
+        await tester.ensureVisible(choice);
+        await tester.pumpAndSettle();
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+      }
+
+      await press(find.bySemanticsLabel('Exercise options').first);
+      await press(find.byKey(const ValueKey('progression-model')));
+      await press(find.text('Double progression').last);
+      // A figure tapped docks its tuner in place of the sheet's actions.
+      await press(find.byKey(const ValueKey('exercise-option-repsMax')));
+      expect(find.text('Done'), findsNothing);
+      await press(find.bySemanticsLabel('More maximum reps'));
+      await press(find.byTooltip('Done'));
+      await press(find.text('Assisted'));
+      await press(find.text('Superset with next'));
+      await press(find.text('Done'));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Save'));
+        await Hive.box<WorkoutPlan>(HiveService.plansBox).flush();
+      });
+      await tester.pumpAndSettle();
+      final exercises = HiveService.getPlanById('pair')!.exercises;
+      expect(exercises.first.progression?['model'], 'double');
+      expect(exercises.first.progression?['repsMax'], 13);
+      expect(exercises.first.setTargets!.first.weight, -10);
+      expect(exercises.first.loadMode, 'assisted');
+      expect(exercises.first.supersetGroup, isNotNull);
+      expect(exercises.last.supersetGroup, exercises.first.supersetGroup);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  Future<void> press(WidgetTester tester, Finder choice) async {
+    await tester.ensureVisible(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a fixed rep count prefills the plan\'s own total', (
+    tester,
+  ) async {
+    await pumpEditorWithProvider(
+      tester,
+      plan: WorkoutPlan(
+        id: 'fixed',
+        name: 'Legs',
+        exercises: [
+          ExerciseTemplate(
+            name: 'Squat',
+            sets: 3,
+            setTargets: [
+              for (var i = 0; i < 3; i++) SetTemplate(weight: 100, reps: 5),
+            ],
+          ),
+        ],
+      ),
+    );
+    await press(tester, find.bySemanticsLabel('Exercise options').first);
+    await press(tester, find.byKey(const ValueKey('progression-model')));
+    await press(tester, find.text('Total reps').last);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('exercise-option-total')),
+        matching: find.text('15'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('guidance follows the set count', (tester) async {
+    await pumpEditorWithProvider(
+      tester,
+      plan: WorkoutPlan(
+        id: 'ranged',
+        name: 'Legs',
+        exercises: [
+          ExerciseTemplate(
+            name: 'Squat',
+            sets: 3,
+            prescription: '3 x 8-12',
+            effort: 'RIR 2',
+            progression: const {
+              'model': 'total',
+              'increment': 2.5,
+              'targetTotal': 36,
+              'backoffPercent': 10,
+            },
+            setTargets: [
+              for (var i = 0; i < 3; i++)
+                SetTemplate(weight: 60, reps: 8, repsMin: 8, repsMax: 12),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(find.textContaining('3 x 8-12 · RIR 2'), findsOneWidget);
+    await press(tester, find.bySemanticsLabel('Add set').first);
+    expect(find.textContaining('3 x 8-12'), findsNothing);
+    expect(find.textContaining('4 x 8–12 · RIR 2'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Hive.box<WorkoutPlan>(HiveService.plansBox).flush();
+    });
+    await tester.pumpAndSettle();
+    final saved = HiveService.getPlanById('ranged')!.exercises.single;
+    expect(saved.sets, 4);
+    expect(saved.prescription, isNot('3 x 8-12'));
+    expect(saved.guidanceLine, startsWith('4 x 8–12'));
+    expect(saved.targetAt(3)?.repsMax, 12);
+    expect(saved.progression?['targetTotal'], isNull);
+  });
+
   testWidgets('footer actions have effective 48 pixel hit regions', (
     tester,
   ) async {

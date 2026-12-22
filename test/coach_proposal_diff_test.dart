@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/coach_proposal.dart';
 import 'package:gymapp/models/exercise_template.dart';
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/services/coach/proposal_diff.dart';
 
@@ -220,5 +221,62 @@ void main() {
     expect(result.count(DiffKind.removed), 1);
     expect(result.count(DiffKind.changed), 0);
     expect(result.hasChanges, isTrue);
+  });
+
+  group('a Coach edit keeps the exercise\'s guidance', () {
+    final source = ExerciseTemplate(
+      name: 'Squat',
+      exerciseId: 'builtin:squat',
+      sets: 3,
+      prescription: '3 x 8-12',
+      effort: 'RIR 2',
+      rest: '2-3 min',
+      setTargets: [
+        for (var i = 0; i < 3; i++)
+          SetTemplate(reps: 8, weight: 60, repsMin: 8, repsMax: 12),
+      ],
+    );
+
+    test('a new load keeps prescription, effort, rest and ranges', () {
+      final edited = coachExercise('Squat', [
+        (8, 65),
+        (8, 65),
+        (8, 65),
+      ]).toTemplate(effortSource: source);
+      expect(edited.prescription, '3 x 8-12');
+      expect(edited.effort, 'RIR 2');
+      expect(edited.rest, '2-3 min');
+      expect(edited.setTargets!.map((t) => (t.repsMin, t.repsMax)), [
+        (8, 12),
+        (8, 12),
+        (8, 12),
+      ]);
+      expect(edited.guidanceLine, '3 x 8-12 · RIR 2 · Rest 2-3 min');
+    });
+
+    test('a changed set count drops only the written prescription', () {
+      final edited = coachExercise('Squat', [
+        (8, 60),
+        (8, 60),
+        (8, 60),
+        (8, 60),
+      ]).toTemplate(effortSource: source);
+      expect(edited.prescription, isNull);
+      expect(edited.effort, 'RIR 2');
+      expect(edited.rest, '2-3 min');
+      expect(edited.guidanceLine, isNot(contains('3 x')));
+    });
+
+    test('reps outside the range drop that range and the prescription', () {
+      final edited = coachExercise('Squat', [
+        (5, 80),
+        (8, 60),
+        (8, 60),
+      ]).toTemplate(effortSource: source);
+      expect(edited.prescription, isNull);
+      expect(edited.setTargets!.first.repsMin, isNull);
+      expect(edited.setTargets![1].repsMin, 8);
+      expect(edited.effort, 'RIR 2');
+    });
   });
 }

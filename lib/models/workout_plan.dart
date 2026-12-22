@@ -42,6 +42,12 @@ class WorkoutPlan extends HiveObject {
   @HiveField(10)
   final int? position;
 
+  /// Week-by-week programming for this plan, keyed by training block ID
+  /// (see `BlockProgram`). Kept with the plan, so it syncs and backs up in
+  /// the plan's data and needs no new server column. Null without any.
+  @HiveField(11)
+  final Map<String, dynamic>? blockPrograms;
+
   WorkoutPlan({
     required this.name,
     required this.exercises,
@@ -53,6 +59,7 @@ class WorkoutPlan extends HiveObject {
     this.dirty,
     this.splitId,
     this.position,
+    this.blockPrograms,
   });
 
   WorkoutPlan copyWith({
@@ -66,6 +73,7 @@ class WorkoutPlan extends HiveObject {
     bool? dirty,
     String? splitId,
     int? position,
+    Object? blockPrograms = _keep,
   }) => WorkoutPlan(
     name: name ?? this.name,
     exercises: exercises ?? this.exercises,
@@ -77,6 +85,10 @@ class WorkoutPlan extends HiveObject {
     dirty: dirty ?? this.dirty,
     splitId: splitId ?? this.splitId,
     position: position ?? this.position,
+    blockPrograms:
+        identical(blockPrograms, _keep)
+            ? this.blockPrograms
+            : blockPrograms as Map<String, dynamic>?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -88,6 +100,9 @@ class WorkoutPlan extends HiveObject {
     'deletedAt': deletedAt?.toIso8601String(),
     'splitId': splitId,
     'position': position,
+    // Always written, null included: the server keeps a field an upload
+    // leaves out (an older app does not know it), so null is how it clears.
+    'blockPrograms': blockPrograms,
   };
 
   factory WorkoutPlan.fromJson(Map<String, dynamic> json) => WorkoutPlan(
@@ -108,5 +123,23 @@ class WorkoutPlan extends HiveObject {
             : null,
     splitId: json['splitId'] as String?,
     position: json['position'] as int?,
+    blockPrograms:
+        json['blockPrograms'] == null
+            ? null
+            : _deepStringMap(json['blockPrograms'] as Map),
   );
 }
+
+const Object _keep = Object();
+
+/// Hive hands nested maps back as `Map<dynamic, dynamic>`.
+Map<String, dynamic> _deepStringMap(Map map) => {
+  for (final entry in map.entries)
+    '${entry.key}': switch (entry.value) {
+      final Map inner => _deepStringMap(inner),
+      final List list => [
+        for (final item in list) item is Map ? _deepStringMap(item) : item,
+      ],
+      final value => value,
+    },
+};

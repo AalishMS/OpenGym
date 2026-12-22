@@ -7,8 +7,9 @@ import 'package:flutter/services.dart';
 class Haptics {
   Haptics._();
 
-  /// A choice moved: another main tab selected, a plan dropped into a new
-  /// place in the order, the workout opened from Home, a set added. The
+  /// A choice moved: another main tab selected, the workout changing plan,
+  /// a plan dropped into a new place in the order, the workout opened from
+  /// Home, a set added. The
   /// lightest tick, for a change the eye also sees.
   static void selection() => HapticFeedback.selectionClick();
 

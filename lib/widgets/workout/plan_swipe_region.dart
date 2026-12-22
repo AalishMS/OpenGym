@@ -2,36 +2,37 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 /// Recognizes deliberate plan swipes while leaving vertical scrolling and
-/// nested horizontal controls to their own gesture recognizers.
+/// nested horizontal controls to their own gesture recognizers, and reports
+/// the drag for the workout pager to follow and settle.
 class PlanSwipeRegion extends StatefulWidget {
   final Widget child;
 
-  /// The drag committed to the next plan. Called with the finger's release
-  /// velocity in logical pixels per second, so content that followed the
-  /// finger can carry on out at the speed the hand left it.
-  final ValueChanged<double>? onNextPlan;
+  /// Whether a horizontal drag here moves among the plans.
+  final bool enabled;
 
-  /// The drag committed to the previous plan, with the release velocity.
-  final ValueChanged<double>? onPreviousPlan;
+  /// A drag was recognised as a plan swipe.
+  final VoidCallback? onDragStart;
 
   /// How far the finger has dragged since the drag was recognised, in
   /// logical pixels. The movement it took to tell a swipe from a scroll is
   /// left out, so content that follows the finger starts from where it is
-  /// instead of jumping to catch up, as a page view does. Whether the drag
-  /// switches plans is judged on the whole movement.
-  final ValueChanged<double>? onDragProgress;
+  /// instead of jumping to catch up, as a page view does.
+  final ValueChanged<double>? onDragUpdate;
 
-  /// The drag ended without changing plans. Called with the finger's release
-  /// velocity in logical pixels per second (0 when the gesture was taken
-  /// away), so content that followed the finger can settle carrying it.
-  final ValueChanged<double>? onDragCancel;
+  /// The finger let go after dragging [distance] since the drag was
+  /// recognised, at [velocity] logical pixels per second.
+  final void Function(double distance, double velocity)? onDragEnd;
+
+  /// The drag was taken away before it ended.
+  final VoidCallback? onDragCancel;
 
   const PlanSwipeRegion({
     super.key,
     required this.child,
-    this.onNextPlan,
-    this.onPreviousPlan,
-    this.onDragProgress,
+    this.enabled = true,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
     this.onDragCancel,
   });
 
@@ -46,29 +47,18 @@ class _PlanSwipeRegionState extends State<PlanSwipeRegion> {
   /// [_dragDistance] when the drag was recognised.
   double? _recognisedAt;
 
-  void _onDragEnd(DragEndDetails details) {
-    final velocity = details.primaryVelocity ?? 0;
-    final isSwipe =
-        _dragDistance.abs() > 40 ||
-        (_dragDistance.abs() > kTouchSlop && velocity.abs() > 300);
-    if (isSwipe) {
-      if (_dragDistance < 0) {
-        if (widget.onNextPlan != null) {
-          widget.onNextPlan!(velocity);
-        } else {
-          widget.onDragCancel?.call(velocity);
-        }
-      } else {
-        if (widget.onPreviousPlan != null) {
-          widget.onPreviousPlan!(velocity);
-        } else {
-          widget.onDragCancel?.call(velocity);
-        }
-      }
-    } else {
-      widget.onDragCancel?.call(velocity);
+  double get _followed => _dragDistance - (_recognisedAt ?? _dragDistance);
+
+  @override
+  void didUpdateWidget(PlanSwipeRegion oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Disabled mid-drag, the recognizer goes without ending the drag: end it
+    // here, so what followed the finger goes back.
+    if (oldWidget.enabled && !widget.enabled && _recognisedAt != null) {
+      _dragDistance = 0;
+      _recognisedAt = null;
+      widget.onDragCancel?.call();
     }
-    _dragDistance = 0;
   }
 
   @override
@@ -76,7 +66,7 @@ class _PlanSwipeRegionState extends State<PlanSwipeRegion> {
     return RawGestureDetector(
       behavior: HitTestBehavior.opaque,
       gestures: {
-        if (widget.onNextPlan != null || widget.onPreviousPlan != null)
+        if (widget.enabled)
           _PlanDragGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<_PlanDragGestureRecognizer>(
                 () => _PlanDragGestureRecognizer(),
@@ -92,13 +82,26 @@ class _PlanSwipeRegionState extends State<PlanSwipeRegion> {
                       _dragDistance += details.delta.dx;
                       // The first update carries the movement since touch
                       // down (DragStartBehavior.down), the slop included.
-                      final recognisedAt = _recognisedAt ??= _dragDistance;
-                      widget.onDragProgress?.call(_dragDistance - recognisedAt);
+                      if (_recognisedAt == null) {
+                        _recognisedAt = _dragDistance;
+                        widget.onDragStart?.call();
+                      }
+                      widget.onDragUpdate?.call(_followed);
                     }
-                    ..onEnd = _onDragEnd
-                    ..onCancel = () {
+                    ..onEnd = (details) {
+                      if (_recognisedAt != null) {
+                        widget.onDragEnd?.call(
+                          _followed,
+                          details.primaryVelocity ?? 0,
+                        );
+                      }
                       _dragDistance = 0;
-                      widget.onDragCancel?.call(0);
+                      _recognisedAt = null;
+                    }
+                    ..onCancel = () {
+                      if (_recognisedAt != null) widget.onDragCancel?.call();
+                      _dragDistance = 0;
+                      _recognisedAt = null;
                     };
                 },
               ),

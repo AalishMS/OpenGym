@@ -259,8 +259,8 @@ class SyncService {
     return user != null && (_pullRejected[user]?.isNotEmpty ?? false);
   }
 
-  /// The training schema each account last negotiated with the server: 4 once
-  /// the migration is live, 3 against an older server. Absent until known.
+  /// The training schema each account last negotiated with the server: the
+  /// highest of [_schemaLevels] it accepts. Absent until known.
   final Map<String, int> _schemaByUser = {};
   static const String _schemaHeader = 'x-opengym-training-schema';
   static String _schemaKey(String user) => 'training_schema_$user';
@@ -381,22 +381,27 @@ class SyncService {
     }
   }
 
-  /// Asks for schema 4, then 3. Against a server without the block lifecycle
-  /// migration activation refuses header 4 with PT426 and header 3 works. If 3
-  /// is refused too the account needs a newer app than this one, so the first
-  /// PT426 is rethrown and the update-required state is kept.
+  /// The levels this app can sync at, newest first. 5 keeps out apps that
+  /// would erase the settings nested inside exercises
+  /// (20261222130000_nested_exercise_settings_gate.sql), 4 has the block
+  /// lifecycle (20261116120000_block_lifecycle.sql).
+  static const List<int> _schemaLevels = [5, 4, 3];
+
+  /// Asks for each of [_schemaLevels] in turn: a server without a level's
+  /// migration refuses it with PT426 and accepts the one below. If all are
+  /// refused the account needs a newer app than this one, so the first PT426
+  /// is thrown and the update-required state is kept.
   Future<int> _negotiateSchema(_SyncAccount account) async {
-    try {
-      return await _activateSchema(account, 4);
-    } on PostgrestException catch (first) {
-      if (first.code != 'PT426') rethrow;
+    PostgrestException? refused;
+    for (final level in _schemaLevels) {
       try {
-        return await _activateSchema(account, 3);
-      } on PostgrestException catch (second) {
-        if (second.code == 'PT426') throw first;
-        rethrow;
+        return await _activateSchema(account, level);
+      } on PostgrestException catch (error) {
+        if (error.code != 'PT426') rethrow;
+        refused ??= error;
       }
     }
+    throw refused!;
   }
 
   /// Sends [level] as the training schema on every request [client] makes
@@ -710,6 +715,14 @@ class SyncService {
       final previous = _schemaByUser[user] ?? 0;
       _schemaByUser[user] = schema;
       final prefs = await _checked(SharedPreferences.getInstance(), account);
+      // Below 5, an older app on this phone may have stored rows without the
+      // settings nested in their exercises: it keeps only what it knows, and
+      // the row's stamp still matches the server's. Editing such a copy would
+      // erase them for good, so every row is read again. Forgotten before the
+      // level is saved, so an interrupted sync still does it.
+      if (schema >= 5 && (prefs.getInt(_schemaKey(user)) ?? 0) < 5) {
+        await _checked(prefs.remove('training_full_pull_$user'), account);
+      }
       // The last level negotiated, not the highest: a server which can no
       // longer offer 4 must not leave this device offering shortening after a
       // restart.

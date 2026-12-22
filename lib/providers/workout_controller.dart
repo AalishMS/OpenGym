@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../data/workout_presets.dart';
 import '../models/exercise.dart';
+import '../models/exercise_template.dart';
 import '../models/set.dart' as gym;
 import '../models/training_block.dart';
 import '../models/training_week.dart';
@@ -11,18 +14,24 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../navigation/workout_destination.dart';
 import '../repositories/training_block_repository.dart';
+import '../services/block_program.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/live_record_tracker.dart';
+import '../services/load_mode.dart';
+import '../services/load_progression.dart';
 import '../services/running_timer_conflicts.dart';
 import '../services/sync_service.dart';
+import '../services/training_week_session_resolver.dart';
 import '../services/workout_completion_service.dart';
 import '../services/workout_progression_service.dart';
 import '../services/workout_session_edits.dart';
 import '../services/workout_session_initializer.dart';
 import '../services/workout_timer_notification_service.dart';
+import '../services/workout_today.dart';
 import '../utils/haptics.dart';
 import '../utils/set_history.dart';
+import '../widgets/workout/exercise_day.dart';
 import 'training_block_provider.dart';
 import 'workout_plan_provider.dart';
 import 'workout_session_provider.dart';
@@ -46,6 +55,7 @@ class WorkoutController extends ChangeNotifier {
   WorkoutDestination? destination;
 
   final WorkoutSessionProvider Function() _sessions;
+  final String Function()? weightUnit;
 
   /// Shows a short message to the user.
   final void Function(String message) showMessage;
@@ -64,6 +74,7 @@ class WorkoutController extends ChangeNotifier {
   WorkoutController({
     required this.plan,
     this.destination,
+    this.weightUnit,
     TrainingBlockProvider? provided,
     required this._sessions,
     required this.showMessage,
@@ -155,6 +166,8 @@ class WorkoutController extends ChangeNotifier {
       '${_blocks.firstWhere((b) => b.id == selectedWeek.blockId).name} · Week ${selectedWeek.number}';
   bool canUseTimer(WorkoutSession session) =>
       activeSlot ||
+      (!session.isCompleted && session.trainingWeekId == currentWeek &&
+          _loggedIn(currentWeek) != null) ||
       (destination?.sessionId == session.id &&
           session.id != null &&
           session.hasStarted);
@@ -208,6 +221,24 @@ class WorkoutController extends ChangeNotifier {
     training.reload();
   }
 
+  /// Drops the previews of weeks not yet saved, so they are built again
+  /// from the plan and its programs as they are now: a page kept beside the
+  /// one where a program was saved for every plan shows its loads. Only
+  /// while nothing is being edited or saved here.
+  void refreshPreviews() {
+    if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
+      return;
+    }
+    final before = _weekSessions.length;
+    _weekSessions.removeWhere(
+      (_, s) =>
+          !s.isCompleted &&
+          s.id != null &&
+          HiveService.getSessionById(s.id!) == null,
+    );
+    if (_weekSessions.length != before) _notify();
+  }
+
   void _onTrainingChanged() {
     if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
       return;
@@ -257,6 +288,7 @@ class WorkoutController extends ChangeNotifier {
 
   void _loadSessionForCurrentWeek() {
     if (_weeks.isEmpty) return;
+    restAfterRound = null;
     _viewedWeekByBlock[selectedWeek.blockId] = currentWeek;
     final saved = savedSessionForWeek(currentWeek);
     if (saved != null) {
@@ -269,13 +301,131 @@ class WorkoutController extends ChangeNotifier {
     _previousRows =
         plan.id == null
             ? []
-            : training.previous(
-              plan.id!,
-              currentWeek,
-              excludingSessionId: saved?.id,
-            );
+            : [
+              // A repeated week's earlier log in the same slot comes first.
+              ..._repeatedLogs(saved),
+              // Week 1 compares with the week its rows are built from, not
+              // the deload or peak the last block ended on. Movements that
+              // workout lacks fall through to the earlier logs.
+              if (selectedWeek.number == 1) ?_inheritedLog(),
+              ...training.previous(
+                plan.id!,
+                currentWeek,
+                excludingSessionId: saved?.id,
+              ),
+            ];
     _previousSets.clear();
+    _comparison = null;
     _records.reset();
+  }
+
+  /// The selected week's other logs, newest first, when [shown] repeats the
+  /// week: a workout not logged yet, or logged after them.
+  List<WorkoutSession> _repeatedLogs(WorkoutSession? shown) {
+    final planId = plan.id;
+    if (planId == null) return const [];
+    return [
+      for (final s in training.sessionsForSlot(planId, currentWeek))
+        if (s.isCompleted &&
+            s.deletedAt == null &&
+            s.id != shown?.id &&
+            (shown == null ||
+                !shown.isCompleted ||
+                s.date.isBefore(shown.date)))
+          s,
+    ]..sort(TrainingWeekSessionResolver.recency);
+  }
+
+  /// The logged workout the selected week's rows are built from: a repeated
+  /// week's own earlier log, else [_inheritedLog]. Null when there is none.
+  WorkoutSession? _rowsSource({WorkoutSession? shown}) =>
+      _repeatedLogs(shown).firstOrNull ?? _inheritedLog();
+
+  /// The log the selected week takes over from another week: Week 1 of a
+  /// repeated block, the repeated block's Week 1; otherwise
+  /// [TrainingBlockProvider.source]: the last block's Week 1 for a Week 1,
+  /// the week before for the rest.
+  WorkoutSession? _inheritedLog() {
+    final planId = plan.id;
+    if (planId == null) return null;
+    final repeatOf = BlockProgram.of(livePlan, selectedWeek.blockId).repeatOf;
+    final original = selectedWeek.number == 1 && repeatOf != null
+        ? training.weeksByBlock[repeatOf]?.firstOrNull
+        : null;
+    return original == null
+        ? training.source(planId, currentWeek)
+        : training.sessionsForSlot(planId, original.id)
+            .where((s) => s.isCompleted)
+            .fold<WorkoutSession?>(null, (last, s) =>
+                last == null || s.date.isAfter(last.date) ? s : last);
+  }
+
+  /// The workout this week's progression suggestions compare against, once
+  /// worked out for the week on screen.
+  ({WorkoutSession? session})? _comparison;
+
+  /// The workout today's rows were built from, when the comparison means
+  /// something: not when it was a deload or the program scaled its loads to
+  /// reach today's, which would suggest less than the program asks for.
+  WorkoutSession? _comparisonFor(WorkoutSession shown) {
+    if (_comparison case (:final session)) return session;
+    final source = _rowsSource(shown: shown);
+    final from = _weekOf(source?.trainingWeekId);
+    final deload =
+        from != null &&
+        (BlockProgram.of(livePlan, from.blockId).week(from.number)?.isDeload ??
+            false);
+    final scaled =
+        from != null &&
+        (BlockProgramApplier.ratio(
+                      plan: livePlan,
+                      week: selectedWeek,
+                      source: from,
+                    ) -
+                    1)
+                .abs() >
+            0.0001;
+    final found = from == null || deload || scaled ? null : source;
+    _comparison = (session: found);
+    return found;
+  }
+
+  TrainingWeek? _weekOf(String? weekId) =>
+      weekId == null
+          ? null
+          : _weekById[weekId] ?? HiveService.getTrainingWeekById(weekId);
+
+  /// [planId]'s latest log in [weekId], if any.
+  WorkoutSession? _latestLog(String planId, String weekId) =>
+      (training
+              .sessionsForSlot(planId, weekId)
+              .where((s) => s.isCompleted && s.deletedAt == null)
+              .toList()
+            ..sort(TrainingWeekSessionResolver.recency))
+          .firstOrNull;
+
+  /// What the exercise at [index] of [session] did in [source]: the same
+  /// listing, matched by identity and occurrence as [templateFor] matches
+  /// the plan's, after undoing that workout's today-only changes.
+  static List<gym.Set> _setsIn(
+    WorkoutSession source,
+    WorkoutSession session,
+    int index,
+  ) {
+    final e = session.exercises[index];
+    final key = ExerciseCatalog.identity(e.name, e.exerciseId);
+    final occurrence =
+        session.exercises
+            .take(index)
+            .where((x) => ExerciseCatalog.identity(x.name, x.exerciseId) == key)
+            .length;
+    final listings = [
+      for (final x in WorkoutToday.restore(source).exercises)
+        if (ExerciseCatalog.identity(x.name, x.exerciseId) == key) x,
+    ];
+    return occurrence < listings.length
+        ? listings[occurrence].sets
+        : const [];
   }
 
   /// The saved workout for [week], newest copy first.
@@ -290,7 +440,9 @@ class WorkoutController extends ChangeNotifier {
     return training.destination(plan.id!, week);
   }
 
-  /// The sets logged for a movement in this plan's earlier workouts.
+  /// The sets logged for a movement in this plan's earlier workouts: the
+  /// latest one, except that a block's Week 1 looks first at the workout its
+  /// rows are built from.
   List<gym.Set> previousFor(String name) => _previousSets.putIfAbsent(
     name.trim().toLowerCase(),
     () => exerciseSetsFromOrderedHistory(_previousRows, name),
@@ -316,6 +468,47 @@ class WorkoutController extends ChangeNotifier {
       _notify();
       _loadSessionForCurrentWeek();
     });
+  }
+
+  WorkoutSession? _loggedIn(String weekId) {
+    final planId = plan.id;
+    if (planId == null) return null;
+    final slot = training.sessionsForSlot(planId, weekId);
+    return slot.where((s) => s.isCompleted).firstOrNull;
+  }
+
+  bool canRepeatWeek(String weekId) =>
+      _loggedIn(weekId) != null &&
+      (progress?.activeWeekId != weekId ||
+          progress?.state == WorkoutProgressState.awaitingBoundary);
+
+  /// Keep the existing log and its progress evidence. A second session in
+  /// the same slot has a fresh identity, starts pending and owns its timer.
+  Future<void> repeatWeek(String weekId) async {
+    if (busy || !canRepeatWeek(weekId)) return;
+    await selectWeek(weekId);
+    if (_disposed || currentWeek != weekId || !canRepeatWeek(weekId)) return;
+    final latest = training.destination(plan.id!, weekId);
+    if (latest == null) return;
+    final selected = currentSession();
+    if (!selected.isCompleted) return;
+    if (!latest.isCompleted) {
+      _weekSessions[weekId] = latest;
+      _loadSessionForCurrentWeek();
+      _notify();
+      return;
+    }
+    final repeat = WorkoutSessionInitializer.initialize(
+      plan: livePlan,
+      week: selectedWeek,
+      previousSession: selected,
+      lastSession: selected,
+    );
+    updateSession(repeat);
+    if (await autoSave() && !_disposed) {
+      _loadSessionForCurrentWeek();
+      _notify();
+    }
   }
 
   /// Shows the week last viewed in [blockId], or its first.
@@ -347,6 +540,22 @@ class WorkoutController extends ChangeNotifier {
     await progression.replay();
     if (_disposed) return false;
     training.reload();
+    // An edit begun while the replay ran keeps its week and draft; the
+    // structure is read again once it has saved.
+    if (_hasUnsavedChanges || isSaving) return true;
+    _loadStructure(initial: true);
+    progressError = false;
+    _notify();
+    return true;
+  }
+
+  /// As [replayProgress], after another workout on the same screen has run
+  /// the replay: progress is replayed for the whole account, so this one
+  /// only reads the structure it left, without reloading the shared store
+  /// for every workout listening to it.
+  bool adoptReplay() {
+    if (_disposed) return false;
+    if (_hasUnsavedChanges || isSaving) return true;
     _loadStructure(initial: true);
     progressError = false;
     _notify();
@@ -376,18 +585,122 @@ class WorkoutController extends ChangeNotifier {
   /// starts from the previous week's logged sets. Saved drafts and logs are
   /// never changed.
   WorkoutSession _initializeSession({WorkoutSession? existingSession}) {
+    if (existingSession != null) return existingSession;
     final planId = plan.id;
-    return WorkoutSessionInitializer.initialize(
+    final source = _rowsSource();
+    final built = WorkoutSessionInitializer.initialize(
       plan: livePlan,
       week: selectedWeek,
-      existingSession: existingSession,
-      previousSession:
-          planId == null ? null : training.source(planId, currentWeek),
+      previousSession: source,
       lastSession:
           planId == null
               ? null
               : training.previous(planId, currentWeek).firstOrNull,
     );
+    // The block's program for this week: loads scaled from the week the rows
+    // were copied from, and its working sets.
+    final sourceWeekId =
+        source != null && source.isCompleted && source.deletedAt == null
+            ? source.trainingWeekId
+            : null;
+    final sourceWeek = _weekOf(sourceWeekId);
+    // Later weeks of a block scale from its first logged week, so rounding
+    // does not build up week on week.
+    final startWeek =
+        sourceWeek == null ||
+                sourceWeek.blockId != selectedWeek.blockId ||
+                sourceWeek.number <= 1
+            ? null
+            : training.weeksByBlock[selectedWeek.blockId]
+                ?.where((w) => w.number == 1)
+                .firstOrNull;
+    final start =
+        planId == null || startWeek == null
+            ? null
+            : _latestLog(planId, startWeek.id);
+    return BlockProgramApplier.apply(
+      built,
+      unit: weightUnit?.call() ?? 'kg',
+      plan: livePlan,
+      week: selectedWeek,
+      source: sourceWeek,
+      baseline: start,
+      baselineWeek: start == null ? null : startWeek,
+    );
+  }
+
+  /// This week's program for the plan, if the block has one.
+  WeekProgram? get weekProgram {
+    final week = _weekById[currentWeek];
+    if (week == null) return null;
+    return BlockProgram.of(livePlan, week.blockId).week(week.number);
+  }
+
+  /// Saves [program] for [blockId] in this plan, or in every plan of the
+  /// split when [allPlans]. Plans keep their own programs otherwise.
+  Future<void> saveBlockProgram(
+    String blockId,
+    BlockProgram program, {
+    required bool allPlans,
+    required WorkoutPlanProvider plans,
+  }) => SyncService.instance.runExclusiveLocalMutation(() async {
+    if (savedPlan == null || training.blockById[blockId] == null) {
+      throw StateError('The plan or block was deleted.');
+    }
+    final targets =
+        allPlans
+            ? HiveService.getPlans(
+              splitId: plan.splitId,
+            ).where((p) => p.deletedAt == null).toList()
+            : [?savedPlan];
+    for (final target in targets) {
+      final updated =
+          BlockProgram.store(target, blockId, program)
+            ..updatedAt = SyncClock.now()
+            ..dirty = true;
+      await plans.updatePlan(updated);
+    }
+    // Only invalidate unsaved previews. An existing draft may already
+    // contain a lifter's changes, even if its timer hasn't been started.
+    if (!_disposed && !_hasUnsavedChanges && !isSaving) {
+      _weekSessions.removeWhere((id, s) =>
+          _weekById[id]?.blockId == blockId && !s.isCompleted && s.id != null &&
+          HiveService.getSessionById(s.id!) == null);
+      _notify();
+    }
+  });
+
+  /// Repeats [source] as a new block with the same length and each
+  /// plan's program copied, starting [loadPercent] heavier. Only Week 1 is
+  /// allocated; no log or progress changes.
+  Future<TrainingBlock> repeatBlock(
+    TrainingBlock source, {
+    required String name,
+    required int weekCount,
+    required double loadPercent,
+    required WorkoutPlanProvider plans,
+  }) async {
+    final created = await createBlock(name, weekCount);
+    await SyncService.instance.runExclusiveLocalMutation(() async {
+      for (final target in HiveService.getPlans(splitId: plan.splitId)) {
+        if (target.deletedAt != null) continue;
+        final from = BlockProgram.of(target, source.id);
+        final copy = BlockProgram(
+          weeks: from.weeks,
+          startLoadPercent:
+              ((1 + from.startLoadPercent / 100) * (1 + loadPercent / 100) -
+                  1) *
+              100,
+          repeatOf: source.id,
+        );
+        final updated =
+            BlockProgram.store(target, created.id, copy)
+              ..updatedAt = SyncClock.now()
+              ..dirty = true;
+        await plans.updatePlan(updated);
+      }
+    });
+    return created;
   }
 
   /// Replaces the selected week's workout with an edited copy, unsaved.
@@ -566,8 +879,9 @@ class WorkoutController extends ChangeNotifier {
   /// [WorkoutSessionEdits.replace]). Like any lineup change, the next week
   /// carries the swap over. The plan keeps its own lineup unless the user
   /// also changes it (see [swapInPlan]). The new movement's sets come from
-  /// its latest logged sets in this split.
-  PlanSwapOffer replaceExercise(
+  /// its latest logged sets in this split. Null, with nothing changed, when
+  /// the exercise has a set marked done.
+  PlanSwapOffer? replaceExercise(
     int index, {
     required Exercise replaced,
     required String name,
@@ -581,7 +895,7 @@ class WorkoutController extends ChangeNotifier {
       splitId: plan.splitId,
       excludingSessionId: current.id,
     );
-    final (:session, :offer) = WorkoutSessionEdits.replace(
+    final replacement = WorkoutSessionEdits.replace(
       current,
       index,
       replaced: replaced,
@@ -589,8 +903,9 @@ class WorkoutController extends ChangeNotifier {
       exerciseId: exerciseId,
       history: history,
     );
-    updateSession(session);
-    return offer;
+    if (replacement == null) return null;
+    updateSession(replacement.session);
+    return replacement.offer;
   }
 
   /// The saved plan, when [offer] can be made in it. Nothing is offered when
@@ -657,6 +972,7 @@ class WorkoutController extends ChangeNotifier {
     double weight,
     int reps,
   ) {
+    _enteringWeek = currentWeek;
     updateSession(
       WorkoutSessionEdits.withSetValues(
         currentSession(),
@@ -670,6 +986,7 @@ class WorkoutController extends ChangeNotifier {
   }
 
   void changeSetRpe(int exerciseIndex, int setIndex, int? rpe) {
+    _enteringWeek = currentWeek;
     updateSession(
       WorkoutSessionEdits.withSetRpe(
         currentSession(),
@@ -679,6 +996,317 @@ class WorkoutController extends ChangeNotifier {
       ),
     );
     // Persist once entry closes, matching weight and rep edits.
+  }
+
+  // Performed and pending rows, and today-only changes.
+
+  /// Marks set [setIndex] of exercise [exerciseIndex] performed or pending.
+  /// Returns where a superset goes next once it is performed, if anywhere.
+  SetPointer? setDone(int exerciseIndex, int setIndex, bool done) {
+    if (done && currentSession().exercises[exerciseIndex].sets[setIndex].reps <= 0) {
+      showMessage('Enter reps or seconds before marking this set done.');
+      return null;
+    }
+    final edited = WorkoutSessionEdits.withSetDone(
+      currentSession(),
+      exerciseIndex,
+      setIndex,
+      done,
+    );
+    updateSession(edited);
+    autoSave();
+    if (done) {
+      Haptics.confirm();
+      celebrateNewRecords();
+      return WorkoutToday.advanceAfter(edited, exerciseIndex, setIndex);
+    }
+    return null;
+  }
+
+  /// Applies [edit] to the workout and saves; returns the workout as it was,
+  /// for an undo.
+  WorkoutSession _edit(WorkoutSession Function(WorkoutSession) edit) {
+    final before = currentSession();
+    updateSession(edit(before));
+    autoSave();
+    return before;
+  }
+
+  /// Puts back [before], the workout as an edit found it, unless the workout
+  /// has since become another one (a week change, a log).
+  void undo(WorkoutSession before, {required WorkoutSession after}) {
+    if (_disposed || timerAction != null || _weeks.isEmpty) return;
+    final current = currentSession();
+    // Undo should never rewind another set, the timer or a sync update.
+    if (!WorkoutToday.sameRows(current, after)) return;
+    if (current.id != before.id || current.isCompleted != before.isCompleted) {
+      return;
+    }
+    updateSession(current.copyWith(exercises: before.exercises));
+    autoSave();
+  }
+
+  WorkoutSession confirmExercise(int index) {
+    final before = _edit((s) => WorkoutSessionEdits.confirmExercise(s, index));
+    Haptics.confirm();
+    celebrateNewRecords();
+    return before;
+  }
+
+  WorkoutSession skipToday(int index, bool skipped) =>
+      _edit((s) => WorkoutSessionEdits.withSkipped(s, index, skipped));
+
+  WorkoutSession doLater(int index) =>
+      _edit((s) => WorkoutSessionEdits.deferToEnd(s, index));
+
+  WorkoutSession unlinkToday(int index, bool unlinked) =>
+      _edit((s) => WorkoutSessionEdits.withUnlinked(s, index, unlinked));
+
+  WorkoutSession setLoadMode(int index, String? mode) =>
+      _edit((s) => WorkoutSessionEdits.withLoadMode(s, index, mode));
+
+  WorkoutSession applyTargets(int index, List<gym.Set> targets) =>
+      _edit((s) => WorkoutSessionEdits.applyTargets(s, index, targets));
+
+  WorkoutSession keepTargets(int index) =>
+      _edit((s) => WorkoutSessionEdits.keepTargets(s, index));
+
+  WorkoutSession undoSwap(int index) =>
+      _edit((s) => WorkoutSessionEdits.undoSwap(s, index));
+
+  /// Swaps [name] in for today only; next time the original is back.
+  WorkoutSession swapToday(
+    int index, {
+    required String name,
+    required String exerciseId,
+  }) {
+    final history = previousExerciseSets(
+      HiveService.getCompletedSessions(splitId: plan.splitId),
+      exerciseId,
+      splitId: plan.splitId,
+      excludingSessionId: currentSession().id,
+    );
+    return _edit(
+      (s) => WorkoutSessionEdits.swapForToday(
+        s,
+        index,
+        name: name,
+        exerciseId: exerciseId,
+        history: history,
+      ),
+    );
+  }
+
+  /// The lifter changed set [setIndex]'s weight, reps or RPE and the keys
+  /// have left it: a set entered is a set done. Only a waiting set with reps
+  /// (or seconds) in a workout that can be logged now is marked, and quietly
+  /// left alone otherwise, so passing through a row never nags. Returns
+  /// where a superset goes next, as [toggleSet] does.
+  SetPointer? enterSet(int exerciseIndex, int setIndex) {
+    // The keypad closes after a tap has been handled, and that tap may have
+    // brought up another week: its rows are not the ones that were changed.
+    if (_weeks.isEmpty || currentWeek != _enteringWeek) return null;
+    final session = currentSession();
+    if (session.isCompleted || !canUseTimer(session)) return null;
+    if (exerciseIndex >= session.exercises.length) return null;
+    final exercise = session.exercises[exerciseIndex];
+    if (WorkoutToday.isSkipped(exercise) || setIndex >= exercise.sets.length) {
+      return null;
+    }
+    final set = exercise.sets[setIndex];
+    if (set.performed || set.reps <= 0) return null;
+    return toggleSet(exerciseIndex, setIndex, true);
+  }
+
+  /// The week whose sets the keypad last changed.
+  String? _enteringWeek;
+
+  /// The last exercise of a superset whose round the lifter just finished,
+  /// until the next set is confirmed or undone.
+  int? restAfterRound;
+
+  /// Marks a set and moves the superset on (see [setDone]); remembers a
+  /// finished round so the card can say to rest.
+  SetPointer? toggleSet(int exerciseIndex, int setIndex, bool done) {
+    final next = setDone(exerciseIndex, setIndex, done);
+    final session = currentSession();
+    final run = WorkoutToday.supersetOf(session.exercises, exerciseIndex);
+    restAfterRound =
+        done &&
+                run != null &&
+                next != null &&
+                WorkoutToday.roundComplete(session, exerciseIndex, setIndex)
+            ? next.exercise
+            : null;
+    _notify();
+    return next;
+  }
+
+  /// What the exercise at [index] of [session] shows beyond its rows.
+  ExerciseDay dayFor(
+    WorkoutSession session,
+    int index, {
+    required String unit,
+    SetPointer? next,
+  }) {
+    final e = session.exercises[index];
+    // Rows are confirmed only in a workout that can be logged now: a week
+    // that cannot start has no ticks to save into a draft never finished.
+    final live = !session.isCompleted && canUseTimer(session);
+    final template = templateFor(session, index);
+    // A log may still carry a skip from before logs dropped them.
+    final skipped = live && WorkoutToday.isSkipped(e);
+    final mode = LoadMode.resolve(
+      name: e.name,
+      exerciseId: e.exerciseId,
+      stored: e.loadMode,
+      weights: [...e.sets.map((s) => s.weight)],
+    );
+    final run = WorkoutToday.supersetOf(session.exercises, index);
+    String? label;
+    if (run != null) {
+      final rounds = run
+          .map((i) => session.exercises[i].sets.length)
+          .fold<int>(0, math.max);
+      var round = rounds;
+      for (var r = 0; r < rounds; r++) {
+        if (run.any((i) {
+          final sets = session.exercises[i].sets;
+          return r < sets.length && !sets[r].performed;
+        })) {
+          round = r + 1;
+          break;
+        }
+      }
+      final position = run.indexOf(index) + 1;
+      label =
+          live && rounds > 0
+              ? 'Superset ${e.supersetGroup} · $position of ${run.length} · '
+                  'Round ${math.min(round, rounds)} of $rounds'
+              : 'Superset ${e.supersetGroup} · $position of ${run.length}';
+    }
+    ProgressionSuggestion? suggestion;
+    final rule = ProgressionRule.fromMap(template?.progression);
+    final program = weekProgram;
+    final prescribedLoad = program != null &&
+        (program.isDeload || program.loadPercent != 0);
+    if (live &&
+        !prescribedLoad &&
+        !skipped &&
+        rule.model != ProgressionModel.manual &&
+        e.adjustments?[TodayAdjustments.progression] == null &&
+        e.sets.any((s) => !s.performed)) {
+      final comparison = _comparisonFor(session);
+      final found = LoadProgression.suggest(
+        rule: rule,
+        last:
+            comparison == null
+                ? const []
+                : _setsIn(comparison, session, index),
+        rowCount: e.sets.length,
+        mode: mode,
+        unit: unit,
+        timed: ExerciseCatalog.isTimed(e.name, e.exerciseId),
+        plan: template?.setTargets,
+      );
+      if (found != null && LoadProgression.changes(found, e.sets)) {
+        suggestion = found;
+      }
+    }
+    return ExerciseDay(
+      guidance: template?.guidanceLine,
+      supersetLabel: label,
+      restAfterRound: live && restAfterRound == index,
+      nextSet: next?.exercise == index ? next!.set : null,
+      suggestion: suggestion,
+      loadMode: mode,
+      live: live,
+      skipped: skipped,
+      deferred: WorkoutToday.isDeferred(e),
+      swappedFrom: WorkoutToday.swappedFromName(e),
+      unlinked: WorkoutToday.isUnlinked(e),
+      inPlanSuperset: e.supersetGroup != null,
+      previousOmitted: _previousOmitted(e),
+    );
+  }
+
+  /// Where the log that Previous comes from left rows out, so Previous
+  /// lines up with the rows the next workout put back in their places.
+  List<int> _previousOmitted(Exercise e) {
+    final id = ExerciseCatalog.identity(e.name, e.exerciseId);
+    final source = exerciseFromOrderedHistory(_previousRows, id);
+    // Only for the very sets Previous shows.
+    if (source == null || !identical(source.sets, previousFor(id))) {
+      return const [];
+    }
+    return WorkoutToday.omittedRowsOf(source);
+  }
+
+  /// Movements to swap in for [exercise] today: the substitutions presets
+  /// list for it, and what was swapped in for it before in this split.
+  List<({String name, String exerciseId})> swapAlternatives(Exercise exercise) {
+    final key = ExerciseCatalog.identity(exercise.name, exercise.exerciseId);
+    final label = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
+    final found = <String, String>{};
+    for (final session in HiveService.getCompletedSessions(
+      splitId: plan.splitId,
+    )) {
+      for (final e in session.exercises) {
+        final from = e.adjustments?[TodayAdjustments.swappedFrom];
+        if (from is! Map) continue;
+        final fromKey = ExerciseCatalog.identity(
+          '${from['name'] ?? ''}',
+          from['exerciseId'] as String?,
+        );
+        if (fromKey != key) continue;
+        found.putIfAbsent(
+          ExerciseCatalog.identity(e.name, e.exerciseId),
+          () => ExerciseCatalog.label(e.name, e.exerciseId),
+        );
+      }
+    }
+    final mapped = <String>[
+      ...?workoutPresetSubstitutions[label],
+      for (final entry in workoutPresetSubstitutions.entries)
+        if (entry.value.contains(label)) entry.key,
+    ];
+    for (final name in mapped) {
+      final definition = ExerciseCatalog.findByName(name);
+      if (definition == null) continue;
+      found.putIfAbsent(definition.id, () => definition.name);
+    }
+    found.remove(key);
+    final inWorkout = {
+      for (final e in currentSession().exercises)
+        ExerciseCatalog.identity(e.name, e.exerciseId),
+    };
+    return [
+      for (final entry in found.entries)
+        if (!inWorkout.contains(entry.key))
+          (name: entry.value, exerciseId: entry.key),
+    ];
+  }
+
+  /// The plan's template for the exercise at [index] in [session], matched
+  /// by identity and occurrence, or null when the plan does not list it.
+  ExerciseTemplate? templateFor(WorkoutSession session, int index) {
+    final key = ExerciseCatalog.identity(
+      session.exercises[index].name,
+      session.exercises[index].exerciseId,
+    );
+    final occurrence =
+        session.exercises
+            .take(index)
+            .where((e) => ExerciseCatalog.identity(e.name, e.exerciseId) == key)
+            .length;
+    var seen = 0;
+    for (final template in livePlan.exercises) {
+      if (ExerciseCatalog.identity(template.name, template.exerciseId) != key) {
+        continue;
+      }
+      if (seen++ == occurrence) return template;
+    }
+    return null;
   }
 
   void reorderExercises(int oldIndex, int newIndex) {

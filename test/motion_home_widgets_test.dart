@@ -192,17 +192,21 @@ void main() {
     final monday = session('monday', DateTime(2026, 11, 16, 9), 2);
     final tuesday = session('tuesday', DateTime(2026, 11, 17, 9), 4);
 
-    double mondayBar(WidgetTester tester) =>
-        tester
-            .getSize(
-              find
-                  .descendant(
-                    of: find.byKey(const ValueKey('training-day-0')),
-                    matching: find.byType(Container),
-                  )
-                  .first,
-            )
-            .height;
+    // The opacity of Tuesday's wash: 0 before it is trained, 1 once it is.
+    double tuesdayWash(WidgetTester tester) =>
+        (tester
+                    .widget<Container>(
+                      find
+                          .descendant(
+                            of: find.byKey(const ValueKey('training-day-1')),
+                            matching: find.byType(Container),
+                          )
+                          .first,
+                    )
+                    .decoration!
+                as BoxDecoration)
+            .color!
+            .a;
 
     Future<StateSetter> pumpSnapshot(
       WidgetTester tester,
@@ -240,28 +244,28 @@ void main() {
       return update;
     }
 
-    testWidgets('bars first appear at their height', (tester) async {
+    testWidgets('days first appear in their state', (tester) async {
       await pumpSnapshot(tester, () => [monday, tuesday]);
-      expect(mondayBar(tester), 14 + 38 * 0.5);
+      expect(tuesdayWash(tester), 1);
       await tester.pump(const Duration(milliseconds: 100));
-      expect(mondayBar(tester), 14 + 38 * 0.5);
+      expect(tuesdayWash(tester), 1);
     });
 
-    testWidgets('a day changed in view moves over the long token', (
+    testWidgets('a day changed in view washes in over the standard token', (
       tester,
     ) async {
       var sessions = [monday];
       final update = await pumpSnapshot(tester, () => sessions);
-      expect(mondayBar(tester), 52);
+      expect(tuesdayWash(tester), 0);
 
       update(() => sessions = [monday, tuesday]);
       await tester.pump();
-      expect(mondayBar(tester), 52);
-      await tester.pump(AppMotion.long ~/ 2);
-      expect(mondayBar(tester), lessThan(52));
-      expect(mondayBar(tester), greaterThan(33));
-      await tester.pump(AppMotion.long ~/ 2);
-      expect(mondayBar(tester), 33);
+      expect(tuesdayWash(tester), 0);
+      await tester.pump(AppMotion.standard ~/ 2);
+      expect(tuesdayWash(tester), greaterThan(0));
+      expect(tuesdayWash(tester), lessThan(1));
+      await tester.pump(AppMotion.standard ~/ 2);
+      expect(tuesdayWash(tester), 1);
       await tester.pumpAndSettle();
     });
 
@@ -279,13 +283,13 @@ void main() {
       await tester.pump();
       update(() => sessions = [monday, tuesday]);
       await tester.pump();
-      expect(mondayBar(tester), 33);
+      expect(tuesdayWash(tester), 1);
 
       update(() => ticking = true);
       await tester.pump();
-      expect(mondayBar(tester), 33);
+      expect(tuesdayWash(tester), 1);
       await tester.pump(const Duration(milliseconds: 100));
-      expect(mondayBar(tester), 33);
+      expect(tuesdayWash(tester), 1);
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
@@ -298,7 +302,7 @@ void main() {
       );
       update(() => sessions = [monday, tuesday]);
       await tester.pump();
-      expect(mondayBar(tester), 33);
+      expect(tuesdayWash(tester), 1);
     });
   });
 }

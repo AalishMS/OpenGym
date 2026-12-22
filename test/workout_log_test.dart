@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/navigation/workout_destination.dart';
@@ -18,11 +19,13 @@ import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/motion.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
+import 'package:gymapp/widgets/workout/workout_header.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,6 +34,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
+
+/// The plan on show: the one the plan tabs have selected.
+String shownPlan(WidgetTester tester) {
+  final tabs = tester.widget<WorkoutPlanTabs>(find.byType(WorkoutPlanTabs));
+  return tabs.plans[tabs.selectedIndex].name;
+}
 
 void main() {
   final harness = HiveTestHarness();
@@ -54,7 +63,13 @@ void main() {
     name: 'Push day',
     planColor: 4,
     exercises: [
-      ExerciseTemplate(name: 'Bench Press', sets: 4),
+      ExerciseTemplate(
+        name: 'Bench Press',
+        sets: 4,
+        setTargets: [
+          for (var i = 0; i < 4; i++) SetTemplate(reps: 8, weight: 70),
+        ],
+      ),
       ExerciseTemplate(name: 'Incline Dumbbell Press', sets: 3),
       ExerciseTemplate(name: 'Overhead Press', sets: 3),
     ],
@@ -203,6 +218,12 @@ void main() {
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      // The log itself is measured here; the set-done guide above it has
+      // its own test.
+      SharedPreferences.setMockInitialValues({
+        TutorialPreferences.setDoneGuideKey: false,
+      });
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
       // Started, so the header carries its fullest set: clock, Finish, menu.
       await tester.runAsync(() => seed(started: true));
       for (final brightness in Brightness.values) {
@@ -266,10 +287,18 @@ void main() {
               find.descendant(of: card, matching: find.text('Kg')),
               findsOneWidget,
             );
+            // The menu sits over the last column, RPE. The set number at
+            // the row's start is the tick, a full tap target.
+            final tick = find.descendant(
+              of: card,
+              matching: find.byKey(const ValueKey('set-done-0')),
+            );
             expect(
               tester.getCenter(menu).dx,
               closeTo(tester.getCenter(rpe).dx, 0.1),
             );
+            expect(tester.getSize(tick).width, 48);
+            expect(tester.getSize(tick).height, greaterThanOrEqualTo(48));
             final row = find.descendant(
               of: card,
               matching: find.byKey(const ValueKey('set_entry_row_0')),
@@ -385,10 +414,7 @@ void main() {
       );
       await tester.flingFrom(tester.getCenter(row), const Offset(120, 0), 1000);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<WorkoutScreen>(find.byType(WorkoutScreen)).plan.name,
-        'Full body',
-      );
+      expect(shownPlan(tester), 'Full body');
       expect(selectedWeek(), 1);
       await tester.flingFrom(
         tester.getCenter(row),
@@ -396,10 +422,7 @@ void main() {
         1000,
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<WorkoutScreen>(find.byType(WorkoutScreen)).plan.name,
-        'Push day',
-      );
+      expect(shownPlan(tester), 'Push day');
       expect(selectedWeek(), 6);
       expect(tester.widget<ExerciseCard>(card).exercise.sets.first.weight, 70);
       expect(writes, isEmpty);
@@ -412,7 +435,11 @@ void main() {
   workoutTest('exercise menu moves an exercise without requiring a drag', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    // The set-done guide would push the second exercise out of the built
+    // part of the list.
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.setDoneGuideKey: false,
+    });
     await tester.runAsync(() => seed());
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
@@ -918,7 +945,7 @@ void main() {
 
       await tester.tap(finish);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Log workout'));
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
       await pumpWithStorage(tester);
       expect(writes.single.isCompleted, isTrue);
       expect(find.byTooltip('Workout actions'), findsNothing);

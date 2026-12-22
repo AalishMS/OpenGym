@@ -24,8 +24,10 @@ recognizable details rather than a theme that users need to understand. The
 - A new user should understand the main actions without learning a visual motif.
 - Training information leads. Colour is spent where it means something: each
   plan has a colour, and that colour dresses the plan's workout and its
-  summary, so a training day looks like itself. Home stays quiet: there a
-  plan's colour is its marker and its segment of the rotation bar.
+  summary, so a training day looks like itself. On Home, only the number
+  beside each plan takes its colour. Home
+  leads with the next workout and one loud control, *Start workout*;
+  everything below it is a glance, not a report.
 - The app answers the hand. A button gives under the finger, a step key moves
   the number, and a finished workout lands. Using it should feel good, not
   only correct.
@@ -174,11 +176,17 @@ leans on small services: `WorkoutSessionEdits` (pure exercise and set
 edits), `LiveRecordTracker` (live PR marks and the record haptic) and
 `RunningTimerConflicts` (another workout's running timer). The screen itself
 reads the controller and sends it intents. It keeps the UI flows (dialogs,
-sheets, snackbars, navigation, the plan switch), with the exercise and the
-block-and-week flows in two State mixins (`WorkoutExerciseActions`,
-`WorkoutWeekActions`), and composes widgets from `lib/widgets/workout/`: the
-header pieces, `WorkoutExerciseList`, the save status lines,
-`TrainingBoundaryPrompt` and the plan switch motion.
+sheets, snackbars, navigation), with the exercise, day and block-and-week
+flows in State mixins (`WorkoutExerciseActions`, `WorkoutDayActions`,
+`WorkoutWeekActions`). The screen is a pager over the split's plans
+(`WorkoutScreen`): it owns the header, the plan tabs and the week bar, and
+each plan's workout is a `WorkoutPlanPage` with its own controller, built
+before it is seen as the neighbour a swipe brings in and kept for the life
+of the screen, so a plan swiped away keeps its edits, scroll position and
+any save still running. The header asks the page on show for what it shows
+and does. Pages compose widgets from `lib/widgets/workout/`: the header
+pieces, `WorkoutExerciseList`, the save status lines,
+`TrainingBoundaryPrompt` and the pager (`plan_pager.dart`).
 
 On Android, the activity requests the display's highest supported refresh rate
 whenever it resumes, without changing the display resolution. This is automatic
@@ -192,12 +200,12 @@ The core model is intentionally small.
 
 | Model | Purpose |
 | --- | --- |
-| `Set` | One performed set: reps, weight, optional RPE, optional note |
+| `Set` | One set row: reps, weight, optional RPE, optional note, and `done` (null on legacy logs, which count as performed; false pending; true performed) |
 | `ExerciseDefinition` | Account-wide movement identity, library name, search aliases and optional merge redirect |
-| `Exercise` | One logged occurrence with an exercise ID, name snapshot and list of sets |
-| `SetTemplate` | One target set in a plan: reps, weight, and optional RPE |
-| `ExerciseTemplate` | Plan occurrence with an exercise ID, name snapshot, targets and optional guidance |
-| `WorkoutPlan` | Named plan with exercises, optional color, explicit order, and `splitId` |
+| `Exercise` | One logged occurrence with an exercise ID, name snapshot and list of sets, plus rows left unperformed, superset letter, load type and today-only adjustments |
+| `SetTemplate` | One target set in a plan: reps, weight, optional RPE and optional rep range |
+| `ExerciseTemplate` | Plan occurrence with an exercise ID, name snapshot, targets and optional guidance: preset prescription, effort, rest, superset letter, progression rule and load type |
+| `WorkoutPlan` | Named plan with exercises, optional color, explicit order, `splitId`, and each block's week program (`blockPrograms`) |
 | `WorkoutSession` | Draft/log with stable ID, date, exercises, timer, `trainingWeekId`, retained week label and optional completion evidence |
 | `TrainingBlock` | Split-wide named block with explicit order and intended week count |
 | `TrainingWeek` | Durable slot allocated when needed; labels are not identity |
@@ -245,8 +253,12 @@ week's completed values within its own block. An exercise that source lacks
 takes the plan's targets, or, if the plan does not have it, the last workout's
 sets. Values, RPE and set count are deep-copied; past set notes are not
 inherited. Untouched previews never create logs. Previous-set references
-instead follow earlier structural slots; plan-editor Last and analytics remain
-date-based. Saved drafts and logs are never changed. Discarding a draft
+follow earlier structural slots, latest first, except in Week 1 of a block:
+there Previous reads the workout the rows are built from (the last block's
+Week 1, or the repeated block's), so the deload or peak a block ended on is
+never the baseline for the next. A movement that workout lacks, or a Week 1
+with no such workout, falls back to the latest earlier slot. Plan-editor Last
+and analytics remain date-based. Saved drafts and logs are never changed. Discarding a draft
 rebuilds the week exactly as a fresh open would. Older backups may still carry
 an `autoFillLast` setting; import ignores it. The logger builds new
 weeks from the plan as currently saved, not the copy it was opened with.
@@ -373,9 +385,8 @@ after logging all read it, so they cannot disagree.
   (decided by the data, for library and custom lifts alike); its best is *most
   reps*, against the most reps in an earlier bodyweight set.
 - **Assisted lifts.** Assistance (an assisted pull-up on a counterweight) is a
-  negative weight in kg: -20 is 20 kg of help. Nothing in the logger enters a
-  negative weight yet, so such sets arrive through backups and sync. They are
-  decided by the data: weight below 0. Less assistance at the same reps is
+  negative weight in kg. Choose *Assisted* under *Load type* and enter a
+  positive amount of help. For example, 20 kg of help is stored as -20 kg. Less assistance at the same reps is
   progress, everywhere:
   - Trends: a lift whose sets are assisted or bodyweight (and at least one
     assisted) shows its **least assistance** in a workout under every
@@ -505,14 +516,17 @@ week moves progress to the nearest earlier reached week (else the nearest
 later one) at a fresh revision, so a completed slot shows *Continue* and
 reaching the deleted number again reuses the same week ID. Deleting a block
 the workout is viewing (not the one its progress is in, which is protected)
-returns the screen to the workout's active week. Week rename/reorder, Skip, Repeat, block prescriptions and block-based
-analytics are outside V1.
+returns the screen to the workout's active week. Long-pressing a logged week
+also offers *Repeat week*. It starts a new
+pending session in the same slot or reopens its draft. The earlier workout
+remains in History and finishing a repeat does not advance the plan again.
 
 The workout's bottom navigation always fills the available width. The selected
 week's block name stays at the left and Add week (+) stays at the right; only
 that block's week tabs scroll between them. The selected week keeps its accent
 underline and scrolls into view; a reload that brings the same weeks leaves the
-row where it was scrolled. The week the workout is training now carries a small
+row where it was scrolled. Choosing another week in the row carries the
+underline to it, and the log slides over to the next week's (see Motion). The week the workout is training now carries a small
 accent dot before its label, so it reads apart from a week that is only being
 browsed. The block name sits on a quiet ground, since a
 ground means tappable, and opens a compact menu above it, shaped like the
@@ -552,6 +566,236 @@ screen, which saves on Save and can delete it. Live record marks on a
 log compare only against workouts logged before it, and edits never buzz.
 Session writes resolve the current label from the durable week ID, so a
 structural rebase cannot make an in-progress edit restore an obsolete label.
+
+## Logging a workout
+
+These behaviours are all stored inside the plan and session JSON, which sync
+as `data` blobs and back up as they are, so none needs a server column or a
+new backup version. New keys are written only when they carry something, so a
+legacy row round-trips unchanged.
+
+### Performed and pending rows
+
+A row the app fills in (plan targets, last week's values) is *pending*
+(`Set.done == false`) and does not count until the lifter marks it done. Its
+values read exactly as a done row's, in primary ink and bold: the target for
+the set about to be lifted is the most legible thing on screen, and Previous,
+beside it, is already the quiet record. The set number of a live row carries
+done or not done alone, and is the control that changes it
+(`SetDoneToggle`): a quiet number while pending, the number in accent ink and
+bold for the workout's next set (the only mark of *next*, in weight as well
+as colour), and an accent check in the number's place once done. Nothing is
+drawn round it, no ring, disc or box, and the rows have no column after
+their figures. Tap the check to undo a single set.
+
+Most sets need no tap of their own. Entering a set's figures is doing it:
+a waiting row whose weight, reps or RPE the lifter changes on the keypad is
+marked done once the keys leave it, for another set (Next, or a tap on
+another cell) or by closing (`SetEntryTable.onEntered`,
+`WorkoutController.enterSet`). Moving from a row's weight to its reps is not
+leaving it, and the Plates key steps aside without leaving it, so nothing
+lands mid-entry and a record waits until the row is finished. Opening a set
+to read or plan it, passing through it with Next, and filling it with *Copy
+to set N* mark nothing. A row with no reps is left waiting without a word.
+And a set marked done, by any of these, says the lifter is past the sets
+before it: the exercise's earlier rows still waiting with values are marked
+done too, as planned (`WorkoutSessionEdits.withSetDone`), while taking a set
+back is that set alone. So a lifter who does what the plan says touches only
+the sets that went differently, or the last one. Under the table, beside
+*Add set*, *Set 3 done* marks the exercise's first waiting set: the large
+target for a set just finished. It is the filled button only on the exercise
+the workout is up to and tonal on the others, so one filled button says where
+the lifter is, and it goes once no set waits. A set marked done gives a
+selection haptic. *Mark all sets done*, in the exercise's
+*…* menu while it has filled-in pending rows, marks every one of them, with an
+Undo. Ticks appear only on a workout that can be logged now (Start or Finish
+is available, `WorkoutController.canUseTimer`): a week another block or a
+later week holds shows its rows without them, as it shows no today-only
+changes. Rows with `done == null` are logs from before this existed and count
+as performed. Live record marks judge `WorkoutToday.performedView`, where
+pending rows weigh nothing.
+
+Finish (from the screen or the timer notification) asks for confirmation.
+It closes the keypad first, so a set still in it is entered before the sets
+are counted. A lifter who ticked nothing, or ticked every filled-in row, gets the plain
+confirm (*Log workout?*, *Duration 42:10 · 13 sets.*, *Cancel* and *Log
+workout*), which logs every filled-in row. Only a mix asks which: *8 of 13
+sets are marked done. Sets you leave out stay planned for next time.* The
+filled default is *Log 8 sets*, the ticked rows only, because logging sets
+that were not done would corrupt records and statistics, while a missed set
+shows at once on the summary; *Log all 13* confirms every filled row first.
+The three answers stack full width: the filled default, *Log all 13* as a
+neutral button, then *Cancel*. An exercise moved to later
+that still has rows not done adds one line (*Left for later: …*). A workout
+with nothing performed or filled in is refused (*Nothing to log yet*), so no
+empty log is written. `WorkoutToday.finalize`
+moves every row not logged (empty rows, rows left pending, the pending rows of
+an exercise skipped today) to `Exercise.unperformed`; a row marked done is
+always logged, even in a skipped exercise. Statistics, records and history
+read only `sets`; the next week restores omitted rows at their original
+indexes (`omittedRows`), all pending, so a short day does not shrink next
+week's prescription. Previous lines up with those indexes too
+(`WorkoutToday.alignPrevious`): a row left out last time has no Previous, and
+the rows after it compare with their own sets. A completed log shows an
+exercise with nothing logged as *Not logged. 3 sets stay planned for next
+time.* A set added to a completed log later (on the workout screen or in
+History) is performed; when the log left rows for next time, it is the first
+of them done late (`WorkoutToday.withLoggedSet`), so it leaves `unperformed`
+and next week keeps the plan's count rather than gaining a set.
+
+### Today-only changes
+
+Recorded in `Exercise.adjustments` (`TodayAdjustments`): *Do later* moves an
+exercise to the end and remembers where it was, *Skip today* hides its table
+(undoable) and logs none of its rows, *Swap for today* replaces it with an
+alternative from the preset substitution map or earlier swaps in the split
+(or any exercise; with no usual alternative the exercise search opens
+straight away) and keeps the original, *Break superset today* unlinks it.
+A set marked done is never thrown away by a menu action: once a row of an
+exercise is done, its menu no longer offers *Skip today* or *Swap for today*
+(the lifter finishes it by leaving the other rows unticked), and *Replace
+exercise* changes nothing and says *Bench Press has sets marked done. Untick
+them to replace it.* `WorkoutSessionEdits` refuses the same three edits for
+any caller. A swapped-in or replacement exercise takes the lifter's latest
+logged sets of the new movement in the split; with none it gets the same
+number of empty rows, so nothing is logged until values are entered, and
+seconds never become reps. Replacing an exercise that was swapped in or moved
+for today keeps that, so the plan's exercise still comes back in its place.
+A swapped or skipped exercise says so in one quiet line under its name, like
+the guidance line (*Swapped in for Bench Press today*, *Skipped today*), with *Undo* in accent ink at its right; there is no ground behind
+it. A skipped exercise's name turns to secondary ink. The other changes offer
+Undo in a snackbar for five seconds; it is withdrawn when the workout is
+logged or the screen goes, and an Undo that arrives after the workout was
+logged or replaced changes nothing (`WorkoutController.undo`). Taking a swap
+back from its line gets the same snackbar (*Bench Press is back*), since sets
+done on the stand-in go with it. A log keeps only what the next workout needs
+to undo the day: `swappedFrom`, `deferredFrom` and `omittedRows`. The skip,
+the broken superset and the answer to the suggestion are dropped at Finish,
+and a log never reads as skipped, so its sets, and any added to it later,
+always show. `WorkoutToday.restore` undoes the rest on the source sessions
+before the next week is built, so the plan's lineup always comes back.
+Replace, Move and Delete stay permanent.
+
+### Guidance, load types and progression
+
+Installing a preset keeps its rep ranges (`SetTemplate.repsMin/Max`), its
+written prescription including mixed sets, effort (`RIR n`), rest and
+superset pairings; the plan editor and the workout show them as one line
+(`3 x 8-12 · RIR 2 · Rest 2-3 min`).
+
+Each plan exercise has *Exercise options*, a form sheet. *Progression* is a
+row with the chosen model in an accent dropdown, Stats' range control, whose
+menu says what each model does (a timed exercise adds one quiet line, *Adds 5 s
+instead of load*). The model's own numbers (rep
+range, total, back-off, and the step shown in the user's unit, stored in kg)
+sit beneath as a row of bare figures under quiet heads, the set table's look.
+Tapping one marks it, its figure in accent ink on the accent wash
+(`accentOnMutedColor`, which holds 4.5:1 at this size), and docks a tuner where Cancel and Done were, the
+workout keypad's pattern: its name, the value large, and keys that step it;
+the check or back closes it. A chosen figure scrolls clear of the tuner
+rising under it. Then hairline rules, *Load type* as a labelled
+segmented control and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
+lifts) and assisted. The entry column shows a positive number labelled
+`+kg`/`Assist`; storage keeps the existing convention (added load positive,
+assistance negative kg), so analytics are unchanged.
+
+Progression (`LoadProgression.suggest`) is offline and manual by default:
+double progression (reps up the range, then load), linear (load each
+session), total reps, and top set with back-offs. It compares against the
+logged workout today's rows were built from (the week before, the repeated
+block's Week 1, or a repeated week's own log), the same listing of a lift
+listed twice, and offers a target with its reason; *Apply* writes it to
+pending rows only and *Keep today* records the choice. The suggestion
+is a raised rounded panel (`raisedDecoration`), the look of the workout's
+other prompts with actions such as the gestures hint: a trend mark, *Suggested*
+in accent ink before the target, the reason on one quiet line, and *Keep
+today* (text) and *Apply* (tonal) at its right. Timed lifts add
+seconds, assisted lifts reduce assistance. A set without a rep range holds
+its own reps at both ends, so double progression then works like linear and
+the total-reps target defaults to the plan's own total. The plan editor lets
+the lifter choose a rep range, total target or back-off percentage for the
+relevant rule. A deload or explicit weekly load adjustment takes precedence,
+and nothing is suggested when the compared workout was a deload or the
+program scaled its loads to reach today's.
+
+### Supersets
+
+Exercises sharing a `supersetGroup` letter form a run. The workout labels
+each (*Superset A · 1 of 2 · Round 2 of 3*), the next set goes round by round,
+confirming a set moves to the partner's next row, and the last exercise of a
+round says to rest. There is no countdown.
+
+### Summary achievements
+
+`summaryAchievements` builds the summary's *Achievements* list from the record
+events (`StatisticsAnalyticsService.recordJudge`) plus a first unassisted set,
+round-number loads (`First +40 kg` for load added to bodyweight), a higher
+top load after five matching workouts when it is not already a new heaviest
+weight, more total reps at matching loads or the same work at lower effort
+(every set rated both times) than the plan's last workout, and split
+workout-count milestones.
+Achievements about the same set share one row: the strongest leads with the
+set beneath it and the others after it in accent ink, so a set is named
+once. The list says only what the page has not: the headline's own
+achievement leaves it (the rest for that set stay as titles, `First 100 kg ·
+New 3-rep best`), and a rep gain the lift's *vs last time* already shows is
+dropped; with nothing left the section goes. A set's figures never break
+across lines. When there are achievements, *Share* first opens a *Share
+workout* sheet to choose the headline of the share image, or none, each
+choice naming its lift and set; without a choice the strongest leads, and
+with none the summary is as before.
+
+### Block programs
+
+A block can carry a week-by-week program per plan, stored in
+`WorkoutPlan.blockPrograms[blockId]` (`BlockProgram`): per week a focus,
+working-set count, load against the block's start and target RPE. The block
+menu's *Program weeks* sheet (`<block> program`) is the program as a table,
+the set table's idiom: a row per week under quiet column heads (*Week*,
+*Focus*, *Load*, *Sets*, *RPE*), every value a bare figure. The load is a
+signed percentage against the block's start, `0%` and a dash for the plan's
+own set count stay quiet, and the RPE is `@8` in its effort colour, so build,
+peak and deload read down the columns. The week shown on the workout (else the
+plan's active week, else Week 1) has its number in accent ink. Tapping a
+figure marks it in the accent wash and docks a tuner in place of Cancel and
+Save, the keypad's pattern: *Week 3 · Load*, the value large, and keys that
+step it (load in 2.5% steps, sets and RPE by one, each with a key to clear
+it). A week on the plan's own set count steps from the count most of the
+plan's exercises use, and one with no RPE target from 7; the key for the
+choice already made stays drawn as chosen. The focus is typed in the tuner,
+over the keypad's accent underline, with *Build*, *Peak* and *Deload* as
+keys, *Deload* setting the deload week's sets, load and RPE in one tap. The
+check or back closes the tuner before back closes the sheet. *Auto-fill* in
+the header builds the weeks up and deloads the last, and turns into *Undo*
+until the next edit; *All plans in this split* sits under the table. It saves for this plan or every plan in the
+split. When a fresh week
+is built, `BlockProgramApplier` scales the pending loads by the ratio of this
+week's load to the source week's. Adjusted weights round to the exercise's
+progression step, else the default step (2.5 kg or 5 lb); a row still at the
+load the program gave it is worked out from the block's first logged week, so
+rounding does not build up week on week. Bodyweight (added load included),
+assisted and timed loads stay unchanged. The program also sets the working
+set count. A week after an override returns to the plan's count, the sets it
+left out coming back from the plan's own targets at this week's load. Saved drafts and logs are never changed, and
+each plan still moves through weeks on its own, with weeks allocated lazily.
+*Repeat block* creates a new block of the same length whose programs record
+`repeatOf` and start a chosen percentage heavier, under the next name in a
+series (`Strength 3` after `Strength 2`). *Review block* compares
+each week with the same week of the block it repeats (else the block before
+it), headed `Upper A vs Hypertrophy`, as Stats draws volume: a bar per week
+on one scale with its maximum labelled and two gridlines, this block's bar in
+the accent fill standing in the compared block's wider bar in the muted wash,
+and a square legend naming the two once. Bars narrow with the column on a
+long block and the week numbers thin out, keeping the first and last. Below, the weeks read as History's ledger: the week number and
+its focus in a left column, then the volume with its change in quiet ink
+(less volume in a strength block is not a failure), the sets and the compared
+volume, and one quiet line listing only the lifts unchanged, lower or
+skipped. On the right, in accent ink as History marks records, the lifts with
+a higher estimated max (`1 of 2`, *stronger* under it), quiet and without the
+trend mark when none was. A week after this block's latest log reads *To
+come*; one skipped before it reads *Not logged*. Each week
+is read aloud as one sentence. The latest log represents a week with more
+than one workout for a plan.
 
 ## Local Persistence
 
@@ -700,8 +944,9 @@ does not reduce memory.
 `SyncService` implements a small last-write-wins sync loop between Hive and
 Supabase Postgres.
 
-The capable client sends `x-opengym-training-schema: 3`. After a successful
-local safety copy and preparation, the additive SQL RPC activates an irreversible
+The client sends the level it syncs at as `x-opengym-training-schema`: it asks
+for 5 and falls back to 4, then 3, on a server without that level's migration.
+After a successful local safety copy and preparation, the additive SQL RPC activates an irreversible
 per-account schema boundary. Activated accounts reject old reads and writes
 through the API pre-request guard; unactivated accounts retain legacy access.
 RLS and grants remain separate required deployment checks. Local tests do not
@@ -720,6 +965,8 @@ last; capacity/name reuse may require uploading a pending parent tombstone first
 Schema 2 activation backfills intended duration and per-plan availability
 without rewinding progress, then rejects schema 1 clients for that account.
 Installing the migration alone does not activate an account. Schema 3 adds the exercise catalog and protects exercise IDs from older clients.
+Schema 4 adds the block lifecycle, and schema 5 protects the settings nested in
+exercises (both below).
 Session JSON remains training schema 1 because its slot representation has not
 changed.
 Exercise definitions, blocks, weeks, plans, sessions, progress and the active
@@ -807,11 +1054,28 @@ know `planExerciseIds`), so the client writes every field, null included,
 and a field is cleared by sending null, never by leaving it out. Add new
 fields at the top level of `data`: one nested inside exercises or sets would
 still be dropped by an older app's whole-row upload and needs the training
-schema gate instead. Intended block length resolves on its own clock at schema 4: the newer
+schema gate instead.
+
+That gate is schema 5 (`20261222130000_nested_exercise_settings_gate.sql`) for
+what plans and workouts keep inside exercises and sets: supersets, progression,
+load type, rep ranges, prescription, effort, rest, unperformed rows, today's
+adjustments and done marks. An account rises to 5 when an updated app first
+syncs it, and from then on apps that would erase those fields (1.0.29 and older)
+are refused with PT426 and stop syncing until updated. Apply the migration
+before releasing the client: against a server without it the client stays at 4
+and the fields are exposed. A device that reaches 5 reads every row in full once,
+because an older app on it may have stored copies without the fields under the
+same stamps, and saving such a copy would erase them. The web app sends 5 too and
+keeps every field it does not know. Known limit: an edit made on an older version
+while it is refused uploads after the update like any offline edit, so if it is
+the newest edit of that plan or workout it replaces the whole row, these fields
+included.
+
+Intended block length resolves on its own clock at schema 4: the newer
 duration change wins and a tie (including every pre-4 writer, which sends no
 clock) keeps the larger count, so a rename never undoes a shorten or an
-extension. Before schema 4 the count only grows. The client negotiates schema 4
-and falls back to 3 against a server without
+extension. Before schema 4 the count only grows. The client falls back to schema
+3 against a server without
 `20261116120000_block_lifecycle.sql`, where shortening and deleting stay
 unavailable. Deleting a block goes through a guarded RPC that refuses a split's
 last block and a block in use. A block deleted on another device while this one
@@ -1333,13 +1597,24 @@ and Done never move sideways; only its vertical place follows the target, and
 it never covers what it lights. The last step offers Back and Done, not Skip.
 
 The tour leaves one hint for the workout log, which teaches what can't be
-guessed from labels: tap a number to change it, hold a set to delete it, hold
-an exercise name to reorder. `TutorialPreferences` keeps it pending once the
-tour is finished or skipped (and when the intro skips the tour), and again
-after Settings → *Replay tutorial*; it defaults to off, so installs that
-predate it never see it. While pending, a draft workout shows it above the
-first exercise in the workout's notice style (`WorkoutGesturesHint`), folded
+guessed from labels: tap a weight or reps to change it, hold a set to delete
+it, hold an exercise name to reorder. `TutorialPreferences` keeps it pending
+once the tour is finished or skipped (and when the intro skips the tour), and
+again after Settings → *Replay tutorial*; it defaults to off, so installs that
+predate it never see it. While pending, a draft workout shows it at the top of
+the log, scrolling with it, as a raised notice (`WorkoutGesturesHint`), folded
 by `Collapsible`, read in place rather than announced; *Got it* clears it.
+
+The same notice teaches how a set is marked done: *Sets tick off as you go*,
+two short sentences (a set you change ticks off when you move on, with the
+sets before it; one done as planned is a tap on its number), and a sample set
+number to try it on, whose answer says the check undoes it, drawn by the rows' own
+`SetDoneMark`. The sample logs nothing and is left out of the semantics tree,
+where the sentence says it. This part defaults to on (`set_done_guide_v1`), so
+every installation sees it once, including those that predate the tour, and
+only on a workout whose sets can be ticked. Someone with the gestures hint
+pending gets both in one notice and one *Got it* settles both; everyone else
+gets the set-done part alone.
 
 Android workout notifications use a system chronometer for elapsed time and
 retain Pause/Resume and Stop controls in the notification panel. While running,
@@ -1471,7 +1746,10 @@ signature:
   and sheets opened from the workout capture the theme and wear it too; the
   keypad overlay copies it from its table. `PlanTheme` wraps the route, not
   the screen's body: a screen's own `context` sits above whatever its
-  `build` returns. A plan with no colour keeps the app's accent. The app's
+  `build` returns. The workout's header belongs to whichever plan is on
+  show; its accented parts wear `CarriedPlanTheme`: the same themes,
+  blended as the pager moves between two plans. A plan with no colour keeps the
+  app's accent. The app's
   own accent (Settings) colours everything that belongs to no plan: the
   wordmark, the main tabs, Stats, Settings, links on Home. The plan editor
   keeps the accent, since the plan's colour can change while it is open.
@@ -1482,7 +1760,15 @@ signature:
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
   single-edge hairlines, so it reads as a record and not as an editable cell.
-  Only the live set table draws boxed cells.
+  The set table (the workout, the plan editor, editing a log) is the one
+  exception: its weight and reps are bare bold figures and its RPE the
+  coloured `@8`, with no ground at rest, so the table reads as a log. Its
+  header and the keypad say the cells can be changed. Only the cell the
+  keypad is editing lifts into the accent wash (`accentMuted`), easing in
+  from the same colour at no opacity. The set number is a plain quiet
+  number; in the live workout it is also how a set is marked done (as is
+  changing its figures), turning into an accent check, still with nothing
+  drawn round it.
 - Unknown data is left out rather than given a placeholder. A session
   duration that is null or under a minute counts as unknown
   (`knownDurationSeconds`), so History never shows "0m".
@@ -1582,16 +1868,17 @@ signature:
   cross sits in the header, outside the image. Done returns to the log.
 - The workout moves sparingly, because it is used mid-set in glances. The
   exception is changing plan, which is swiping between pages and should feel
-  like it. During a swipe the log follows the finger one to one and fades as
-  it goes, to half by 40% of the width; at the first and last plan, with
-  nothing to go to, it gives only a twentieth of the travel and doesn't fade,
-  so the edge reads as an edge. Let go short of a switch, it springs back
-  with its opacity, carrying the flick, without overshoot. A switch, by swipe
-  or tab, trades the logs: the old one carries on out and the chosen plan's
-  comes in over it from the other side (see Pages, dialogs and sheets), while
-  the header, the plan tabs and the week bar hold still and change in place.
-  Once the new workout has landed it leaves like any page, so Back,
-  Android's predictive back and iOS's edge swipe work after a switch. A
+  like it. During a swipe the log follows the finger one to one with the
+  next plan's log beside it, and the header goes with them without moving:
+  the title gives way to the next plan's in place and the plan's colour
+  blends toward the next plan's. At the first and last plan, with nothing
+  to go to, the log gives a little and then resists, and the title and
+  colour stay, so the edge reads as an edge. Let go short of a switch, the
+  pages spring back, carrying the flick, without overshoot. A switch, by
+  swipe or tab, settles the pages on the chosen plan (see Pages, dialogs
+  and sheets) with a selection tick, while the header, the plan tabs and
+  the week bar hold still. The plans are pages of one screen, so Back,
+  Android's predictive back and iOS's edge swipe leave it after a switch. A
   set deleted from its hold menu folds away so the rows below rise into its
   place, in the workout and the plan editor. Work in flight (saving, starting
   or pausing the clock, logging, changing blocks) shows its progress line
@@ -1616,12 +1903,13 @@ signature:
   Under reduced motion every change is immediate: the log doesn't follow a
   swipe, and a switch lands at once.
 - Haptics are named for the moment (`lib/utils/haptics.dart`): a selection
-  tick when the main tab changes or a plan or exercise is dropped into a new
-  place, a light impact when a plan card or exercise is picked up to drag, a
+  tick when the main tab changes, the workout changes plan, or a plan or
+  exercise is dropped into a new place, a light impact when a plan card or exercise is picked up to drag, a
   medium impact when
   the workout clock starts, a heavy one for a new record or a logged workout.
   Keypad keys keep their own selection clicks. A selection tick also marks
-  the workout opening from Home, a cell opening the keypad, and a set added.
+  the workout opening from Home, a cell opening the keypad, a set added, and
+  a set marked done.
 - Create and Edit plan share the workout log's open exercise sections, hairline
   dividers, filled weight/rep cells, and optional RPE controls. Exercises start
   expanded and can be collapsed or reordered using the trailing grip; with two
@@ -1873,57 +2161,43 @@ signature:
   counts through `countOf`, and each row reads to a screen reader as its
   visible words with commas for the dots.
 - Home's weekly strip gives each day a full 48dp target without gaps, so all
-  seven fit a 390dp phone; each bar is a 16dp capsule centred in its target,
-  so the strip reads as a chart rather than a row of tiles. A bar first
-  appears at its height and grows or shrinks over `long` only when its day
+  seven fit a 390dp phone. It answers "did I train", not "how much": each day
+  is its letter in a 32dp circle, washed in `accentMuted` with
+  `accentOnMuted` ink once the day holds a finished workout. A bar chart of
+  sets per day once stood taller than the plans and coloured a third of the
+  first screen; the counts are a tap away on Stats, and the heading keeps
+  the week's totals. A day's wash crosses in over `standard` only when it
   changes while Home is in view: a workout finished on the workout page, or
-  another split's week, is simply there. Today is marked by its bold letter and a small accent
-  dot under it, the same dot the workout uses for the week being trained now.
-  The seven days are always drawn. An empty week is only the letters and
-  today's dot, with the bars' slot closed so four of five plans still fit a
-  phone; it opens as the first day is trained.
-- Home's launcher is the one raised card on the page. A tap anywhere on it
-  does what *Start workout* (or *Resume workout*) does, but only for a
-  pointer: the button stays its single target for a screen reader or a
-  keyboard, so the action is met once. It opens with the plan's own marker
-  (`PlanMarker`, the mark its row in the list below carries) beside *Next
-  up* (or *In progress*) and the rotation bar, the status on the marker's
-  top edge and the bar on its bottom, so the three read as one mark. The bar draws one segment per plan in that plan's
-  colour, and the plan on offer stands taller (6dp against 2dp, thin enough
-  that five colours stay quieter than the name); height is its only
-  emphasis, so it holds when plans share a colour or have none. The bar
-  shows place in the rotation, not what was trained this week: the list's
-  *Done* marks say that. A split of one plan has no rotation and draws no
-  bar: a lone full-width segment read as a finished progress bar. The status
-  keeps the marker's top edge. The marker speaks “Workout N of M”, so the place
-  is not also written out. The plan's name has the card's full width
-  beneath, over the muscle groups it trains, in the picker's order (a plan
-  of only custom exercises has no such line). Exercise and set counts are
-  not repeated here: each plan's row in the list carries its own. Counts
-  anywhere are dot-separated phrases (`PhraseLine`) that wrap only between
-  phrases, so a count never parts from its unit. Each phrase is measured
-  against the whole line before its dot; the dot follows only when both
-  fit, so it never squeezes a phrase into breaking mid-word. The weekly summary keeps its
-  “This week” label (set like *Your plans*) and Stats navigation affordance
-  even before the first workout is logged.
-- Plans on Home are flat rows on the page, ruled by hairlines; none rises
-  into a second card. Each leads with its marker (`PlanMarker`): the plan's
-  own resolved colour holding its number in `figures`, the same mark Manage's
-  cards and the colour picker show, so the colour picked is the colour seen.
-  The colour is in the number, on the control fill, in both modes: a row of
-  solid tiles was the loudest thing on the page and outweighed the names
-  beside them.
-  The details line starts with where the plan stands: *Next* in accent ink,
-  *In progress* while its workout is under way (the launcher then offers to
-  resume that plan, and no other row claims to be next), or a success check
-  and *Done* for a plan trained since the week began (Monday unless Settings
-  says otherwise), so the list reads as the week's
-  to-do list. A play glyph before *…* says what a tap on the row does: it
-  opens that plan's workout, or for the row *In progress*, the live session
-  itself, as *Resume workout* does, even when that session sits in an
-  earlier week than the plan would open now. Past 150% text the glyph gives
-  its width to the name and details. Screen readers hear the marker as “Workout N of
-  M” and the plan's name once.
+  another split's week, is simply there. Today is marked by its bold letter
+  and a small accent dot under it, the same dot the workout uses for the
+  week being trained now. The seven days are always drawn, one line high,
+  so the plans stay on the first screen.
+- Home's launcher is the one raised card on the page. The workout name is
+  the largest type, with *Next up* or *In progress* above it. In a split
+  with several plans, *Workout N of M* gives the position in the rotation
+  alongside the status. Both labels use secondary ink and wrap independently.
+  The card once also carried the plan's marker and a rotation bar of every
+  plan's colour; all three said "this is next" in a different way, and
+  together they outweighed the name. The line below the name lists muscle
+  groups in the picker's order and disappears for a plan of only custom
+  exercises. *Start workout* or *Resume workout* carries the only play icon.
+  A pointer can tap anywhere on the card. A keyboard or screen reader
+  encounters the action once, on the button. The weekly summary keeps its
+  “This week” label and Stats navigation affordance even before the first
+  workout is logged.
+- Plans on Home are flat rows separated by hairlines. The leading number
+  (`PlanMarker`) uses the plan's colour directly on the page. Manage keeps
+  its numbered tiles. Screen readers hear “Workout N of M” and the plan's
+  name once. Exercise and set counts line up under the names. Each count
+  stays with its unit, with `PhraseLine` wrapping between counts.
+- A neutral check marks a plan trained since the start of the chosen week;
+  screen readers hear “Done this week”. *In progress* takes precedence over
+  a check. The next plan's row says nothing extra: the launcher above names
+  it. *Done* was once success green on every trained row, a column of green
+  ticks louder than the plan names. The status sits before the actions menu
+  and wraps below the counts when space is tight. Tapping the row opens
+  that workout. The *In progress* row resumes the same live session as the
+  launcher, even if it belongs to an earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
   edge of *Your plans*, the launcher and the rules, and the *…* button's icon
   ends where the *Manage* label does. The press and hover shape keeps its
@@ -1932,10 +2206,8 @@ signature:
   *New plan*'s plus meets the same edge, its inset reaching into the gutter
   the same way. Manage's cards are raised, so it is their edge that meets the
   page's.
-- On a pointer, hover tints a Home plan row over its content, not under it:
-  the theme's hover tint on the page came out the colour of the control
-  fill, and the marker's tile vanished into the hovered row (`RaisedCard`
-  with `raised: false`).
+- A pointer hovering over a plan row tints the whole row once, through
+  `RaisedCard` with `raised: false`.
 - Home's column stops at 680dp. Header, launcher, week and plans share that
   measure, each padded inside the cap, and so one left edge, so a tablet or the desktop rail centres a phone-
   and-a-half column instead of stretching Start the width of the screen. At
@@ -2010,13 +2282,19 @@ hold the rules below; the shared fixtures are in
   kilograms, 8 reps, RPE 8, personal record*, followed by what it did last
   time. A set with nothing entered is *empty*, no weight is *bodyweight*, one
   rep is *1 rep*, and assistance (stored negative) is *20 kilograms assist*,
-  never a minus. Anything inside the row that is its own control (the set
-  number in History's editor) is a `container: true` node of its own, or it
+  never a minus. In the live workout the summary also says *done*, *not done
+  yet* or *next set, not done yet*. Anything inside the row that is its own
+  control (the set number that marks a live set done, the set number in
+  History's editor) is a `container: true` node of its own, or it
   merges into the summary and the whole row reads, and activates, as that
   button. Its cells stay separate controls (*Set 2 Kg*, with the value *80
   kilograms* and the hint *Opens the keypad*), so a value can be edited
-  without opening an actions menu. The row carries the *Delete set* custom
-  action. Effort and the record are left out of the summary when unset.
+  without opening an actions menu. The set number is a checkbox: *Set 2 done*
+  (checked), *Set 2, next. Mark done* or *Set 2. Mark done*, with the
+  tooltip *Mark set 2 done* or *Mark set 2 not done*. The button under the
+  table reads *Mark set 3 done*. The row carries the
+  *Delete set* custom action. Effort and the record are left out of the
+  summary when unset.
 - Weights always carry their spoken unit (`weightUnitSpoken`). Figures that
   change under a screen reader's finger belong to one live region (the cell the
   keypad is editing) and nowhere else: the keypad header's copy of the value is
@@ -2098,9 +2376,8 @@ that follow:
   departure reads shorter than its arrival, and leaves the way it came.
 - Distances are small: lifts and shifts of 8 to 24px, and scale stays within
   about 0.96 to 1 (a press and a dialog use 0.97). The one longer travel
-  follows a swipe: the workout's log is carried by the finger one to one, so
-  when it switches plan the logs trade over a quarter of the width
-  (`AppMotion.swipeShift`), the distance the hand began. A plan card picked up to
+  follows a swipe: the workout's plans are pages carried by the finger one
+  to one, a whole width apart. A plan card picked up to
   drag, or an exercise held to be moved, lifts to 1.025 under a deepening
   shadow, the one scale above full size. A record badge earned just now is the one mark that pops in from
   nothing: it pops only as it is earned, never when the log opens with it or
@@ -2159,10 +2436,9 @@ that follow:
 | `AppMotion.spring` | ease out back | A settle that goes slightly past its place: a button let go, a tab chosen, a mark earned, the summary's block landing. Not for a value read while it moves, or for long travel |
 | `AppMotion.lift` | 8px | How far an arrival rises into place |
 | `AppMotion.shift` | 24px | How far a page travels sideways when it trades places with another (`PageSwitcher`) |
-| `AppMotion.swipeShift(width)` | a quarter of the width, 72 to 144px | How far a page travels when a swipe trades it for another: the workout's plan switch |
 | `AppMotion.scale` | 0.97 | A card or button giving under the finger, a dialog arriving |
 | `AppMotion.keyScale` | 0.93 | A keypad key giving: small, so it gives further to be seen under a thumb |
-| `AppMotion.settle` | critically damped spring | Content that tracked a gesture springing back to rest, or carrying on out at the hand's speed |
+| `AppMotion.settle` | critically damped spring | Content that tracked a gesture settling at the hand's speed: the workout's plan pages, back or on to the next plan |
 
 `AppMotion.of(context, duration)` returns the duration, or zero under reduced
 motion.
@@ -2233,9 +2509,9 @@ handles reduced motion itself.
   no taps, focus or semantics. For the exercise picker's pages and Stats'
   views. `PageSwitchTransition` is the same trade driven by an animation of
   the caller's, for two pages that must both stay alive (the preset
-  browser's catalog and details); its fade intervals are public, so the
-  workout's plan switch, which trades two routes' logs and starts the leaving
-  one from a swipe, keeps the same shape. Each page owns its scroll position: pages
+  browser's catalog and details); its fade intervals are public for a trade
+  driven another way. The workout's plans are not a trade but a pager (see
+  below). Each page owns its scroll position: pages
   don't inherit the route's primary scroll controller, and a caller never
   hands both pages one controller; `OwnScrollController`
   (`lib/widgets/own_scroll_controller.dart`) gives each copy its own and
@@ -2275,26 +2551,54 @@ handles reduced motion itself.
   grey in dark mode, so the app passes the page colour. Under reduced motion a
   push or pop lands at once, and a back swipe still follows the finger.
 - There is no second route style for task flows. On iOS a full-screen-dialog
-  route would lose edge-swipe back. The workout's plan switch is the one
-  bespoke page route, and it trades only the log, as two pages of one book:
-  the header, the plan tabs and the week bar hold still. The moment a plan
-  is chosen (a swipe or a tab), the current log carries on out the way it
-  was going, from wherever the finger left it and at the hand's speed (the
-  `settle` spring, a `swipeShift` further), and clears out in the first 35%
-  of the trade, before the save that must come first has finished. The
-  chosen plan's workout is then pushed over it: opaque where it holds still,
-  with a body that lets the replaced page show through until it has landed,
-  so its log comes in over the old one from the other side, travelling
-  `swipeShift` over `enter` on `curve` and fading in from 30% of the way,
-  the shape of `PageSwitchTransition`. The two logs are never joined, so a
-  save that takes a fifth of a second only delays the new log; work still
-  going after `patience` shows the progress line, which stays in place. The
-  title, plan marker and timer controls change in place on the new page, and
-  the plan tabs' underline slides from the tab left to the one chosen over
-  `standard` on `move`, the strip starting where the old one stood. A
-  failed save pushes nothing, and the log springs back. Once the switch has
-  landed it is an ordinary page, so its pop transition and back gestures are
-  the platform's, and it lets go of the route it replaced.
+  route would lose edge-swipe back, and the workout's plans are not routes
+  at all: they are pages of one screen (`PlanPager`), the way a photo
+  viewer pages through photos. The logs sit side by side, a gap apart, and
+  a horizontal drag on the log or the title carries them with the finger
+  one to one, so the next plan's log is seen coming in as the current one
+  goes; the plan tabs' underline travels between the two tabs with them.
+  The header and the week bar hold still. Let go, the pages settle on the
+  `settle` spring carrying the hand's speed, never past their place: on to
+  the plan the drag was heading for when it was flicked (300px/s) or
+  carried 15% of the width, else back. Past the first or last plan the log
+  follows three tenths of the drag at first and less the further it is
+  pulled, never as far as twice `shift`, and comes back without the flick. A drag can catch the pages mid-settle; let go slowly, they go
+  to whichever plan is nearer. A tab tap settles the
+  same way; a tab further than one plan away brings its plan in beside the
+  one left, so the pages never race past the plans between, while the
+  underline crosses the tabs between. The header follows the pages rather
+  than waiting for them to land: the title and clock on show fade out over
+  the first six tenths of a page and the next plan's fade in over the last
+  six, in the same place (`PlanTitles`), and the parts of the header that
+  carry the accent (Start and Finish, the travelling underline, the week
+  bar) wear the blend of the two plans' themes by how far the pages have
+  gone (`CarriedPlanTheme`; each page wears its own `PlanTheme`). Both are
+  functions of the pages' position alone, and symmetric, so the plan on
+  show changing as the settle starts, with a selection tick, moves nothing
+  on screen. The actions and the week bar change with it. Only those parts
+  wear the blend: everything under a theme that changes rebuilds on each
+  frame, and blending the whole header's cost a third of a 90Hz frame on a
+  Pixel 7. The rest of the header takes the new plan's theme at once.
+  Nothing a swipe can wait for is done on a frame the pages move in.
+  Neighbours are built once the screen has arrived, so the push never pays
+  for them; the plans further off follow, nearest first, up to seven pages
+  in all, so a far tab finds its log built. A page off show doesn't rebuild
+  when its workout changes: it catches up once the workouts have been still
+  for 400ms, so a sync applying rows rebuilds it once and not once per row.
+  All of this is done one piece a frame, in frames where nothing is moving
+  or being scrolled, and at the latest as a drag or tap is about to bring
+  the page in. Training progress is replayed for the whole account, so the
+  pages share the first page's replay; each replaying for itself reloaded
+  the training store once per plan and rebuilt every log each time. Saved
+  sessions changing reloads that store once, for every workout on it. Only
+  the page on show takes taps, focus and semantics, runs tickers, rebuilds
+  at once for its workout's changes or asks the boundary question. A plan swiped away
+  saves in the background; if that save fails, the pager goes back to it
+  with its error on show. Leaving the screen, by Back or by deleting the
+  log on show, saves every plan swiped away first, and the pages hold
+  still while it does.
+  Under reduced motion the log doesn't follow the finger and the plan
+  changes at once.
 - A dialog fades in while it settles from 0.97 to full size over `standard`,
   and leaves with a plain fade on `exit`. `showDialog` takes one duration for
   both directions, so the exit is shorter in effect rather than in time. The
@@ -2313,6 +2617,29 @@ handles reduced motion itself.
   dialog does: it fades in while it settles from 0.97 to full size out of the
   button's start edge over `standard`, and leaves with a plain fade at full
   size on `exit`.
+- Changing week in the workout is a step along the week bar, so it moves
+  the way the bar runs, and as far as a plan does: the whole log slides a
+  page width, the week left going out as the next comes in beside it a
+  `PlanPager.gap` apart, on the `settle` spring a tapped plan tab settles
+  on (`WeekSlide`). A later week comes in from the end side and an earlier
+  one from the start, and the week's notice (*Workout logged*, *Block
+  complete*) goes with its log. Only transforms move: each log keeps its
+  own layer and the week left is kept as it stood, so a frame of the slide
+  builds nothing. The slide starts on the frame after the new week was
+  built, so that frame, the expensive one, is not one of its frames, and
+  it rests exactly at zero. A small shift with a cross-fade was tried
+  first and read as the screen shaking: two weeks of one plan hold the
+  same exercises, so nudging one against the other looks like a tremor,
+  not a move. The selected tab's underline travels from the week left to
+  the week chosen on the same spring, starting on the same frame, painted
+  over the row so no tab relays out for it. Every tab is as wide as its
+  label in bold, so choosing a week never pushes the tabs after it along.
+  Another block's weeks are a new row: the row and the block name fade in
+  from `SurfaceFade.floor` with the chosen week already underlined, while
+  the log slides as before. A change of week made while a plan's page is
+  off show, or under a pushed page, lands at rest. While both logs are on
+  screen each keeps its own exercise cards, so the cards' keys are bound
+  to the week the log was built for.
 - The split menu is a `MenuAnchor` overlay with no transition that can be put
   on the tokens. It settles out of the split name like a dialog (a fade and
   0.97 to full size over `standard`) and closes at once.
@@ -2325,19 +2652,20 @@ handles reduced motion itself.
   view. A typed digit lands at once. The keys give under the thumb, a step
   key (`+2.5`, `−1`) moves the keypad's readout the way the value went (up
   from below for a plus, down from above for a minus, 8px on the spring),
-  and the record badge pops; none of these delays the next entry. A set deleted from its hold menu is the
+  and the record badge pops. A set's tick fills over `quick` and its check
+  lands on the spring, since the lifter has just done the set; none of these
+  delays the next entry. A set deleted from its hold menu is the
   one row that moves: it folds away so the rows below rise into its place.
   Ink and haptics carry the feedback.
-- Changing week in the workout. The log swaps as tab content does while the
-  tab underline eases, and the header's timer controls and clock change in
-  place.
+- The workout header through a change of week. Its timer controls and clock
+  change in place.
 - Content that was already there. A plan's own exercises when its editor
   opens, a list loaded with its screen and the History ledger appear without
   an arrival: staggering a screen's content on every visit is decoration.
 - Returning to anything. Coming back to a tab or from a pushed route replays
   no arrival, roll or chart growth, and entering Stats shows its view without
   the sideways swap that changing views inside it uses. The resume strip, and
-  Home's week bars, are simply as they now are if they changed out of view.
+  Home's week days, are simply as they now are if they changed out of view.
 - Charts on first appearance. Bars ease only to new values for the same
   weeks; a line shown for another lift, period or measure crosses to the new
   one rather than morphing through values nobody logged, and its readouts

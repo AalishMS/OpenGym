@@ -8,18 +8,14 @@ import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/radii.dart';
 
-/// A plan's colour as a rounded square holding its place in the rotation.
+/// A plan's place in the rotation, in its own colour.
 ///
-/// Home's rows and Manage's cards draw the same mark, in the plan's own
-/// resolved colour, so the colour picked for a plan is the colour seen for
-/// it, and entering Manage doesn't repaint every badge. Screen readers hear
+/// Home's rows show the number alone. Manage and Dashboard put it on a
+/// tile so it stands apart from the other figures. Screen readers hear
 /// its place (`Workout 2 of 5`); the plan's name is read once, from the row.
 ///
-/// The colour is in the number, on the control fill, in both modes: a solid
-/// tile of plan colour is the loudest thing in the row, and a column of them
-/// outweighs the workout names beside them. The plan colour is solved against
-/// the control fill among its grounds ([planColorOf]), so the number still
-/// reads at 4.5:1.
+/// [planColorOf] solves for contrast on both the page and the tile's
+/// control fill, so the same number stays legible on either ground.
 class PlanMarker extends StatelessWidget {
   final WorkoutPlan plan;
 
@@ -29,10 +25,13 @@ class PlanMarker extends StatelessWidget {
   /// How many plans the rotation holds, for the spoken `of N`.
   final int? count;
 
+  final bool inline;
+
   const PlanMarker({
     required this.plan,
     required this.number,
     this.count,
+    this.inline = false,
     super.key,
   });
 
@@ -47,15 +46,30 @@ class PlanMarker extends StatelessWidget {
       _side * 1.5,
     );
 
+    final color = planColorOf(plan.planColor, context);
     return Semantics(
       label: count == null ? 'Workout $number' : 'Workout $number of $count',
       child: ExcludeSemantics(
-        child: PlanNumberTile(
-          color: planColorOf(plan.planColor, context),
-          number: number,
-          width: side,
-          height: side,
-        ),
+        child:
+            inline
+                ? ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: side / 2),
+                  child: Text(
+                    '$number',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.figures(
+                      fontSize: AppFontSize.titleSmall,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                )
+                : PlanNumberTile(
+                  color: color,
+                  number: number,
+                  width: side,
+                  height: side,
+                ),
       ),
     );
   }

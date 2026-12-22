@@ -8,6 +8,7 @@ import 'package:gymapp/app_shell.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/navigation/app_navigation_observer.dart';
@@ -54,7 +55,13 @@ void main() {
     plan = WorkoutPlan(
       id: 'push',
       name: 'Push',
-      exercises: [ExerciseTemplate(name: 'Bench Press', sets: 1)],
+      exercises: [
+        ExerciseTemplate(
+          name: 'Bench Press',
+          sets: 1,
+          setTargets: [SetTemplate(reps: 8, weight: 50)],
+        ),
+      ],
     );
     session = WorkoutSession(
       id: 'draft',
@@ -64,7 +71,13 @@ void main() {
       isCompleted: false,
       startedAt: DateTime(2026),
       durationSeconds: 60,
-      exercises: [],
+      exercises: [
+        Exercise(
+          name: 'Bench Press',
+          exerciseId: 'builtin:bench-press',
+          sets: [gym.Set(reps: 8, weight: 50)],
+        ),
+      ],
     );
     await HiveService.putPlanRaw(plan);
     await HiveService.putSessionRaw(session);
@@ -468,7 +481,7 @@ void main() {
       // Displayed the way Home shows plan names; the stored name is unchanged.
       expect(find.text('Renamed Push').first, findsOneWidget);
       expect(find.text('Log workout?'), findsOneWidget);
-      await tester.tap(find.text('Log workout'));
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
       await pumpWithStorage(tester);
       expect(HiveService.getSessionById(session.id!)!.isCompleted, isTrue);
       final after = HiveService.progressForPlan(plan.splitId!, plan.id!)!;
