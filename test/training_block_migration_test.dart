@@ -171,6 +171,32 @@ void main() {
       ]);
     });
 
+    test('keeps its safety copy when it goes bad later', () async {
+      await session('one', 1);
+      final migration = TrainingBlockMigration();
+      await migration.normalize(ownerId: null);
+      final copy = File(migration.snapshotPath(null));
+      final good = await copy.readAsString();
+
+      final plan = HiveService.getPlanById(planId)!;
+      await HiveService.putPlanRaw(plan.copyWith(splitId: 'missing'));
+      await expectLater(
+        migration.normalize(ownerId: null),
+        throwsA(isA<TrainingPreparationException>()),
+      );
+      // A workout that would otherwise start a new copy, of the bad data.
+      await session('late', 1);
+      await expectLater(
+        migration.normalize(ownerId: null),
+        throwsA(isA<TrainingPreparationException>()),
+      );
+      expect(await copy.readAsString(), good);
+
+      await HiveService.putPlanRaw(plan);
+      await migration.normalize(ownerId: null);
+      expect(HiveService.getSessionById('late')!.trainingWeekId, isNotNull);
+    });
+
     test('keeps a workout saved while the pass is writing', () async {
       await session('one', 1);
       await TrainingBlockMigration().normalize(ownerId: null);

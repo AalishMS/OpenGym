@@ -540,6 +540,15 @@ class UpdateDownloadSnapshot {
     );
   }
 
+  /// Whether this is the file [release] offers this phone. A release has two
+  /// builds under one tag, so a download of the other one, told apart by its
+  /// size once that is known, would fail the checksum.
+  bool isFor(ReleaseInfo release) =>
+      tag == release.tagName &&
+      (totalBytes <= 0 ||
+          release.apkSize <= 0 ||
+          totalBytes == release.apkSize);
+
   /// Still working towards a file: queued, running, or paused to retry.
   bool get isActive =>
       state == UpdateDownloadState.pending ||

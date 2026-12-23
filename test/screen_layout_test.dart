@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -260,6 +261,50 @@ void main() {
           .text
           .style
           ?.color;
+
+  testWidgets('every Stats tab label stays on one line', (tester) async {
+    await tester.runAsync(seedPopulatedData);
+    for (final (width, scale) in [
+      (320.0, 1.0),
+      (360.0, 1.0),
+      (360.0, 1.3),
+      (384.0, 1.15),
+      (412.0, 1.3),
+      (412.0, 2.0),
+    ]) {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      await tester.pumpWidget(
+        host(
+          const StatsScreen(),
+          size: Size(width, 800),
+          textScale: scale,
+          sessions: storedSessions(),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      for (final name in ['Overview', 'Strength', 'Blocks', 'Records']) {
+        final tab = find.byKey(ValueKey('statistics-tab-$name'));
+        await tester.ensureVisible(tab);
+        await tester.tap(tab);
+        await tester.pump(const Duration(milliseconds: 400));
+        final label = find.descendant(of: tab, matching: find.byType(RichText));
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        final lines =
+            paragraph
+                .getBoxesForSelection(
+                  TextSelection(
+                    baseOffset: 0,
+                    extentOffset: paragraph.text.toPlainText().length,
+                  ),
+                )
+                .map((box) => box.top.round())
+                .toSet();
+        expect(lines, hasLength(1), reason: '$name at $width, text x$scale');
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.binding.setSurfaceSize(null);
+  });
 
   testWidgets('ordinary review headers use the neutral text role', (
     tester,

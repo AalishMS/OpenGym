@@ -450,7 +450,7 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
     _userStarted = true;
 
     final existing = await _readDownload();
-    if (existing.tag == release.tagName) {
+    if (existing.isFor(release)) {
       if (existing.background) {
         await _quietly(() => _downloader.setBackground(false));
       }
@@ -666,7 +666,7 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
     final wanted =
         version != null &&
         cached != null &&
-        cached.tagName == snapshot.tag &&
+        snapshot.isFor(cached) &&
         UpdateService.isNewer(installed: _installed!, candidate: version);
     final usable =
         snapshot.isActive || snapshot.state == UpdateDownloadState.successful;
@@ -728,7 +728,7 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
     final release = _release;
     if (release == null || release.tagName == _corruptTag) return;
     final snapshot = await _readDownload();
-    if (snapshot.tag == release.tagName &&
+    if (snapshot.isFor(release) &&
         snapshot.state != UpdateDownloadState.failed) {
       _adoptFinished(snapshot, release);
       return; // Running or finished: nothing to start.
@@ -748,7 +748,7 @@ class UpdateProvider with ChangeNotifier, WidgetsBindingObserver {
     final release = _release;
     if (_status != UpdateStatus.available || release == null) return;
     final snapshot = await _readDownload();
-    if (snapshot.tag == release.tagName) _adoptFinished(snapshot, release);
+    if (snapshot.isFor(release)) _adoptFinished(snapshot, release);
   }
 
   void _adoptFinished(UpdateDownloadSnapshot snapshot, ReleaseInfo release) {

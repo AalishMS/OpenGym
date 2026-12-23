@@ -82,6 +82,25 @@ void main() {
     return (updates, downloader);
   }
 
+  testWidgets('a download of the release\'s other build is not installed', (
+    tester,
+  ) async {
+    final (updates, downloader) = await offered(tester);
+    // The universal APK, fetched before the smaller build was published.
+    downloader.snapshot = UpdateDownloadSnapshot(
+      state: UpdateDownloadState.successful,
+      tag: release.tagName,
+      downloadedBytes: 180,
+      totalBytes: 180,
+    );
+
+    await updates.startUpdate();
+    expect(downloader.installs, 0);
+    expect(downloader.starts, 1);
+    expect(updates.status, UpdateStatus.downloading);
+    updates.dispose();
+  });
+
   testWidgets('a download finished in the background installs on return', (
     tester,
   ) async {

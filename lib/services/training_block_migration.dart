@@ -154,13 +154,20 @@ class TrainingBlockMigration {
       if (!settled) await checkpoint(ownerId, journal, 'snapshot');
       await HiveService.recoverTrainingOperations(ownerId: ownerId);
       final count = HiveService.getAllSessionsRaw().length;
-      final stored = _readGraph(ownerId);
-      final prepared = prepareGraph(
-        stored,
-        rescue: rescueAvailableFor(ownerId),
-      );
-      // Worked out before anything is awaited, so a workout saved while the
-      // rows below are written is never put back to what was read here.
+      final TrainingBlockGraph stored;
+      final TrainingBlockGraph prepared;
+      try {
+        stored = _readGraph(ownerId);
+        prepared = prepareGraph(stored, rescue: rescueAvailableFor(ownerId));
+      } catch (_) {
+        // The data has gone bad since it was settled. Marked unfinished, so
+        // the next pass keeps the safety copy from when it was good.
+        if (settled) await checkpoint(ownerId, journal, 'snapshot');
+        rethrow;
+      }
+      // Worked out before anything is awaited, so a row this pass leaves alone
+      // and the user saves while the rows below are written is never put back
+      // to what was read here.
       final definitions = _changed(
         stored.exerciseDefinitions,
         prepared.exerciseDefinitions,
