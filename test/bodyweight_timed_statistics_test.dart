@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
@@ -405,8 +404,6 @@ void main() {
   });
 
   group('widgets', () {
-    setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-
     Widget host(Widget child) => MaterialApp(
       theme: buildTheme(const Color(0xFF00A2FF), Brightness.light),
       home: Scaffold(body: SingleChildScrollView(child: child)),

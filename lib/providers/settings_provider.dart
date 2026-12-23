@@ -105,8 +105,27 @@ class SettingsProvider with ChangeNotifier {
   /// light mode ended up unthemed.
   Color get accentSeed => accents[_accentIndex].seed;
 
+  /// Starts on the settings [preload] read, when it ran, so the first frame
+  /// already has the user's theme and units. Otherwise they load and notify.
   SettingsProvider() {
-    _loadSettings();
+    final prefs = _preloaded;
+    _preloaded = null;
+    if (prefs == null) {
+      _loadSettings();
+    } else {
+      _read(prefs);
+    }
+  }
+
+  static SharedPreferences? _preloaded;
+
+  /// Settles the theme ([resolveStoredThemeMode]) and keeps the stored
+  /// settings for the next provider made. `main` calls it before the first
+  /// frame: loading them after it built the app twice, once in the default
+  /// theme and once more, easing between the two, in the user's own.
+  static Future<void> preload() async {
+    await resolveStoredThemeMode();
+    _preloaded = await SharedPreferences.getInstance();
   }
 
   /// The weight unit for [context], or kilograms where no provider is in
@@ -163,9 +182,19 @@ class SettingsProvider with ChangeNotifier {
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
 
-    // These fallbacks apply only when a preference has never been written, so
-    // existing users keep their chosen theme and accent.
-    _themeMode = await resolveStoredThemeMode();
+    await resolveStoredThemeMode();
+    _read(prefs);
+    notifyListeners();
+  }
+
+  /// Takes every setting from [prefs], whose theme has been settled. The
+  /// fallbacks apply only when a preference has never been written, so
+  /// existing users keep their chosen theme and accent.
+  void _read(SharedPreferences prefs) {
+    final mode = prefs.getInt(_themeKey);
+    if (mode != null && mode >= 0 && mode < ThemeMode.values.length) {
+      _themeMode = ThemeMode.values[mode];
+    }
 
     final accentColorIndex =
         prefs.getInt(_accentColorKey) ?? SettingsProvider.defaultAccentIndex;
@@ -177,8 +206,6 @@ class SettingsProvider with ChangeNotifier {
     _coachEnabled = prefs.getBool(_coachEnabledKey) ?? false;
     final weekStart = prefs.getInt(_weekStartKey);
     _weekStartsOn = isWeekday(weekStart) ? weekStart! : DateTime.monday;
-
-    notifyListeners();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

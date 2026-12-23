@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import 'auth/auth_gate.dart';
@@ -26,10 +26,14 @@ import 'services/sync_service.dart';
 import 'services/training_block_migration.dart';
 import 'services/tutorial_preferences.dart';
 import 'theme/app_theme.dart';
+import 'utils/memo.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  useBundledFonts();
+  // The app draws one weight of the icon font. Without this the package's six
+  // other weights ship whole, about 1.5 MB of the download.
+  LucideIcons.forceCompileTimeTreeShaking();
+  registerFontLicenses();
 
   bool showIntro = false;
   var storageReady = false;
@@ -37,7 +41,7 @@ void main() async {
     showIntro = await loadIntroPending();
     // Needs the intro flag just recorded: an installation from before the
     // system default keeps light instead of changing appearance on update.
-    await SettingsProvider.resolveStoredThemeMode();
+    await SettingsProvider.preload();
     await Future.wait([
       HiveService.init(),
       SupabaseService.init(),
@@ -102,14 +106,14 @@ UnreadableLedgerException? unreadableLedgerIn(Object error) => switch (error) {
   _ => null,
 };
 
-/// Type comes only from `assets/google_fonts/`, never from the network, so it
-/// is identical on the first offline launch and every launch after.
-void useBundledFonts() {
-  GoogleFonts.config.allowRuntimeFetching = false;
+/// The bundled fonts' licences, for the licences page. The fonts themselves
+/// are declared in pubspec.yaml, so the engine has them before the first
+/// frame.
+void registerFontLicenses() {
   LicenseRegistry.addLicense(() async* {
     for (final family in ['Manrope', 'JetBrainsMono']) {
       final license = await rootBundle.loadString(
-        'assets/google_fonts/$family-OFL.txt',
+        'assets/fonts/$family-OFL.txt',
       );
       yield LicenseEntryWithLineBreaks([family], license);
     }
@@ -139,6 +143,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late CoachProvider _coachProvider;
   late bool _showIntro;
   late final TrainingBlockProvider _trainingBlockProvider;
+  final _lightTheme = Memo<ThemeData>();
+  final _darkTheme = Memo<ThemeData>();
   GlobalKey<NavigatorState> _accountNavigatorKey = GlobalKey<NavigatorState>();
   String? _navigatorUserId = SupabaseService.currentUserId;
 
@@ -215,6 +221,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           // One seed, both themes. Each `buildTheme` call solves the seed into
           // roles against its own brightness's ground, which is what makes light
           // mode a real theme rather than the dark palette on a pale page.
+          // Solved again only for a new seed: any setting rebuilds this.
           final seed = settings.accentSeed;
 
           return MaterialApp(
@@ -222,8 +229,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             navigatorObservers: [_navigationObserver],
             title: 'OpenGym',
             debugShowCheckedModeBanner: false,
-            theme: buildTheme(seed, Brightness.light),
-            darkTheme: buildTheme(seed, Brightness.dark),
+            theme: _lightTheme([
+              seed,
+            ], () => buildTheme(seed, Brightness.light)),
+            darkTheme: _darkTheme([
+              seed,
+            ], () => buildTheme(seed, Brightness.dark)),
             themeMode: settings.themeMode,
             builder:
                 (context, navigator) =>

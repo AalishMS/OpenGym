@@ -31,6 +31,31 @@ void main() {
     expect(settings.accentSeed, const Color(0xFF41B9B9));
   });
 
+  test(
+    'settings read before the first frame are there from the start, once',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'theme_mode': ThemeMode.dark.index,
+        'accent_color': 2,
+        'weight_unit': 'lbs',
+      });
+      await SettingsProvider.preload();
+
+      final settings = SettingsProvider();
+      expect(settings.themeMode, ThemeMode.dark);
+      expect(settings.accentIndex, 2);
+      expect(settings.weightUnit, 'lbs');
+
+      // Only the first provider takes them; a later one reads what is stored.
+      SharedPreferences.setMockInitialValues({
+        'theme_mode': ThemeMode.light.index,
+      });
+      final later = SettingsProvider();
+      await waitForSettingsLoad(later);
+      expect(later.themeMode, ThemeMode.light);
+    },
+  );
+
   test('a new install still in the intro starts on system and keeps it '
       'after finishing the intro', () async {
     SharedPreferences.setMockInitialValues({});

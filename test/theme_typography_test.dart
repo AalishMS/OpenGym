@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/app_typography.dart';
 import 'package:gymapp/widgets/app_button.dart';
@@ -77,7 +76,6 @@ List<double> _possibleSizes(String expression, Map<String, double> steps) => [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   testWidgets('interface typography and controls use Manrope roles', (
     tester,

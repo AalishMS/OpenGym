@@ -466,16 +466,19 @@ class HiveService {
       Hive.registerAdapter(SplitPreferenceAdapter());
     }
 
-    await Hive.openBox<WorkoutPlan>(plansBox);
-    await Hive.openBox<WorkoutSession>(sessionsBox);
-    await Hive.openBox<Split>(splitsBox);
-    await Hive.openBox<SplitPreference>(splitPreferencesBox);
-
-    await Hive.openBox<TrainingBlock>(trainingBlocksBox);
-    await Hive.openBox<TrainingWeek>(trainingWeeksBox);
-    await Hive.openBox<WorkoutProgress>(workoutProgressBox);
-    await Hive.openBox<dynamic>(trainingOperationsBox);
-    await ExerciseCatalog.open();
+    // Together, so launch waits for the slowest file rather than all nine in
+    // turn.
+    await Future.wait([
+      Hive.openBox<WorkoutPlan>(plansBox),
+      Hive.openBox<WorkoutSession>(sessionsBox),
+      Hive.openBox<Split>(splitsBox),
+      Hive.openBox<SplitPreference>(splitPreferencesBox),
+      Hive.openBox<TrainingBlock>(trainingBlocksBox),
+      Hive.openBox<TrainingWeek>(trainingWeeksBox),
+      Hive.openBox<WorkoutProgress>(workoutProgressBox),
+      Hive.openBox<dynamic>(trainingOperationsBox),
+      ExerciseCatalog.open(),
+    ]);
   }
 
   static Box<WorkoutPlan> get _plansBox => Hive.box<WorkoutPlan>(plansBox);

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/data/plan_starters.dart';
 import 'package:gymapp/models/exercise.dart';
@@ -16,6 +15,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/theme/app_typography.dart';
 import 'package:gymapp/utils/weight_units.dart';
 import 'package:gymapp/widgets/motion/entrance.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
@@ -32,7 +32,6 @@ void main() {
   final hiveHarness = HiveTestHarness();
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://example.supabase.co',
@@ -1038,8 +1037,7 @@ void main() {
     });
     expect(spans, isNotEmpty);
     for (final span in spans) {
-      // google_fonts suffixes the family with its weight: Manrope_700.
-      expect(span.style?.fontFamily, startsWith('Manrope'));
+      expect(span.style?.fontFamily, AppFontFamily.manrope);
       expect(
         span.style?.fontFeatures,
         contains(const FontFeature.tabularFigures()),
@@ -1129,10 +1127,7 @@ void main() {
     await tester.pumpAndSettle();
     await closeExercisePicker(tester);
     final title = tester.widget<Text>(find.text('Bench Press'));
-    expect(
-      title.style?.fontFamily,
-      isNot(GoogleFonts.jetBrainsMono().fontFamily),
-    );
+    expect(title.style?.fontFamily, isNot(AppFontFamily.jetBrainsMono));
 
     expect(find.bySemanticsLabel('Set 1 Kg'), findsOneWidget);
     expect(

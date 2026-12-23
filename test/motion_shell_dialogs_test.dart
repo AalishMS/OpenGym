@@ -10,6 +10,8 @@ import 'package:gymapp/widgets/update_dialog.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import 'support/test_fonts.dart';
+
 Finder _ignoring(Finder finder) => find.ancestor(
   of: finder,
   matching: find.byWidgetPredicate(
@@ -18,6 +20,9 @@ Finder _ignoring(Finder finder) => find.ancestor(
 );
 
 void main() {
+  // The dialog's buttons fit only in the production glyphs.
+  setUpAll(loadBundledFonts);
+
   group('update dialog', () {
     final release = ReleaseInfo(
       tagName: 'v1.0.0+2',

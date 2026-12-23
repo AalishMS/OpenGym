@@ -1,11 +1,8 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/app_shell.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
@@ -27,59 +24,22 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/test_fonts.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final hiveHarness = HiveTestHarness();
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     const capture = bool.fromEnvironment('TOUR_PREVIEWS');
     if (capture) {
       await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
         rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
       )).load();
     }
-    // Supply the SDK's deterministic test font as an asset for google_fonts;
-    // disabling fetching alone still throws for fonts absent from the bundle.
-    final configFile = File('.dart_tool/package_config.json');
-    final config = jsonDecode(configFile.readAsStringSync()) as Map;
-    final flutterPackage = (config['packages'] as List).cast<Map>().singleWhere(
-      (package) => package['name'] == 'flutter',
-    );
-    final flutterRoot = configFile.absolute.uri.resolve(
-      '${flutterPackage['rootUri']}/',
-    );
-    final font =
-        capture
-            ? File('build/previews/manrope.ttf')
-            : File.fromUri(
-              flutterRoot.resolve('../flutter_tools/static/Ahem.ttf'),
-            );
-    final fontBytes = ByteData.sublistView(font.readAsBytesSync());
-    final manifest = const StandardMessageCodec().encodeMessage({
-      for (final family in ['Manrope', 'JetBrainsMono'])
-        for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold'])
-          '$family-$weight.ttf': [
-            {'asset': '$family-$weight.ttf'},
-          ],
-    });
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler('flutter/assets', (message) async {
-          final asset = utf8.decode(message!.buffer.asUint8List());
-          if (asset == 'AssetManifest.bin') return manifest;
-          if (asset.startsWith('Manrope-') ||
-              asset.startsWith('JetBrainsMono-')) {
-            return fontBytes;
-          }
-          return null;
-        });
+    await (capture ? loadBundledFonts() : loadTestFonts());
     await hiveHarness.open();
   });
-  tearDownAll(() async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMessageHandler('flutter/assets', null);
-    await hiveHarness.close();
-  });
+  tearDownAll(hiveHarness.close);
   setUp(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'package:gymapp/data/exercise_library.dart';
 import 'package:gymapp/theme/app_theme.dart';
@@ -10,6 +9,8 @@ import 'package:gymapp/theme/spacing.dart';
 import 'package:gymapp/widgets/exercise_picker_sheet.dart';
 import 'package:gymapp/widgets/muscle_group_illustration.dart';
 import 'package:gymapp/widgets/rolling_figure.dart';
+
+import 'support/test_fonts.dart';
 
 /// Every paragraph on screen that cut its text short.
 Iterable<String> _clippedText(WidgetTester tester) => tester.allRenderObjects
@@ -58,7 +59,8 @@ class _PickerHarnessState extends State<_PickerHarness> {
 }
 
 void main() {
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  // What clips depends on the production glyphs, not test squares.
+  setUpAll(loadBundledFonts);
 
   final chestCount = ExerciseLibrary.exercisesByCategory['Chest']!.length;
 

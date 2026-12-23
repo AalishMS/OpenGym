@@ -77,7 +77,8 @@ class _Host {
 }
 
 void main() {
-  setUpAll(loadTestFonts);
+  // Whether the four Stats tabs fit the phone depends on the real glyphs.
+  setUpAll(loadBundledFonts);
 
   final thisWeek = StatisticsAnalyticsService.startOfWeek(DateTime.now());
 

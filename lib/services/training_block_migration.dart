@@ -68,14 +68,13 @@ class TrainingBlockMigration {
           <String, dynamic>{'path': path};
       // A completed normalization may be followed by late legacy inputs.
       // Snapshot those before touching them; pending recovery keeps its original.
-      final needsExercises = [
-        ...HiveService.getAllPlansRaw()
-            .expand((p) => p.exercises)
-            .map((e) => e.exerciseId),
-        ...HiveService.getAllSessionsRaw()
-            .expand((s) => s.exercises)
-            .map((e) => e.exerciseId),
-      ].any((id) => id == null);
+      final needsExercises =
+          HiveService.getAllPlansRaw().any(
+            (p) => p.exercises.any((e) => e.exerciseId == null),
+          ) ||
+          HiveService.getAllSessionsRaw().any(
+            (s) => s.exercises.any((e) => e.exerciseId == null),
+          );
       final needsLinks = HiveService.getAllSessionsRaw().any(
         (s) => s.trainingWeekId == null,
       );
@@ -86,9 +85,18 @@ class TrainingBlockMigration {
           HiveService.getAllWorkoutProgressRaw().any(
             (p) => p.availableWeekIds == null,
           );
-      if (!await TrainingRecoverySnapshots.exists(path) ||
-          (journal['phase'] == 'complete' &&
-              (needsLinks || needsMetadata || needsExercises))) {
+      final complete = journal['phase'] == 'complete';
+      final needsSnapshot =
+          !await TrainingRecoverySnapshots.exists(path) ||
+          (complete && (needsLinks || needsMetadata || needsExercises));
+      // This runs at every launch and twice in every sync, and almost always
+      // finds the data as it left it. Then it only reads: no journal phase and
+      // no flush to disk.
+      final settled =
+          complete &&
+          !needsSnapshot &&
+          Hive.box<dynamic>(HiveService.trainingOperationsBox).isEmpty;
+      if (needsSnapshot) {
         await TrainingRecoverySnapshots.write(
           path,
           jsonEncode({
@@ -143,60 +151,104 @@ class TrainingBlockMigration {
           }),
         );
       }
-      await checkpoint(ownerId, journal, 'snapshot');
+      if (!settled) await checkpoint(ownerId, journal, 'snapshot');
       await HiveService.recoverTrainingOperations(ownerId: ownerId);
       final count = HiveService.getAllSessionsRaw().length;
-      final prepared = prepareGraph(
-        _readGraph(ownerId),
-        rescue: rescueAvailableFor(ownerId),
+      final TrainingBlockGraph stored;
+      final TrainingBlockGraph prepared;
+      try {
+        stored = _readGraph(ownerId);
+        prepared = prepareGraph(stored, rescue: rescueAvailableFor(ownerId));
+      } catch (_) {
+        // The data has gone bad since it was settled. Marked unfinished, so
+        // the next pass keeps the safety copy from when it was good.
+        if (settled) await checkpoint(ownerId, journal, 'snapshot');
+        rethrow;
+      }
+      // Worked out before anything is awaited, so a row this pass leaves alone
+      // and the user saves while the rows below are written is never put back
+      // to what was read here.
+      final definitions = _changed(
+        stored.exerciseDefinitions,
+        prepared.exerciseDefinitions,
+        (d) => d.id,
+        (d) => d.toJson(),
       );
-      for (final d in prepared.exerciseDefinitions) {
-        if (jsonEncode(ExerciseCatalog.getById(d.id)?.toJson()) !=
-            jsonEncode(d.toJson())) {
-          await ExerciseCatalog.put(d);
+      final blocks = _changed(
+        stored.blocks,
+        prepared.blocks,
+        (b) => b.id,
+        (b) => b.toJson(),
+      );
+      final weeks = _changed(
+        stored.weeks,
+        prepared.weeks,
+        (w) => w.id,
+        (w) => w.toJson(),
+      );
+      final plans = _changed(
+        stored.plans,
+        prepared.plans,
+        (p) => p.id,
+        (p) => p.toJson(),
+      );
+      final sessions = _changed(
+        stored.sessions,
+        prepared.sessions,
+        (s) => s.id,
+        (s) => s.toJson(),
+      );
+      final progress = _changed(
+        stored.progress,
+        prepared.progress,
+        (p) => p.id,
+        (p) => p.toJson(),
+      );
+      if (settled) {
+        if (definitions.isEmpty &&
+            blocks.isEmpty &&
+            weeks.isEmpty &&
+            plans.isEmpty &&
+            sessions.isEmpty &&
+            progress.isEmpty) {
+          return;
         }
+        await checkpoint(ownerId, journal, 'snapshot');
+      }
+      for (final d in definitions) {
+        await ExerciseCatalog.put(d);
       }
       await Hive.box<dynamic>(ExerciseCatalog.boxName).flush();
-      for (final block in prepared.blocks) {
-        final old = HiveService.getTrainingBlockById(block.id);
-        if (old == null ||
-            jsonEncode(old.toJson()) != jsonEncode(block.toJson())) {
-          await HiveService.putTrainingBlockRaw(block);
-        }
+      for (final block in blocks) {
+        await HiveService.putTrainingBlockRaw(block);
       }
-      for (final week in prepared.weeks) {
+      for (final week in weeks) {
         final old = HiveService.getTrainingWeekById(week.id);
         if (old != null && old.number != week.number) {
           await HiveService.persistTrainingWeekRebase(week, ownerId: ownerId);
-        } else if (old == null ||
-            jsonEncode(old.toJson()) != jsonEncode(week.toJson())) {
+        } else {
           await HiveService.putTrainingWeekRaw(week);
         }
       }
       await HiveService.flushTrainingData();
       await checkpoint(ownerId, journal, 'parents');
-      for (final plan in prepared.plans) {
-        final old = HiveService.getPlanById(plan.id!);
-        if (old == null ||
-            jsonEncode(old.toJson()) != jsonEncode(plan.toJson())) {
-          await HiveService.putPlanRaw(plan);
-        }
+      for (final plan in plans) {
+        await HiveService.putPlanRaw(plan);
       }
-      for (final session in prepared.sessions) {
-        final old = HiveService.getSessionById(session.id!);
-        if (old == null ||
-            jsonEncode(old.toJson()) != jsonEncode(session.toJson())) {
+      for (final session in sessions) {
+        // Relabelling a week above has already relabelled its sessions.
+        if (_differs(
+          HiveService.getSessionById(session.id!),
+          session,
+          (s) => s.toJson(),
+        )) {
           await HiveService.putSessionRaw(session);
         }
       }
       await HiveService.flushTrainingData();
       await checkpoint(ownerId, journal, 'links');
-      for (final value in prepared.progress) {
-        final old = HiveService.getWorkoutProgressById(value.id);
-        if (old == null ||
-            jsonEncode(old.toJson()) != jsonEncode(value.toJson())) {
-          await HiveService.putWorkoutProgressRaw(value);
-        }
+      for (final value in progress) {
+        await HiveService.putWorkoutProgressRaw(value);
       }
       await HiveService.flushTrainingData();
       await checkpoint(ownerId, journal, 'progress');
@@ -212,6 +264,30 @@ class TrainingBlockMigration {
       throw TrainingPreparationException(error, safetySnapshotPath: path);
     }
   }
+
+  /// The rows of [after] that are new or differ from [before]. A row the pass
+  /// left alone is the same object and is not encoded, which is nearly every
+  /// row nearly every time.
+  static List<T> _changed<T>(
+    List<T> before,
+    List<T> after,
+    String? Function(T row) id,
+    Map<String, dynamic> Function(T row) json,
+  ) {
+    final stored = {for (final row in before) id(row): row};
+    return [
+      for (final row in after)
+        if (_differs(stored[id(row)], row, json)) row,
+    ];
+  }
+
+  static bool _differs<T>(
+    T? old,
+    T row,
+    Map<String, dynamic> Function(T row) json,
+  ) =>
+      !identical(old, row) &&
+      (old == null || jsonEncode(json(old)) != jsonEncode(json(row)));
 
   /// Flush phase metadata separately from the safety copy, to [ownerId]'s
   /// journal in the [RecoveryLedger] (null for the unowned cache).
@@ -331,11 +407,14 @@ class TrainingBlockMigration {
       allowLiveChildrenOfDeletedParents: true,
     );
     final splits = {for (final s in input.splits) s.id: s};
-    final plans = {for (final p in input.plans) p.id!: p.copyWith()};
-    final blocks = {for (final b in input.blocks) b.id: b.copyWith()};
-    final weeks = {for (final w in input.weeks) w.id: w.copyWith()};
-    final sessions = {for (final s in input.sessions) s.id!: s.copyWith()};
-    final progress = {for (final p in input.progress) p.id: p.copyWith()};
+    // The rows themselves, not copies. A change below always puts a copy in
+    // the map, so a row this pass leaves alone comes out as the same object,
+    // which is how [normalizeUnderGate] knows there is nothing to write.
+    final plans = {for (final p in input.plans) p.id!: p};
+    final blocks = {for (final b in input.blocks) b.id: b};
+    final weeks = {for (final w in input.weeks) w.id: w};
+    final sessions = {for (final s in input.sessions) s.id!: s};
+    final progress = {for (final p in input.progress) p.id: p};
     DateTime stamp(DateTime? child, DateTime? parent, DateTime deletion) =>
         child != null && child.isAfter(parent ?? deletion)
             ? child
@@ -750,6 +829,19 @@ class TrainingBlockMigration {
     // Each pass can only move work off a deleted block, so this settles.
     for (var pass = 0; pass < 8; pass++) {
       var rescued = false;
+      final deleted =
+          blocks.values
+              .where(
+                (b) =>
+                    b.deletedAt != null &&
+                    !skipped.containsKey(b.id) &&
+                    splits[b.splitId]?.deletedAt == null &&
+                    splits.containsKey(b.splitId),
+              )
+              .toList()
+            ..sort((a, b) => a.id.compareTo(b.id));
+      // The usual case: no deleted block, so nothing to rescue.
+      if (deleted.isEmpty) return;
       // A completion whose progress write never happened is still pending: its
       // evidence expects the progress row's current revision, which a rescue
       // replaces. Settle those first, on a copy, so a rescued row carries the
@@ -769,17 +861,6 @@ class TrainingBlockMigration {
             ).progress)
           p.id: p,
       };
-      final deleted =
-          blocks.values
-              .where(
-                (b) =>
-                    b.deletedAt != null &&
-                    !skipped.containsKey(b.id) &&
-                    splits[b.splitId]?.deletedAt == null &&
-                    splits.containsKey(b.splitId),
-              )
-              .toList()
-            ..sort((a, b) => a.id.compareTo(b.id));
       for (final x in deleted) {
         final xWeeks = {
           for (final w in weeks.values)
@@ -1029,16 +1110,14 @@ class TrainingBlockMigration {
   }
 
   void _validateOwner(String? ownerId) {
-    final owners = [
-      ...ExerciseCatalog.stored.map((d) => d.userId),
-      ...HiveService.getAllSplitsRaw().map((s) => s.userId),
-      ...HiveService.getAllPlansRaw().map((p) => p.userId),
-      ...HiveService.getAllSessionsRaw().map((s) => s.userId),
-      ...HiveService.getAllTrainingBlocksRaw().map((b) => b.userId),
-      ...HiveService.getAllTrainingWeeksRaw().map((w) => w.userId),
-      ...HiveService.getAllWorkoutProgressRaw().map((p) => p.userId),
-    ];
-    if (owners.any((owner) => owner != ownerId)) {
+    bool foreign(String? owner) => owner != ownerId;
+    if (ExerciseCatalog.stored.any((d) => foreign(d.userId)) ||
+        HiveService.getAllSplitsRaw().any((s) => foreign(s.userId)) ||
+        HiveService.getAllPlansRaw().any((p) => foreign(p.userId)) ||
+        HiveService.getAllSessionsRaw().any((s) => foreign(s.userId)) ||
+        HiveService.getAllTrainingBlocksRaw().any((b) => foreign(b.userId)) ||
+        HiveService.getAllTrainingWeeksRaw().any((w) => foreign(w.userId)) ||
+        HiveService.getAllWorkoutProgressRaw().any((p) => foreign(p.userId))) {
       throw StateError('This cache belongs to a different account.');
     }
   }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/statistics.dart';
@@ -105,10 +104,6 @@ void main() {
       Exercise(name: 'Overhead press', sets: [gym.Set(weight: 40, reps: 10)]),
     ],
   );
-
-  setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-  });
 
   test(
     'weekly volume filters individual sets, fills gaps, and excludes ineligible data',

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../models/workout_session.dart';
+import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
 import '../services/sync_service.dart';
 import '../utils/session_order.dart';
@@ -20,6 +21,9 @@ class WorkoutSessionProvider with ChangeNotifier {
   final SplitProvider? _splitProvider;
   List<WorkoutSession> _sessions = [];
 
+  /// The [ExerciseCatalog.revision] that [_sessions] was loaded under.
+  int? _loadedCatalog;
+
   /// Reads of the whole history, and one-row updates, since this provider was
   /// created. A test counts them to prove a set costs the same however long
   /// the history is.
@@ -39,10 +43,20 @@ class WorkoutSessionProvider with ChangeNotifier {
   void loadSessions() {
     fullReloads++;
     final splitId = _splitProvider?.activeSplitId;
-    _sessions =
+    final loaded =
         splitId == null
             ? HiveService.getCompletedSessions()
             : HiveService.getCompletedSessions(splitId: splitId);
+    // Every sync reloads, and most bring nothing: the app resuming, or a set
+    // uploaded. Keeping the list then keeps everything worked out from it
+    // (records, weekly totals, the journal). Rows compare by identity; one
+    // that changed was stored as a new object. A renamed exercise changes no
+    // row, but it does change what screens show for them.
+    final catalog = ExerciseCatalog.revision;
+    if (catalog != _loadedCatalog || !listEquals(loaded, _sessions)) {
+      _sessions = loaded;
+      _loadedCatalog = catalog;
+    }
     notifyListeners();
   }
 

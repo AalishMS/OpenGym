@@ -13,7 +13,6 @@ dependencies:
     sdk: flutter
   provider: ^6.1.1
   shared_preferences: ^2.5.6
-  google_fonts: ^9.0.0
   lucide_icons_flutter: ^4.0.5
   file_picker: ^13.4.1
   share_plus: ^13.3.1
@@ -49,8 +48,27 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   # Manrope and JetBrains Mono ship with the app, so the first launch in a
-  # gym with no signal already has the right type and nothing is fetched from
-  # Google at runtime. google_fonts finds them by file name; main() turns its
-  # network fallback off.
+  # gym with no signal already has the right type. Declared here rather than
+  # through google_fonts, which loads each weight after the first frame and
+  # lays every screen out again. JetBrains Mono ships only the one weight
+  # `AppTypography.trainingData` is used at.
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Manrope-ExtraBold.ttf
+          weight: 800
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-SemiBold.ttf
+          weight: 600
   assets:
-    - assets/google_fonts/
+    - assets/fonts/Manrope-OFL.txt
+    - assets/fonts/JetBrainsMono-OFL.txt

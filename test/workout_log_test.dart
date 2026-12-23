@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -7,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
@@ -103,47 +101,20 @@ void main() {
   ];
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
-    if (!const bool.fromEnvironment('WORKOUT_PREVIEW')) await loadTestFonts();
+    const preview = bool.fromEnvironment('WORKOUT_PREVIEW');
+    await (preview ? loadBundledFonts() : loadTestFonts());
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'https://example.supabase.co',
       publishableKey: 'test-key',
     );
-    if (const bool.fromEnvironment('WORKOUT_PREVIEW')) {
-      final font = File('build/previews/manrope.ttf');
-      final fontBytes = ByteData.sublistView(font.readAsBytesSync());
+    if (preview) {
       await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
         rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
       )).load();
-      final manifest = const StandardMessageCodec().encodeMessage({
-        for (final weight in [
-          'Regular',
-          'Medium',
-          'SemiBold',
-          'Bold',
-          'ExtraBold',
-        ])
-          'Manrope-$weight.ttf': [
-            {'asset': 'Manrope-$weight.ttf'},
-          ],
-      });
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler('flutter/assets', (message) async {
-            final asset = utf8.decode(message!.buffer.asUint8List());
-            if (asset == 'AssetManifest.bin') return manifest;
-            if (asset.startsWith('Manrope-')) return fontBytes;
-            return null;
-          });
     }
   });
-  tearDownAll(() async {
-    if (const bool.fromEnvironment('WORKOUT_PREVIEW')) {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler('flutter/assets', null);
-    }
-    await harness.close();
-  });
+  tearDownAll(harness.close);
 
   Future<void> seed({
     bool completed = false,

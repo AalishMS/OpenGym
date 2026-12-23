@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/split_provider.dart';
 import 'package:gymapp/providers/update_provider.dart';
@@ -22,7 +21,6 @@ void main() {
   final storage = HiveTestHarness();
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     await loadTestFonts();
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(

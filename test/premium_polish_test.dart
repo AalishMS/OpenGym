@@ -2,9 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import 'package:gymapp/main.dart' show useBundledFonts;
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/workout_session.dart';
@@ -37,39 +35,27 @@ void main() {
   );
 
   group('bundled fonts', () {
-    test('every weight the theme asks for ships with the app', () {
-      for (final family in ['Manrope', 'JetBrainsMono']) {
-        for (final weight in [
-          'Regular',
-          'Medium',
-          'SemiBold',
-          'Bold',
-          'ExtraBold',
-        ]) {
-          expect(
-            File('assets/google_fonts/$family-$weight.ttf').existsSync(),
-            isTrue,
-            reason: '$family $weight is missing from assets/google_fonts',
-          );
-        }
-        expect(
-          File('assets/google_fonts/$family-OFL.txt').existsSync(),
-          isTrue,
-        );
+    test('every declared font ships with the app, licence included', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final declared = [
+        for (final match in RegExp(
+          r'asset: (assets/fonts/\S+\.ttf)',
+        ).allMatches(pubspec))
+          match.group(1)!,
+      ];
+      expect(declared, hasLength(6));
+      for (final path in declared) {
+        expect(File(path).existsSync(), isTrue, reason: '$path is missing');
       }
-      expect(
-        File('pubspec.yaml').readAsStringSync(),
-        contains('- assets/google_fonts/'),
-      );
-    });
-
-    test('startup never falls back to fetching type from the network', () {
-      final before = GoogleFonts.config.allowRuntimeFetching;
-      addTearDown(() => GoogleFonts.config.allowRuntimeFetching = before);
-      GoogleFonts.config.allowRuntimeFetching = true;
-      TestWidgetsFlutterBinding.ensureInitialized();
-      useBundledFonts();
-      expect(GoogleFonts.config.allowRuntimeFetching, isFalse);
+      for (final family in [
+        AppFontFamily.manrope,
+        AppFontFamily.jetBrainsMono,
+      ]) {
+        expect(pubspec, contains('- family: $family\n'));
+        final licence = 'assets/fonts/$family-OFL.txt';
+        expect(File(licence).existsSync(), isTrue);
+        expect(pubspec, contains('- $licence\n'));
+      }
     });
   });
 

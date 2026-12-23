@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
@@ -7,6 +9,7 @@ import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/utils/plan_stats.dart';
 import 'package:gymapp/utils/statistics_format.dart';
+import 'package:gymapp/widgets/history/history_journal_data.dart';
 
 /// Every field of an achievement, so two can be compared by value.
 Object describeRecord(RecordAchievement record) => (
@@ -470,6 +473,84 @@ void main() {
         ExerciseMetric.estimatedOneRepMax,
       );
       expect(progress.points, isEmpty);
+    });
+  });
+
+  group('one read of a mixed history', () {
+    // Loaded, bodyweight, assisted and timed lifts, a lift done twice in one
+    // workout, unfinished sets, and workouts with and without an ID.
+    final random = Random(11);
+    const names = ['Bench Press', 'Pull Up', 'Plank', 'Back Squat', 'My lift'];
+    final history = [
+      for (var day = 0; day < 60; day++)
+        WorkoutSession(
+          id: day % 9 == 0 ? null : 'w$day',
+          splitId: 'active',
+          planName: 'Day $day',
+          date: DateTime(2026, 1, 1).add(Duration(days: day)),
+          exercises: [
+            for (var i = 0; i < 4; i++)
+              Exercise(
+                name: names[random.nextInt(names.length)],
+                sets: [
+                  for (var set = 0; set < 3; set++)
+                    Set(
+                      weight: (random.nextInt(12) - 3) * 10,
+                      reps: random.nextInt(14),
+                    ),
+                ],
+              ),
+          ],
+        ),
+    ];
+
+    Object describe(ExerciseProgress progress) => [
+      progress.currentValue,
+      progress.change,
+      progress.bestSetWeight,
+      progress.bestSetReps,
+      progress.sessionCount,
+      progress.fallback,
+      for (final point in progress.points) ...[
+        point.session.planName,
+        point.value,
+        point.bestSetWeight,
+        point.bestSetReps,
+      ],
+    ];
+
+    test('gives every lift what reading for it alone does', () {
+      for (final metric in ExerciseMetric.values) {
+        final lifts = analytics.liftSummaries(history, metric);
+        expect(lifts, hasLength(names.length));
+        for (final lift in lifts) {
+          expect(
+            describe(lift.progress),
+            describe(
+              analytics.exerciseProgress(history, lift.exerciseId!, metric),
+            ),
+            reason: '${lift.exerciseName} by $metric',
+          );
+        }
+      }
+    });
+
+    test('gives every workout in History its own records', () {
+      final records = analytics.recordEvents(history);
+      expect(records, isNotEmpty);
+      final journal = buildHistoryJournalData(history);
+      final kept = buildHistoryJournalData(history, records: records);
+      for (final data in [journal, kept]) {
+        final rows = [for (final group in data.groups) ...group.workouts];
+        expect(rows, hasLength(history.length));
+        for (final row in rows) {
+          expect(
+            row.recordCount,
+            analytics.sessionRecords(history, row.session).length,
+            reason: row.session.planName,
+          );
+        }
+      }
     });
   });
 

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/theme/app_theme.dart';
@@ -11,8 +10,6 @@ import 'package:gymapp/widgets/workout/workout_dialogs.dart';
 import 'package:provider/provider.dart';
 
 void main() {
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-
   Widget host(Widget child) => MaterialApp(
     theme: buildTheme(const Color(0xFF7C5CFF), Brightness.dark),
     home: Scaffold(body: child),

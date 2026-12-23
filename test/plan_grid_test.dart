@@ -11,8 +11,7 @@ import 'package:gymapp/widgets/home/plan_grid.dart';
 import 'support/test_fonts.dart';
 
 void main() {
-  // Square test glyphs: the fonts now ship with the app, so without this
-  // google_fonts would find real Manrope and the measurements would move.
+  // The measurements below count on square test glyphs.
   setUpAll(loadTestFonts);
 
   List<WorkoutPlan> plans() => [

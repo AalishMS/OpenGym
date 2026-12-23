@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
 import '../models/set.dart' as gym;
+import '../models/statistics.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import '../navigation/app_navigation_observer.dart';
@@ -14,6 +15,7 @@ import '../providers/settings_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/exercise_catalog.dart';
+import '../services/statistics_analytics_service.dart';
 import '../services/workout_today.dart';
 import '../theme/app_theme.dart';
 import '../theme/spacing.dart';
@@ -70,6 +72,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
   /// The journal, worked out once per change to the sessions, the search or
   /// the split rather than on every build.
   final _journal = Memo<HistoryJournalData>();
+
+  /// The split's records, which a search does not change.
+  final _records = Memo<List<RecordEvent>>();
 
   @override
   void didUpdateWidget(covariant HistoryScreen oldWidget) {
@@ -130,9 +135,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
               const <WorkoutPlan>[])
         if (plan.id != null) plan.id!: plan.planColor,
     };
+    final catalog = ExerciseCatalog.revision;
+    final records = _records([sessions, splitId, catalog], () {
+      const analytics = StatisticsAnalyticsService();
+      return analytics.recordEvents(
+        analytics.eligibleSessions(sessions, splitId: splitId),
+      );
+    });
     final journal = _journal(
-      [sessions, _query, splitId, ExerciseCatalog.revision],
-      () => buildHistoryJournalData(sessions, query: _query, splitId: splitId),
+      [sessions, _query, splitId, catalog, records],
+      () => buildHistoryJournalData(
+        sessions,
+        query: _query,
+        splitId: splitId,
+        records: records,
+      ),
     );
     final entries = <Object>[
       for (final group in journal.groups) ...[

@@ -7,6 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'device_abi_io.dart'
+    if (dart.library.js_interop) 'device_abi_web.dart'
+    as device;
+
 /// Reads the "install unknown apps" toggle and opens its settings screen.
 ///
 /// Implemented in MainActivity rather than pulled in as a package: this is two
@@ -23,6 +27,14 @@ const String kReleasesApiUrl =
     'https://api.github.com/repos/AalishMS/OpenGym/releases/latest';
 
 const String kReleasesPageUrl = 'https://github.com/AalishMS/OpenGym/releases';
+
+/// Ends the name of the release's second build, which carries only the 64-bit ARM
+/// code nearly every phone runs and is about half the size of the APK beside it.
+///
+/// It is an APK, but its name must not end in `.apk`: versions up to 1.0.30 take
+/// the first asset that does, whatever phone they are on.
+/// `.github/workflows/release.yml` names it.
+const String kArm64UpdateSuffix = '-arm64.update';
 
 /// Requests are abandoned after this, so a captive portal or a stalled socket
 /// can never leave a check hanging.
@@ -158,7 +170,13 @@ class ReleaseInfo {
 
   /// Reads a GitHub release payload, returning null if it is not something we
   /// can offer as an update. Every field is treated as untrusted.
-  static ReleaseInfo? fromJson(Map<String, dynamic> json) {
+  ///
+  /// On a 64-bit ARM phone ([arm64]) the smaller build made for it is preferred.
+  /// The universal APK serves every other phone, and releases without one.
+  static ReleaseInfo? fromJson(
+    Map<String, dynamic> json, {
+    bool arm64 = false,
+  }) {
     final tagName = json['tag_name'];
     if (tagName is! String) return null;
     final version = AppVersion.tryParse(tagName);
@@ -167,16 +185,22 @@ class ReleaseInfo {
     final assets = json['assets'];
     if (assets is! List) return null;
 
-    // Located by extension so renaming the artifact never breaks the updater.
-    Map<String, dynamic>? apk;
-    for (final asset in assets) {
-      if (asset is! Map) continue;
-      final name = asset['name'];
-      if (name is String && name.toLowerCase().endsWith('.apk')) {
-        apk = asset.cast<String, dynamic>();
-        break;
+    // Located by how the name ends, so renaming the artifact never breaks the
+    // updater.
+    Map<String, dynamic>? assetEndingWith(String suffix) {
+      for (final asset in assets) {
+        if (asset is! Map) continue;
+        final name = asset['name'];
+        if (name is String && name.toLowerCase().endsWith(suffix)) {
+          return asset.cast<String, dynamic>();
+        }
       }
+      return null;
     }
+
+    final apk =
+        (arm64 ? assetEndingWith(kArm64UpdateSuffix) : null) ??
+        assetEndingWith('.apk');
     if (apk == null) return null;
 
     final url = apk['browser_download_url'];
@@ -201,6 +225,7 @@ class ReleaseInfo {
     );
   }
 
+  /// The chosen build, under a name [fromJson] accepts on any phone.
   Map<String, dynamic> toCache() => {
     'tag_name': tagName,
     'name': displayVersion,
@@ -363,7 +388,7 @@ class UpdateService {
       }
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) return null;
-      return ReleaseInfo.fromJson(decoded);
+      return ReleaseInfo.fromJson(decoded, arm64: device.isArm64Android);
     } catch (e) {
       // No network, DNS failure, timeout, TLS error, malformed JSON.
       debugPrint('UpdateService: update check failed: $e');
@@ -514,6 +539,15 @@ class UpdateDownloadSnapshot {
       background: map['background'] == true,
     );
   }
+
+  /// Whether this is the file [release] offers this phone. A release has two
+  /// builds under one tag, so a download of the other one, told apart by its
+  /// size once that is known, would fail the checksum.
+  bool isFor(ReleaseInfo release) =>
+      tag == release.tagName &&
+      (totalBytes <= 0 ||
+          release.apkSize <= 0 ||
+          totalBytes == release.apkSize);
 
   /// Still working towards a file: queued, running, or paused to retry.
   bool get isActive =>

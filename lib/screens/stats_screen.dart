@@ -736,9 +736,19 @@ class _StatisticsNavigation extends StatelessWidget {
         constraints: const BoxConstraints(maxWidth: 880),
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final label = DefaultTextStyle.of(
+              context,
+            ).style.merge(Theme.of(context).textTheme.labelLarge);
+            final chosen = label.copyWith(fontWeight: FontWeight.w700);
+            // Four equal tabs while every label fits its quarter on one line,
+            // measured in the chosen tab's bold, its widest. Otherwise the row
+            // scrolls and each tab is as wide as its label.
             final scrolls =
-                MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
-                constraints.maxWidth < 350;
+                _StatisticsView.values
+                        .map((view) => _labelWidth(context, view.label, chosen))
+                        .reduce(math.max) +
+                    2 * AppSpacing.xs >
+                constraints.maxWidth / _StatisticsView.values.length;
             Widget tab(_StatisticsView view) => Semantics(
               button: true,
               selected: view == selected,
@@ -750,8 +760,8 @@ class _StatisticsNavigation extends StatelessWidget {
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 52),
                   alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: scrolls ? AppSpacing.md : AppSpacing.xs,
                     vertical: AppSpacing.md,
                   ),
                   decoration: BoxDecoration(
@@ -767,14 +777,13 @@ class _StatisticsNavigation extends StatelessWidget {
                   ),
                   child: Text(
                     view.label,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color:
-                          view == selected
-                              ? textPrimaryColor(context)
-                              : textSecondaryColor(context),
-                      fontWeight:
-                          view == selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
+                    style:
+                        view == selected
+                            ? chosen.copyWith(color: textPrimaryColor(context))
+                            : label.copyWith(
+                              color: textSecondaryColor(context),
+                              fontWeight: FontWeight.w500,
+                            ),
                   ),
                 ),
               ),
@@ -800,6 +809,18 @@ class _StatisticsNavigation extends StatelessWidget {
       ),
     ),
   );
+}
+
+double _labelWidth(BuildContext context, String label, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: label, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
 }
 
 class _ViewEmpty extends StatelessWidget {

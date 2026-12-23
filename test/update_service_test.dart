@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -217,6 +218,56 @@ void main() {
         },
       ];
       expect(ReleaseInfo.fromJson(json), isNull);
+    });
+
+    group('with a build for 64-bit ARM phones', () {
+      Map<String, dynamic> release({bool withApk = true}) => {
+        'tag_name': 'v1.0.31+32',
+        'assets': [
+          {
+            'name': 'OpenGym-v1.0.31-32-arm64.update',
+            'size': 11,
+            'browser_download_url': 'https://example.invalid/arm64',
+          },
+          if (withApk)
+            {
+              'name': 'OpenGym-v1.0.31-32.apk',
+              'size': 20,
+              'browser_download_url': 'https://example.invalid/universal',
+            },
+        ],
+      };
+
+      test('such a phone takes it, and remembers it through the cache', () {
+        final chosen = ReleaseInfo.fromJson(release(), arm64: true)!;
+        expect(chosen.apkUrl, 'https://example.invalid/arm64');
+        expect(chosen.apkSize, 11);
+        expect(ReleaseInfo.fromJson(chosen.toCache())!.apkUrl, chosen.apkUrl);
+      });
+
+      test('every other phone takes the universal APK', () {
+        expect(
+          ReleaseInfo.fromJson(release())!.apkUrl,
+          'https://example.invalid/universal',
+        );
+        expect(ReleaseInfo.fromJson(release(withApk: false)), isNull);
+      });
+
+      test('a release without one still updates such a phone', () {
+        final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
+        expect(
+          ReleaseInfo.fromJson(json, arm64: true)!.apkUrl,
+          'https://example.invalid/OpenGym.apk',
+        );
+      });
+
+      test('versions that look for .apk can never pick it', () {
+        expect(kArm64UpdateSuffix.endsWith('.apk'), isFalse);
+        expect(
+          File('.github/workflows/release.yml').readAsStringSync(),
+          contains(kArm64UpdateSuffix),
+        );
+      });
     });
 
     test('returns null when the release carries no APK', () {

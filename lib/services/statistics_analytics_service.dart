@@ -279,22 +279,18 @@ class StatisticsAnalyticsService {
   }) {
     final lifts = <String, _PerformedLift>{};
     for (final (exerciseIndex, exercise) in session.exercises.indexed) {
+      if (!exercise.sets.any((set) => set.reps > 0)) continue;
+      final id = ExerciseCatalog.identity(exercise.name, exercise.exerciseId);
+      final lift = lifts.putIfAbsent(
+        id,
+        () => _PerformedLift(
+          ExerciseCatalog.displayName(id, exercise.name),
+          timed: ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId),
+        ),
+      );
       for (final (setIndex, set) in exercise.sets.indexed) {
         if (set.reps <= 0) continue;
-        final id = ExerciseCatalog.identity(exercise.name, exercise.exerciseId);
-        lifts
-            .putIfAbsent(
-              id,
-              () => _PerformedLift(
-                ExerciseCatalog.displayName(id, exercise.name),
-                timed: ExerciseCatalog.isTimed(
-                  exercise.name,
-                  exercise.exerciseId,
-                ),
-              ),
-            )
-            .sets
-            .add(_PerformedSet(exerciseIndex, setIndex, set));
+        lift.sets.add(_PerformedSet(exerciseIndex, setIndex, set));
       }
     }
     final events = <RecordEvent>[];
@@ -378,7 +374,7 @@ class StatisticsAnalyticsService {
   ) {
     // [exerciseName] may be a label or a canonical ID; both resolve the same.
     final key = ExerciseCatalog.identity(exerciseName);
-    final performed = <(WorkoutSession, List<gym.Set>)>[];
+    final performed = <_PerformedSession>[];
     for (final session in eligibleSessions(sessions).reversed) {
       final sets = session.exercises
           .where(
@@ -391,6 +387,16 @@ class StatisticsAnalyticsService {
           .toList();
       if (sets.isNotEmpty) performed.add((session, sets));
     }
+    return _progressOf(key, performed, metric);
+  }
+
+  /// [exerciseProgress] of the lift [key], from the workouts it was
+  /// [performed] in, oldest first.
+  static ExerciseProgress _progressOf(
+    String key,
+    List<_PerformedSession> performed,
+    ExerciseMetric metric,
+  ) {
     final allSets = [for (final entry in performed) ...entry.$2];
     final hasAssisted = allSets.any(isAssistedSet);
     // Assisted history with nothing loaded over bodyweight reads as
@@ -635,13 +641,36 @@ class StatisticsAnalyticsService {
     Iterable<WorkoutSession> sessions,
     ExerciseMetric metric,
   ) {
+    // Every lift's sets, gathered in one read of the workouts rather than one
+    // read per lift.
+    final performed = <String, List<_PerformedSession>>{};
+    for (final session in eligibleSessions(sessions).reversed) {
+      final lifts = <String, List<gym.Set>>{};
+      for (final exercise in session.exercises) {
+        final sets = exercise.sets.where((set) => set.reps > 0);
+        if (sets.isEmpty) continue;
+        final key = ExerciseCatalog.identity(
+          exercise.name,
+          exercise.exerciseId,
+        );
+        (lifts[key] ??= []).addAll(sets);
+      }
+      for (final MapEntry(:key, value: sets) in lifts.entries) {
+        (performed[key] ??= []).add((session, sets));
+      }
+    }
+    ExerciseProgress progressOf(String id) {
+      final key = ExerciseCatalog.identity(id);
+      return _progressOf(key, performed[key] ?? const [], metric);
+    }
+
     final summaries =
         [
             for (final entry in exerciseDirectory(sessions).entries)
               LiftSummary(
                 exerciseName: entry.value,
                 exerciseId: entry.key,
-                progress: exerciseProgress(sessions, entry.key, metric),
+                progress: progressOf(entry.key),
               ),
           ].where((lift) => lift.progress.points.isNotEmpty).toList()
           ..sort((a, b) {
@@ -664,6 +693,9 @@ class StatisticsAnalyticsService {
     int firstDay = DateTime.monday,
   }) => format.startOfWeek(date.toLocal(), firstDay: firstDay);
 }
+
+/// One lift's performed sets in one workout.
+typedef _PerformedSession = (WorkoutSession, List<gym.Set>);
 
 /// Bests from a fixed history (see [StatisticsAnalyticsService.recordJudge]).
 class RecordJudge {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
@@ -9,23 +8,12 @@ import 'package:gymapp/screens/workout_summary_screen.dart';
 import 'package:gymapp/services/pr_tracking_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 
+import 'support/test_fonts.dart';
+
 void main() {
   // Layout depends on the bundled production glyphs, especially when deciding
   // whether the duration, sets and reps fit on the same line.
-  setUpAll(() async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    GoogleFonts.config.allowRuntimeFetching = false;
-    for (final weight in [
-      FontWeight.w400,
-      FontWeight.w500,
-      FontWeight.w600,
-      FontWeight.w700,
-      FontWeight.w800,
-    ]) {
-      GoogleFonts.manrope(fontWeight: weight);
-    }
-    await GoogleFonts.pendingFonts();
-  });
+  setUpAll(loadBundledFonts);
 
   Future<void> openSummary(
     WidgetTester tester, {

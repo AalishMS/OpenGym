@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
@@ -59,7 +58,6 @@ void main() {
   ];
 
   setUpAll(() async {
-    GoogleFonts.config.allowRuntimeFetching = false;
     await loadTestFonts();
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(

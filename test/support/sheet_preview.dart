@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,8 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:gymapp/theme/app_theme.dart';
+
+import 'test_fonts.dart';
 
 /// Renders a sheet, dialog or screen at phone size and, with
 /// `--dart-define=SHEETS_PREVIEW=true`, writes it as a PNG to
@@ -96,38 +96,10 @@ Future<void> previewSurface(
   });
 }
 
-/// Serves the real Manrope weights from build/previews/fonts to google_fonts.
+/// The app's own fonts and icons, so a preview looks like the app.
 Future<void> _loadPreviewFonts() async {
-  GoogleFonts.config.allowRuntimeFetching = false;
   await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
     rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
   )).load();
-  const weights = ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold'];
-  final manifest = const StandardMessageCodec().encodeMessage({
-    for (final weight in weights)
-      'Manrope-$weight.ttf': [
-        {'asset': 'Manrope-$weight.ttf'},
-      ],
-  });
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMessageHandler('flutter/assets', (message) async {
-        final asset = utf8.decode(message!.buffer.asUint8List());
-        if (asset == 'AssetManifest.bin') return manifest;
-        if (asset.startsWith('Manrope-')) {
-          return ByteData.sublistView(
-            File('build/previews/fonts/$asset').readAsBytesSync(),
-          );
-        }
-        return null;
-      });
-  for (final weight in [
-    FontWeight.w400,
-    FontWeight.w500,
-    FontWeight.w600,
-    FontWeight.w700,
-    FontWeight.w800,
-  ]) {
-    GoogleFonts.manrope(fontWeight: weight);
-  }
-  await GoogleFonts.pendingFonts();
+  await loadBundledFonts();
 }

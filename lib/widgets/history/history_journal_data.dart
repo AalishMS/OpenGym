@@ -49,16 +49,28 @@ class HistoryWorkoutSummary {
   bool get hasPersonalRecord => recordCount > 0;
 }
 
+/// [records] are `recordEvents` of the same workouts, for a caller that keeps
+/// them: a search then doesn't judge the whole history again at every letter.
 HistoryJournalData buildHistoryJournalData(
   Iterable<WorkoutSession> sessions, {
   String query = '',
   String? splitId,
+  List<RecordEvent>? records,
   StatisticsAnalyticsService analytics = const StatisticsAnalyticsService(),
 }) {
   final eligible = analytics.eligibleSessions(sessions, splitId: splitId);
-  final records = analytics.recordEvents(eligible);
+  // Counted once, by workout, instead of looking through every record for
+  // every row.
+  final recordCounts = <Object, int>{};
+  for (final event in records ?? analytics.recordEvents(eligible)) {
+    final key = _recordKey(event.session);
+    recordCounts[key] = (recordCounts[key] ?? 0) + 1;
+  }
   final normalizedQuery = query.trim().toLowerCase();
-  final matchingIds = ExerciseCatalog.search(query).map((d) => d.id).toSet();
+  final matchingIds =
+      normalizedQuery.isEmpty
+          ? const <String>{}
+          : ExerciseCatalog.search(query).map((d) => d.id).toSet();
   bool exerciseMatches(Exercise exercise) =>
       exercise.name.toLowerCase().contains(normalizedQuery) ||
       matchingIds.contains(
@@ -96,10 +108,7 @@ HistoryJournalData buildHistoryJournalData(
       HistoryWorkoutSummary(
         session: session,
         statistics: analytics.sessionStatistics(session),
-        recordCount:
-            records
-                .where((event) => _sameSession(event.session, session))
-                .length,
+        recordCount: recordCounts[_recordKey(session)] ?? 0,
         matchedExercises:
             normalizedQuery.isEmpty || nameMatches(session)
                 ? const []
@@ -126,13 +135,8 @@ HistoryJournalData buildHistoryJournalData(
   );
 }
 
-bool _sameSession(WorkoutSession first, WorkoutSession second) {
-  final firstId = first.id;
-  final secondId = second.id;
-  return firstId != null && secondId != null
-      ? firstId == secondId
-      : identical(first, second);
-}
+/// A workout's ID, or the workout itself when it has none.
+Object _recordKey(WorkoutSession session) => session.id ?? session;
 
 String historySessionIdentity(WorkoutSession session) =>
     session.id ??

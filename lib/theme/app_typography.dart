@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Type size scale (logical pixels).
 ///
@@ -35,6 +34,12 @@ class AppFontSize {
 
   /// The largest readout: the workout summary's volume.
   static const double readoutLarge = 52;
+}
+
+/// The bundled typefaces, as pubspec.yaml declares them.
+abstract final class AppFontFamily {
+  static const String manrope = 'Manrope';
+  static const String jetBrainsMono = 'JetBrainsMono';
 }
 
 /// Central type roles for OpenGym.
@@ -139,11 +144,8 @@ class AppTypography {
         color: secondary,
       ),
     );
-    // What GoogleFonts.manropeTextTheme does, style by style. Since
-    // google_fonts 9 that method takes material_ui's TextTheme, which is not
-    // the one flutter/material.dart exports, so the type does not fit here.
     TextStyle? manrope(TextStyle? style) =>
-        GoogleFonts.manrope(textStyle: style);
+        style?.copyWith(fontFamily: AppFontFamily.manrope);
     return TextTheme(
       displayLarge: manrope(base.displayLarge),
       displayMedium: manrope(base.displayMedium),
@@ -170,7 +172,8 @@ class AppTypography {
     double? letterSpacing,
     double? height,
   }) {
-    return GoogleFonts.jetBrainsMono(
+    return TextStyle(
+      fontFamily: AppFontFamily.jetBrainsMono,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -189,7 +192,8 @@ class AppTypography {
     double? letterSpacing,
     double? height,
   }) {
-    return GoogleFonts.manrope(
+    return TextStyle(
+      fontFamily: AppFontFamily.manrope,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,
@@ -213,7 +217,8 @@ class AppTypography {
     double? letterSpacing,
     double? height,
   }) {
-    return GoogleFonts.manrope(
+    return TextStyle(
+      fontFamily: AppFontFamily.manrope,
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: color,

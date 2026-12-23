@@ -134,8 +134,10 @@ and on `main`. A release build runs `flutter test` again.
   to give fixtures blocks and weeks.
 - Widget tests run on fake time, so `pumpAndSettle` can't finish real Hive I/O.
   Use `pumpWithStorage(tester)`, and `closeStorageWithFrames` to close the boxes.
-- Call `loadTestFonts()` in widget tests that render text. Tests that measure it
-  rely on its square glyphs; without the call they get the bundled Manrope.
+- Fonts come from `test/support/test_fonts.dart`. `loadTestFonts()` draws every
+  letter as a square, for widget tests that count on that; `loadBundledFonts()`
+  loads the real Manrope and JetBrains Mono, for tests of what fits or clips.
+  With neither, Flutter's own test font stands in.
 - A pure `test()` can't call `buildTheme`; use `deriveColorScheme` for colour
   assertions.
 - `theme_contrast_test`, `theme_typography_test` and `motion_test` scan the source
