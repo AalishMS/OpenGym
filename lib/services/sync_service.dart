@@ -1015,7 +1015,7 @@ class SyncService {
     if (reached != null && reached != cursor) {
       // The next pull starts after these rows, so they reach the disk before
       // the cursor does: a phone that loses power never skips them.
-      await _checked(HiveService.flushTrainingData(), account);
+      await _checked(HiveService.flushAllWorkoutData(), account);
       await _checked(prefs.setString(_cursorKey(table), reached), account);
     }
   }
