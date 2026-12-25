@@ -969,6 +969,12 @@ through the API pre-request guard; unactivated accounts retain legacy access.
 RLS and grants remain separate required deployment checks. Local tests do not
 certify production configuration or authorize activation/deployment.
 
+Every request, sign-in ones included, goes through `PatientClient`, which
+gives up when the server has not started to answer within 30 seconds or an
+answer pauses for 20. It limits silence rather than the whole request, so a
+long download over a slow connection still finishes. A read is tried twice.
+The sync that asked then fails like any other, and the next one tries again.
+
 Signed-in clients cannot hard-delete: no synced table grants `DELETE` to
 `authenticated` (`20261203120000_revoke_workout_client_deletes.sql` removed it
 from plans and sessions). Removing a row is a tombstone written by update, so

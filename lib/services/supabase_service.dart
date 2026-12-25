@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'patient_client.dart';
+
 /// Central access point for the Supabase client and the current user.
 class SupabaseService {
   SupabaseService._();
@@ -86,8 +88,11 @@ class SupabaseService {
   static Future<void> init({@visibleForTesting http.Client? httpClient}) async {
     if (!isConfigured) return; // offline-only build; skip Supabase entirely
     await Supabase.initialize(
-      httpClient: httpClient,
+      httpClient: PatientClient(httpClient),
       authOptions: authOptions,
+      // A read that failed is tried once more, not three times: a sync that
+      // waits is one that Finish waits for, and the next sync tries again.
+      postgrestOptions: const PostgrestClientOptions(retryCount: 1),
       url: supabaseUrl,
       // The dart-define is still named SUPABASE_ANON_KEY (what the Supabase
       // dashboard calls the "anon public" key); supabase_flutter renamed the
