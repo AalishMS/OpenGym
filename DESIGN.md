@@ -165,7 +165,9 @@ history:
   returns what it last built, and the framework skips the subtree; the moment
   it is seen again it builds from the data as it stands, so nothing shows
   stale. Home passes its plans and split as a `revision` so those still land
-  at once; the Dashboard is lazy and never built on a phone.
+  at once. History, Stats and the Dashboard are lazy: nothing of them is built
+  until they are first opened, so the app starts without reading the history
+  for tabs nobody asked for (the Dashboard is never built on a phone).
 
 `test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`,
 `test/workout_logging_cost_test.dart` and

@@ -122,7 +122,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _syncSplit(
       context.select<WorkoutSessionProvider, String?>((p) => p.activeSplitId),
     );
-    return TabGate(active: widget.active, builder: _buildJournal);
+    return TabGate(active: widget.active, lazy: true, builder: _buildJournal);
   }
 
   Widget _buildJournal(BuildContext context) {
