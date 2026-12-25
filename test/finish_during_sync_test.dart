@@ -340,8 +340,12 @@ void main() {
           api.intercept = (_) async {
             if (++seen != at) return null;
             finished = tryToFinish().whenComplete(() => done = true);
-            // This request takes its time.
-            await Future<void>.delayed(const Duration(milliseconds: 15));
+            // This request takes its time: longer than Finish needs, unless
+            // Finish is the one waiting for it.
+            await Future.any([
+              finished!,
+              Future<void>.delayed(const Duration(milliseconds: 400)),
+            ]);
             if (done) wentFirst++;
             return null;
           };
