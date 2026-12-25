@@ -817,7 +817,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               children: [
                 WorkoutPlanTitle(
                   plan: plan,
-                  color: planColorOf(plan.planColor, context),
+                  color: planColorOf(
+                    SettingsProvider.planColorsOf(context)
+                        ? plan.planColor
+                        : null,
+                    context,
+                  ),
                   heroTag: key == _initialKey ? widget.heroTag : null,
                 ),
                 const SizedBox(height: AppSpacing.xs),

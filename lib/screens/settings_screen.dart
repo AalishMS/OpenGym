@@ -306,6 +306,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             _buildThemeChoice(context, settings),
                             _buildAccentChoice(context, settings),
+                            _SwitchRow(
+                              title: 'Plan colors in workouts',
+                              subtitle:
+                                  settings.planColorsInWorkouts
+                                      ? 'Each workout uses its plan\'s color'
+                                      : 'Every workout uses your accent color',
+                              value: settings.planColorsInWorkouts,
+                              onChanged:
+                                  (value) => _runSettingsAction(
+                                    context,
+                                    () =>
+                                        settings.setPlanColorsInWorkouts(value),
+                                  ),
+                            ),
                           ],
                         ),
                         _SettingsGroup(
@@ -876,6 +890,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'accentIndex': settings.accentIndex,
             'weightUnit': settings.weightUnit,
             'weekStartsOn': settings.weekStartsOn,
+            'planColorsInWorkouts': settings.planColorsInWorkouts,
           },
         );
         final shared = await SharePlus.instance.share(
@@ -1013,8 +1028,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final themeMode = settings['themeMode'];
     final accentIndex = settings['accentIndex'];
     final weightUnit = settings['weightUnit'];
-    // Optional: backups from before the setting existed leave it out.
+    // Optional: backups from before these settings existed leave them out.
     final weekStartsOn = settings['weekStartsOn'];
+    final planColors = settings['planColorsInWorkouts'];
     if (themeMode is! int ||
         themeMode < 0 ||
         themeMode >= ThemeMode.values.length ||
@@ -1023,7 +1039,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         accentIndex >= SettingsProvider.accents.length ||
         weightUnit is! String ||
         (weightUnit != 'kg' && weightUnit != 'lbs') ||
-        (weekStartsOn != null && !SettingsProvider.isWeekday(weekStartsOn))) {
+        (weekStartsOn != null && !SettingsProvider.isWeekday(weekStartsOn)) ||
+        (planColors != null && planColors is! bool)) {
       return 'Invalid settings in backup';
     }
     return null;

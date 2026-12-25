@@ -32,6 +32,8 @@ Future<List<({String name, String json})>> deviceBackupFiles() async {
     if (prefs.get('accent_color') case final int value) 'accentIndex': value,
     if (prefs.get('weight_unit') case final String value) 'weightUnit': value,
     if (prefs.get('week_starts_on') case final int value) 'weekStartsOn': value,
+    if (prefs.get('plan_colors_in_workouts') case final bool value)
+      'planColorsInWorkouts': value,
   };
   // Only settings an import accepts, so the backup always imports.
   settings.removeWhere((key, value) {

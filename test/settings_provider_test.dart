@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/providers/settings_provider.dart';
+import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -140,6 +141,36 @@ void main() {
     final reloaded = SettingsProvider();
     await waitForSettingsLoad(reloaded);
     expect(reloaded.coachEnabled, isTrue);
+  });
+
+  test(
+    'workouts wear plan colours until turned off, and that persists',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+
+      final settings = SettingsProvider();
+      await waitForSettingsLoad(settings);
+      expect(settings.planColorsInWorkouts, isTrue);
+
+      await settings.setPlanColorsInWorkouts(false);
+      final reloaded = SettingsProvider();
+      await waitForSettingsLoad(reloaded);
+      expect(reloaded.planColorsInWorkouts, isFalse);
+    },
+  );
+
+  test('a backup restores the plan colours choice, and may leave it out', () {
+    TrainingBlockRestore.validateSettings({});
+    TrainingBlockRestore.validateSettings({'planColorsInWorkouts': false});
+    for (final bad in [0, 'false', null]) {
+      expect(
+        () => TrainingBlockRestore.validateSettings({
+          'planColorsInWorkouts': bad,
+        }),
+        throwsFormatException,
+        reason: '$bad',
+      );
+    }
   });
 
   test('weights default to kilograms and a pounds choice persists', () async {

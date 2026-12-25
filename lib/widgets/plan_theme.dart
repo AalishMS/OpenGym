@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/plan_colors.dart';
+import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 
@@ -17,7 +18,9 @@ import '../theme/motion.dart';
 /// anything its `build` returns, and the dialogs and sheets it opens capture
 /// the theme from that context.
 ///
-/// A plan with no colour ([planColor] null) keeps the app's accent. When the
+/// A plan with no colour ([planColor] null) keeps the app's accent, and so
+/// does every plan while *Plan colors in workouts* is off in Settings
+/// (`SettingsProvider.planColorsInWorkouts`). When the
 /// plan's colour changes, the theme eases to the new one, unless [eases] is
 /// false: easing rebuilds everything under it that reads the theme on every
 /// frame, which a whole screen can't afford while something else moves.
@@ -53,7 +56,7 @@ class PlanTheme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final stored = planColor;
+    final stored = SettingsProvider.planColorsOf(context) ? planColor : null;
     return _UnderAppTheme(
       builder:
           (context, base) => AnimatedTheme(
@@ -100,10 +103,13 @@ class CarriedPlanTheme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final wearsPlans = SettingsProvider.planColorsOf(context);
     return _UnderAppTheme(
       builder: (context, base) {
         ThemeData themeOf(int? stored) =>
-            stored == null ? base : PlanTheme.themeFor(stored, base.brightness);
+            stored == null || !wearsPlans
+                ? base
+                : PlanTheme.themeFor(stored, base.brightness);
         final current = themeOf(planColor);
         final before = previous == null ? null : themeOf(previous!.stored);
         final after = next == null ? null : themeOf(next!.stored);

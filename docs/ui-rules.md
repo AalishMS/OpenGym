@@ -49,7 +49,9 @@ behind these rules.
   inside `PlanTheme` (`lib/widgets/plan_theme.dart`), which rebuilds the
   theme from the plan's hue; inside it `accentColor(context)` and the other
   accent helpers already return the plan's colour, so screens and dialogs
-  under it need no plan-specific code. Wrap the route, never a screen's own
+  under it need no plan-specific code. With *Plan colors in workouts* off in
+  Settings it keeps the app's accent, so never paint a plan's colour in a
+  workout past it. Wrap the route, never a screen's own
   body. Something that moves between two plans with the finger (the accented
   parts of the workout pager's header) wears `CarriedPlanTheme`, which
   blends their themes; wrap a button or a mark in it, never a screen, since
