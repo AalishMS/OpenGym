@@ -76,7 +76,10 @@ the network.
   to the user keep `DateTime.now()`.
 - **Several writes that belong together run in
   `SyncService.instance.runExclusiveLocalMutation`**, the gate that keeps a sync
-  from interleaving. It is not re-entrant. Calling it again inside, or awaiting
+  from interleaving. A running sync gives way to it, but only while the rows here
+  are whole: a sync step that alters rows other than through `_applyRow` must
+  clear `_whole`. Pass `syncNow(givesWay: true)` only where nobody waits for the
+  result. The gate is not re-entrant. Calling it again inside, or awaiting
   `syncNow()` or `syncBeforeReplacing()` there, deadlocks. Inside the gate use the
   `...UnderGate` variants, and check whether a `HiveService` method takes the gate
   itself (`softDeletePlan` and `createPlan` do).

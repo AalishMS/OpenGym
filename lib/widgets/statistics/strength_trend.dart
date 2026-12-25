@@ -289,6 +289,10 @@ class _StrengthTrendState extends State<StrengthTrend> {
                 'Change',
                 change == null
                     ? 'Need 2 workouts'
+                    // Read as an amount, no change in assistance would say
+                    // Bodyweight.
+                    : widget.progress.lowerIsBetter && change == 0
+                    ? 'Same'
                     : formatSignedChange(change, value),
               ),
               // Less assistance is the better workout.

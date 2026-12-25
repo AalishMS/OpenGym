@@ -590,11 +590,25 @@ class _SetEntryTableState extends State<SetEntryTable> {
   @override
   void dispose() {
     _disposing = true;
+    _finishAfterDisposal();
     // Remove the overlay before its owning row disappears.
     final history = _keypad?.history;
     _removeOverlays();
     history?.remove();
     super.dispose();
+  }
+
+  /// Scrolled out of the list with the keys still open: the entry is finished
+  /// as closing them would, once the tree can be changed again.
+  void _finishAfterDisposal() {
+    if (_keypad == null || !_changed) return;
+    final row = _editedRow;
+    final entered = widget.onEntered;
+    final finished = widget.onEntryFinished;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (row != null) entered?.call(row);
+      finished?.call();
+    });
   }
 
   void _open(BuildContext context, int index, _SetField field) {

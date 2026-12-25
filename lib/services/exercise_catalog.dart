@@ -1,10 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/exercise_library.dart';
 import '../models/exercise_definition.dart';
+import 'exercise_catalog_repair.dart';
 import 'sync_clock.dart';
+import 'training_row_rules.dart';
 
 /// Account-wide, offline-first catalog. Only custom entries and overrides of
 /// bundled entries need storage. Names are search terms; IDs are identity.
@@ -79,7 +83,13 @@ class ExerciseCatalog {
   );
 
   static Future<void> open() async {
-    if (!Hive.isBoxOpen(boxName)) await Hive.openBox<dynamic>(boxName);
+    if (Hive.isBoxOpen(boxName)) return;
+    try {
+      await Hive.openBox<dynamic>(boxName);
+    } catch (_) {
+      if (!await removeUnreadableExercises(boxName)) rethrow;
+      await Hive.openBox<dynamic>(boxName);
+    }
   }
 
   static List<ExerciseDefinition> get stored =>
@@ -255,6 +265,10 @@ class ExerciseCatalog {
     }
     // Validate before touching the live box, including values from sync.
     ExerciseDefinition.fromJson(value.toJson());
+    // What comes in is held to the shorter limit before it gets here.
+    if (utf8.encode(value.id).length > TrainingRowRules.maxStoredIdBytes) {
+      throw const FormatException('An exercise ID is too long.');
+    }
     await Hive.box<dynamic>(boxName).put(value.id, value.toJson());
     _invalidate();
     _changes.value++;

@@ -253,7 +253,7 @@ void main() {
 
     final a = _uuid.v4();
     await signIn(a);
-    await AdoptLocalData.prepareLocalForUser(a);
+    await AdoptLocalData.prepareLocalForUser(a, addLocalData: true);
 
     // Every live split, with everything in it, is the account's and waits to
     // upload.
@@ -392,7 +392,7 @@ void main() {
       serverSplits(a, 1);
       api.tables['splits']!.single['name'] = 'My Split';
       await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a);
+      await AdoptLocalData.prepareLocalForUser(a, addLocalData: true);
       return (a, local.id, plan);
     }
 
@@ -479,7 +479,7 @@ void main() {
       final server = serverSplits(a, 3);
 
       await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a);
+      await AdoptLocalData.prepareLocalForUser(a, addLocalData: true);
       // All three are adopted, with no question to the server.
       expect(
         HiveService.getSplits().map((s) => s.id).toSet(),
@@ -561,7 +561,7 @@ void main() {
       serverSplits(a, 1);
       api.tables['splits']!.single['name'] = 'Bravo';
       await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a);
+      await AdoptLocalData.prepareLocalForUser(a, addLocalData: true);
       await SyncService.instance.syncNow();
       expect(SyncService.instance.rejectedRows, isEmpty);
       expect(HiveService.getSplitById(local[1].id)!.name, 'Bravo (2)');

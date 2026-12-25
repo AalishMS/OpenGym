@@ -4,8 +4,19 @@ import 'package:gymapp/auth/data_preparation_failure.dart';
 import 'package:gymapp/auth/training_data_gate.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'https://example.supabase.co',
+      publishableKey: 'test-key',
+    );
+  });
+  tearDownAll(() => Supabase.instance.dispose());
+
   testWidgets('pending replacement failure hides pushed workout content', (
     tester,
   ) async {

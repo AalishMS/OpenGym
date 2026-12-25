@@ -16,9 +16,11 @@ import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/exercise_catalog.dart';
 import '../services/statistics_analytics_service.dart';
+import '../services/unfinished_workouts.dart';
 import '../services/workout_today.dart';
 import '../theme/app_theme.dart';
 import '../theme/spacing.dart';
+import '../utils/format.dart';
 import '../utils/memo.dart';
 import '../utils/scroll_to_top.dart';
 import '../utils/set_history.dart';
@@ -36,6 +38,9 @@ import '../widgets/own_scroll_controller.dart';
 import '../widgets/raised_card.dart';
 import '../widgets/tab_gate.dart';
 import '../widgets/workout/set_entry_table.dart';
+import '../widgets/workout/training_boundary_sheet.dart';
+import '../widgets/workout/workout_confirm_dialogs.dart';
+import '../widgets/workout/workout_day_actions.dart';
 import '../widgets/workout/workout_dialogs.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -117,7 +122,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _syncSplit(
       context.select<WorkoutSessionProvider, String?>((p) => p.activeSplitId),
     );
-    return TabGate(active: widget.active, builder: _buildJournal);
+    return TabGate(active: widget.active, lazy: true, builder: _buildJournal);
   }
 
   Widget _buildJournal(BuildContext context) {
@@ -484,6 +489,100 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     }
   }
 
+  /// An unfinished workout opens here once its plan or week is gone, so this
+  /// is the only place left to finish or discard it.
+  bool get _isUnfinished =>
+      widget.session.id != null && !widget.session.isCompleted;
+
+  Future<void> _finish() async {
+    if (_isSaving || _isConfirmingLeave) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    SetEntryTable.closeKeypad();
+    final messenger = ScaffoldMessenger.of(context);
+    final name = _planNameController.text.trim();
+    final counts = WorkoutToday.finishCounts(_session);
+    final all = counts.performed + counts.populatedPending;
+    if (name.isEmpty || all == 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            name.isEmpty
+                ? 'Enter a workout name.'
+                : 'Nothing to log yet. Enter a set first.',
+          ),
+        ),
+      );
+      return;
+    }
+    final choice = await showFinishDialog(
+      context,
+      duration: formatDuration(_session.elapsedSeconds()),
+      performed: counts.performed,
+      all: all,
+      mixed: counts.performed > 0 && counts.populatedPending > 0,
+    );
+    if (choice == null || !mounted) return;
+    final sessions = context.read<WorkoutSessionProvider>();
+    setState(() => _isSaving = true);
+    _session = _session.copyWith(planName: name);
+    try {
+      await UnfinishedWorkouts.finish(
+        _session,
+        confirmRemaining: choice == FinishChoice.confirmAll,
+        opened: widget.session,
+      );
+      sessions.loadSessions();
+      messenger.showSnackBar(const SnackBar(content: Text('Workout logged')));
+      if (mounted) Navigator.pop(context, true);
+    } catch (exception) {
+      debugPrint('Failed to finish workout: $exception');
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            exception is WorkoutChangedElsewhere
+                ? _changedElsewhere
+                : 'Could not log the workout. Your edits are still here. '
+                    'Try again.',
+          ),
+        ),
+      );
+    }
+  }
+
+  static const _changedElsewhere =
+      'This workout changed on another device. Go back and open it again.';
+
+  Future<void> _discard() async {
+    if (_isSaving || _isConfirmingLeave) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    SetEntryTable.closeKeypad();
+    if (!await WorkoutConfirmDialogs.discard(context, _session) || !mounted) {
+      return;
+    }
+    final sessions = context.read<WorkoutSessionProvider>();
+    setState(() => _isSaving = true);
+    try {
+      await UnfinishedWorkouts.discard(widget.session);
+      sessions.loadSessions();
+      if (mounted) Navigator.pop(context);
+    } catch (exception) {
+      debugPrint('Failed to discard workout: $exception');
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            exception is WorkoutChangedElsewhere
+                ? _changedElsewhere
+                : 'Could not discard the workout. Try again.',
+          ),
+        ),
+      );
+    }
+  }
+
   /// Deletes the workout as saved, edits and all, and leaves without asking
   /// about them.
   Future<void> _delete() async {
@@ -522,7 +621,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                       ? const ActionProgress('Saving workout')
                       : const Text('Save'),
             ),
-            if (widget.session.id != null && widget.session.isCompleted)
+            if (widget.session.id != null)
               PopupMenuButton<String>(
                 tooltip: 'Workout actions',
                 enabled: !_isSaving,
@@ -532,14 +631,15 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                 ),
                 onSelected: (value) {
                   if (value == 'delete') _delete();
+                  if (value == 'discard') _discard();
                 },
                 itemBuilder:
                     (context) => [
                       PopupMenuItem(
-                        value: 'delete',
+                        value: _isUnfinished ? 'discard' : 'delete',
                         height: 48,
                         child: Text(
-                          'Delete workout',
+                          _isUnfinished ? 'Discard workout' : 'Delete workout',
                           style: TextStyle(color: errorColor(context)),
                         ),
                       ),
@@ -556,6 +656,15 @@ class _EditSessionScreenState extends State<EditSessionScreen>
             child: ListView(
               padding: const EdgeInsets.all(AppSpacing.lg),
               children: [
+                if (_isUnfinished) ...[
+                  TrainingProgressNotice(
+                    icon: LucideIcons.timer,
+                    message: 'This workout is not in History yet.',
+                    actionLabel: 'Finish',
+                    onAction: _isSaving ? null : _finish,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
                 TextField(
                   key: const ValueKey('workout-name-field'),
                   controller: _planNameController,
@@ -610,6 +719,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                         reps: old.reps,
                         rpe: rpe,
                         note: old.note,
+                        done: old.done,
                       );
                       _replaceSets(entry.$1, sets);
                     },

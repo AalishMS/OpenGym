@@ -10,6 +10,7 @@ import '../models/workout_progress.dart';
 import '../models/workout_session.dart';
 import '../utils/training_block_identity.dart';
 import 'sync_service.dart';
+import 'training_row_rules.dart';
 import 'training_week_choices.dart';
 import 'workout_today.dart';
 
@@ -292,27 +293,38 @@ class TrainingBlockGraph {
     );
   }
 
-  /// Checks the graph is whole. [enforceSplitLimit] also refuses more than
-  /// five live splits, and [enforceUniqueNames] two live splits of one name,
-  /// as a backup must. The cache itself may hold either for a while (local
-  /// splits adopted beside an account's own, or splits made offline on two
-  /// devices): the server is what keeps an account to five, sync sets the
-  /// extra one aside until a split is deleted, and sync renames a clashing
-  /// split it pulled beside one made here. A sync stopped in between must
-  /// never leave a cache that fails its own preparation.
+  /// Checks the graph is whole. [enforceUniqueNames] also refuses two live
+  /// splits of one name, as a backup must. The cache itself may hold them for
+  /// a while (local splits adopted beside an account's own, or splits made
+  /// offline on two devices): sync renames a clashing split it pulled beside
+  /// one made here. More than five live splits are never refused: the server
+  /// is what keeps an account to five, sync sets the extra one aside until a
+  /// split is deleted, and a backup made meanwhile must restore. A sync
+  /// stopped in between must
+  /// never leave a cache that fails its own preparation. [incoming] also
+  /// refuses IDs and lengths too large to keep, which a cache that already
+  /// holds them is opened with.
   void validate({
     bool allowLegacyLinks = false,
     bool allowLiveChildrenOfDeletedParents = false,
     bool allowUnowned = false,
-    bool enforceSplitLimit = false,
     bool enforceUniqueNames = false,
+    bool incoming = false,
   }) {
+    void storable(Iterable<String?> ids, String label) {
+      if (incoming &&
+          ids.any((id) => id != null && !TrainingRowRules.storableId(id))) {
+        throw FormatException('The file has $label ID that is too long.');
+      }
+    }
+
     void unique(Iterable<String?> ids, String label) {
       final values = ids.toList();
       if (values.any((id) => id == null || id.isEmpty) ||
           values.toSet().length != values.length) {
         throw FormatException('Invalid or duplicate $label IDs.');
       }
+      storable(values, label == 'exercise' ? 'an exercise' : 'a $label');
     }
 
     // A merge target may arrive in a later catalog page or sync cycle. Its
@@ -321,7 +333,7 @@ class TrainingBlockGraph {
     unique(exerciseDefinitions.map((d) => d.id), 'exercise');
     for (final d in exerciseDefinitions) {
       ExerciseDefinition.fromJson(d.toJson());
-      if ((d.builtIn && !d.id.startsWith('builtin:')) ||
+      if (!TrainingRowRules.exerciseOrigin(d.id, builtIn: d.builtIn) ||
           (!allowUnowned && d.userId != ownerId)) {
         throw const FormatException('Invalid exercise owner.');
       }
@@ -337,15 +349,11 @@ class TrainingBlockGraph {
     final blockMap = {for (final r in blocks) r.id: r};
     final weekMap = {for (final r in weeks) r.id: r};
     final liveSplits = splits.where((r) => r.deletedAt == null).toList();
-    if ((enforceSplitLimit && liveSplits.length > 5) ||
-        (enforceUniqueNames &&
+    if ((enforceUniqueNames &&
             liveSplits.map((s) => s.name.toLowerCase()).toSet().length !=
                 liveSplits.length) ||
-        splits.any(
-          (s) =>
-              s.name.trim() != s.name || s.name.isEmpty || s.name.length > 24,
-        )) {
-      throw const FormatException('Invalid split names or count.');
+        splits.any((s) => !TrainingRowRules.splitName(s.name))) {
+      throw const FormatException('Invalid split names.');
     }
     if (activeSplitId != null &&
         (splitMap[activeSplitId] == null ||
@@ -377,11 +385,15 @@ class TrainingBlockGraph {
       final split = splitMap[b.splitId];
       if (split == null ||
           deletedConflict(b.deletedAt, split.deletedAt) ||
-          b.name.trim() != b.name ||
-          b.name.isEmpty ||
-          b.name.length > 40 ||
+          !TrainingRowRules.blockName(b.name) ||
           (b.plannedWeekCount != null && b.plannedWeekCount! < 1)) {
         throw const FormatException('Conflicting training block.');
+      }
+      if (incoming && !TrainingRowRules.blockLength(b.plannedWeekCount)) {
+        throw const FormatException(
+          'The file has a training block longer than '
+          '$kMaxStoredBlockWeeks weeks.',
+        );
       }
     }
     for (final w in weeks) {
@@ -393,6 +405,17 @@ class TrainingBlockGraph {
           deletedConflict(w.deletedAt, block.deletedAt)) {
         throw const FormatException('Conflicting training week.');
       }
+      if (incoming && !TrainingRowRules.weekNumber(w.number)) {
+        throw const FormatException(
+          'The file has a week number above $kMaxStoredBlockWeeks.',
+        );
+      }
+    }
+    for (final exercises in [
+      for (final p in plans) p.exercises.map((e) => e.exerciseId),
+      for (final s in sessions) s.exercises.map((e) => e.exerciseId),
+    ]) {
+      storable(exercises, 'an exercise');
     }
     for (final s in sessions) {
       owner(s.userId);
@@ -558,6 +581,16 @@ class TrainingBlockGraph {
       ],
     );
   }
+
+  /// Whether every row already belongs to [ownerId].
+  bool get isOwned =>
+      exerciseDefinitions.every((r) => r.userId == ownerId) &&
+      splits.every((r) => r.userId == ownerId) &&
+      plans.every((r) => r.userId == ownerId) &&
+      sessions.every((r) => r.userId == ownerId) &&
+      blocks.every((r) => r.userId == ownerId) &&
+      weeks.every((r) => r.userId == ownerId) &&
+      progress.every((r) => r.userId == ownerId);
 
   TrainingBlockGraph ownedBy(String? owner) => copyWith(
     ownerId: owner,

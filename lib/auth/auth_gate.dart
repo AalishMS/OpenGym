@@ -19,6 +19,7 @@ import '../theme/app_theme.dart';
 import '../widgets/floating_notice.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/surface_fade.dart';
+import 'add_local_data_screen.dart';
 import 'auth_error_message.dart';
 import 'data_preparation_failure.dart';
 
@@ -112,7 +113,7 @@ class _AuthGateState extends State<AuthGate> {
                   ? '$_kOfflineTitle. $_kOfflineDetail'
                   : error is AuthRetryableFetchException
                   ? kServerUnavailableMessage
-                  : 'Could not verify the sign-in or reset link. Request a new link and try again.';
+                  : 'Could not verify the sign-in or reset link. Request a new link and open it on this device within ${SupabaseService.emailLinkMinutes} minutes.';
         });
       },
     );
@@ -311,8 +312,10 @@ class AuthenticatedHome extends StatefulWidget {
 class _AuthenticatedHomeState extends State<AuthenticatedHome> {
   late Future<void> _ready = _prepare();
 
-  Future<void> _prepare() async {
-    await AdoptLocalData.prepareLocal();
+  /// [addLocalDataTo] is the account the person agreed to add this device's
+  /// data to, once they have been asked.
+  Future<void> _prepare({String? addLocalDataTo}) async {
+    await AdoptLocalData.prepareLocal(addLocalDataTo: addLocalDataTo);
     if (!mounted) return;
     context.read<SplitProvider>().loadSplits();
     context.read<WorkoutPlanProvider>().loadPlans();
@@ -343,6 +346,18 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
                 ),
               ),
             ),
+          );
+        } else if (snap.error case final LocalDataNeedsConsent request) {
+          phase = 'add-local-data';
+          surface = AddLocalDataScreen(
+            request: request,
+            email: SupabaseService.currentUser?.email,
+            onAdd: () {
+              final ready = _prepare(addLocalDataTo: request.userId);
+              setState(() {
+                _ready = ready;
+              });
+            },
           );
         } else if (snap.hasError) {
           final error = snap.error;

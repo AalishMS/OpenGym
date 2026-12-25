@@ -19,18 +19,17 @@ class SplitRepository {
           await HiveService.upsertSplit(split);
           return;
         }
+        await TrainingBlockRestore().recover(ownerId: split.userId);
         await HiveService.recoverTrainingOperations(ownerId: split.userId);
+        final before = HiveService.readTrainingGraph(ownerId: split.userId);
+        final stored = before.isOwned ? before : before.ownedBy(split.userId);
         final graph = TrainingBlockMigration.prepareGraph(
           rescue: TrainingBlockMigration.rescueAvailableFor(split.userId),
-          HiveService.readTrainingGraph(ownerId: split.userId)
-              .ownedBy(split.userId)
-              .copyWith(splits: [...HiveService.getAllSplitsRaw(), split])
+          stored
+              .copyWith(splits: [...stored.splits, split])
               .ensureNewStructure(split.id),
         );
-        await TrainingBlockRestore().replaceUnderGate(
-          graph: graph,
-          stampRecords: false,
-        );
+        await TrainingBlockRestore().addUnderGate(before: before, graph: graph);
       });
 
   Future<void> setActive(String? owner, String splitId) =>

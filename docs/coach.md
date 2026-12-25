@@ -455,7 +455,8 @@ request.
 - **First use:** a disclosure sheet covers:
   - that the Coach runs on the user's own Google AI Studio key
   - what is sent, and that it goes straight from the phone to Google: this
-    split's plans and a summary of recent training, not notes
+    split's plans, with the notes on their exercises, the names of custom
+    exercises, and a summary of recent training, but not workout or set notes
   - that Google's terms for the key apply, including how a free key's data may
     be used
   - that the user's own quota and costs apply

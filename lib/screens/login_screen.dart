@@ -14,6 +14,10 @@ import '../widgets/app_wordmark.dart';
 import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/state_switcher.dart';
 
+/// Asked of passwords being chosen, never of one being signed in with: older
+/// accounts may have a shorter one.
+const int kMinNewPasswordLength = 8;
+
 enum _LoginMode { signIn, signUp, resetEmail, newPassword }
 
 /// The line under *Continue without account*: where the data stays, and
@@ -162,14 +166,14 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       final opened = await launchUrl(
-        Uri.parse('${SupabaseService.recoveryWebUrl}?reset_password=true'),
+        Uri.parse(SupabaseService.recoveryWebUrl),
         mode: LaunchMode.externalApplication,
       );
       if (!mounted) return;
       setState(() {
         if (opened) {
           _message =
-              'Reset your password in the browser, then return here to sign in.';
+              'Choose Forgot password? in the browser to reset it, then return here to sign in.';
         } else {
           _error = 'Could not open password recovery. Try again.';
         }
@@ -221,8 +225,9 @@ class _LoginScreenState extends State<LoginScreen> {
               ? null
               : password.isEmpty
               ? 'Enter your password.'
-              : (_newPassword || _isSignUp) && password.length < 6
-              ? 'Use at least 6 characters.'
+              : (_newPassword || _isSignUp) &&
+                  password.length < kMinNewPasswordLength
+              ? 'Use at least $kMinNewPasswordLength characters.'
               : null;
       _confirmationError =
           _newPassword && _confirmationController.text != password
@@ -249,7 +254,7 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(
             () =>
                 _message =
-                    'If an account uses this email, you will receive a reset link. Open it on this device${kIsWeb ? ' in this browser' : ''} to choose a new password.',
+                    'If an account uses this email, you will receive a reset link. Open it on this device${kIsWeb ? ' in this browser' : ''} within ${SupabaseService.emailLinkMinutes} minutes to choose a new password.',
           );
         }
       } else if (_newPassword) {
@@ -331,7 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 : _newPassword
                                 ? 'Save a new password for your account.'
                                 : widget.asPage
-                                ? 'The plans and workouts on this device move into your account.'
+                                ? 'You choose whether to add the plans and workouts on this device to your account.'
                                 : _isSignUp
                                 ? 'Sync your training across devices.'
                                 : 'Continue with your saved plans and history.',

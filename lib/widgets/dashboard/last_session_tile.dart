@@ -26,14 +26,13 @@ class LastSessionTile extends StatelessWidget {
     );
     final weightUnit = SettingsProvider.unitOf(context);
 
+    final volume =
+        StatisticsAnalyticsService.totalsOf(session.exercises).volume;
     var sets = 0;
-    var volume = 0.0;
     var topWeight = 0.0;
     for (final exercise in session.exercises) {
       sets += exercise.sets.length;
       for (final set in exercise.sets) {
-        // Assistance adds no load, as in Stats.
-        volume += StatisticsAnalyticsService.loadOf(set) * set.reps;
         if (set.weight > topWeight) topWeight = set.weight;
       }
     }

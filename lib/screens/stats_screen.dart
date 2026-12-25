@@ -312,7 +312,7 @@ class StatsScreenState extends State<StatsScreen> {
 
   @override
   Widget build(BuildContext context) =>
-      TabGate(active: widget.active, builder: _buildStats);
+      TabGate(active: widget.active, lazy: true, builder: _buildStats);
 
   Widget _buildStats(BuildContext context) {
     final splitId = context.watch<SplitProvider?>()?.activeSplitId;

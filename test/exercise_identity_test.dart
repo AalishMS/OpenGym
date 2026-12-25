@@ -337,7 +337,10 @@ void main() {
       await ExerciseCatalog.put(
         const ExerciseDefinition(id: customId, name: 'My custom press'),
       );
-      await AdoptLocalData.prepareLocalForUser('exercise-adoption-owner');
+      await AdoptLocalData.prepareLocalForUser(
+        'exercise-adoption-owner',
+        addLocalData: true,
+      );
       final adopted = ExerciseCatalog.getById(customId)!;
       expect(adopted.userId, 'exercise-adoption-owner');
       expect(adopted.dirty, isTrue);

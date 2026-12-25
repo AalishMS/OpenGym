@@ -333,6 +333,7 @@ class HiveService {
   }) async {
     await recoverTrainingWeekRebase(ownerId: ownerId);
     await recoverTrainingOperation(ownerId: ownerId);
+    await TrainingBlockRestore().recoverAddition(ownerId: ownerId);
     await WorkoutProgressionService.recoverBoundaryUnderGate(ownerId: ownerId);
   }
 
@@ -864,18 +865,20 @@ class HiveService {
           throw StateError('The plan split is unavailable.');
         }
         plan.id ??= _uuid.v4();
+        // Anything interrupted is finished before the rows are read, so what
+        // is added below is added to all of them.
+        await TrainingBlockRestore().recover(ownerId: split.userId);
+        await recoverTrainingOperations(ownerId: split.userId);
         if (getPlanById(plan.id!) != null) {
           throw StateError('The plan already exists.');
         }
         plan.userId = split.userId;
         plan.updatedAt = SyncClock.now();
         plan.dirty = true;
-        await recoverTrainingOperations(ownerId: split.userId);
-        final stored = readTrainingGraph(
-          ownerId: split.userId,
-        ).ownedBy(split.userId);
+        final before = readTrainingGraph(ownerId: split.userId);
+        final stored = before.isOwned ? before : before.ownedBy(split.userId);
         var input = stored
-            .copyWith(plans: [...getAllPlansRaw(), plan])
+            .copyWith(plans: [...stored.plans, plan])
             .ensureNewStructure(split.id);
         // The split's first plan turns its bootstrap Block 1 (one week) into
         // a block of the default length, as a new split's Block 1 is.
@@ -890,10 +893,7 @@ class HiveService {
         if (startingWeekId != null) {
           graph = graph.withStartingWeek(plan.id!, startingWeekId);
         }
-        await TrainingBlockRestore().replaceUnderGate(
-          graph: graph,
-          stampRecords: false,
-        );
+        await TrainingBlockRestore().addUnderGate(before: before, graph: graph);
       });
 
   static bool _exerciseOwnerCurrent(String? splitId, String? owner) {
@@ -902,7 +902,14 @@ class HiveService {
     return split != null && split.deletedAt == null && split.userId == owner;
   }
 
-  static Future<void> upsertPlan(WorkoutPlan plan) async {
+  /// Saves an edited plan. [onto] combines it with the stored plan as it is at
+  /// the moment of the write: a sync may have replaced or deleted that since
+  /// the edit began, and nothing can come between the two. It may refuse by
+  /// throwing.
+  static Future<void> upsertPlan(
+    WorkoutPlan plan, {
+    WorkoutPlan Function(WorkoutPlan plan, WorkoutPlan? stored)? onto,
+  }) async {
     plan.id ??= _uuid.v4();
     if (plan.userId == null &&
         plan.splitId != null &&
@@ -931,23 +938,46 @@ class HiveService {
       }
       plan.userId = split.userId;
     }
+    // No await from here to the write.
+    if (onto != null) plan = onto(plan, getPlanById(plan.id!));
     plan.updatedAt = SyncClock.now();
     plan.dirty = true;
     await _plansBox.put(plan.id, plan);
   }
 
-  /// Save a split's display order as one Hive batch.
-  static Future<void> savePlanOrder(List<WorkoutPlan> plans) async {
+  /// Changes one stored plan as it is now, without saving any older copy of
+  /// it. Throws when the plan is gone.
+  static Future<void> editPlan(
+    String id,
+    WorkoutPlan Function(WorkoutPlan stored) change,
+  ) async {
+    final stored = getPlanById(id);
+    if (stored == null || stored.deletedAt != null) {
+      throw StateError('The plan was deleted.');
+    }
+    await _plansBox.put(
+      id,
+      change(stored)
+        ..updatedAt = SyncClock.now()
+        ..dirty = true,
+    );
+  }
+
+  /// Saves a split's display order, plan IDs first to last, as one Hive batch.
+  /// Only the position of a plan that moved is written, onto the plan as it
+  /// is stored now.
+  static Future<void> savePlanOrder(List<String> ids) async {
     final now = SyncClock.now();
     final updates = <String, WorkoutPlan>{};
-    for (var index = 0; index < plans.length; index++) {
-      final plan = plans[index];
-      final id = plan.id;
-      if (id == null) {
-        throw StateError('A plan must be saved before reordering.');
+    for (final (index, id) in ids.indexed) {
+      final stored = getPlanById(id);
+      if (stored == null ||
+          stored.deletedAt != null ||
+          stored.position == index) {
+        continue;
       }
       updates[id] =
-          plan.copyWith(position: index)
+          stored.copyWith(position: index)
             ..updatedAt = now
             ..dirty = true;
     }
@@ -1049,7 +1079,14 @@ class HiveService {
     final index = _liveIndex;
     if (index != null && identical(index.box, box) && box.isOpen) return index;
     index?.dispose();
-    return _liveIndex = LiveSessionIndex(box);
+    return _liveIndex = LiveSessionIndex(box, isStranded: planWasDeleted);
+  }
+
+  /// Whether [session]'s plan was deleted, which leaves it no workout screen
+  /// to open in.
+  static bool planWasDeleted(WorkoutSession session) {
+    final planId = session.planId;
+    return planId != null && getPlanById(planId)?.deletedAt != null;
   }
 
   /// Fires on every session write, including sync pulls and completion, which

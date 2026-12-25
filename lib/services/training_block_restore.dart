@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/split_preference.dart';
+import '../models/training_block.dart';
 import '../utils/training_block_identity.dart';
 import 'exercise_catalog.dart';
 import 'exercise_identity_migration.dart';
@@ -151,6 +152,190 @@ class TrainingBlockRestore {
         );
       }
       rethrow;
+    }
+  }
+
+  static const _additionKey = 'addition';
+
+  /// Saves a new plan or split. [before] is every row this device holds, read
+  /// with nothing awaited since, and [graph] what
+  /// [TrainingBlockMigration.prepareGraph] made of them with the new rows
+  /// added. The caller holds the gate.
+  ///
+  /// Only the new rows are written, so this costs the same however long the
+  /// history is, and no saved workout is touched. They go first into the
+  /// `addition` intent: a save stopped part-way is finished by
+  /// [recoverAddition]. A graph that also changes something already here is
+  /// saved as a full replacement instead, with its safety copy.
+  Future<void> addUnderGate({
+    required TrainingBlockGraph before,
+    required TrainingBlockGraph graph,
+  }) async {
+    final added = _additions(before, graph);
+    if (added == null) {
+      await replaceUnderGate(graph: graph, stampRecords: false);
+      return;
+    }
+    graph.validate();
+    final owner = graph.ownerId;
+    final cachedOwner = await RecoveryLedger.cacheOwner();
+    if (cachedOwner != null && cachedOwner != owner) {
+      throw StateError('The account changed before saving.');
+    }
+    final operations = Hive.box<dynamic>(HiveService.trainingOperationsBox);
+    try {
+      await operations.put(_additionKey, {
+        'ownerId': owner,
+        'rows': jsonEncode(added.toJson()),
+      });
+      await operations.flush();
+      await onPhase?.call('addition');
+      await recoverAddition(ownerId: owner);
+    } catch (error) {
+      // Some of the rows may be saved without the others, so the owner's data
+      // waits for the rest, as after a failed replacement.
+      if (operations.containsKey(_additionKey)) {
+        final copy = await _copyForExport(owner);
+        recoveryOwnerId = owner;
+        recoveryFailure.value = TrainingPreparationException(
+          error,
+          safetySnapshotPath: copy,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Finishes an [addUnderGate] that was stopped. It writes only the rows
+  /// still missing, so one changed or deleted since stays as it is.
+  Future<void> recoverAddition({required String? ownerId}) async {
+    final operations = Hive.box<dynamic>(HiveService.trainingOperationsBox);
+    final raw = operations.get(_additionKey);
+    if (raw == null) return;
+    final intent = Map<String, dynamic>.from(raw as Map);
+    if (intent['ownerId'] != ownerId) {
+      throw StateError('A pending addition belongs to another account.');
+    }
+    final rows = TrainingBlockGraph.fromJson(
+      Map<String, dynamic>.from(jsonDecode(intent['rows'] as String) as Map),
+    );
+    for (final row in rows.exerciseDefinitions) {
+      if (ExerciseCatalog.getById(row.id) == null) {
+        await ExerciseCatalog.put(row);
+      }
+    }
+    for (final row in rows.splits) {
+      if (HiveService.getSplitById(row.id) == null) {
+        await HiveService.putSplitRaw(row);
+      }
+    }
+    for (final row in rows.blocks) {
+      final held = HiveService.getTrainingBlockById(row.id);
+      if (held == null || _onlyLonger(held, row)) {
+        await HiveService.putTrainingBlockRaw(row);
+      }
+    }
+    for (final row in rows.weeks) {
+      if (HiveService.getTrainingWeekById(row.id) == null) {
+        await HiveService.putTrainingWeekRaw(row);
+      }
+    }
+    await onPhase?.call('parents');
+    for (final row in rows.plans) {
+      if (HiveService.getPlanById(row.id!) == null) {
+        await HiveService.putPlanRaw(row);
+      }
+    }
+    await onPhase?.call('plans');
+    for (final row in rows.progress) {
+      if (HiveService.getWorkoutProgressById(row.id) == null) {
+        await HiveService.putWorkoutProgressRaw(row);
+      }
+    }
+    await HiveService.flushAllWorkoutData();
+    await onPhase?.call('progress');
+    await operations.delete(_additionKey);
+    await operations.flush();
+    _ready(ownerId);
+  }
+
+  /// The rows of [graph] that [before] doesn't have, or null when [graph] does
+  /// more than add to it. A row the preparation left alone is the same object
+  /// in both. A split's first plan also makes its first block longer.
+  static TrainingBlockGraph? _additions(
+    TrainingBlockGraph before,
+    TrainingBlockGraph graph,
+  ) {
+    var onlyAdds = true;
+    List<T> added<T>(
+      List<T> held,
+      List<T> next,
+      String? Function(T row) id, {
+      bool Function(T held, T next)? mayChange,
+    }) {
+      final left = {for (final row in held) id(row): row};
+      final rows = <T>[];
+      for (final row in next) {
+        final was = left.remove(id(row));
+        if (identical(was, row)) continue;
+        if (was != null && !(mayChange?.call(was, row) ?? false)) {
+          onlyAdds = false;
+        }
+        rows.add(row);
+      }
+      if (left.isNotEmpty) onlyAdds = false;
+      return rows;
+    }
+
+    final result = TrainingBlockGraph(
+      ownerId: graph.ownerId,
+      exerciseDefinitions: added(
+        before.exerciseDefinitions,
+        graph.exerciseDefinitions,
+        (r) => r.id,
+      ),
+      splits: added(before.splits, graph.splits, (r) => r.id),
+      blocks: added(
+        before.blocks,
+        graph.blocks,
+        (r) => r.id,
+        mayChange: _onlyLonger,
+      ),
+      weeks: added(before.weeks, graph.weeks, (r) => r.id),
+      plans: added(before.plans, graph.plans, (r) => r.id),
+      sessions: added(before.sessions, graph.sessions, (r) => r.id),
+      progress: added(before.progress, graph.progress, (r) => r.id),
+    );
+    return onlyAdds && result.sessions.isEmpty ? result : null;
+  }
+
+  /// Whether [next] is [held] with a longer planned length and nothing else.
+  static bool _onlyLonger(TrainingBlock held, TrainingBlock next) =>
+      held.deletedAt == null &&
+      next.deletedAt == null &&
+      (next.plannedWeekCount ?? 0) > (held.plannedWeekCount ?? 0) &&
+      mapEquals(
+        held
+            .copyWith(
+              plannedWeekCount: next.plannedWeekCount,
+              plannedWeekCountUpdatedAt: next.plannedWeekCountUpdatedAt,
+              updatedAt: next.updatedAt,
+            )
+            .toJson(),
+        next.toJson(),
+      );
+
+  /// Everything [owner] has here, saved where the recovery screen exports from.
+  Future<String?> _copyForExport(String? owner) async {
+    try {
+      final path = snapshotPath(owner);
+      await TrainingRecoverySnapshots.write(
+        path,
+        jsonEncode(HiveService.readTrainingGraph(ownerId: owner).toJson()),
+      );
+      return path;
+    } catch (_) {
+      return null;
     }
   }
 

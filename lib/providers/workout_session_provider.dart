@@ -33,6 +33,13 @@ class WorkoutSessionProvider with ChangeNotifier {
   int rowUpdates = 0;
 
   List<WorkoutSession> get sessions => _sessions;
+
+  String? _changedDraft;
+
+  /// While listeners hear of a change: the unfinished workout that was saved,
+  /// when that is all that changed. Null for any other change, which may have
+  /// touched any row.
+  String? get changedDraft => _changedDraft;
   String? get activeSplitId => _splitProvider?.activeSplitId;
 
   WorkoutSessionProvider([this._splitProvider]) {
@@ -80,7 +87,11 @@ class WorkoutSessionProvider with ChangeNotifier {
     if (at < 0 && next == null) {
       // Nothing the lists show changed. Listeners that follow every write
       // (the workout screen) still hear about it.
+      if (row != null && !row.isCompleted && row.deletedAt == null) {
+        _changedDraft = id;
+      }
       notifyListeners();
+      _changedDraft = null;
       return;
     }
     final updated = List<WorkoutSession>.of(_sessions);

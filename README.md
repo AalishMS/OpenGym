@@ -379,8 +379,10 @@ keyPassword=<your key password>
 Back the `.jks` file and its passwords up somewhere offline. Losing them ends
 the update path for every installed copy.
 
-For CI, add these four repository secrets under
-**Settings → Secrets and variables → Actions**:
+For CI, create an environment named `release` under **Settings → Environments**.
+Make yourself a required reviewer, allow only `v*` tags to use it, and add these
+four secrets to it. Every release then waits for your approval before it can
+read them:
 
 | Secret | Value |
 | --- | --- |

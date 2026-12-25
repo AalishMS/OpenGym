@@ -241,6 +241,10 @@ void main() {
     await tester.runAsync(seedHistory);
     await tester.pumpWidget(shellHost(390));
     await tester.pumpAndSettle();
+    // Each tab is built when it is first opened, and stays.
+    for (final tab in ['History', 'Stats', 'Home']) {
+      await openTab(tester, tab);
+    }
     final provider = providerOf(tester);
     final shell = tester.element(find.byType(AppShell));
     expect(snapshotSessions(tester), history);

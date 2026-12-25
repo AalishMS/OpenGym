@@ -15,6 +15,7 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
+import 'package:gymapp/utils/weight_units.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
@@ -120,6 +121,81 @@ void main() {
         (RecordType.heaviestWeight, 10.0, 0.0, 0, 0),
       ]);
       expect(judge('a first-time lift is a baseline'), isEmpty);
+    });
+  });
+
+  group('no record without a real gain', () {
+    List<(RecordType, double, double?, int?, int?)> after(
+      List<List<Set>> workouts, {
+      String name = 'Bench Press',
+      String id = bench,
+    }) => flat(
+      analytics.recordEvents([
+        for (final (i, sets) in workouts.indexed)
+          workout('w$i', i + 1, [lift(name, id, sets)]),
+      ]),
+    );
+
+    test('the same weight typed and worked out', () {
+      final typed = unitToKilograms(225, 'lbs');
+      final suggested = unitToKilograms(220, 'lbs') + unitToKilograms(5, 'lbs');
+      expect(typed, isNot(suggested));
+      for (final pair in [
+        [typed, suggested],
+        [suggested, typed],
+      ]) {
+        expect(
+          after([
+            for (final kg in pair) [Set(weight: kg, reps: 5)],
+          ]),
+          isEmpty,
+        );
+      }
+    });
+
+    test('two sets with the same estimated max', () {
+      final types = after([
+        [Set(weight: 80, reps: 10)],
+        [Set(weight: 100, reps: 2)],
+      ]).map((r) => r.$1);
+      expect(types, isNot(contains(RecordType.estimatedOneRepMax)));
+      expect(types, contains(RecordType.heaviestWeight));
+    });
+
+    test('unassisted reps done before any assistance', () {
+      List<(RecordType, double, double?, int?, int?)> pullUps(List<Set> sets) =>
+          after(
+            [
+              for (final set in sets) [set],
+            ],
+            name: 'Pull-ups',
+            id: 'builtin:pull-ups',
+          );
+      expect(
+        pullUps([
+          Set(weight: 0, reps: 5),
+          Set(weight: -20, reps: 8),
+          Set(weight: 0, reps: 5),
+        ]),
+        isEmpty,
+      );
+      expect(
+        pullUps([
+          Set(weight: 10, reps: 5),
+          Set(weight: -20, reps: 8),
+          Set(weight: 0, reps: 5),
+        ]),
+        isEmpty,
+      );
+      // Reps never done without help before are still one.
+      expect(
+        pullUps([
+          Set(weight: 0, reps: 5),
+          Set(weight: -20, reps: 8),
+          Set(weight: 0, reps: 8),
+        ]).map((r) => (r.$1, r.$2, r.$3)),
+        contains((RecordType.repBest, 0, -20)),
+      );
     });
   });
 

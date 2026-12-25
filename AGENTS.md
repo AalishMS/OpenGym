@@ -111,8 +111,13 @@ git tag v1.0.2+3 && git push && git push origin v1.0.2+3
   `git diff --ignore-all-space --stat` is empty for them, then restore them with
   `git checkout -- linux/ macos/ windows/`
 - Every APK must be signed with the same keystore (`android/key.properties`,
-  git-ignored; CI writes it from repository secrets). A key change strands
-  every installed copy, and the workflow refuses to publish a debug-signed APK
+  git-ignored; CI writes it from the secrets of the `release` environment on
+  GitHub). A key change strands every installed copy, and the workflow refuses to
+  publish a debug-signed APK
+- A release waits for Aalish's approval on GitHub. Pushing the tag runs the
+  version check and the tests; the job that signs and publishes starts only once
+  Aalish approves it (Actions, the run, *Review deployments*). Never approve it
+  for them
 - One `.apk` asset, never `--split-per-abi`: app versions up to 1.0.30 take the
   first `.apk` they find, and splitting changes the `versionCode`. The smaller
   build for 64-bit ARM phones ships beside it as `…-arm64.update`

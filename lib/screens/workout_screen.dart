@@ -63,7 +63,10 @@ class WorkoutScreen extends StatefulWidget {
 /// the background; if that save fails, the pager goes back to it, with its
 /// error on show.
 class _WorkoutScreenState extends State<WorkoutScreen>
-    with SingleTickerProviderStateMixin, AppRouteParticipant<WorkoutScreen>
+    with
+        SingleTickerProviderStateMixin,
+        WidgetsBindingObserver,
+        AppRouteParticipant<WorkoutScreen>
     implements WorkoutNavigationTarget {
   @override
   Future<void> leaveRoute() => _handleBack();
@@ -143,6 +146,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sessionProvider =
         context.read<WorkoutSessionProvider>()..addListener(_sessionsChanged);
     _training = context.read<TrainingBlockProvider?>();
@@ -184,8 +188,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
   }
 
+  /// The app is leaving the screen, and Android may end it there. A set still
+  /// being typed is saved as far as it has got; the keypad stays open, and the
+  /// set is marked done when it closes, as ever.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused) {
+      return;
+    }
+    for (final workout in _workouts.values) {
+      if (workout.hasUnsavedChanges) unawaited(workout.autoSave());
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // The pages have gone first; their workouts go with the screen.
     _sessionProvider?.removeListener(_sessionsChanged);
     _planProvider?.removeListener(_plansChanged);
@@ -242,6 +261,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             _contextOf(key),
             conflict,
           ),
+      onDeletedElsewhere: () => _closeDeleted(key),
     )..addListener(_workoutChanged);
     _workouts[key] = workout;
     if (_replayed) _replayedBefore.add(key);
@@ -422,15 +442,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// sessions reaches each workout through the training store.)
   final Set<Object> _stalePreviews = {};
 
-  /// Saved sessions changed. Workouts on one training store reload it once
-  /// and all hear it; without one, the plan on show reloads now and the
-  /// rest as they catch up. Their pages catch up in quiet frames, or at the
-  /// latest as they are about to be seen: reloading and rebuilding every
-  /// log on one frame is what this avoids.
+  /// Saved sessions changed. A set only saves its own unfinished workout, so
+  /// that one row is taken in and no history is read. For any other change,
+  /// workouts on one training store reload it once and all hear it; without
+  /// one, the plan on show reloads now and the rest as they catch up. Their
+  /// pages catch up in quiet frames, or at the latest as they are about to be
+  /// seen: reloading and rebuilding every log on one frame is what this avoids.
   void _sessionsChanged() {
     final store = _training;
+    final draft = _sessionProvider?.changedDraft;
     if (store != null) {
-      store.reload();
+      if (draft == null || !store.adoptDraft(draft)) {
+        store.reload();
+      } else {
+        for (final workout in _workouts.values) {
+          workout.draftSaved(draft);
+        }
+      }
     } else {
       _stale.addAll(_workouts.keys);
       _freshen(_currentKey);
@@ -737,6 +765,20 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   Future<void> _leaveScreen() async {
     if (!await _saveOthers() || !mounted) return;
     Navigator.pop(context);
+  }
+
+  /// Closes the screen, and anything open over it, once the workout on show
+  /// turns out to be deleted. A plan swiped away has nothing to close.
+  void _closeDeleted(Object key) {
+    if (!mounted || key != _currentKey) return;
+    SetEntryTable.closeKeypad();
+    _workout.leaveDeletedLog();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      Navigator.of(context).popUntil((r) => r == route);
+      unawaited(_leaveScreen());
+    });
   }
 
   /// Which page stands where: [index]'s place in pages from the current

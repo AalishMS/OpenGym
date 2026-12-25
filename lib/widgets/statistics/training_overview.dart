@@ -7,6 +7,7 @@ import '../../models/statistics.dart';
 import '../../models/workout_session.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/exercise_catalog.dart';
+import '../../services/statistics_analytics_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
@@ -51,6 +52,10 @@ class _TrainingOverviewState extends State<TrainingOverview> {
   /// baseline while the rest ease to their new heights. Null until the
   /// first build: bars loaded with the screen are simply there.
   Set<DateTime>? _drawnWeeks;
+  Set<DateTime> _joining = const {};
+
+  /// The height the tallest bar can have.
+  static const double _barArea = 112;
 
   /// Each week's bar, by week, so its animation follows the week wherever
   /// it sits in the row.
@@ -68,6 +73,16 @@ class _TrainingOverviewState extends State<TrainingOverview> {
     final weeks = widget.weeks;
     final drawn = _drawnWeeks;
     _drawnWeeks = {for (final week in weeks) week.weekStart};
+    if (drawn != null) {
+      _joining = _drawnWeeks!.difference(drawn);
+      // Only for the frame they join on: a bar scrolled into view later has
+      // been part of the plot all along.
+      if (_joining.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _joining = const {},
+        );
+      }
+    }
     _barKeys.removeWhere((week, _) => !_drawnWeeks!.contains(week));
     final found = weeks.indexWhere((week) => week.weekStart == _selected);
     final index =
@@ -94,20 +109,17 @@ class _TrainingOverviewState extends State<TrainingOverview> {
     var sets = 0;
     var reps = 0;
     for (final session in weekSessions) {
-      final performed = session.exercises
-          .where(
-            (exercise) =>
-                widget.exercise == null ||
-                ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
-                    ExerciseCatalog.identity(widget.exercise!),
-          )
-          .expand((exercise) => exercise.sets)
-          .where((set) => set.reps > 0);
-      if (performed.isNotEmpty) workouts++;
-      for (final set in performed) {
-        sets++;
-        reps += set.reps;
-      }
+      final totals = StatisticsAnalyticsService.totalsOf(
+        session.exercises.where(
+          (exercise) =>
+              widget.exercise == null ||
+              ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
+                  ExerciseCatalog.identity(widget.exercise!),
+        ),
+      );
+      if (totals.sets > 0) workouts++;
+      sets += totals.sets;
+      reps += totals.reps;
     }
     final theme = Theme.of(context);
     final scale = MediaQuery.textScalerOf(context).scale(1);
@@ -297,100 +309,93 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                         ],
                       ),
                     ),
-                    SingleChildScrollView(
-                      key: const ValueKey('training-timeline'),
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: SizedBox(
-                        width: math.max(
-                          constraints.maxWidth,
-                          weeks.length * slot,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            for (var i = 0; i < weeks.length; i++)
-                              Semantics(
-                                button: true,
-                                selected: i == index,
-                                label:
-                                    '${formatWeekRange(weeks[i].weekStart)}, '
-                                    '${formatExactVolume(weeks[i].volumeLoad, widget.weightUnit)}'
-                                    '${i == weeks.length - 1 ? ', week in progress' : ''}',
-                                excludeSemantics: true,
-                                child: InkWell(
-                                  key: ValueKey('training-week-$i'),
-                                  borderRadius: AppRadius.control,
-                                  onTap:
-                                      () => setState(
-                                        () => _selected = weeks[i].weekStart,
-                                      ),
-                                  child: SizedBox(
-                                    width: slot,
-                                    child: Column(
-                                      children: [
-                                        SizedBox(
-                                          height: 112,
-                                          child: Align(
-                                            alignment: Alignment.bottomCenter,
-                                            child: _WeekBar(
-                                              // A week keeps its bar when
-                                              // the weeks around it change,
-                                              // so the bar eases rather
-                                              // than being redrawn.
-                                              key: _barKeys.putIfAbsent(
-                                                weeks[i].weekStart,
-                                                GlobalKey.new,
-                                              ),
-                                              height: math.max(
-                                                3,
-                                                weeks[i].volumeLoad /
-                                                    maximum *
-                                                    112,
-                                              ),
-                                              grow:
-                                                  drawn != null &&
-                                                  !drawn.contains(
-                                                    weeks[i].weekStart,
-                                                  ),
-                                              selected: i == index,
-                                              current: i == weeks.length - 1,
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: 32 * scale,
-                                          child: Center(
-                                            child: Text(
-                                              formatDayMonth(
-                                                weeks[i].weekStart,
-                                              ),
-                                              style: AppTypography.figures(
-                                                fontSize:
-                                                    AppFontSize.labelSmall,
-                                                fontWeight:
-                                                    i == index
-                                                        ? FontWeight.w700
-                                                        : FontWeight.w400,
-                                                color:
-                                                    i == index
-                                                        ? textPrimaryColor(
-                                                          context,
-                                                        )
-                                                        : textSecondaryColor(
-                                                          context,
-                                                        ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                    // Only the weeks in view are built: a chart of every week
+                    // since the first workout can run to hundreds. The newest
+                    // sits at the right, where the list starts.
+                    SizedBox(
+                      height: _barArea + 32 * scale,
+                      child: ListView.builder(
+                        key: const ValueKey('training-timeline'),
+                        scrollDirection: Axis.horizontal,
+                        reverse: true,
+                        padding: EdgeInsets.zero,
+                        itemExtent: slot,
+                        itemCount: weeks.length,
+                        itemBuilder: (context, back) {
+                          final i = weeks.length - 1 - back;
+                          return Semantics(
+                            button: true,
+                            selected: i == index,
+                            label:
+                                '${formatWeekRange(weeks[i].weekStart)}, '
+                                '${formatExactVolume(weeks[i].volumeLoad, widget.weightUnit)}'
+                                '${i == weeks.length - 1 ? ', week in progress' : ''}',
+                            excludeSemantics: true,
+                            child: InkWell(
+                              key: ValueKey('training-week-$i'),
+                              borderRadius: AppRadius.control,
+                              onTap:
+                                  () => setState(
+                                    () => _selected = weeks[i].weekStart,
                                   ),
+                              child: SizedBox(
+                                width: slot,
+                                child: Column(
+                                  children: [
+                                    SizedBox(
+                                      height: _barArea,
+                                      child: Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: _WeekBar(
+                                          // A week keeps its bar when
+                                          // the weeks around it change,
+                                          // so the bar eases rather
+                                          // than being redrawn.
+                                          key: _barKeys.putIfAbsent(
+                                            weeks[i].weekStart,
+                                            GlobalKey.new,
+                                          ),
+                                          height: math.max(
+                                            3,
+                                            weeks[i].volumeLoad /
+                                                maximum *
+                                                _barArea,
+                                          ),
+                                          grow: _joining.contains(
+                                            weeks[i].weekStart,
+                                          ),
+                                          selected: i == index,
+                                          current: i == weeks.length - 1,
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      height: 32 * scale,
+                                      child: Center(
+                                        child: Text(
+                                          formatDayMonth(weeks[i].weekStart),
+                                          style: AppTypography.figures(
+                                            fontSize: AppFontSize.labelSmall,
+                                            fontWeight:
+                                                i == index
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w400,
+                                            color:
+                                                i == index
+                                                    ? textPrimaryColor(context)
+                                                    : textSecondaryColor(
+                                                      context,
+                                                    ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                          ],
-                        ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],

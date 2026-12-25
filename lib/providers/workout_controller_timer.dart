@@ -200,6 +200,16 @@ extension WorkoutTimerActions on WorkoutController {
   Future<void> discard(WorkoutSession draft) async {
     _ticker?.cancel();
     _ticker = null;
+    final stored =
+        draft.id == null ? null : HiveService.getSessionById(draft.id!);
+    if (stored != null && stored.isCompleted && stored.deletedAt == null) {
+      // Another device logged it while this one was asking.
+      _weekSessions[currentWeek] = stored;
+      _hasUnsavedChanges = false;
+      _notify();
+      showMessage('This workout was finished on another device.');
+      return;
+    }
     if (draft.id != null) {
       await _sessions().deleteSession(draft.id!);
       final notification =

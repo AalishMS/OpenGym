@@ -11,12 +11,14 @@ import '../theme/spacing.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/app_header.dart';
 
+const _safetyCopyName = 'opengym-training-safety.json';
+
 Future<XFile> trainingSafetyCopyFile(String? path) async {
   if (path == null) throw StateError('A safety copy is not available yet.');
   return XFile.fromData(
     Uint8List.fromList(utf8.encode(await TrainingRecoverySnapshots.read(path))),
     mimeType: 'application/json',
-    name: 'opengym-training-safety.json',
+    name: _safetyCopyName,
   );
 }
 
@@ -24,6 +26,8 @@ Future<void> exportTrainingSafetyCopy(String? path) async {
   await SharePlus.instance.share(
     ShareParams(
       files: [await trainingSafetyCopyFile(path)],
+      // A file made from bytes has no name of its own on a phone.
+      fileNameOverrides: const [_safetyCopyName],
       subject: 'OpenGym training safety copy',
     ),
   );

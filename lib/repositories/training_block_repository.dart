@@ -72,7 +72,7 @@ class TrainingBlockRepository {
   }
 
   int _currentCount(TrainingBlock block) =>
-      block.plannedWeekCount ??
+      block.plannedWeeks ??
       weeksForBlock(
         block.splitId,
         block.id,

@@ -152,16 +152,26 @@ history:
   once per change with `Memo` (`lib/utils/memo.dart`): History's journal,
   Home's plan statistics and week snapshot, the Dashboard's figures. Stats'
   own memos key on the same list.
+- The workout screen's `TrainingBlockProvider` takes a saved draft in one row
+  at a time. `WorkoutSessionProvider.changedDraft` names the workout while
+  listeners hear that only a draft was saved, and `adoptDraft` puts it in the
+  store without reading the history or telling anyone: blocks, weeks and
+  progress are as they were. A row that is new, finished, deleted or in
+  another week takes a full `reload`. Other open workouts are told with
+  `draftSaved`, so a timer paused from its notification still shows.
 - `TabGate` (`lib/widgets/tab_gate.dart`) keeps a tab nobody can see from
   rebuilding. The shell passes each tab `active`; a tab is in view when it is
   active and no pushed route (the workout screen) covers it. Out of view it
   returns what it last built, and the framework skips the subtree; the moment
   it is seen again it builds from the data as it stands, so nothing shows
   stale. Home passes its plans and split as a `revision` so those still land
-  at once; the Dashboard is lazy and never built on a phone.
+  at once. History, Stats and the Dashboard are lazy: nothing of them is built
+  until they are first opened, so the app starts without reading the history
+  for tabs nobody asked for (the Dashboard is never built on a phone).
 
-`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`
-and `test/workout_logging_cost_test.dart` count `HiveService.sessionScans`,
+`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`,
+`test/workout_logging_cost_test.dart` and
+`test/set_cost_with_training_store_test.dart` count `HiveService.sessionScans`,
 the provider's `fullReloads` and the widgets that rebuild, not time.
 
 The workout screen is the one screen with state of its own beyond these.
@@ -355,7 +365,9 @@ after logging all read it, so they cannot disagree.
 - Each later workout is compared with the workouts before it, not with its own
   sets, so it breaks each record at most once. Its best set is a *heaviest
   weight*, *best set volume* (weight × reps) or *estimated 1RM* record when it
-  beats the previous best. An estimated 1RM needs an earlier one to beat.
+  beats the previous best. An estimated 1RM needs an earlier one to beat. A gain
+  under 0.001 kg is not one: a weight changed from pounds and back differs that
+  little without anything heavier being lifted.
 - **Estimated 1RM.** Trends and records share the formula but not the rep
   range. Epley (`weight × (1 + reps/30)`) is used as-is for 1–12 reps. Epley
   and its relatives overestimate as reps climb, since a long set is limited by
@@ -396,15 +408,17 @@ after logging all read it, so they cannot disagree.
     every set. When the same lift also has loaded sets, the two are not
     comparable, so the weight-based measures keep the loaded sets only.
   - Records: an assisted set is an N-rep best when its weight (-10 beats -20)
-    beats the best for N or more reps; bodyweight sets join once the lift has
-    assisted history. Assisted sets never earn heaviest weight, estimated 1RM
-    or set volume, and stay out of *most reps*.
+    beats the best for N or more reps. Once the lift has assisted history,
+    every earlier unassisted set counts too, bodyweight or weighted, so going
+    back to assistance never breaks a record. Assisted sets never earn heaviest
+    weight, estimated 1RM or set volume, and stay out of *most reps*.
   - Volume treats assistance as no load: it adds 0, never a negative amount.
   - Display: assistance is never shown as a minus sign: `20 kg assist`
     (`formatAssistance`). Storage stays kg and conversion stays in
     `weight_units.dart`.
 - A timed lift (Plank, Side Plank) stores seconds in `reps`: it counts as sets
-  but stays out of rep totals, volume load, estimated 1RM and block gains, and
+  but stays out of rep totals (`StatisticsAnalyticsService.totalsOf`, which
+  every total reads), volume load, estimated 1RM and block gains, and
   only earns *longest hold*. Volume load stays weight × reps, so bodyweight
   sets add 0.
 - Each record carries the value it beat and the exercise and set index of the
@@ -507,6 +521,15 @@ Save/Discard. Extending a block while a workout waits at its boundary needs no
 repair: progress stays *awaiting boundary*, the sheet then offers *Continue to
 Week N* in place of Add week, and that allocates the next week of the same
 block.
+
+A sync can bring another device's version of a plan while it is being changed
+here. A colour change and a reorder write that one thing onto the plan as
+stored, and only on the plans it changes. The editor saves its name, colour
+and exercises the same way, but first compares them with what it opened: if
+another device changed them it asks (*Keep editing* or *Save mine*), and if
+the plan was deleted it offers the edit as a new plan, since a deletion
+stands (`WorkoutPlanProvider.saveEdit`, `PlanChangedElsewhere`).
+
 Holding a week tab opens a sheet with *Delete week*. It deletes that week for
 the open workout only: its logs and drafts there are tombstoned and the tab is
 no longer supplied, while the shared week row stays for the split's other
@@ -594,7 +617,10 @@ marked done once the keys leave it, for another set (Next, or a tap on
 another cell) or by closing (`SetEntryTable.onEntered`,
 `WorkoutController.enterSet`). Moving from a row's weight to its reps is not
 leaving it, and the Plates key steps aside without leaving it, so nothing
-lands mid-entry and a record waits until the row is finished. Opening a set
+lands mid-entry and a record waits until the row is finished. Scrolling the
+row out of the list leaves it too. When the app itself leaves the screen, what
+has been typed so far is saved but not marked done: Android may end the app
+there, and the keys are still open if the lifter comes back. Opening a set
 to read or plan it, passing through it with Next, and filling it with *Copy
 to set N* mark nothing. A row with no reps is left waiting without a word.
 And a set marked done, by any of these, says the lifter is past the sets
@@ -642,6 +668,25 @@ time.* A set added to a completed log later (on the workout screen or in
 History) is performed; when the log left rows for next time, it is the first
 of them done late (`WorkoutToday.withLoggedSet`), so it leaves `unperformed`
 and next week keeps the plan's count rather than gaining a set.
+
+### A workout changed or left elsewhere
+
+- **Deleted on another device.** The workout screen says *This workout was
+  deleted on another device.* once and closes, instead of taking sets that have
+  nowhere to go.
+- **The timer is saved as it changes**, on the screen or from its notification,
+  so saving a set keeps the stored timer rather than the screen's older copy.
+- **Its plan is deleted.** Deleting a plan with a workout in progress says how
+  many sets are marked done and asks: *Finish and delete plan* logs those sets,
+  *Discard and delete plan* deletes the workout, *Cancel* keeps both. With
+  nothing marked done, deleting the plan discards the workout and says so.
+  `UnfinishedWorkouts` does it, workout first, so an interruption never leaves
+  the workout without its plan.
+- **Its plan is already gone** (deleted on another device, or by an older
+  version). There is no workout screen to open, so the resume strip opens
+  History's editor, which says *This workout is not in History yet.* with
+  *Finish*, and offers *Discard workout* in its menu. Such a workout stays on
+  the strip past the usual 12 hours, until one of the two is chosen.
 
 ### Today-only changes
 
@@ -697,7 +742,12 @@ rising under it. Then hairline rules, *Load type* as a labelled
 segmented control and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
 lifts) and assisted. The entry column shows a positive number labelled
 `+kg`/`Assist`; storage keeps the existing convention (added load positive,
-assistance negative kg), so analytics are unchanged.
+assistance negative kg), so analytics are unchanged. The next week takes the
+load type its rows were logged with, so a type changed in the workout carries
+on with its numbers. Once the plan is saved after that, the plan's type wins,
+except where it would read loads as help: rows stored as assistance always read
+as assisted, and loads never do. *Replace exercise* starts the new movement with
+no load type of its own, since the old one's says nothing about it.
 
 Progression (`LoadProgression.suggest`) is offline and manual by default:
 double progression (reps up the range, then load), linear (load each
@@ -771,9 +821,13 @@ until the next edit; *All plans in this split* sits under the table. It saves fo
 split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
 week's load to the source week's. Adjusted weights round to the exercise's
-progression step, else the default step (2.5 kg or 5 lb); a row still at the
+progression step, else the default step (2.5 kg or 5 lb). A load too light for
+its step stays as it is: a heavier week is never lighter than the one before, a
+lighter one never heavier, and no load rounds to nothing. A row still at the
 load the program gave it is worked out from the block's first logged week, so
-rounding does not build up week on week. Bodyweight (added load included),
+rounding does not build up week on week. A week with no workout to copy, such as
+Week 1, scales the plan's own targets, and leaves an exercise whose rows came
+from anywhere else. Bodyweight (added load included),
 assisted and timed loads stay unchanged. The program also sets the working
 set count. A week after an override returns to the plan's count, the sets it
 left out coming back from the plan's own targets at this week's load. Saved drafts and logs are never changed, and
@@ -812,7 +866,7 @@ migration, adoption and recovery got is kept in one record,
 [Migrations And Recovery On This Device](#migrations-and-recovery-on-this-device).
 
 Normalization durably writes an owner-scoped safety artifact before changing links.
-It runs at every launch and twice in every sync, and almost always finds nothing
+It runs at every launch and once or twice in every sync, and almost always finds nothing
 to do, so a settled pass only reads: `prepareGraph` returns a row it left alone as
 the same object, only rows that differ are compared and written, and with none
 there is no journal phase, no flush and no preference write. Keep it that way: a
@@ -957,6 +1011,27 @@ through the API pre-request guard; unactivated accounts retain legacy access.
 RLS and grants remain separate required deployment checks. Local tests do not
 certify production configuration or authorize activation/deployment.
 
+Every request, sign-in ones included, goes through `PatientClient`, which
+gives up when the server has not started to answer within 30 seconds or an
+answer pauses for 20. It limits silence rather than the whole request, so a
+long download over a slow connection still finishes. A read is tried twice.
+The sync that asked then fails like any other, and the next one tries again.
+
+A change that needs the mutation gate (Finish, a new plan, a block edit) does
+not wait for a running sync to end: the sync gives way. It does so only while
+the device's rows are whole, meaning as they were before the sync or as the
+normalization after a pull left them. Once a pull has altered a row
+(`SyncService._whole`), the sync first pulls the rest and normalizes, so a
+change never sees half of what another device did, such as a block without its
+weeks. It stops between requests or leaves a read unanswered, but always waits
+for an upload under way, whose answer says what the server stored. What was
+sent stays sent and the rest stays marked to upload. A sync that gave way is no
+failure, its set-aside rows stay listed, and it starts again two seconds after
+the change. A sync somebody waits for never gives way: *Retry*, signing out,
+import, clearing data and deleting a block. `test/finish_during_sync_test.dart`
+finishes a workout at every request of a sync, against another device's
+changes, and expects the result of finishing before it or after it.
+
 Signed-in clients cannot hard-delete: no synced table grants `DELETE` to
 `authenticated` (`20261203120000_revoke_workout_client_deletes.sql` removed it
 from plans and sessions). Removing a row is a tombstone written by update, so
@@ -967,6 +1042,14 @@ tables that predate migrations and is marked applied, not run, in production.
 Sync pulls/normalizes before migrated uploads, pushes parents before children,
 then pulls again and replays completion evidence. Deleted splits normally upload
 last; capacity/name reuse may require uploading a pending parent tombstone first.
+The second normalization runs only when a row changed after the first.
+
+`SyncService.changes` makes every open screen read its data again, so a sync
+fires it only when this device's rows are different afterwards
+(`_HeldRows`), or when a change was newly refused or is no longer. A row that
+was only uploaded, and came back as it was sent, is not a change.
+`statusChanges` fires after every sync.
+
 Schema 2 activation backfills intended duration and per-plan availability
 without rewinding progress, then rejects schema 1 clients for that account.
 Installing the migration alone does not activate an account. Schema 3 adds the exercise catalog and protects exercise IDs from older clients.
@@ -1256,11 +1339,24 @@ account's), and the Coach from chat to review and apply.
   failure at every launch. A password-reset link opened in local-only use
   signs in to that account, so the app is not built under the recovery screen
   until the new password is saved; cancelling the reset returns to local-only
-  use with nothing moved.
-- **Signing in adopts unowned data.** When an account signs in over an unowned
-  cache, every unowned row is stamped with the account and marked dirty, next
-  to whatever the account already has (the ledger's `adopted` step only
-  records that this device has adopted for it before). The rows were made on
+  use with nothing moved, and finishing it asks about the device's data like
+  any sign-in.
+- **Signing in asks first.** When an account signs in over an unowned cache
+  that holds work (a live plan or workout, a custom exercise, or a split of
+  the person's own), preparation stops with `LocalDataNeedsConsent` before
+  anything is given to the account, and `AddLocalDataScreen` shows the
+  account's email, what would be added, *Add to account* and *Cancel
+  sign-in*. Cancelling ends the session and nothing else, so the device goes
+  back to what it was. An unanswered question is asked again at the next
+  launch, and nothing syncs until it is answered.
+- **Links sign in only what this device asked for.** `SupabaseService.authOptions`
+  keeps the SDK to the one-time codes of requests made here (a password reset,
+  an email confirmation) and the errors sent in their place. Every other link
+  opens the app and changes nothing.
+- **Then the account adopts unowned data.** Once told to add it, every unowned
+  row is stamped with the account and marked dirty, next to whatever the
+  account already has (the ledger's `adopted` step only records that this
+  device has adopted for it before). The rows were made on
   the device, so their IDs are new to the account and add to it; a split whose
   name the account already uses is renamed on upload (*My Split (2)*). The
   workspace check runs provisionally, so a default split or active-split
@@ -1287,6 +1383,12 @@ account's), and the Coach from chat to review and apply.
   count at or past the limit as no room. Deleting a split lets the next
   sync upload it with its children (the capacity refusal first sends the
   pending tombstone, `_releaseDeletedSplit`).
+- **Storage limits.** The server keeps one row to 1 MB of text and one account
+  to 64 MB as stored (`training_internal.enforce_storage_limits`); 2,000
+  workouts take about 2 MB. Only growth is judged, so a row or an account
+  already past a limit can still be edited, made smaller and deleted. A refusal
+  is a check violation, so sync sets the row aside like any other: it stays on
+  this device and the rest uploads.
 - **Splits the server never had.** Splits are pulled in full on every sync, so
   after that pull sync knows which ones the server has ever had, and it
   settles the following at once, before any other table downloads. A dirty
@@ -1300,8 +1402,9 @@ account's), and the Coach from chat to review and apply.
   too is renamed *My Split (2)*, as the server's duplicate-name refusal
   would have it. Until then the cache may hold two live splits of one name,
   and it may hold a sixth live split: the graph check
-  (`TrainingBlockGraph.validate`) holds the five-split limit and unique names
-  only for backups (`enforceSplitLimit`, `enforceUniqueNames`), so a sync
+  (`TrainingBlockGraph.validate`) never holds the five-split limit, not even
+  for a backup, which must restore what it was made from, and holds unique
+  names only for backups (`enforceUniqueNames`), so a sync
   stopped between the download and the rename never leaves a cache that fails
   its own preparation. Creating or renaming a split, installing a program and
   the Coach still keep to five, uniquely named.
@@ -1349,6 +1452,10 @@ account's), and the Coach from chat to review and apply.
   shown. A row in an unowned cache that belongs to some account (a save that
   landed after a handover) is set aside for that account and removed before
   anything is adopted.
+- **Recovery is for its owner.** When a replacement fails partway, the recovery
+  screen and its safety copy show only while the account they belong to is in
+  use (`TrainingDataGate`). Another account opens normally, and the recovery
+  waits for its owner.
 
 ## Migrations And Recovery On This Device
 
@@ -1364,10 +1471,10 @@ handle state only builds since then make.
 | Id-key migration (`HiveService._migrateToIdKeys`) | `HiveService.init`, until done | Rows from before 1.0.1 keyed by position, without IDs or sync metadata. A JSON copy (`idkey_backup_*`) is taken first | Ledger `idKeysMigrated`. Also the marker the intro and the theme default use to tell an old install | Every release runs it at first launch, so an update finds it done unless that run failed and is retrying |
 | Split migration (`HiveService.ensureSplitWorkspace`) | Every account preparation and every sync | Plans and workouts from before splits (1.0.4 and older) without a split; an account without a workspace or active split | Runs every time (idempotent). Ledger `splitScopeBackedUp` per account records its one safety copy (`split_scope_backup_*_<id>`, removed at handover) | Yes: data from 1.0.1 to 1.0.4 |
 | Unowned workspace (`HiveService.ensureOfflineSplitWorkspace`) | Preparing an unowned cache (offline-only build, local-only use) | Unowned plans and workouts with no split, or no split at all | None: idempotent | Yes |
-| Training normalization (`TrainingBlockMigration`) | Every preparation, twice per sync, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
+| Training normalization (`TrainingBlockMigration`) | Every preparation, once per sync and again when its last pull changed a row, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
 | Exercise identity (`ExerciseIdentityMigration`) | Inside normalization and replacement | Occurrences without an exercise ID (before 1.0.17) | None: pure, read from the rows | Yes |
 | Replacement roll-forward (`TrainingBlockRestore`) | `replace`: backup import, clearing data, sample data, ready-made programs and the Coach's plans. `recover`: every preparation, the start of every sync, a block delete, a handover, the data gate's retry | A replacement of the whole graph stopped between writes. Rolled forward, never back, after a process death | Ledger journal `restore` per owner (owner, operation, safety copy, last phase), present until complete. Safety copy `training-restore-<owner>` holds the original and the fixed desired graph | Yes, since 1.0.14 |
-| Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
+| Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a new plan or split (`addition`, `TrainingBlockRestore.addUnderGate`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes. Only rows still missing are written, so a later edit or delete stays. A new plan or split that also changes rows already here (old workouts without a week, rows without an owner) is a full replacement instead | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
 | First adoption (`AdoptLocalData`, `_adoptRows`) | An account preparing over an unowned cache, or for the first time on this device | Unowned rows that never upload; a workspace made on the device overwriting the account's | Ledger `adopted` per account, set once rows are stamped; ledger `cacheOwner`, set before | Yes |
 | Local pieces of an adoption (`_adoptLocalPreference`, `_dropDeletedLocalSplits`, `CoachKeySlots.moveDeviceKeyTo`) | Every adoption | The local active split; splits deleted in local-only use; the Coach key saved without an account | None: each is idempotent and read from rows or key slots | Unreleased |
 | Handover (`AdoptLocalData._handOver`) | Another account, local-only use or a sign-out taking the device | One account's cache seen by another; unsynced rows lost | Ledger `cacheOwner`, cleared last, so an interrupted handover runs again. Pull cursors and `training_full_pull_<id>` go first. The owner's journals and safety copies go once its recoveries have run | Yes: any release's owner |
@@ -1375,6 +1482,7 @@ handle state only builds since then make.
 | Set-aside restore (`AccountSetAside`) | The account signing in on this device | Unsynced rows lost at a handover | The set-aside copies `training-set-aside-<id>` themselves; each is removed once restored | Unreleased |
 | Kept exercise names (`ExerciseNameAdoption`) | Every preparation, until done; waits until the owner has a plan or a workout | Renames of bundled movements made before catalog names (1.0.25 and older) seeming to undo themselves | Ledger `exerciseNamesKept` per owner | Yes, since 1.0.26 |
 | Sync's own recovery (`SyncService`) | Every sync | A pulled row that cannot apply (`sync_pull_rejected_<id>`, retried each sync); splits the server never had (`_settleLocalOnlySplits`); duration clocks on a server below schema 4 | `SyncService`'s own SharedPreferences keys: sync state, owned and cleared there, not in the ledger | Partly unreleased |
+| Exercise catalog repair (`removeUnreadableExercises`) | `ExerciseCatalog.open`, only when the catalog's box won't open | A damaged entry in the catalog's file. Its movement keeps its name in every plan and workout. The original file stays beside the new one as `.unreadable` | None: a file that opens is left alone | Yes |
 | Theme default and first run (`SettingsProvider.resolveStoredThemeMode`, `TutorialPreferences.loadIntroPending`) | Startup, before Hive opens | An old install switching to the new theme default, or being shown the intro | Their own settings keys. Both read `RecoveryLedger.idKeysMigrated` to tell an old install | Yes |
 
 No path has been removed: each can still be reached from a released version,
@@ -1526,7 +1634,9 @@ While a workout is in progress, a resume strip sits directly above the bottom
 navigation (below the content beside the desktop rail). It shows the plan's
 colour, the plan name, and the live session clock, and opens that workout in
 one tap, switching split if needed. It shows the running timer, or else a paused
-workout started within the last 12 hours (`LiveSessions.live`). It follows
+workout started within the last 12 hours (`LiveSessions.live`), or longer ago
+when its plan has been deleted, which opens in History's editor instead. It
+follows
 the live-session index, which follows the sessions box, so finishing, deleting,
 or a sync pull removes it. Pushed routes such as the workout screen cover it. When it appears
 or goes while the shell is in view, it folds open or closed above the
@@ -2699,6 +2809,10 @@ source-account provenance. Imports validate the complete graph before replacing
 local data. Versions 1–5 reuse exercise identity migration; versions 1–4 also normalize
 training structure. Unsupported future versions and v6 backups missing exercise
 IDs/definitions fail explicitly, as do v5+ backups missing duration/availability.
+The limits on one row (names, an ID of at most 200 bytes, a block of at most 520
+weeks) are in `TrainingRowRules`, which sync uses too: a backup over them is
+refused with the reason, and a synced row over them is set aside. The
+two size limits are for what comes in, not for data already on a device.
 
 Same-account restore preserves training identities unless live restored rows
 would resurrect known tombstones. Resurrection cases copy the training graph to
@@ -2727,6 +2841,10 @@ than every version this device holds, so a restore wins even when this
 device's clock is behind; against a server that judges edit times the bump
 stops at now plus two seconds, so one wrong-clock stamp cannot push every
 restored row years ahead.
+
+*Export* says *No backup was saved* when the share sheet is closed without a
+choice, so nobody relies on a file that doesn't exist. An import takes every
+split a backup holds, even more than the five the app lets anyone create.
 
 Deleting a plan tombstones progress and retains history. Split deletion cascades
 the entire graph after saving the replacement preference. Clear All Data retains

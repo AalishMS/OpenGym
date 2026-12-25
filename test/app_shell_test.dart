@@ -204,6 +204,40 @@ void main() {
     expect(find.text('Dashboard'), findsNothing);
   });
 
+  testWidgets('History and Stats are built when first opened, not at launch', (
+    tester,
+  ) async {
+    await tester.runAsync(seedHomeTraining);
+    await tester.pumpWidget(shellHost(390));
+    await tester.pumpAndSettle();
+    final search = find.byType(TextField, skipOffstage: false);
+    final inHistory = find.descendant(
+      of: find.byType(HistoryScreen, skipOffstage: false),
+      matching: search,
+      skipOffstage: false,
+    );
+    final chart = find.byKey(
+      const ValueKey('training-timeline'),
+      skipOffstage: false,
+    );
+    expect(inHistory, findsNothing);
+    expect(chart, findsNothing);
+
+    await tester.tap(find.byIcon(LucideIcons.history));
+    await tester.pumpAndSettle();
+    expect(inHistory, findsOneWidget);
+    expect(chart, findsNothing);
+
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    expect(chart, findsOneWidget);
+    // Once opened it stays, so coming back costs nothing.
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    expect(chart, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('horizontal swipes navigate all phone tabs without wrapping', (
     tester,
   ) async {
@@ -703,6 +737,53 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(clock(), isNot(before));
     });
+
+    testWidgets(
+      'its clock rests behind another screen and is right on return',
+      (tester) async {
+        await tester.runAsync(() => seedLive(running: true));
+        await tester.pumpWidget(shellHost(390));
+        await tester.pump();
+        Element shown() =>
+            find
+                .descendant(
+                  of: find.byKey(
+                    const ValueKey('active-workout-bar'),
+                    skipOffstage: false,
+                  ),
+                  matching: find.textContaining(
+                    RegExp(r'^15:0\d$'),
+                    skipOffstage: false,
+                  ),
+                  skipOffstage: false,
+                )
+                .evaluate()
+                .single;
+        String clock() => (shown().widget as Text).data!;
+
+        final navigator = tester.state<NavigatorState>(
+          find.byType(Navigator).first,
+        );
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        final covered = clock();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(clock(), covered);
+
+        navigator.pop();
+        await tester.pump();
+        expect(clock(), isNot(covered));
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
 
     testWidgets('a recent paused workout shows as paused', (tester) async {
       await tester.runAsync(() => seedLive(running: false));

@@ -1,7 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Bump when the disclosure text changes, so every user is asked again.
-const int kCoachDisclosureVersion = 2;
+const int kCoachDisclosureVersion = 3;
 
 /// Whether an owner (the signed-in user, or the device when there is no
 /// account) accepted the Coach's first-use disclosure, including the age

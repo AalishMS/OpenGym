@@ -328,10 +328,42 @@ void main() {
         (widget) => widget is SizedBox && widget.width == 26,
       ),
     );
-    List<double> heights(WidgetTester tester) => [
-      for (final element in bars.evaluate())
-        (element.renderObject! as RenderBox).size.height,
-    ];
+    // Earliest week first. The list builds from the newest, at the right.
+    List<double> heights(WidgetTester tester) {
+      final boxes = [
+        for (final element in bars.evaluate())
+          element.renderObject! as RenderBox,
+      ]..sort(
+        (a, b) => a
+            .localToGlobal(Offset.zero)
+            .dx
+            .compareTo(b.localToGlobal(Offset.zero).dx),
+      );
+      return [for (final box in boxes) box.size.height];
+    }
+
+    testWidgets('are built for the weeks in view, however long the history', (
+      tester,
+    ) async {
+      final host = _Host();
+      phone(tester);
+      await host.show(
+        tester,
+        overview(weeks([for (var i = 0; i < 400; i++) 100.0 + i % 7])),
+      );
+      await tester.pumpAndSettle();
+      expect(heights(tester).length, lessThan(30));
+      expect(find.byKey(const ValueKey('training-week-399')), findsOneWidget);
+      // Earlier weeks arrive as they are swiped to, at their full height.
+      await tester.drag(
+        find.byKey(const ValueKey('training-timeline')),
+        const Offset(3000, 0),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('training-week-399')), findsNothing);
+      expect(heights(tester), everyElement(greaterThan(3)));
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('appear at their heights on the first frame', (tester) async {
       final host = _Host();
@@ -394,7 +426,10 @@ void main() {
         final box = tester.widget<DecoratedBox>(
           find
               .descendant(
-                of: bars.at(index),
+                of: find.descendant(
+                  of: find.byKey(ValueKey('training-week-$index')),
+                  matching: bars,
+                ),
                 matching: find.byType(DecoratedBox),
               )
               .first,

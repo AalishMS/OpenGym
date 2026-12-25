@@ -15,16 +15,34 @@ import 'training_block_graph.dart';
 import 'training_block_migration.dart';
 import 'training_block_restore.dart';
 
+/// Thrown by a preparation that would add work made without an account to the
+/// account now signed in, before anything is added: the person is asked first
+/// (`AddLocalDataScreen`), and [AdoptLocalData.prepareLocal] runs again with
+/// their answer.
+class LocalDataNeedsConsent implements Exception {
+  const LocalDataNeedsConsent({
+    required this.userId,
+    required this.plans,
+    required this.workouts,
+  });
+
+  /// The account that would get the data.
+  final String userId;
+  final int plans;
+  final int workouts;
+}
+
 /// Who the on-device cache belongs to, and handing it from one owner to the
 /// next.
 ///
 /// The cache holds one owner at a time: the account in
 /// [RecoveryLedger.cacheOwner], or nobody (local-only use, or data from
-/// before accounts). An account that signs in adopts unowned data, and
-/// [OwnerStep.adopted] records that it has here. When another account, or
-/// local-only use, takes the device, whatever the previous account had not
-/// synced is set aside for it ([AccountSetAside]) and comes back only when
-/// that account signs in here again; the rest of its cache leaves the device.
+/// before accounts). An account that signs in adopts unowned data once the
+/// person has said so, and [OwnerStep.adopted] records that it has here. When
+/// another account, or local-only use, takes the device, whatever the previous
+/// account had not synced is set aside for it ([AccountSetAside]) and comes
+/// back only when that account signs in here again; the rest of its cache
+/// leaves the device.
 class AdoptLocalData {
   AdoptLocalData._();
 
@@ -65,16 +83,30 @@ class AdoptLocalData {
   /// This deliberately contains no network calls. A returning user can open
   /// cached data immediately, while a different user cannot see the previous
   /// account's cache during the handover.
-  static Future<void> prepareLocal() async {
+  ///
+  /// Throws [LocalDataNeedsConsent] when the signed-in account would adopt
+  /// work made here without one, unless [addLocalDataTo] is that account: the
+  /// one the person was shown and agreed to.
+  static Future<void> prepareLocal({String? addLocalDataTo}) async {
     if (!SupabaseService.isConfigured) {
       await prepareOffline();
       return;
     }
     final userId = SupabaseService.currentUserId;
     if (userId != null) {
-      await prepareLocalForUser(userId);
+      await prepareLocalForUser(userId, addLocalData: addLocalDataTo == userId);
     } else if (LocalOnlyMode.active.value) {
       await prepareLocalOnly();
+    }
+  }
+
+  /// [prepareLocal] before the first frame. A sign-in still waiting to be told
+  /// whether to add this device's data is left for `AuthenticatedHome` to ask.
+  static Future<void> prepareAtStartup() async {
+    try {
+      await prepareLocal();
+    } on LocalDataNeedsConsent {
+      // Asked once the app is on screen.
     }
   }
 
@@ -103,7 +135,10 @@ class AdoptLocalData {
     await ExerciseNameAdoption.run(userId: null);
   }
 
-  static Future<void> prepareLocalForUser(String userId) async {
+  static Future<void> prepareLocalForUser(
+    String userId, {
+    bool addLocalData = false,
+  }) async {
     final pending = _preparation;
     if (pending != null) {
       await pending;
@@ -112,7 +147,7 @@ class AdoptLocalData {
     _preparedUserId = null;
 
     final preparation = SyncService.instance.runExclusiveLocalMutation(
-      () => _prepareLocalForUser(userId),
+      () => _prepareLocalForUser(userId, addLocalData: addLocalData),
     );
     _preparingUserId = userId;
     _preparation = preparation;
@@ -127,7 +162,10 @@ class AdoptLocalData {
     }
   }
 
-  static Future<void> _prepareLocalForUser(String userId) async {
+  static Future<void> _prepareLocalForUser(
+    String userId, {
+    required bool addLocalData,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
 
     final lastUser = await RecoveryLedger.cacheOwner();
@@ -153,6 +191,14 @@ class AdoptLocalData {
           preferenceUserIds: local.preferences.map((p) => p.userId),
           readAs: local.readAs,
         );
+      } else if (local != null && !addLocalData) {
+        // Nothing has been given to the account yet, so a sign-in the person
+        // backs out of leaves everything here as it was.
+        throw LocalDataNeedsConsent(
+          userId: userId,
+          plans: local.plans.where((p) => p.deletedAt == null).length,
+          workouts: local.sessions.where((s) => s.deletedAt == null).length,
+        );
       }
     }
     await TrainingBlockRestore().recover(ownerId: userId);
@@ -163,7 +209,9 @@ class AdoptLocalData {
 
     final isFirstAdoption =
         !await RecoveryLedger.isDone(OwnerStep.adopted, userId);
-    final adopting = isFirstAdoption || unowned;
+    // Rows still without an owner under an account's cache are from a sign-in
+    // the app stopped in after the person's yes, so it is finished here.
+    final adopting = isFirstAdoption || unowned || _holdsUnownedRows();
     if (adopting) {
       // On a sign-in resumed after the app stopped, too: moving is
       // idempotent.
@@ -196,6 +244,15 @@ class AdoptLocalData {
     await ExerciseNameAdoption.run(userId: userId);
     await LocalOnlyMode.end();
   }
+
+  static bool _holdsUnownedRows() =>
+      ExerciseCatalog.stored.any((r) => r.userId == null) ||
+      HiveService.getAllSplitsRaw().any((r) => r.userId == null) ||
+      HiveService.getAllPlansRaw().any((r) => r.userId == null) ||
+      HiveService.getAllSessionsRaw().any((r) => r.userId == null) ||
+      HiveService.getAllTrainingBlocksRaw().any((r) => r.userId == null) ||
+      HiveService.getAllTrainingWeeksRaw().any((r) => r.userId == null) ||
+      HiveService.getAllWorkoutProgressRaw().any((r) => r.userId == null);
 
   /// Splits deleted in local-only use never reached any server, so neither
   /// did anything in them. Adopted, their tombstones would upload children of
@@ -537,7 +594,11 @@ class AdoptLocalData {
   static Future<void> syncInBackground() async {
     // Local-only use and offline-only builds have nothing to reconcile.
     if (SupabaseService.currentUserId == null) return;
-    await prepareLocal();
+    try {
+      await prepareLocal();
+    } on LocalDataNeedsConsent {
+      return; // Nothing syncs until the person has answered.
+    }
     final userId = SupabaseService.currentUserId;
     if (userId == null) return;
 
@@ -548,7 +609,7 @@ class AdoptLocalData {
       if (pendingUserId == userId) return;
     }
 
-    final sync = SyncService.instance.syncNow();
+    final sync = SyncService.instance.syncNow(givesWay: true);
     _syncingUserId = userId;
     _backgroundSync = sync;
     try {

@@ -319,6 +319,73 @@ void main() {
       );
     });
 
+    test('a step too coarse for the change leaves the load as it is', () {
+      double at(double kg, double percent) =>
+          BlockProgramApplier.scale(kg, 1 + percent / 100, 2.5);
+      for (final kg in [1.0, 6.0, 8.0, 28.0]) {
+        expect(scaled(kg), kg, reason: '$kg kg at +2.5%');
+        for (final percent in [2.5, 5.0, 7.5, 20.0]) {
+          expect(at(kg, percent), greaterThanOrEqualTo(kg));
+        }
+        for (final percent in [-2.5, -10.0, -20.0]) {
+          expect(at(kg, percent), lessThanOrEqualTo(kg));
+          expect(at(kg, percent), greaterThan(0));
+        }
+        expect(at(kg, 0), kg);
+      }
+      expect(at(28, 10), 30);
+      expect(at(28, -10), 25);
+    });
+
+    test('a load that could not move yet still grows from the start', () {
+      final start = session(
+        [gym.Set(weight: 28, reps: 5, done: true)],
+        weekId: 'a-w1',
+        completed: true,
+      );
+      double week3(double fromWeek2) =>
+          BlockProgramApplier.apply(
+            session([gym.Set(weight: fromWeek2, reps: 5, done: false)]),
+            plan: planOf(bench),
+            week: week('a', 3),
+            source: week('a', 2),
+            baseline: start,
+            baselineWeek: week('a', 1),
+          ).exercises.single.sets.single.weight;
+      // 28 × 1.05 is 29.4.
+      expect(week3(28), 30);
+      expect(week3(27.5), 30, reason: 'week 2 as an older version rounded it');
+    });
+
+    test('Week 1 scales the plan\'s targets when nothing was logged', () {
+      final plan = planOf(
+        bench.copyWith(setTargets: [SetTemplate(reps: 5, weight: 100)]),
+        BlockProgram(
+          weeks: const [WeekProgram(loadPercent: -10), WeekProgram(sets: 1)],
+        ),
+      );
+      WorkoutSession built(double kg) =>
+          session([gym.Set(weight: kg, reps: 5, done: false)]);
+      double first(double kg) =>
+          BlockProgramApplier.apply(
+            built(kg),
+            plan: plan,
+            week: week('a', 1),
+          ).exercises.single.sets.single.weight;
+      expect(first(100), 90);
+      // Rows that did not come from the targets have no known start.
+      expect(first(60), 60);
+      expect(
+        BlockProgramApplier.apply(
+          built(90),
+          plan: plan,
+          week: week('a', 2),
+          source: week('a', 1),
+        ).exercises.single.sets.single.weight,
+        100,
+      );
+    });
+
     test('a later week scales from the block\'s start, not last week', () {
       final plan = planOf(bench);
       final start = session(

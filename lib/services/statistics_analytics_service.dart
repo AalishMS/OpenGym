@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/statistics.dart';
 import '../models/training_block.dart';
@@ -39,14 +40,9 @@ class StatisticsAnalyticsService {
                 wanted) {
           continue;
         }
-        final timed = ExerciseCatalog.isTimed(
-          exercise.name,
-          exercise.exerciseId,
-        );
-        for (final set in exercise.sets.where((set) => set.reps > 0)) {
-          performed = true;
-          if (!timed) volume += loadOf(set) * set.reps;
-        }
+        final totals = totalsOf([exercise]);
+        performed = performed || totals.sets > 0;
+        volume += totals.volume;
       }
       if (!performed) continue;
       totals.update(
@@ -55,7 +51,12 @@ class StatisticsAnalyticsService {
         ifAbsent: () => volume,
       );
     }
-    final first = totals.keys.fold(current, (a, b) => a.isBefore(b) ? a : b);
+    // A workout dated in the wrong century gets no bar, and neither does every
+    // week since.
+    final earliest = DateTime(current.year - 100);
+    final first = totals.keys
+        .where((week) => week.isAfter(earliest))
+        .fold(current, (a, b) => a.isBefore(b) ? a : b);
     return List.unmodifiable([
       for (
         var week = first;
@@ -151,11 +152,14 @@ class StatisticsAnalyticsService {
     return List.unmodifiable(result);
   }
 
-  SessionStatistics sessionStatistics(WorkoutSession session) {
+  /// What [exercises] add up to, for every total in the app.
+  static ({int sets, int reps, double volume}) totalsOf(
+    Iterable<Exercise> exercises,
+  ) {
     var volume = 0.0;
     var reps = 0;
     var sets = 0;
-    for (final exercise in session.exercises) {
+    for (final exercise in exercises) {
       // A timed set's reps are seconds: it counts as a set, not as reps.
       final timed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
       for (final set in exercise.sets.where((set) => set.reps > 0)) {
@@ -165,11 +169,16 @@ class StatisticsAnalyticsService {
         volume += loadOf(set) * set.reps;
       }
     }
+    return (sets: sets, reps: reps, volume: volume);
+  }
+
+  SessionStatistics sessionStatistics(WorkoutSession session) {
+    final totals = totalsOf(session.exercises);
     return SessionStatistics(
       session: session,
-      volumeLoad: volume,
-      totalReps: reps,
-      totalSets: sets,
+      volumeLoad: totals.volume,
+      totalReps: totals.reps,
+      totalSets: totals.sets,
     );
   }
 
@@ -573,7 +582,7 @@ class StatisticsAnalyticsService {
       );
     }
     final last = weeks.isEmpty ? 0 : weeks.last.number;
-    for (var n = last + 1; n <= (block.plannedWeekCount ?? 0); n++) {
+    for (var n = last + 1; n <= (block.plannedWeeks ?? 0); n++) {
       weekStats.add(BlockWeekStatistics(weekId: null, number: n));
     }
     ordered.sort((a, b) => a.date.compareTo(b.date));
@@ -771,6 +780,14 @@ class _PerformedSet {
 /// One lift's bests from the workouts judged so far. Each stays null until a
 /// set of its own kind gives it a value, and a record needs a value to beat.
 class _RecordState {
+  /// A weight converted from pounds or worked out by a progression can differ
+  /// from the same weight typed by hand in its last decimals. Only a gain
+  /// above this many kilograms is one.
+  static const double _smallestGain = 0.001;
+
+  static bool _beats(double value, double previous) =>
+      value > previous + _smallestGain;
+
   /// From weighted sets only (weight above 0).
   double? heaviestWeight;
   double? bestSetVolume;
@@ -784,9 +801,9 @@ class _RecordState {
   final Map<int, double> repBests = {};
 
   /// The least assisted weight (a negative weight, or 0 for no help) lifted
-  /// for exactly each rep count. Filled from assisted sets, and from
-  /// bodyweight sets once the lift has assisted history, so going unassisted
-  /// beats any assistance.
+  /// for exactly each rep count. Filled from assisted sets and, once the lift
+  /// has assisted history, from every unassisted set it ever had, so going
+  /// unassisted beats any assistance the first time only.
   final Map<int, double> assistedRepBests = {};
 
   /// The most reps in one bodyweight set (weight 0).
@@ -835,7 +852,7 @@ class _RecordState {
       );
       if (matched) continue;
       final previous = bestFor(set.reps);
-      if (previous != null && set.weight > previous) result.add(set);
+      if (previous != null && _beats(set.weight, previous)) result.add(set);
     }
     result.sort((a, b) => a.reps.compareTo(b.reps));
     return result;
@@ -866,7 +883,7 @@ class _RecordState {
     if (sets.isNotEmpty) {
       final heaviest = _top(sets, (set) => set.weight);
       final previousWeight = heaviestWeight;
-      if (previousWeight != null && heaviest.weight > previousWeight) {
+      if (previousWeight != null && _beats(heaviest.weight, previousWeight)) {
         result.add(
           heaviest.achievement(
             RecordType.heaviestWeight,
@@ -878,7 +895,8 @@ class _RecordState {
 
       final strongest = _top(sets, (set) => set.estimatedOneRepMax);
       final previousE1rm = estimatedOneRepMax;
-      if (previousE1rm != null && strongest.estimatedOneRepMax > previousE1rm) {
+      if (previousE1rm != null &&
+          _beats(strongest.estimatedOneRepMax, previousE1rm)) {
         result.add(
           strongest.achievement(
             RecordType.estimatedOneRepMax,
@@ -901,7 +919,7 @@ class _RecordState {
 
       final biggest = _top(sets, (set) => set.volume);
       final previousVolume = bestSetVolume;
-      if (previousVolume != null && biggest.volume > previousVolume) {
+      if (previousVolume != null && _beats(biggest.volume, previousVolume)) {
         result.add(
           biggest.achievement(
             RecordType.setVolume,
@@ -965,11 +983,7 @@ class _RecordState {
         repBests[set.reps] = set.weight;
       }
     }
-    final assisted = lift.assisted;
-    // Judged before the assisted sets below are added, so a lift's first
-    // assisted workout doesn't pull its own bodyweight sets in.
-    final seesAssistance = assistedRepBests.isNotEmpty || assisted.isNotEmpty;
-    for (final set in assisted) {
+    for (final set in lift.assisted) {
       if (set.weight >
           (assistedRepBests[set.reps] ?? double.negativeInfinity)) {
         assistedRepBests[set.reps] = set.weight;
@@ -977,15 +991,19 @@ class _RecordState {
       heaviestWeight ??= 0;
     }
     for (final set in lift.bodyweight) {
-      if (seesAssistance &&
-          0 > (assistedRepBests[set.reps] ?? double.negativeInfinity)) {
-        assistedRepBests[set.reps] = 0;
-      }
       if (set.reps > (mostReps ?? 0)) mostReps = set.reps;
       // Performed bodyweight sets are a heaviest-weight baseline of zero, so
       // the first added load after them is a record (weighted dips after
       // bodyweight dips). Volume, 1RM and rep bests still need a loaded set.
       heaviestWeight ??= 0;
+    }
+    if (assistedRepBests.isNotEmpty) {
+      // No help at all for this many reps, whenever it was: any best for
+      // fewer reps follows from it.
+      final unassisted = [?mostReps, ...repBests.keys];
+      if (unassisted.isNotEmpty) {
+        assistedRepBests[unassisted.reduce(math.max)] = 0;
+      }
     }
   }
 }

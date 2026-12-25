@@ -4,6 +4,7 @@ import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import 'exercise_catalog.dart';
 import 'training_block_graph.dart';
+import 'training_row_rules.dart';
 
 /// Pure and repeatable: migration/import never consults another account's live
 /// catalog, and never changes weights, repetitions, order, names, or timestamps.
@@ -38,7 +39,8 @@ class ExerciseIdentityMigration {
         if (matches?.length == 1) id = matches!.single;
       }
       id ??= ExerciseCatalog.legacyId(name);
-      if (!definitions.containsKey(id)) {
+      // An ID the catalog can't store stays a name in its plan or workout.
+      if (!definitions.containsKey(id) && TrainingRowRules.storableId(id)) {
         final d = ExerciseDefinition(
           id: id,
           name: name.trim(),

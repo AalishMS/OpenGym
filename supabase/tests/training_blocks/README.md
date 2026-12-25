@@ -84,6 +84,7 @@ python3 supabase/tests/training_blocks/test_nested_exercise_settings.py
 python3 supabase/tests/training_blocks/test_batch_upsert.py
 python3 supabase/tests/training_blocks/test_sync_conflicts.py
 python3 supabase/tests/training_blocks/test_conflict_function_sources.py
+python3 supabase/tests/training_blocks/test_storage_limits.py
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/training_blocks_api_test.dart
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/sync_batch_api_test.dart
 flutter test test/training_block_sync_test.dart test/sync_sequence_test.dart test/sync_data_flow_test.dart
@@ -175,6 +176,12 @@ inside it erases them with any save, which the suite shows at schema 4. An
 account activated at 5 refuses headers 1-4 with PT426 for reads, saves and
 activation, installing the migration refuses nobody, and accounts rise one by
 one.
+
+The storage limits migration keeps one row to 1 MB of text and one account to
+64 MB as stored (`test_storage_limits.py`). It judges only what a write adds: a
+row or an account that is already larger can still be edited, made smaller and
+deleted. A refusal is a check violation (23514), so the app keeps the row on the
+device, syncs the rest and tries again later.
 
 `RescueAndLosingUpsertTest` (in `test_block_lifecycle.py`) covers the rescue contract: a session in a
 tombstoned week can move to a live week of another block with its completion

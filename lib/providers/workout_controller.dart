@@ -64,6 +64,9 @@ class WorkoutController extends ChangeNotifier {
   /// saved as running, and start this one.
   final Future<bool> Function(WorkoutSession conflict) confirmPauseOther;
 
+  /// Closes the workout on screen, which another device has deleted.
+  final VoidCallback? onDeletedElsewhere;
+
   late final TrainingBlockProvider training;
   late final bool _ownsTraining;
   late final TrainingBlockRepository structure;
@@ -79,6 +82,7 @@ class WorkoutController extends ChangeNotifier {
     required this._sessions,
     required this.showMessage,
     required this.confirmPauseOther,
+    this.onDeletedElsewhere,
   }) {
     _ownsTraining = provided == null || provided.splitId != plan.splitId;
     training =
@@ -237,6 +241,24 @@ class WorkoutController extends ChangeNotifier {
           HiveService.getSessionById(s.id!) == null,
     );
     if (_weekSessions.length != before) _notify();
+  }
+
+  /// Unfinished workout [id] was saved, and nothing else changed. Shows it if
+  /// it is the one on screen and the save came from elsewhere, such as its
+  /// timer's notification: the workout's own saves run while it is busy.
+  void draftSaved(String id) {
+    if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
+      return;
+    }
+    final saved = HiveService.getSessionById(id);
+    if (saved == null ||
+        _weeks.isEmpty ||
+        saved.planId != plan.id ||
+        saved.trainingWeekId != currentWeek) {
+      return;
+    }
+    _loadSessionForCurrentWeek();
+    _notify();
   }
 
   void _onTrainingChanged() {
@@ -705,11 +727,23 @@ class WorkoutController extends ChangeNotifier {
 
   /// Replaces the selected week's workout with an edited copy, unsaved.
   void updateSession(WorkoutSession session) {
-    if (currentSession().deletedAt != null) return;
+    if (currentSession().deletedAt != null) return _deletedElsewhere();
     _weekSessions[currentWeek] = session;
     _hasUnsavedChanges = true;
     _draftRevision++;
     _notify();
+  }
+
+  bool _toldDeleted = false;
+
+  /// The workout on screen was deleted on another device, so what is typed
+  /// here has nowhere to go: says so once, and closes it.
+  void _deletedElsewhere() {
+    if (_disposed || _toldDeleted) return;
+    _toldDeleted = true;
+    showMessage('This workout was deleted on another device.');
+    // A move to another week or out of the screen is already under way.
+    if (!isNavigating) onDeletedElsewhere?.call();
   }
 
   /// Saves the selected week's workout. Concurrent calls share one save,
@@ -735,11 +769,23 @@ class WorkoutController extends ChangeNotifier {
           // Edits to a log that is already completed here save normally.
           _weekSessions[currentWeek] = saved;
           _hasUnsavedChanges = false;
+          if (saved.deletedAt != null) _deletedElsewhere();
           return true;
         }
         if (!_hasUnsavedChanges && saved == null) return true;
         final hasSets = session.exercises.any((e) => e.sets.isNotEmpty);
         if (!hasSets && !_hasUnsavedChanges) return true;
+        // The timer is saved as it changes, here or from its notification,
+        // so an older copy of it never comes back with an edit.
+        if (saved != null && !session.isCompleted) {
+          session = session.copyWith(
+            startedAt: saved.startedAt ?? session.startedAt,
+            date: saved.startedAt == null ? session.date : saved.date,
+            timerStartedAt: saved.timerStartedAt,
+            durationSeconds: saved.durationSeconds,
+          );
+          _syncTicker(session);
+        }
         final revision = _draftRevision;
         final week = currentWeek;
         // Keep the identity assigned by the first write for subsequent edits.
@@ -972,7 +1018,7 @@ class WorkoutController extends ChangeNotifier {
     double weight,
     int reps,
   ) {
-    _enteringWeek = currentWeek;
+    _noteEntering(exerciseIndex);
     updateSession(
       WorkoutSessionEdits.withSetValues(
         currentSession(),
@@ -986,7 +1032,7 @@ class WorkoutController extends ChangeNotifier {
   }
 
   void changeSetRpe(int exerciseIndex, int setIndex, int? rpe) {
-    _enteringWeek = currentWeek;
+    _noteEntering(exerciseIndex);
     updateSession(
       WorkoutSessionEdits.withSetRpe(
         currentSession(),
@@ -1105,11 +1151,19 @@ class WorkoutController extends ChangeNotifier {
   SetPointer? enterSet(int exerciseIndex, int setIndex) {
     // The keypad closes after a tap has been handled, and that tap may have
     // brought up another week: its rows are not the ones that were changed.
-    if (_weeks.isEmpty || currentWeek != _enteringWeek) return null;
+    if (_disposed || _weeks.isEmpty || currentWeek != _entering?.week) {
+      return null;
+    }
     final session = currentSession();
     if (session.isCompleted || !canUseTimer(session)) return null;
     if (exerciseIndex >= session.exercises.length) return null;
     final exercise = session.exercises[exerciseIndex];
+    // Nor may it be another exercise's set that is ticked, if the lineup
+    // changed under the keys.
+    if (ExerciseCatalog.identity(exercise.name, exercise.exerciseId) !=
+        _entering?.exercise) {
+      return null;
+    }
     if (WorkoutToday.isSkipped(exercise) || setIndex >= exercise.sets.length) {
       return null;
     }
@@ -1118,8 +1172,16 @@ class WorkoutController extends ChangeNotifier {
     return toggleSet(exerciseIndex, setIndex, true);
   }
 
-  /// The week whose sets the keypad last changed.
-  String? _enteringWeek;
+  /// The week and the exercise whose sets the keypad last changed.
+  ({String week, String exercise})? _entering;
+
+  void _noteEntering(int exerciseIndex) {
+    final exercise = currentSession().exercises[exerciseIndex];
+    _entering = (
+      week: currentWeek,
+      exercise: ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
+    );
+  }
 
   /// The last exercise of a superset whose round the lifter just finished,
   /// until the next set is confirmed or undone.

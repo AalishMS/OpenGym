@@ -49,7 +49,7 @@ void main() async {
     ]);
     await SyncService.instance.restoreNegotiatedSchemas();
     storageReady = true;
-    await AdoptLocalData.prepareLocal();
+    await AdoptLocalData.prepareAtStartup();
   } catch (e) {
     debugPrint('Local startup error: $e');
     // Retrying can't read the record either: it has its own way out.
@@ -70,7 +70,7 @@ void main() async {
           onRetry:
               e is TrainingPreparationException
                   ? () async {
-                    await AdoptLocalData.prepareLocal();
+                    await AdoptLocalData.prepareAtStartup();
                     runApp(MyApp(showIntro: showIntro));
                   }
                   : () async => main(),
@@ -182,7 +182,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      SyncService.instance.syncNow();
+      SyncService.instance.syncNow(givesWay: true);
     }
   }
 

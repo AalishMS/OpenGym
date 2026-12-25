@@ -171,7 +171,10 @@ void main() {
         'block': block.toJson(),
         'weeks': [week.toJson()],
       });
-      await AdoptLocalData.prepareLocalForUser('first-adoption');
+      await AdoptLocalData.prepareLocalForUser(
+        'first-adoption',
+        addLocalData: true,
+      );
       expect(
         HiveService.getTrainingBlockById(block.id)!.userId,
         'first-adoption',

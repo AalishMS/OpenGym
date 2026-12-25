@@ -10,6 +10,11 @@ const int kDefaultBlockWeeks = 4;
 /// still pass this by appending weeks as it is trained.
 const int kMaxBlockWeeks = 52;
 
+/// More weeks than any block trained week by week will reach. A backup or a
+/// synced row beyond it is refused, and a block already stored with more is
+/// treated as this long.
+const int kMaxStoredBlockWeeks = 520;
+
 @HiveType(typeId: 8)
 class TrainingBlock extends HiveObject {
   @HiveField(0)
@@ -98,6 +103,13 @@ class TrainingBlock extends HiveObject {
             : deletedAt as DateTime?,
     dirty: identical(dirty, _notProvided) ? this.dirty : dirty as bool?,
   );
+
+  /// [plannedWeekCount] for anything that makes something for each week:
+  /// never more than [kMaxStoredBlockWeeks].
+  int? get plannedWeeks => switch (plannedWeekCount) {
+    final weeks? when weeks > kMaxStoredBlockWeeks => kMaxStoredBlockWeeks,
+    final weeks => weeks,
+  };
 
   Map<String, dynamic> toJson() => {
     'id': id,

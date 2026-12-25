@@ -347,10 +347,11 @@ class WorkoutDialogs {
                               Expanded(
                                 child: Text(
                                   'Repeat week',
-                                  style: Theme.of(sheet).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: textPrimaryColor(sheet),
-                                      ),
+                                  style: Theme.of(
+                                    sheet,
+                                  ).textTheme.bodyMedium?.copyWith(
+                                    color: textPrimaryColor(sheet),
+                                  ),
                                 ),
                               ),
                             ],
@@ -543,6 +544,45 @@ class WorkoutDialogs {
         cancelLabel: 'Keep editing',
         confirmLabel: 'Discard',
       );
+
+  /// Another device's version of the plan arrived while it was being edited.
+  static Future<bool> showPlanChangedElsewhereDialog(BuildContext context) =>
+      _showDestructiveConfirmation(
+        context,
+        title: 'Plan changed on another device',
+        message:
+            'A newer version synced while you were editing. Saving yours '
+            'replaces it. To keep it, leave without saving.',
+        cancelLabel: 'Keep editing',
+        confirmLabel: 'Save mine',
+      );
+
+  /// The plan was deleted on another device while it was being edited here.
+  static Future<bool> showPlanDeletedElsewhereDialog(
+    BuildContext context,
+  ) async {
+    final result = await showAppDialog<bool>(
+      context: context,
+      builder:
+          (dialogContext) => AlertDialog(
+            title: const Text('Plan deleted on another device'),
+            content: const Text(
+              'You can still save your version as a new plan.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Keep editing'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Save as new plan'),
+              ),
+            ],
+          ),
+    );
+    return result ?? false;
+  }
 
   static Future<bool> _showDestructiveConfirmation(
     BuildContext context, {

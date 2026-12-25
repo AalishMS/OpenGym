@@ -535,6 +535,13 @@ class _Plans extends WorkoutPlanProvider {
   @override
   Future<void> updatePlan(WorkoutPlan plan) => addPlan(plan);
   @override
+  Future<void> saveEdit(WorkoutPlan plan, {required String basedOn}) =>
+      addPlan(plan);
+  @override
+  Future<void> setPlanColor(String id, int? color) => addPlan(
+    values.singleWhere((plan) => plan.id == id).copyWith(planColor: color),
+  );
+  @override
   Future<void> deletePlan(String id) {
     deleted.add(id);
     return pending.future;

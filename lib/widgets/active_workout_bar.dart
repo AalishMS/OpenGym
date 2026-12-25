@@ -34,6 +34,10 @@ class ActiveWorkoutBar extends StatefulWidget {
 class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
   Timer? _ticker;
 
+  /// False behind the workout screen, where a clock nobody sees need not tick.
+  /// Coming back rebuilds the strip, so it never shows an old time.
+  bool _inView = true;
+
   @override
   void initState() {
     super.initState();
@@ -49,7 +53,7 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
   void _syncTicker() {
     if (widget.session.isTimerRunning) {
       _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
+        if (mounted && _inView) setState(() {});
       });
     } else {
       _ticker?.cancel();
@@ -65,6 +69,7 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
 
   @override
   Widget build(BuildContext context) {
+    _inView = TickerMode.valuesOf(context).enabled;
     final session = widget.session;
     final running = session.isTimerRunning;
     final planId = session.planId;
