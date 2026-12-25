@@ -1343,8 +1343,9 @@ account's), and the Coach from chat to review and apply.
   too is renamed *My Split (2)*, as the server's duplicate-name refusal
   would have it. Until then the cache may hold two live splits of one name,
   and it may hold a sixth live split: the graph check
-  (`TrainingBlockGraph.validate`) holds the five-split limit and unique names
-  only for backups (`enforceSplitLimit`, `enforceUniqueNames`), so a sync
+  (`TrainingBlockGraph.validate`) never holds the five-split limit, not even
+  for a backup, which must restore what it was made from, and holds unique
+  names only for backups (`enforceUniqueNames`), so a sync
   stopped between the download and the rename never leaves a cache that fails
   its own preparation. Creating or renaming a split, installing a program and
   the Coach still keep to five, uniquely named.
@@ -2775,6 +2776,10 @@ than every version this device holds, so a restore wins even when this
 device's clock is behind; against a server that judges edit times the bump
 stops at now plus two seconds, so one wrong-clock stamp cannot push every
 restored row years ahead.
+
+*Export* says *No backup was saved* when the share sheet is closed without a
+choice, so nobody relies on a file that doesn't exist. An import takes every
+split a backup holds, even more than the five the app lets anyone create.
 
 Deleting a plan tombstones progress and retains history. Split deletion cascades
 the entire graph after saving the replacement preference. Clear All Data retains

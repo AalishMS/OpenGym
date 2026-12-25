@@ -293,13 +293,14 @@ class TrainingBlockGraph {
     );
   }
 
-  /// Checks the graph is whole. [enforceSplitLimit] also refuses more than
-  /// five live splits, and [enforceUniqueNames] two live splits of one name,
-  /// as a backup must. The cache itself may hold either for a while (local
-  /// splits adopted beside an account's own, or splits made offline on two
-  /// devices): the server is what keeps an account to five, sync sets the
-  /// extra one aside until a split is deleted, and sync renames a clashing
-  /// split it pulled beside one made here. A sync stopped in between must
+  /// Checks the graph is whole. [enforceUniqueNames] also refuses two live
+  /// splits of one name, as a backup must. The cache itself may hold them for
+  /// a while (local splits adopted beside an account's own, or splits made
+  /// offline on two devices): sync renames a clashing split it pulled beside
+  /// one made here. More than five live splits are never refused: the server
+  /// is what keeps an account to five, sync sets the extra one aside until a
+  /// split is deleted, and a backup made meanwhile must restore. A sync
+  /// stopped in between must
   /// never leave a cache that fails its own preparation. [incoming] also
   /// refuses IDs and lengths too large to keep, which a cache that already
   /// holds them is opened with.
@@ -307,7 +308,6 @@ class TrainingBlockGraph {
     bool allowLegacyLinks = false,
     bool allowLiveChildrenOfDeletedParents = false,
     bool allowUnowned = false,
-    bool enforceSplitLimit = false,
     bool enforceUniqueNames = false,
     bool incoming = false,
   }) {
@@ -349,12 +349,11 @@ class TrainingBlockGraph {
     final blockMap = {for (final r in blocks) r.id: r};
     final weekMap = {for (final r in weeks) r.id: r};
     final liveSplits = splits.where((r) => r.deletedAt == null).toList();
-    if ((enforceSplitLimit && liveSplits.length > 5) ||
-        (enforceUniqueNames &&
+    if ((enforceUniqueNames &&
             liveSplits.map((s) => s.name.toLowerCase()).toSet().length !=
                 liveSplits.length) ||
         splits.any((s) => !TrainingRowRules.splitName(s.name))) {
-      throw const FormatException('Invalid split names or count.');
+      throw const FormatException('Invalid split names.');
     }
     if (activeSplitId != null &&
         (splitMap[activeSplitId] == null ||

@@ -113,6 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String progressLabel,
     required String successMessage,
     required Future<void> Function() persist,
+    String? Function()? resultMessage,
     bool destructive = false,
   }) async {
     if (_busyAction != null || _confirmingMutation) return;
@@ -144,9 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
       );
       if (saved == true && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(successMessage)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(resultMessage?.call() ?? successMessage)),
+        );
       }
     } finally {
       if (mounted) {
@@ -845,6 +846,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _exportData(BuildContext context) {
     final settings = context.read<SettingsProvider>();
     final splits = context.read<SplitProvider>();
+    // The share sheet can be closed without choosing where the file goes.
+    var dismissed = false;
     _confirmMutation(
       title: 'Export data?',
       message:
@@ -852,6 +855,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       actionLabel: 'Export',
       progressLabel: 'Exporting backup',
       successMessage: 'Backup exported successfully',
+      resultMessage: () => dismissed ? 'No backup was saved' : null,
       persist: () async {
         final activeSplitId = splits.activeSplitId;
         if (activeSplitId == null) {
@@ -874,7 +878,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'weekStartsOn': settings.weekStartsOn,
           },
         );
-        await SharePlus.instance.share(
+        final shared = await SharePlus.instance.share(
           ShareParams(
             files: [
               XFile.fromData(
@@ -886,6 +890,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             text: 'OpenGym Backup',
           ),
         );
+        dismissed = shared.status == ShareResultStatus.dismissed;
       },
     );
   }
