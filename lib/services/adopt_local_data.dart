@@ -209,7 +209,9 @@ class AdoptLocalData {
 
     final isFirstAdoption =
         !await RecoveryLedger.isDone(OwnerStep.adopted, userId);
-    final adopting = isFirstAdoption || unowned;
+    // Rows still without an owner under an account's cache are from a sign-in
+    // the app stopped in after the person's yes, so it is finished here.
+    final adopting = isFirstAdoption || unowned || _holdsUnownedRows();
     if (adopting) {
       // On a sign-in resumed after the app stopped, too: moving is
       // idempotent.
@@ -242,6 +244,15 @@ class AdoptLocalData {
     await ExerciseNameAdoption.run(userId: userId);
     await LocalOnlyMode.end();
   }
+
+  static bool _holdsUnownedRows() =>
+      ExerciseCatalog.stored.any((r) => r.userId == null) ||
+      HiveService.getAllSplitsRaw().any((r) => r.userId == null) ||
+      HiveService.getAllPlansRaw().any((r) => r.userId == null) ||
+      HiveService.getAllSessionsRaw().any((r) => r.userId == null) ||
+      HiveService.getAllTrainingBlocksRaw().any((r) => r.userId == null) ||
+      HiveService.getAllTrainingWeeksRaw().any((r) => r.userId == null) ||
+      HiveService.getAllWorkoutProgressRaw().any((r) => r.userId == null);
 
   /// Splits deleted in local-only use never reached any server, so neither
   /// did anything in them. Adopted, their tombstones would upload children of

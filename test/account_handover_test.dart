@@ -486,6 +486,48 @@ void main() {
       expect(prefs.getBool('local_only_mode'), isNull);
     });
 
+    test('is adopted by an account that was here before, when the app stopped '
+        'during its sign-in', () async {
+      final b = _uuid.v4();
+      await signIn(b);
+      final earlier = await seedAccount(b, unsyncedWorkout: true);
+      await AdoptLocalData.signOut();
+      await LocalOnlyMode.start();
+      await AdoptLocalData.prepareLocalOnly();
+      final local = HiveService.getSplits().single;
+      final plans = [_uuid.v4(), _uuid.v4()];
+      for (final (index, id) in plans.indexed) {
+        await HiveService.putPlanRaw(
+          WorkoutPlan(
+            id: id,
+            name: 'Legs $index',
+            exercises: [],
+            splitId: local.id,
+            updatedAt: _stamp,
+            dirty: true,
+          ),
+        );
+      }
+      await TrainingBlockMigration().normalize(ownerId: null);
+      // It stopped once the cache was the account's, with one plan adopted.
+      await RecoveryLedger.setCacheOwner(b);
+      await HiveService.putPlanRaw(
+        HiveService.getPlanById(plans.first)!.copyWith(userId: b),
+      );
+
+      await AdoptLocalData.prepareLocalForUser(b);
+      for (final id in plans) {
+        expect(HiveService.getPlanById(id)!.userId, b);
+        expect(HiveService.getPlanById(id)!.dirty, isTrue);
+      }
+      expect(HiveService.getSplitById(local.id)!.userId, b);
+      expect(HiveService.getSessionById(earlier.session)!.userId, b);
+      expect(
+        HiveService.getAllTrainingWeeksRaw().map((w) => w.userId).toSet(),
+        {b},
+      );
+    });
+
     test('that was never used adds no empty split to the account', () async {
       final c = _uuid.v4();
       await LocalOnlyMode.start();
