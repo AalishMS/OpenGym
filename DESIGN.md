@@ -709,7 +709,12 @@ rising under it. Then hairline rules, *Load type* as a labelled
 segmented control and *Superset with next*. Load types (`LoadMode`) are weight, added load (bodyweight
 lifts) and assisted. The entry column shows a positive number labelled
 `+kg`/`Assist`; storage keeps the existing convention (added load positive,
-assistance negative kg), so analytics are unchanged.
+assistance negative kg), so analytics are unchanged. The next week takes the
+load type its rows were logged with, so a type changed in the workout carries
+on with its numbers. Once the plan is saved after that, the plan's type wins,
+except where it would read loads as help: rows stored as assistance always read
+as assisted, and loads never do. *Replace exercise* starts the new movement with
+no load type of its own, since the old one's says nothing about it.
 
 Progression (`LoadProgression.suggest`) is offline and manual by default:
 double progression (reps up the range, then load), linear (load each

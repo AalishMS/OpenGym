@@ -7,6 +7,7 @@ import '../models/training_week.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import 'exercise_catalog.dart';
+import 'load_mode.dart';
 import 'workout_today.dart';
 
 /// Builds a session only when the caller has no saved data for the requested
@@ -83,9 +84,18 @@ class WorkoutSessionInitializer {
                   plan.updatedAt?.isAfter(last.updatedAt ?? last.date) ?? false,
             );
 
+    final planSavedSinceSets =
+        setSource == null ||
+        (plan.updatedAt?.isAfter(setSource.updatedAt ?? setSource.date) ??
+            false);
     final exercises = <Exercise>[
       for (final entry in lineup)
-        _build(entry, templates[entry.key], sets.take(entry.key)),
+        _build(
+          entry,
+          templates[entry.key],
+          sets.take(entry.key),
+          planSavedSince: planSavedSinceSets,
+        ),
     ];
     return WorkoutSession(
       id: const Uuid().v4(),
@@ -192,16 +202,23 @@ class WorkoutSessionInitializer {
   static Exercise _build(
     _Entry entry,
     ExerciseTemplate? template,
-    Exercise? setSource,
-  ) {
+    Exercise? setSource, {
+    required bool planSavedSince,
+  }) {
     final carried = entry.carried;
     final List<gym.Set> sets;
+    var loadMode = template?.loadMode ?? carried?.loadMode;
     final sourceSets =
         setSource == null
             ? const <gym.Set>[]
             : WorkoutToday.prescription(setSource);
     if (sourceSets.isNotEmpty) {
       sets = _copy(sourceSets);
+      loadMode = _loadModeOf(
+        setSource!,
+        planned: loadMode,
+        planSavedSince: planSavedSince,
+      );
     } else if (template != null) {
       sets = List.generate(template.sets, (i) {
         final target = template.targetAt(i);
@@ -231,12 +248,32 @@ class WorkoutSessionInitializer {
               ? guidance
               : carried?.note,
       sets: sets,
-      // The plan decides pairing and load mode; an exercise the plan does not
-      // have keeps what it carried.
+      // The plan decides pairing; an exercise the plan does not have keeps
+      // what it carried.
       supersetGroup:
           template != null ? template.supersetGroup : carried?.supersetGroup,
-      loadMode: template?.loadMode ?? carried?.loadMode,
+      loadMode: loadMode,
     );
+  }
+
+  /// The load type for rows copied from [source], where the plan (or the
+  /// lineup) says [planned]. A type changed in that workout stays with its
+  /// numbers. Once the plan has been saved since, the difference may be the
+  /// plan's own edit, which wins unless it would misread the numbers: help is
+  /// stored negative and added load positive.
+  static String? _loadModeOf(
+    Exercise source, {
+    required String? planned,
+    required bool planSavedSince,
+  }) {
+    if (planned == null) return source.loadMode;
+    final assisted = LoadMode.assisted.stored;
+    final helped = source.sets.any((set) => set.weight < 0);
+    if (helped) return assisted;
+    final own = source.loadMode;
+    if (own == null || own == planned) return planned;
+    final loaded = source.sets.any((set) => set.weight > 0);
+    return !planSavedSince || (planned == assisted && loaded) ? own : planned;
   }
 
   /// Values only, as pending rows to confirm: past set notes are not

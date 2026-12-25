@@ -475,8 +475,8 @@ abstract final class WorkoutSessionEdits {
   /// Swaps movement [exerciseId], called [name], in for the exercise at
   /// [index], which was [replaced] when the user chose to, keeping its set
   /// count. Sets take [history], the new movement's latest logged sets, or
-  /// start empty when it has none. RPE, set notes and the exercise note are
-  /// cleared; today's swap or move for later carries over. Returns the
+  /// start empty when it has none. RPE, set notes, the exercise note and the
+  /// load type belong to the old movement and are cleared; today's swap or move for later carries over. Returns the
   /// edited workout and the same swap as an offer for the plan, or null when
   /// the exercise has a set marked done.
   static ({WorkoutSession session, PlanSwapOffer offer})? replace(
@@ -516,7 +516,6 @@ abstract final class WorkoutSessionEdits {
               ),
       ],
       supersetGroup: replaced.supersetGroup,
-      loadMode: replaced.loadMode,
       adjustments: today.isEmpty ? null : today,
     );
     // Which listing of the movement this was, for a plan that has it twice.
