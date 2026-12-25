@@ -1368,6 +1368,12 @@ account's), and the Coach from chat to review and apply.
   count at or past the limit as no room. Deleting a split lets the next
   sync upload it with its children (the capacity refusal first sends the
   pending tombstone, `_releaseDeletedSplit`).
+- **Storage limits.** The server keeps one row to 1 MB of text and one account
+  to 64 MB as stored (`training_internal.enforce_storage_limits`); 2,000
+  workouts take about 2 MB. Only growth is judged, so a row or an account
+  already past a limit can still be edited, made smaller and deleted. A refusal
+  is a check violation, so sync sets the row aside like any other: it stays on
+  this device and the rest uploads.
 - **Splits the server never had.** Splits are pulled in full on every sync, so
   after that pull sync knows which ones the server has ever had, and it
   settles the following at once, before any other table downloads. A dirty

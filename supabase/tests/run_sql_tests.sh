@@ -172,4 +172,5 @@ PY="$CACHE_DIR/venv/bin/python"
 "$PY" test_batch_upsert.py
 "$PY" test_sync_conflicts.py
 "$PY" test_conflict_function_sources.py
+"$PY" test_storage_limits.py
 echo "==> SQL tests passed"
