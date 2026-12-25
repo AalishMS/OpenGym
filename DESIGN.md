@@ -507,6 +507,15 @@ Save/Discard. Extending a block while a workout waits at its boundary needs no
 repair: progress stays *awaiting boundary*, the sheet then offers *Continue to
 Week N* in place of Add week, and that allocates the next week of the same
 block.
+
+A sync can bring another device's version of a plan while it is being changed
+here. A colour change and a reorder write that one thing onto the plan as
+stored, and only on the plans it changes. The editor saves its name, colour
+and exercises the same way, but first compares them with what it opened: if
+another device changed them it asks (*Keep editing* or *Save mine*), and if
+the plan was deleted it offers the edit as a new plan, since a deletion
+stands (`WorkoutPlanProvider.saveEdit`, `PlanChangedElsewhere`).
+
 Holding a week tab opens a sheet with *Delete week*. It deletes that week for
 the open workout only: its logs and drafts there are tombstoned and the tab is
 no longer supplied, while the shared week row stays for the split's other

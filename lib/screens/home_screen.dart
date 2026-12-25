@@ -929,9 +929,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 saving = true;
                 saveError = null;
               });
-              final updated = plan.copyWith(planColor: selectedColor);
               try {
-                await context.read<WorkoutPlanProvider>().updatePlan(updated);
+                await context.read<WorkoutPlanProvider>().setPlanColor(
+                  plan.id!,
+                  selectedColor,
+                );
                 if (!ctx.mounted) return;
                 setDialogState(() {
                   saving = false;

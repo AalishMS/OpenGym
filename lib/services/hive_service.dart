@@ -902,7 +902,14 @@ class HiveService {
     return split != null && split.deletedAt == null && split.userId == owner;
   }
 
-  static Future<void> upsertPlan(WorkoutPlan plan) async {
+  /// Saves an edited plan. [onto] combines it with the stored plan as it is at
+  /// the moment of the write: a sync may have replaced or deleted that since
+  /// the edit began, and nothing can come between the two. It may refuse by
+  /// throwing.
+  static Future<void> upsertPlan(
+    WorkoutPlan plan, {
+    WorkoutPlan Function(WorkoutPlan plan, WorkoutPlan? stored)? onto,
+  }) async {
     plan.id ??= _uuid.v4();
     if (plan.userId == null &&
         plan.splitId != null &&
@@ -931,23 +938,46 @@ class HiveService {
       }
       plan.userId = split.userId;
     }
+    // No await from here to the write.
+    if (onto != null) plan = onto(plan, getPlanById(plan.id!));
     plan.updatedAt = SyncClock.now();
     plan.dirty = true;
     await _plansBox.put(plan.id, plan);
   }
 
-  /// Save a split's display order as one Hive batch.
-  static Future<void> savePlanOrder(List<WorkoutPlan> plans) async {
+  /// Changes one stored plan as it is now, without saving any older copy of
+  /// it. Throws when the plan is gone.
+  static Future<void> editPlan(
+    String id,
+    WorkoutPlan Function(WorkoutPlan stored) change,
+  ) async {
+    final stored = getPlanById(id);
+    if (stored == null || stored.deletedAt != null) {
+      throw StateError('The plan was deleted.');
+    }
+    await _plansBox.put(
+      id,
+      change(stored)
+        ..updatedAt = SyncClock.now()
+        ..dirty = true,
+    );
+  }
+
+  /// Saves a split's display order, plan IDs first to last, as one Hive batch.
+  /// Only the position of a plan that moved is written, onto the plan as it
+  /// is stored now.
+  static Future<void> savePlanOrder(List<String> ids) async {
     final now = SyncClock.now();
     final updates = <String, WorkoutPlan>{};
-    for (var index = 0; index < plans.length; index++) {
-      final plan = plans[index];
-      final id = plan.id;
-      if (id == null) {
-        throw StateError('A plan must be saved before reordering.');
+    for (final (index, id) in ids.indexed) {
+      final stored = getPlanById(id);
+      if (stored == null ||
+          stored.deletedAt != null ||
+          stored.position == index) {
+        continue;
       }
       updates[id] =
-          plan.copyWith(position: index)
+          stored.copyWith(position: index)
             ..updatedAt = now
             ..dirty = true;
     }

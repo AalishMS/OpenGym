@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/plan_colors.dart';
 import '../data/plan_starters.dart';
@@ -88,6 +89,10 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
   int _nextExerciseId = 0;
   int? _selectedColor = kPlanColors[0];
   late String _initialSignature;
+
+  /// The stored plan this edit started from, so Save can tell when a sync has
+  /// brought another device's version since.
+  String _basedOn = '';
   String? _splitId;
   bool _isSaving = false;
   bool _saved = false;
@@ -104,6 +109,10 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
   /// still missing is named inline, and clears as soon as it is supplied.
   bool _showMissing = false;
   String? _draftId;
+
+  /// The identity of the new plan an edit is saved as when its own plan was
+  /// deleted, kept so a retry can't make a second one.
+  String? _replacementId;
   String? _startingWeekId;
   // The block the starting week is in, kept so a week removed by shortening
   // can fall back to that block's last remaining week.
@@ -140,6 +149,7 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
       final freshPlan =
           plan.id != null ? HiveService.getPlanById(plan.id!) : plan;
       final source = freshPlan ?? plan;
+      _basedOn = WorkoutPlanProvider.editedContent(source);
       _nameController.text = source.name;
       _selectedColor = source.planColor;
       for (final exercise in source.exercises) {
@@ -424,7 +434,10 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
     FocusScope.of(context).unfocus();
     try {
       if (widget.isEdit) {
-        await provider.updatePlan(plan);
+        if (!await _saveEdit(provider, plan)) {
+          if (mounted) setState(() => _isSaving = false);
+          return;
+        }
       } else {
         await provider.addPlan(plan, startingWeekId: _startingWeekId);
       }
@@ -455,6 +468,46 @@ class _PlanEditorScreenState extends State<PlanEditorScreen>
       // Storage assigns an identity before writing. Reuse it on retry even
       // when the write reports failure after assigning the identity.
       _draftId = plan.id;
+    }
+  }
+
+  /// Saves the edit, asking first when another device changed or deleted the
+  /// plan while it was open here. False when the person went back to editing.
+  Future<bool> _saveEdit(WorkoutPlanProvider provider, WorkoutPlan plan) async {
+    while (true) {
+      try {
+        await provider.saveEdit(plan, basedOn: _basedOn);
+        return true;
+      } on PlanChangedElsewhere catch (change) {
+        if (!mounted) return false;
+        final stored = change.stored;
+        // Nothing was edited here, so there is nothing to put over it.
+        if (stored != null && !_isDirty) return true;
+        setState(() => _isSaving = false); // The question waits, not a save.
+        final proceed =
+            stored == null
+                ? await WorkoutDialogs.showPlanDeletedElsewhereDialog(context)
+                : await WorkoutDialogs.showPlanChangedElsewhereDialog(context);
+        if (!proceed || !mounted) return false;
+        setState(() => _isSaving = true);
+        if (stored == null) {
+          // The deletion stands on every device, so this is another plan.
+          await provider.addPlan(
+            WorkoutPlan(
+              id: _replacementId ??= const Uuid().v4(),
+              splitId: plan.splitId,
+              name: plan.name,
+              exercises: plan.exercises,
+              planColor: plan.planColor,
+              blockPrograms: plan.blockPrograms,
+            ),
+          );
+          return true;
+        }
+        // Theirs replaces the version they were asked about. One that arrives
+        // after the question is asked about again.
+        _basedOn = WorkoutPlanProvider.editedContent(stored);
+      }
     }
   }
 

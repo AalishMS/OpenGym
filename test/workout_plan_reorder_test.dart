@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/sync_service.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -67,6 +69,49 @@ void main() {
     expect(provider.plans.map((plan) => plan.id), expectedIds);
     expect(provider.plans.map((plan) => plan.position), [0, 1, 2]);
     expect(provider.plans.every((plan) => plan.dirty == true), isTrue);
+    provider.dispose();
+  });
+
+  test('a move keeps what a sync stores while it waits', () async {
+    final box = Hive.box<WorkoutPlan>(HiveService.plansBox);
+    await box.clear();
+    for (final (index, id) in ['push', 'pull', 'legs', 'arms'].indexed) {
+      await box.put(
+        id,
+        WorkoutPlan(
+          id: id,
+          name: id,
+          position: index,
+          exercises: [],
+          dirty: false,
+        ),
+      );
+    }
+    final provider = WorkoutPlanProvider();
+    final arrives = Completer<void>();
+    final sync = SyncService.instance.runExclusiveLocalMutation(() async {
+      await arrives.future;
+      for (final id in ['push', 'legs']) {
+        await box.put(id, box.get(id)!.copyWith(name: '$id heavy'));
+      }
+      await box.put(
+        'arms',
+        box.get('arms')!.copyWith(deletedAt: DateTime.utc(2026)),
+      );
+    });
+    final move = provider.reorderPlans(2, 1);
+    arrives.complete();
+    await sync;
+    await move;
+
+    expect(provider.plans.map((plan) => plan.name), [
+      'push heavy',
+      'legs heavy',
+      'pull',
+    ]);
+    // Only the plans that moved are uploaded.
+    expect(provider.plans.map((plan) => plan.dirty), [false, true, true]);
+    expect(box.get('arms')!.deletedAt, isNotNull);
     provider.dispose();
   });
 }
