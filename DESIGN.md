@@ -115,7 +115,7 @@ Provider is the only app-wide state pattern.
 | `WorkoutPlanProvider` | Workout plan list and plan CRUD for the active split |
 | `WorkoutSessionProvider` | Completed-session list and session mutations for the active split; the list is kept incrementally (see Logging cost) |
 | `TrainingBlockProvider` | Split structure, per-plan progress and session indexes |
-| `SettingsProvider` | Theme mode, accent color, units, week start, Coach |
+| `SettingsProvider` | Theme mode, accent color, plan colors in workouts, units, week start, Coach |
 | `UpdateProvider` | Self-update from GitHub Releases: checks at launch and on resume, Wi-Fi prefetch, snoozed prompt, session install; takes the smaller arm64 build where the phone runs it; refuses non-GitHub sources, missing checksums and APKs signed by another key |
 
 Providers mutate data through `HiveService` (`SplitProvider` goes through
@@ -1864,7 +1864,14 @@ signature:
   `build` returns. The workout's header belongs to whichever plan is on
   show; its accented parts wear `CarriedPlanTheme`: the same themes,
   blended as the pager moves between two plans. A plan with no colour keeps the
-  app's accent. The app's
+  app's accent. Settings → Appearance → *Plan colors in workouts* (on by
+  default) turns all of this off: `PlanTheme` and `CarriedPlanTheme` then keep
+  the app's accent for every plan, and so does the mark beside the workout's
+  title, while the plan markers on Home, the running-workout bar, History and
+  the plan editor stay as they are. It is
+  `SettingsProvider.planColorsInWorkouts`, stored as
+  `plan_colors_in_workouts` and backed up as `planColorsInWorkouts`, optional
+  so older backups still import. The app's
   own accent (Settings) colours everything that belongs to no plan: the
   wordmark, the main tabs, Stats, Settings, links on Home. The plan editor
   keeps the accent, since the plan's colour can change while it is open.

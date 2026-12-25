@@ -727,6 +727,14 @@ class TrainingBlockRestore {
         prefs.setInt('week_starts_on', settings['weekStartsOn'] as int),
       );
     }
+    if (settings.containsKey('planColorsInWorkouts')) {
+      await written(
+        prefs.setBool(
+          'plan_colors_in_workouts',
+          settings['planColorsInWorkouts'] as bool,
+        ),
+      );
+    }
     await checkpoint(payload, 'settings');
     await HiveService.flushAllWorkoutData();
     HiveService.readTrainingGraph(ownerId: owner).validate();
@@ -771,6 +779,10 @@ class TrainingBlockRestore {
             (values['weekStartsOn'] as int) < DateTime.monday ||
             (values['weekStartsOn'] as int) > DateTime.sunday)) {
       throw const FormatException('Invalid backup week start.');
+    }
+    if (values.containsKey('planColorsInWorkouts') &&
+        values['planColorsInWorkouts'] is! bool) {
+      throw const FormatException('Invalid backup plan colors.');
     }
   }
 }

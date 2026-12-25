@@ -77,7 +77,7 @@ class StorageLimitsTest(unittest.TestCase):
         self.assertSaved(self.save('workout_sessions', fits))
         self.assertRefused(self.save('workout_sessions', workout('x' * MB)), self.TOO_LARGE)
         self.assertRefused(self.save('workout_sessions', {**workout(), 'plan_name': 'x' * MB}), self.TOO_LARGE)
-        plan = {'id': PLAN, 'user_id': OWNER, 'split_id': SPLIT, 'name': 'Push', 'updated_at': LATER,
+        plan = {'id': PLAN, 'user_id': OWNER, 'split_id': SPLIT, 'name': 'Push', 'updated_at': '2030-01-01T00:00:00Z',
                 'data': {'id': PLAN, 'splitId': SPLIT, 'name': 'Push', 'exercises': []}}
         self.assertRefused(self.save('workout_plans', {**plan, 'name': 'x' * MB}), self.TOO_LARGE)
         exercise = {'id': 'e', 'name': 'x' * MB, 'aliases': [], 'category': 'Custom', 'builtIn': False}

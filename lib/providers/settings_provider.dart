@@ -41,6 +41,7 @@ class SettingsProvider with ChangeNotifier {
   static const String _weightUnitKey = 'weight_unit';
   static const String _coachEnabledKey = 'coach_enabled';
   static const String _weekStartKey = 'week_starts_on';
+  static const String _planColorsKey = 'plan_colors_in_workouts';
 
   /// The days a week can start on, as Settings offers them: Monday first,
   /// as the app always drew it, then the two other common starts.
@@ -77,6 +78,7 @@ class SettingsProvider with ChangeNotifier {
   String _weightUnit = kWeightUnitKg;
   bool _coachEnabled = false;
   int _weekStartsOn = DateTime.monday;
+  bool _planColorsInWorkouts = true;
 
   ThemeMode get themeMode => _themeMode;
   int get accentIndex => _accentIndex;
@@ -91,6 +93,10 @@ class SettingsProvider with ChangeNotifier {
   /// The weekday (`DateTime.monday` … `DateTime.sunday`) every week in the
   /// app starts on: Home's week strip and *Done* marks, and Stats' weeks.
   int get weekStartsOn => _weekStartsOn;
+
+  /// Whether a workout and its summary wear their plan's colour (`PlanTheme`)
+  /// or keep the app's accent whichever plan is open.
+  bool get planColorsInWorkouts => _planColorsInWorkouts;
 
   /// The active accent's seed — the *only* accent value that leaves this
   /// provider, and it exists for exactly one caller: `main.dart`, which hands it
@@ -141,6 +147,14 @@ class SettingsProvider with ChangeNotifier {
   static int weekStartOf(BuildContext context, {bool listen = true}) =>
       Provider.of<SettingsProvider?>(context, listen: listen)?.weekStartsOn ??
       DateTime.monday;
+
+  /// Whether workouts wear their plan's colour, for [context], or true where
+  /// no provider is in scope (isolated widget tests, previews). Call it from
+  /// a `build`: it rebuilds [context] only when this setting changes.
+  static bool planColorsOf(BuildContext context) =>
+      context.select<SettingsProvider?, bool>(
+        (settings) => settings?.planColorsInWorkouts ?? true,
+      );
 
   /// Whether [value] is a weekday a week can start on, for stored and
   /// restored settings.
@@ -206,6 +220,7 @@ class SettingsProvider with ChangeNotifier {
     _coachEnabled = prefs.getBool(_coachEnabledKey) ?? false;
     final weekStart = prefs.getInt(_weekStartKey);
     _weekStartsOn = isWeekday(weekStart) ? weekStart! : DateTime.monday;
+    _planColorsInWorkouts = prefs.getBool(_planColorsKey) ?? true;
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -236,6 +251,13 @@ class SettingsProvider with ChangeNotifier {
     _weekStartsOn = weekday;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_weekStartKey, weekday);
+    notifyListeners();
+  }
+
+  Future<void> setPlanColorsInWorkouts(bool value) async {
+    _planColorsInWorkouts = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_planColorsKey, value);
     notifyListeners();
   }
 

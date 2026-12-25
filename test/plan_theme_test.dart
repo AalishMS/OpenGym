@@ -12,6 +12,8 @@ import 'package:gymapp/widgets/app_button.dart';
 import 'package:gymapp/widgets/motion/app_modals.dart';
 import 'package:gymapp/widgets/motion/press_give.dart';
 import 'package:gymapp/widgets/plan_theme.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/test_fonts.dart';
 
@@ -218,6 +220,65 @@ void main() {
       expect(accentColor(inner), accentColor(outer));
       expect(accentFillColor(inner), accentFillColor(outer));
       expect(accentMutedColor(inner), accentMutedColor(outer));
+    });
+
+    testWidgets('with plan colours off every plan keeps the accent', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'plan_colors_in_workouts': false,
+      });
+      await SettingsProvider.preload();
+      final settings = SettingsProvider();
+      addTearDown(settings.dispose);
+      final app = buildTheme(settings.accentSeed, Brightness.dark);
+      late BuildContext worn;
+      late BuildContext carried;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<SettingsProvider>.value(
+          value: settings,
+          child: MaterialApp(
+            theme: app,
+            home: PlanTheme(
+              planColor: kPlanColors[0],
+              child: Column(
+                children: [
+                  Builder(
+                    builder: (context) {
+                      worn = context;
+                      return const SizedBox();
+                    },
+                  ),
+                  CarriedPlanTheme(
+                    planColor: kPlanColors[0],
+                    previous: null,
+                    next: PlanColor(kPlanColors[5]),
+                    offset: const AlwaysStoppedAnimation(0.5),
+                    child: Builder(
+                      builder: (context) {
+                        carried = context;
+                        return const SizedBox();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        accentFillColor(worn),
+        app.extension<AppColorScheme>()!.accentFill,
+      );
+      expect(accentColor(worn), app.colorScheme.primary);
+      expect(accentColor(carried), app.colorScheme.primary);
+
+      // Turning it on dresses what is already on screen.
+      await tester.runAsync(() => settings.setPlanColorsInWorkouts(true));
+      await tester.pumpAndSettle();
+      expect(accentColor(worn), _accentOf(kPlanColors[0], app));
+      expect(accentColor(carried), isNot(app.colorScheme.primary));
     });
 
     testWidgets('an open plan follows a change of the app\'s theme', (
