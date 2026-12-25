@@ -166,7 +166,7 @@ void main() {
         everyElement((scans: 0, reloads: 0)),
         reason: 'saving a draft must not read the history or reload the store',
       );
-      expect(saved!.exercises.single.sets, hasLength(5));
+      expect(saved.exercises.single.sets, hasLength(5));
       expect(held, same(saved), reason: 'the store holds the saved draft');
       expect(shownElsewhere, 1, reason: 'the open workout shows the change');
     });
