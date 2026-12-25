@@ -442,15 +442,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// sessions reaches each workout through the training store.)
   final Set<Object> _stalePreviews = {};
 
-  /// Saved sessions changed. Workouts on one training store reload it once
-  /// and all hear it; without one, the plan on show reloads now and the
-  /// rest as they catch up. Their pages catch up in quiet frames, or at the
-  /// latest as they are about to be seen: reloading and rebuilding every
-  /// log on one frame is what this avoids.
+  /// Saved sessions changed. A set only saves its own unfinished workout, so
+  /// that one row is taken in and no history is read. For any other change,
+  /// workouts on one training store reload it once and all hear it; without
+  /// one, the plan on show reloads now and the rest as they catch up. Their
+  /// pages catch up in quiet frames, or at the latest as they are about to be
+  /// seen: reloading and rebuilding every log on one frame is what this avoids.
   void _sessionsChanged() {
     final store = _training;
+    final draft = _sessionProvider?.changedDraft;
     if (store != null) {
-      store.reload();
+      if (draft == null || !store.adoptDraft(draft)) {
+        store.reload();
+      } else {
+        for (final workout in _workouts.values) {
+          workout.draftSaved(draft);
+        }
+      }
     } else {
       _stale.addAll(_workouts.keys);
       _freshen(_currentKey);

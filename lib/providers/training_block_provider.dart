@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
@@ -26,8 +27,11 @@ class TrainingBlockProvider with ChangeNotifier {
   Map<String, TrainingWeek> weekById = const {};
   Map<String, List<TrainingWeek>> weeksByBlock = const {};
   Map<String, WorkoutProgress> progressByPlan = const {};
-  Map<String, WorkoutSession> sessionById = const {};
-  Map<(String, String), List<WorkoutSession>> _sessionsBySlot = const {};
+  Map<String, WorkoutSession> _sessionById = {};
+  late Map<String, WorkoutSession> sessionById = UnmodifiableMapView(
+    _sessionById,
+  );
+  Map<(String, String), List<WorkoutSession>> _sessionsBySlot = {};
 
   TrainingBlockProvider({
     SplitProvider? splitProvider,
@@ -149,22 +153,56 @@ class TrainingBlockProvider with ChangeNotifier {
         if (p.splitId == split && p.userId == owner && p.deletedAt == null)
           p.planId: p,
     });
-    sessionById = Map.unmodifiable({
+    _sessionById = {
       for (final s in HiveService.getAllSessionsRaw())
         if (s.splitId == split && s.userId == owner && s.deletedAt == null)
           s.id!: s,
-    });
+    };
+    sessionById = UnmodifiableMapView(_sessionById);
     final slots = <(String, String), List<WorkoutSession>>{};
     for (final s in sessionById.values) {
       if (s.planId != null && s.trainingWeekId != null) {
         slots.putIfAbsent((s.planId!, s.trainingWeekId!), () => []).add(s);
       }
     }
-    _sessionsBySlot = Map.unmodifiable({
+    _sessionsBySlot = {
       for (final entry in slots.entries)
         entry.key: List<WorkoutSession>.unmodifiable(entry.value),
-    });
+    };
     notifyListeners();
+  }
+
+  /// Takes in unfinished workout [id], saved again, without reading the
+  /// history: a set saves its workout, and must cost the same however long
+  /// the history is. The blocks and weeks stay the same objects and nobody is
+  /// told, because nothing they show changed.
+  ///
+  /// False when more than the workout's own contents changed (it is new here,
+  /// logged, deleted or in another week), which takes a [reload].
+  bool adoptDraft(String id) {
+    final before = _sessionById[id];
+    final after = HiveService.getSessionById(id);
+    if (before == null ||
+        after == null ||
+        after.deletedAt != null ||
+        before.isCompleted ||
+        after.isCompleted ||
+        after.userId != before.userId ||
+        after.splitId != before.splitId ||
+        after.planId != before.planId ||
+        after.trainingWeekId != before.trainingWeekId) {
+      return false;
+    }
+    _sessionById[id] = after;
+    if ((after.planId, after.trainingWeekId) case (
+      final planId?,
+      final weekId?,
+    )) {
+      _sessionsBySlot[(planId, weekId)] = List.unmodifiable([
+        for (final s in sessionsForSlot(planId, weekId)) s.id == id ? after : s,
+      ]);
+    }
+    return true;
   }
 
   Future<WorkoutCompletionResult> complete(String sessionId) async {

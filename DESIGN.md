@@ -152,6 +152,13 @@ history:
   once per change with `Memo` (`lib/utils/memo.dart`): History's journal,
   Home's plan statistics and week snapshot, the Dashboard's figures. Stats'
   own memos key on the same list.
+- The workout screen's `TrainingBlockProvider` takes a saved draft in one row
+  at a time. `WorkoutSessionProvider.changedDraft` names the workout while
+  listeners hear that only a draft was saved, and `adoptDraft` puts it in the
+  store without reading the history or telling anyone: blocks, weeks and
+  progress are as they were. A row that is new, finished, deleted or in
+  another week takes a full `reload`. Other open workouts are told with
+  `draftSaved`, so a timer paused from its notification still shows.
 - `TabGate` (`lib/widgets/tab_gate.dart`) keeps a tab nobody can see from
   rebuilding. The shell passes each tab `active`; a tab is in view when it is
   active and no pushed route (the workout screen) covers it. Out of view it
@@ -160,8 +167,9 @@ history:
   stale. Home passes its plans and split as a `revision` so those still land
   at once; the Dashboard is lazy and never built on a phone.
 
-`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`
-and `test/workout_logging_cost_test.dart` count `HiveService.sessionScans`,
+`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`,
+`test/workout_logging_cost_test.dart` and
+`test/set_cost_with_training_store_test.dart` count `HiveService.sessionScans`,
 the provider's `fullReloads` and the widgets that rebuild, not time.
 
 The workout screen is the one screen with state of its own beyond these.

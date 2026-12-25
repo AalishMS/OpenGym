@@ -243,6 +243,24 @@ class WorkoutController extends ChangeNotifier {
     if (_weekSessions.length != before) _notify();
   }
 
+  /// Unfinished workout [id] was saved, and nothing else changed. Shows it if
+  /// it is the one on screen and the save came from elsewhere, such as its
+  /// timer's notification: the workout's own saves run while it is busy.
+  void draftSaved(String id) {
+    if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
+      return;
+    }
+    final saved = HiveService.getSessionById(id);
+    if (saved == null ||
+        _weeks.isEmpty ||
+        saved.planId != plan.id ||
+        saved.trainingWeekId != currentWeek) {
+      return;
+    }
+    _loadSessionForCurrentWeek();
+    _notify();
+  }
+
   void _onTrainingChanged() {
     if (_disposed || _hasUnsavedChanges || isSaving || timerAction != null) {
       return;
