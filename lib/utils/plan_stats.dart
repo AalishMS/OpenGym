@@ -47,17 +47,11 @@ class PlanStat {
               )
               .toList();
 
-      var volume = 0;
+      var volume = 0.0;
       DateTime? last;
       for (final session in planSessions) {
         if (last == null || session.date.isAfter(last)) last = session.date;
-        for (final exercise in session.exercises) {
-          for (final set in exercise.sets) {
-            // Assistance adds no load, as in Stats.
-            volume +=
-                (StatisticsAnalyticsService.loadOf(set) * set.reps).round();
-          }
-        }
+        volume += StatisticsAnalyticsService.totalsOf(session.exercises).volume;
       }
 
       stats.add(
@@ -66,7 +60,7 @@ class PlanStat {
           planIndex: i,
           sessionCount: planSessions.length,
           lastTrained: last,
-          volumeKg: volume,
+          volumeKg: volume.round(),
         ),
       );
     }

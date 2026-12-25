@@ -7,6 +7,7 @@ import '../../models/statistics.dart';
 import '../../models/workout_session.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/exercise_catalog.dart';
+import '../../services/statistics_analytics_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
@@ -94,20 +95,17 @@ class _TrainingOverviewState extends State<TrainingOverview> {
     var sets = 0;
     var reps = 0;
     for (final session in weekSessions) {
-      final performed = session.exercises
-          .where(
-            (exercise) =>
-                widget.exercise == null ||
-                ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
-                    ExerciseCatalog.identity(widget.exercise!),
-          )
-          .expand((exercise) => exercise.sets)
-          .where((set) => set.reps > 0);
-      if (performed.isNotEmpty) workouts++;
-      for (final set in performed) {
-        sets++;
-        reps += set.reps;
-      }
+      final totals = StatisticsAnalyticsService.totalsOf(
+        session.exercises.where(
+          (exercise) =>
+              widget.exercise == null ||
+              ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
+                  ExerciseCatalog.identity(widget.exercise!),
+        ),
+      );
+      if (totals.sets > 0) workouts++;
+      sets += totals.sets;
+      reps += totals.reps;
     }
     final theme = Theme.of(context);
     final scale = MediaQuery.textScalerOf(context).scale(1);

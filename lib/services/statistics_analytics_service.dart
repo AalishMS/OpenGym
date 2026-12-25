@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/statistics.dart';
 import '../models/training_block.dart';
@@ -39,14 +40,9 @@ class StatisticsAnalyticsService {
                 wanted) {
           continue;
         }
-        final timed = ExerciseCatalog.isTimed(
-          exercise.name,
-          exercise.exerciseId,
-        );
-        for (final set in exercise.sets.where((set) => set.reps > 0)) {
-          performed = true;
-          if (!timed) volume += loadOf(set) * set.reps;
-        }
+        final totals = totalsOf([exercise]);
+        performed = performed || totals.sets > 0;
+        volume += totals.volume;
       }
       if (!performed) continue;
       totals.update(
@@ -156,11 +152,14 @@ class StatisticsAnalyticsService {
     return List.unmodifiable(result);
   }
 
-  SessionStatistics sessionStatistics(WorkoutSession session) {
+  /// What [exercises] add up to, for every total in the app.
+  static ({int sets, int reps, double volume}) totalsOf(
+    Iterable<Exercise> exercises,
+  ) {
     var volume = 0.0;
     var reps = 0;
     var sets = 0;
-    for (final exercise in session.exercises) {
+    for (final exercise in exercises) {
       // A timed set's reps are seconds: it counts as a set, not as reps.
       final timed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
       for (final set in exercise.sets.where((set) => set.reps > 0)) {
@@ -170,11 +169,16 @@ class StatisticsAnalyticsService {
         volume += loadOf(set) * set.reps;
       }
     }
+    return (sets: sets, reps: reps, volume: volume);
+  }
+
+  SessionStatistics sessionStatistics(WorkoutSession session) {
+    final totals = totalsOf(session.exercises);
     return SessionStatistics(
       session: session,
-      volumeLoad: volume,
-      totalReps: reps,
-      totalSets: sets,
+      volumeLoad: totals.volume,
+      totalReps: totals.reps,
+      totalSets: totals.sets,
     );
   }
 

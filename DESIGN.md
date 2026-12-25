@@ -406,7 +406,8 @@ after logging all read it, so they cannot disagree.
     (`formatAssistance`). Storage stays kg and conversion stays in
     `weight_units.dart`.
 - A timed lift (Plank, Side Plank) stores seconds in `reps`: it counts as sets
-  but stays out of rep totals, volume load, estimated 1RM and block gains, and
+  but stays out of rep totals (`StatisticsAnalyticsService.totalsOf`, which
+  every total reads), volume load, estimated 1RM and block gains, and
   only earns *longest hold*. Volume load stays weight × reps, so bodyweight
   sets add 0.
 - Each record carries the value it beat and the exercise and set index of the
