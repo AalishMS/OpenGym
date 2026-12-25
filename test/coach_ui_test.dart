@@ -457,6 +457,14 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('coach-button')));
       await pumpWithStorage(tester);
       expect(find.text('Before you use the Coach'), findsOneWidget);
+      // Everything typed by hand that is sent has to be named here.
+      expect(
+        find.textContaining(
+          'It does see the notes on your plans\' exercises and the names of '
+          'your custom exercises',
+        ),
+        findsOneWidget,
+      );
       final continueButton = find.widgetWithText(ElevatedButton, 'Continue');
       expect(tester.widget<ElevatedButton>(continueButton).onPressed, isNull);
 
