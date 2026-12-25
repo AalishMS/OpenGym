@@ -63,7 +63,10 @@ class WorkoutScreen extends StatefulWidget {
 /// the background; if that save fails, the pager goes back to it, with its
 /// error on show.
 class _WorkoutScreenState extends State<WorkoutScreen>
-    with SingleTickerProviderStateMixin, AppRouteParticipant<WorkoutScreen>
+    with
+        SingleTickerProviderStateMixin,
+        WidgetsBindingObserver,
+        AppRouteParticipant<WorkoutScreen>
     implements WorkoutNavigationTarget {
   @override
   Future<void> leaveRoute() => _handleBack();
@@ -143,6 +146,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sessionProvider =
         context.read<WorkoutSessionProvider>()..addListener(_sessionsChanged);
     _training = context.read<TrainingBlockProvider?>();
@@ -184,8 +188,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     }
   }
 
+  /// The app is leaving the screen, and Android may end it there. A set still
+  /// being typed is saved as far as it has got; the keypad stays open, and the
+  /// set is marked done when it closes, as ever.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused) {
+      return;
+    }
+    for (final workout in _workouts.values) {
+      if (workout.hasUnsavedChanges) unawaited(workout.autoSave());
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // The pages have gone first; their workouts go with the screen.
     _sessionProvider?.removeListener(_sessionsChanged);
     _planProvider?.removeListener(_plansChanged);

@@ -594,7 +594,10 @@ marked done once the keys leave it, for another set (Next, or a tap on
 another cell) or by closing (`SetEntryTable.onEntered`,
 `WorkoutController.enterSet`). Moving from a row's weight to its reps is not
 leaving it, and the Plates key steps aside without leaving it, so nothing
-lands mid-entry and a record waits until the row is finished. Opening a set
+lands mid-entry and a record waits until the row is finished. Scrolling the
+row out of the list leaves it too. When the app itself leaves the screen, what
+has been typed so far is saved but not marked done: Android may end the app
+there, and the keys are still open if the lifter comes back. Opening a set
 to read or plan it, passing through it with Next, and filling it with *Copy
 to set N* mark nothing. A row with no reps is left waiting without a word.
 And a set marked done, by any of these, says the lifter is past the sets

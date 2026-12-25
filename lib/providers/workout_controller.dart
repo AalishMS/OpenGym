@@ -972,7 +972,7 @@ class WorkoutController extends ChangeNotifier {
     double weight,
     int reps,
   ) {
-    _enteringWeek = currentWeek;
+    _noteEntering(exerciseIndex);
     updateSession(
       WorkoutSessionEdits.withSetValues(
         currentSession(),
@@ -986,7 +986,7 @@ class WorkoutController extends ChangeNotifier {
   }
 
   void changeSetRpe(int exerciseIndex, int setIndex, int? rpe) {
-    _enteringWeek = currentWeek;
+    _noteEntering(exerciseIndex);
     updateSession(
       WorkoutSessionEdits.withSetRpe(
         currentSession(),
@@ -1105,11 +1105,19 @@ class WorkoutController extends ChangeNotifier {
   SetPointer? enterSet(int exerciseIndex, int setIndex) {
     // The keypad closes after a tap has been handled, and that tap may have
     // brought up another week: its rows are not the ones that were changed.
-    if (_weeks.isEmpty || currentWeek != _enteringWeek) return null;
+    if (_disposed || _weeks.isEmpty || currentWeek != _entering?.week) {
+      return null;
+    }
     final session = currentSession();
     if (session.isCompleted || !canUseTimer(session)) return null;
     if (exerciseIndex >= session.exercises.length) return null;
     final exercise = session.exercises[exerciseIndex];
+    // Nor may it be another exercise's set that is ticked, if the lineup
+    // changed under the keys.
+    if (ExerciseCatalog.identity(exercise.name, exercise.exerciseId) !=
+        _entering?.exercise) {
+      return null;
+    }
     if (WorkoutToday.isSkipped(exercise) || setIndex >= exercise.sets.length) {
       return null;
     }
@@ -1118,8 +1126,16 @@ class WorkoutController extends ChangeNotifier {
     return toggleSet(exerciseIndex, setIndex, true);
   }
 
-  /// The week whose sets the keypad last changed.
-  String? _enteringWeek;
+  /// The week and the exercise whose sets the keypad last changed.
+  ({String week, String exercise})? _entering;
+
+  void _noteEntering(int exerciseIndex) {
+    final exercise = currentSession().exercises[exerciseIndex];
+    _entering = (
+      week: currentWeek,
+      exercise: ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
+    );
+  }
 
   /// The last exercise of a superset whose round the lifter just finished,
   /// until the next set is confirmed or undone.
