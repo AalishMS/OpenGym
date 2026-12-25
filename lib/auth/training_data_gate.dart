@@ -5,6 +5,7 @@ import '../providers/settings_provider.dart';
 import '../providers/split_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
+import '../services/supabase_service.dart';
 import '../services/sync_service.dart';
 import '../services/training_block_migration.dart';
 import '../services/training_block_restore.dart';
@@ -21,8 +22,12 @@ class TrainingDataGate extends StatelessWidget {
       ValueListenableBuilder<TrainingPreparationException?>(
         valueListenable: TrainingBlockRestore.recoveryFailure,
         builder: (context, error, _) {
-          if (error == null) return child;
           final owner = TrainingBlockRestore.recoveryOwnerId;
+          // The safety copy is the owner's training, so nobody else on this
+          // device is offered it. It waits here for that owner.
+          if (error == null || owner != SupabaseService.currentUserId) {
+            return child;
+          }
           return DataPreparationFailure(
             onExport: () => exportTrainingSafetyCopy(error.safetySnapshotPath),
             onRetry: () async {

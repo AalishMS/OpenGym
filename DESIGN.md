@@ -1413,6 +1413,10 @@ account's), and the Coach from chat to review and apply.
   shown. A row in an unowned cache that belongs to some account (a save that
   landed after a handover) is set aside for that account and removed before
   anything is adopted.
+- **Recovery is for its owner.** When a replacement fails partway, the recovery
+  screen and its safety copy show only while the account they belong to is in
+  use (`TrainingDataGate`). Another account opens normally, and the recovery
+  waits for its owner.
 
 ## Migrations And Recovery On This Device
 
