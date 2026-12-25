@@ -609,7 +609,7 @@ class AdoptLocalData {
       if (pendingUserId == userId) return;
     }
 
-    final sync = SyncService.instance.syncNow();
+    final sync = SyncService.instance.syncNow(givesWay: true);
     _syncingUserId = userId;
     _backgroundSync = sync;
     try {

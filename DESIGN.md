@@ -1017,6 +1017,21 @@ answer pauses for 20. It limits silence rather than the whole request, so a
 long download over a slow connection still finishes. A read is tried twice.
 The sync that asked then fails like any other, and the next one tries again.
 
+A change that needs the mutation gate (Finish, a new plan, a block edit) does
+not wait for a running sync to end: the sync gives way. It does so only while
+the device's rows are whole, meaning as they were before the sync or as the
+normalization after a pull left them. Once a pull has altered a row
+(`SyncService._whole`), the sync first pulls the rest and normalizes, so a
+change never sees half of what another device did, such as a block without its
+weeks. It stops between requests or leaves a read unanswered, but always waits
+for an upload under way, whose answer says what the server stored. What was
+sent stays sent and the rest stays marked to upload. A sync that gave way is no
+failure, its set-aside rows stay listed, and it starts again two seconds after
+the change. A sync somebody waits for never gives way: *Retry*, signing out,
+import, clearing data and deleting a block. `test/finish_during_sync_test.dart`
+finishes a workout at every request of a sync, against another device's
+changes, and expects the result of finishing before it or after it.
+
 Signed-in clients cannot hard-delete: no synced table grants `DELETE` to
 `authenticated` (`20261203120000_revoke_workout_client_deletes.sql` removed it
 from plans and sessions). Removing a row is a tombstone written by update, so

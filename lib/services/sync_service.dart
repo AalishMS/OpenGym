@@ -126,6 +126,22 @@ class _SyncAccountChanged implements Exception {
   String toString() => 'The sync account changed.';
 }
 
+/// The sync stopped for a local change ([SyncService._giveWay]).
+class _SyncGaveWay implements Exception {
+  const _SyncGaveWay();
+
+  @override
+  String toString() => 'The sync gave way to a local change.';
+}
+
+enum _SyncOutcome {
+  finished,
+  failed,
+
+  /// Stopped for a local change, and will run again after it.
+  gaveWay,
+}
+
 class _SyncAccount {
   final String id;
   final int generation;
@@ -176,9 +192,31 @@ class SyncService {
     'workout_progress',
     'split_preferences',
   ];
-  Future<bool>? _activeSync;
+  Future<_SyncOutcome>? _activeSync;
   Future<void>? _exclusiveMutation;
   Timer? _debounce;
+
+  /// How long after an edit its sync starts.
+  @visibleForTesting
+  static Duration syncDelay = const Duration(seconds: 2);
+
+  /// Completed once a local change waits for the running sync. Null while
+  /// none runs, or while one runs that somebody waits for: that one finishes.
+  Completer<void>? _changeWaits;
+
+  /// Whether this device's rows are whole: as they were before the running
+  /// sync, or as the normalisation after a pull left them. False from the
+  /// first row a pull alters until that normalisation, because the rest of
+  /// what another device did may still be on the server. The sync gives way
+  /// to a local change only while this is true.
+  bool _whole = true;
+
+  /// How many pulled rows were compared to decide [_whole].
+  int _rowsCompared = 0;
+
+  /// Whether a sync gave way, or one that was due was put off, and none has
+  /// started since.
+  bool _syncOwed = false;
   final StreamController<void> _changes = StreamController<void>.broadcast();
   final StreamController<void> _statusChanges =
       StreamController<void>.broadcast();
@@ -422,8 +460,8 @@ class SyncService {
 
   Future<int> _activateSchema(_SyncAccount account, int level) async {
     applySchemaHeader(_db, level);
-    final capability = await _checked(
-      _db.rpc('activate_training_schema'),
+    final capability = await _asked(
+      _db.rpc<dynamic>('activate_training_schema'),
       account,
     );
     if (capability is! int || capability != level) {
@@ -605,18 +643,35 @@ class SyncService {
   void scheduleSync() {
     if (!_canSync) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 2), syncNow);
+    _debounce = Timer(syncDelay, () {
+      _debounce = null;
+      unawaited(syncNow(givesWay: true));
+    });
     _statusChanges.add(null);
   }
 
+  /// Runs [mutation] with no sync and no other such change under way. A sync
+  /// that may give way does so as soon as this device's rows are whole
+  /// ([_whole]), rather than keep the change waiting for the network, and
+  /// runs again afterwards.
   Future<T> runExclusiveLocalMutation<T>(Future<T> Function() mutation) async {
     while (true) {
-      final pending = _exclusiveMutation ?? _activeSync;
-      if (pending == null) break;
-      await pending;
+      final earlier = _exclusiveMutation;
+      if (earlier != null) {
+        await earlier;
+        continue;
+      }
+      final sync = _activeSync;
+      if (sync == null) break;
+      final waits = _changeWaits;
+      if (waits != null && !waits.isCompleted) waits.complete();
+      await sync;
     }
-    _debounce?.cancel();
-    _debounce = null;
+    if (_debounce != null) {
+      _debounce!.cancel();
+      _debounce = null;
+      _syncOwed = true;
+    }
     final completer = Completer<void>();
     _exclusiveMutation = completer.future;
     try {
@@ -624,28 +679,69 @@ class SyncService {
     } finally {
       _exclusiveMutation = null;
       completer.complete();
+      if (_syncOwed) scheduleSync();
     }
   }
 
-  Future<void> syncNow({bool fullReconciliation = false}) =>
-      _sync(fullReconciliation);
+  /// Runs a sync, or joins the one running. With [givesWay] it steps aside
+  /// for a local change that would otherwise wait for it, and runs again
+  /// after that change; pass it where nobody waits for the result.
+  Future<void> syncNow({
+    bool fullReconciliation = false,
+    bool givesWay = false,
+  }) => _sync(fullReconciliation, givesWay: givesWay);
 
-  /// Runs a sync, or joins the one running, and says whether it finished.
-  /// A sync that set rows aside still finished.
-  Future<bool> _sync(bool fullReconciliation) async {
+  /// [syncNow], and whether a sync finished. One that set rows aside still
+  /// finished.
+  Future<bool> _sync(bool fullReconciliation, {bool givesWay = false}) async {
     if (!_canSync) return false;
-    final mutation = _exclusiveMutation;
-    if (mutation != null) await mutation;
+    // Every change queued before this goes first, not only the one running.
+    while (_exclusiveMutation != null) {
+      await _exclusiveMutation;
+    }
+    // One of them may have signed the account out.
+    if (!_canSync) return false;
     final active = _activeSync;
     if (active != null) {
-      final finished = await active;
-      if (fullReconciliation) return _sync(true);
-      return finished;
+      final outcome = await active;
+      if (fullReconciliation ||
+          (outcome == _SyncOutcome.gaveWay && !givesWay)) {
+        return _sync(fullReconciliation);
+      }
+      return outcome == _SyncOutcome.finished;
     }
+    _syncOwed = false;
+    _whole = true;
+    _rowsCompared = 0;
+    _changeWaits = givesWay ? Completer<void>() : null;
     final sync = _runSyncCycle(fullReconciliation);
     _activeSync = sync;
     _statusChanges.add(null);
-    return sync;
+    return await sync == _SyncOutcome.finished;
+  }
+
+  /// Stops the sync here if a local change waits for it and this device's
+  /// rows are whole. Called before each request.
+  void _giveWay() {
+    if (_whole && (_changeWaits?.isCompleted ?? false)) {
+      throw const _SyncGaveWay();
+    }
+  }
+
+  /// [request], which changes nothing in the account's rows, unless a local
+  /// change waits: then the sync stops without its answer, if it may. An
+  /// upload is never left like that, since its answer says what the server
+  /// stored.
+  Future<T> _asked<T>(Future<T> request, _SyncAccount account) async {
+    _giveWay();
+    final waits = _changeWaits;
+    if (waits == null || !_whole) return _checked(request, account);
+    final answer = await Future.any<(T,)?>([
+      _checked(request, account).then((value) => (value,)),
+      waits.future.then((_) => null),
+    ]);
+    if (answer == null) throw const _SyncGaveWay();
+    return answer.$1;
   }
 
   /// Brings this device up to date with the server before an action that
@@ -691,9 +787,8 @@ class SyncService {
     return result;
   }
 
-  Future<bool> _runSyncCycle(bool requestedFull) async {
-    final user = SupabaseService.currentUserId;
-    if (user == null) return false;
+  Future<_SyncOutcome> _runSyncCycle(bool requestedFull) async {
+    final user = SupabaseService.currentUserId!;
     final account = _SyncAccount(user);
     final setAsideBefore =
         _uploadRejectedUserId == user
@@ -810,6 +905,8 @@ class SyncService {
         TrainingBlockMigration().normalizeUnderGate(ownerId: user),
         account,
       );
+      _whole = true;
+      _rowsCompared = 0;
       final repaired = _HeldRows.now();
       // Each row is uploaded on its own terms: one the server rejects, or
       // that fails validation here, is set aside and the rest still go.
@@ -825,6 +922,7 @@ class SyncService {
           _Upload.of('exercise_definitions', _exerciseRow(d), push),
       ]);
       for (final split in HiveService.getDirtySplits(deleted: false)) {
+        _giveWay();
         await _unlessRejected(
           'splits',
           split.id,
@@ -858,6 +956,7 @@ class SyncService {
           _Upload.of('workout_progress', _progressRow(progress), push),
       ]);
       for (final preference in HiveService.getDirtySplitPreferences()) {
+        _giveWay();
         await _unlessRejected(
           'split_preferences',
           preference.userId,
@@ -865,6 +964,7 @@ class SyncService {
         );
       }
       for (final split in HiveService.getDirtySplits(deleted: true)) {
+        _giveWay();
         await _unlessRejected(
           'splits',
           split.id,
@@ -911,7 +1011,21 @@ class SyncService {
           '$rejectedRows',
         );
       }
-      return true;
+      return _SyncOutcome.finished;
+    } on _SyncGaveWay {
+      // Not a failure: the change this made way for starts another sync. What
+      // the last one set aside and this one didn't come to is still aside.
+      _syncOwed = true;
+      for (final MapEntry(:key, value: reason) in setAsideBefore.entries) {
+        final slash = key.indexOf('/');
+        if (_pendingLocally(
+          key.substring(0, slash),
+          key.substring(slash + 1),
+        )) {
+          _uploadRejected.putIfAbsent(key, () => reason);
+        }
+      }
+      return _SyncOutcome.gaveWay;
     } catch (error) {
       if (account.current) {
         _lastFailedUserId = user;
@@ -920,9 +1034,10 @@ class SyncService {
         }
         debugPrint('Sync deferred: $error');
       }
-      return false;
+      return _SyncOutcome.failed;
     } finally {
       _activeSync = null;
+      _changeWaits = null;
       if (account.current) {
         // Every screen reads its data again on this, so only when there is
         // something new to read: after a set, a sync brings back only the row
@@ -1019,7 +1134,7 @@ class SyncService {
                   .order('server_seq', ascending: true)
                   .order(idColumn, ascending: true)
                   .limit(_pageSize);
-      final rows = await _checked(request, account);
+      final rows = await _asked(request, account);
       await _applyPage(table, idColumn, await _decoded(table, rows), account, (
         row,
       ) {
@@ -1213,7 +1328,7 @@ class SyncService {
           .select(_sessionStampColumns)
           .eq('user_id', account.id);
       if (afterId != null) query = query.gt('id', afterId);
-      final rows = await _checked(
+      final rows = await _asked(
         query.order('id', ascending: true).limit(_pageSize),
         account,
       );
@@ -1234,7 +1349,7 @@ class SyncService {
         start,
         (start + _byIdBatch).clamp(0, stale.length),
       );
-      final rows = await _checked(
+      final rows = await _asked(
         _db
             .from(table)
             .select(_sessionColumns)
@@ -1346,6 +1461,7 @@ class SyncService {
             '${split.name.substring(0, split.name.length.clamp(0, 24 - suffix.length))}$suffix';
         index++;
       } while (others.contains(candidate.toLowerCase()));
+      _whole = false;
       await HiveService.putSplitRaw(
         split.copyWith(
           name: candidate,
@@ -1374,6 +1490,7 @@ class SyncService {
         !SplitInstallTarget.isUntouchedDefault(placeholder, user)) {
       return;
     }
+    _whole = false;
     final preference = HiveService.getSplitPreference(user);
     if (preference != null && preference.activeSplitId == placeholder.id) {
       await HiveService.putSplitPreferenceRaw(
@@ -1478,7 +1595,7 @@ class SyncService {
     if (batch.isEmpty) return;
     var query = _db.from(table).select().eq('user_id', account.id);
     if (idColumn != 'user_id') query = query.inFilter(idColumn, batch);
-    final rows = await _checked(query, account);
+    final rows = await _asked(query, account);
     final found = {for (final row in rows) '${row[idColumn]}'};
     var changed = false;
     if (batch.any((id) => !found.contains(id))) {
@@ -1711,7 +1828,7 @@ class SyncService {
     final sentAt = SyncClock.deviceNow();
     Object? value;
     try {
-      value = await _checked(
+      value = await _asked(
         _db.rpc<dynamic>('sync_clock', params: const {}, get: true),
         account,
       );
@@ -1816,6 +1933,7 @@ class SyncService {
         continue;
       }
       if (_isBootstrap(table, upload.id) && upload.row['deleted_at'] == null) {
+        _giveWay();
         // Inserted only when absent, which takes a request of its own.
         await _unlessRejected(table, upload.id, upload.step);
         continue;
@@ -1850,6 +1968,7 @@ class SyncService {
     List<_Upload> batch,
     _SyncAccount account,
   ) async {
+    _giveWay();
     if (batch.length == 1) {
       await _unlessRejected(table, batch.single.id, batch.single.step);
       return;
@@ -2137,6 +2256,9 @@ class SyncService {
         return;
       } on PostgrestException catch (error) {
         if (error.code != '23505' || attempt == 2) rethrow;
+        // Another device made this week too. The week, its rival and the
+        // workouts under them change together.
+        _whole = false;
         // Refresh all competing weeks, retaining the rejected local week ID.
         await _pull('training_weeks', account, full: true);
         final numbers = HiveService.weeksForBlock(
@@ -2370,12 +2492,57 @@ class SyncService {
 
   /// Applies a row the server sent: pulled, returned by a procedure, or (with
   /// [acknowledged]) the stored row the server answered one of this device's
-  /// uploads with.
+  /// uploads with. A row that comes out different here leaves the device's
+  /// rows no longer [_whole].
   Future<void> _applyRow(
     String table,
     Map<String, dynamic> row,
     String owner, {
     bool acknowledged = false,
+    Map<String, WorkoutSession>? sessions,
+  }) async {
+    final id = (row['id'] ?? row['user_id']) as String;
+    final before = _whole ? _heldRow(table, id) : null;
+    try {
+      await _storeRow(
+        table,
+        row,
+        owner,
+        acknowledged: acknowledged,
+        sessions: sessions,
+      );
+    } finally {
+      if (_whole) {
+        final now = sessions?[id] ?? _heldRow(table, id);
+        _whole =
+            identical(before, now) ||
+            (before != null &&
+                now != null &&
+                ++_rowsCompared <= _HeldRows._mostCompared &&
+                _showsTheSame(table, before, now));
+      }
+    }
+  }
+
+  /// This device's copy of a row, deleted ones included.
+  Object? _heldRow(String table, String id) => switch (table) {
+    'exercise_definitions' =>
+      ExerciseCatalog.stored.where((d) => d.id == id).firstOrNull,
+    'splits' => HiveService.getSplitById(id),
+    'training_blocks' => HiveService.getTrainingBlockById(id),
+    'training_weeks' => HiveService.getTrainingWeekById(id),
+    'workout_plans' => HiveService.getPlanById(id),
+    'workout_sessions' => HiveService.getSessionById(id),
+    'workout_progress' => HiveService.getWorkoutProgressById(id),
+    'split_preferences' => HiveService.getSplitPreference(id),
+    _ => throw StateError('Unknown sync row.'),
+  };
+
+  Future<void> _storeRow(
+    String table,
+    Map<String, dynamic> row,
+    String owner, {
+    required bool acknowledged,
     Map<String, WorkoutSession>? sessions,
   }) async {
     // A durable parent deletion already represents the outcome for stale live
@@ -2644,34 +2811,40 @@ class SyncService {
 
   Future<void> _tombstoneSplitChildren(Split split) async {
     final deleted = split.deletedAt!;
+    bool leaves(String? splitId, DateTime? deletedAt) {
+      if (splitId != split.id || deletedAt != null) return false;
+      _whole = false;
+      return true;
+    }
+
     for (final b in HiveService.getAllTrainingBlocksRaw().where(
-      (r) => r.splitId == split.id && r.deletedAt == null,
+      (r) => leaves(r.splitId, r.deletedAt),
     )) {
       await HiveService.putTrainingBlockRaw(
         b.copyWith(deletedAt: deleted, dirty: true),
       );
     }
     for (final w in HiveService.getAllTrainingWeeksRaw().where(
-      (r) => r.splitId == split.id && r.deletedAt == null,
+      (r) => leaves(r.splitId, r.deletedAt),
     )) {
       await HiveService.putTrainingWeekRaw(
         w.copyWith(deletedAt: deleted, dirty: true),
       );
     }
     for (final p in HiveService.getAllWorkoutProgressRaw().where(
-      (r) => r.splitId == split.id && r.deletedAt == null,
+      (r) => leaves(r.splitId, r.deletedAt),
     )) {
       await HiveService.putWorkoutProgressRaw(
         p.copyWith(deletedAt: deleted, dirty: true),
       );
     }
     for (final p in HiveService.getAllPlansRaw().where(
-      (r) => r.splitId == split.id && r.deletedAt == null,
+      (r) => leaves(r.splitId, r.deletedAt),
     )) {
       await HiveService.putPlanRaw(p.copyWith(deletedAt: deleted, dirty: true));
     }
     for (final session in HiveService.getAllSessionsRaw().where(
-      (r) => r.splitId == split.id && r.deletedAt == null,
+      (r) => leaves(r.splitId, r.deletedAt),
     )) {
       await HiveService.putSessionRaw(
         session.copyWith(deletedAt: deleted, dirty: true),

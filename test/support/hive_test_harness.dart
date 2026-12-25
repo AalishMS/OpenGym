@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -23,10 +24,28 @@ class HiveTestHarness {
 
   bool _includeSplits = false;
 
-  Future<void> open({bool includeSplits = false}) async {
+  /// With [copyOf], starts from a copy of what [HiveTestHarness.files] of
+  /// another phone returned.
+  Future<void> open({
+    bool includeSplits = false,
+    Map<String, Uint8List> copyOf = const {},
+  }) async {
     _includeSplits = includeSplits;
     _directory = await Directory.systemTemp.createTemp('opengym_test_');
+    for (final MapEntry(key: name, value: bytes) in copyOf.entries) {
+      await File('${_directory!.path}/$name').writeAsBytes(bytes);
+    }
     await _openBoxes();
+  }
+
+  /// Everything stored, by file name. Closes the boxes.
+  Future<Map<String, Uint8List>> files() async {
+    await Hive.close();
+    return {
+      await for (final entry in _directory!.list())
+        if (entry is File && !entry.path.endsWith('.lock'))
+          entry.uri.pathSegments.last: await entry.readAsBytes(),
+    };
   }
 
   /// Closes every box and opens them again from the same files, as a restart
