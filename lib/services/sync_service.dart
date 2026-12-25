@@ -308,8 +308,8 @@ class SyncService {
 
   /// Block deletion and shortening are offered only once the server has
   /// accepted training schema 4 for [owner]. Local-only data (no owner) has no
-  /// server to disagree with. [changes] fires when a sync cycle finishes, which
-  /// is when this can flip from false to true.
+  /// server to disagree with. [changes] fires when this flips from false to
+  /// true.
   bool blockLifecycleAvailable(String? owner) =>
       owner == null || _schemaFor(owner) >= 4;
 
@@ -695,9 +695,15 @@ class SyncService {
     final user = SupabaseService.currentUserId;
     if (user == null) return false;
     final account = _SyncAccount(user);
+    final setAsideBefore =
+        _uploadRejectedUserId == user
+            ? Map.of(_uploadRejected)
+            : const <String, String>{};
     _uploadRejected.clear();
     _uploadRejectedUserId = user;
+    _HeldRows? before;
     try {
+      before = _HeldRows.now();
       final prefs0 = await _checked(SharedPreferences.getInstance(), account);
       _pullRejected[user] ??= _decodeRejected(
         prefs0.getString(_pullRejectedKey(user)),
@@ -804,6 +810,7 @@ class SyncService {
         TrainingBlockMigration().normalizeUnderGate(ownerId: user),
         account,
       );
+      final repaired = _HeldRows.now();
       // Each row is uploaded on its own terms: one the server rejects, or
       // that fails validation here, is set aside and the rest still go.
       // Tables go parents first, each in batches (_uploadTable). Splits go
@@ -869,11 +876,14 @@ class SyncService {
       }
       // The final pull can deliver a new completion or parent tombstone too.
       // Normalize/replay only after all progress rows have reconciled, before
-      // the single provider refresh published by this cycle.
-      await _checked(
-        TrainingBlockMigration().normalizeUnderGate(ownerId: user),
-        account,
-      );
+      // the single provider refresh published by this cycle. It reads the
+      // whole history, so not when every row is as the pass above left it.
+      if (repaired.changed(_showsTheSame)) {
+        await _checked(
+          TrainingBlockMigration().normalizeUnderGate(ownerId: user),
+          account,
+        );
+      }
       if (full) {
         await _checked(
           prefs.setString(
@@ -914,10 +924,51 @@ class SyncService {
     } finally {
       _activeSync = null;
       if (account.current) {
-        _changes.add(null);
+        // Every screen reads its data again on this, so only when there is
+        // something new to read: after a set, a sync brings back only the row
+        // it sent.
+        if (before == null ||
+            before.changed(_showsTheSame) ||
+            !mapEquals(setAsideBefore, _uploadRejected)) {
+          _changes.add(null);
+        }
         _statusChanges.add(null);
       }
     }
+  }
+
+  /// Whether two versions of a row of [table] show the same everywhere: they
+  /// differ at most in whether they were uploaded.
+  bool _showsTheSame(String table, Object a, Object b) {
+    Map<String, dynamic> row(Object value) => switch (value) {
+      final ExerciseDefinition r => _exerciseRow(r),
+      final Split r => _splitRow(r),
+      // [_blockRow] leaves out a length that isn't due for upload.
+      final TrainingBlock r => {
+        ..._blockRow(r),
+        'planned_week_count': r.plannedWeekCount,
+        'planned_week_count_updated_at': _ts(r.plannedWeekCountUpdatedAt),
+      },
+      final TrainingWeek r => _weekRow(r),
+      final WorkoutPlan r => _planRow(r),
+      final WorkoutSession r => _sessionRow(r),
+      final WorkoutProgress r => _progressRow(r),
+      final SplitPreference r => _preferenceRow(r),
+      _ => throw StateError('Unknown sync row.'),
+    };
+    // A plan's or workout's `data` repeats its stamps as text, in this
+    // device's time zone until the row has been to the server and back.
+    Map<String, dynamic> shown(Object value) => switch (row(value)) {
+      {'data': final Map<String, dynamic> data} && final columns => {
+        ...columns,
+        'data':
+            {...data}
+              ..remove('updatedAt')
+              ..remove('deletedAt'),
+      },
+      final columns => columns,
+    };
+    return _same(shown(a), shown(b));
   }
 
   static String _cursorKey(String table) => switch (table) {
@@ -2883,6 +2934,103 @@ class SyncService {
 
     return value.compareTo(current) > 0 ? value : current;
   }
+}
+
+/// The rows this device holds, noted at one moment, to tell afterwards whether
+/// a sync changed anything a screen could show.
+class _HeldRows {
+  _HeldRows._(this._tables);
+
+  final Map<String, Map<String, _HeldRow>> _tables;
+
+  /// Rows replaced by another object are compared by content, up to this many.
+  /// More, as after a full download, simply count as changed.
+  static const _mostCompared = 100;
+
+  static _HeldRows now() => _HeldRows._({
+    'exercise_definitions': {
+      for (final r in ExerciseCatalog.stored)
+        r.id: _HeldRow(r, r.updatedAt, r.dirty),
+    },
+    'splits': {
+      for (final r in HiveService.getAllSplitsRaw())
+        r.id: _HeldRow(r, r.updatedAt, r.dirty, r.deletedAt),
+    },
+    'training_blocks': {
+      for (final r in HiveService.getAllTrainingBlocksRaw())
+        r.id: _HeldRow(r, r.updatedAt, r.dirty, r.deletedAt),
+    },
+    'training_weeks': {
+      for (final r in HiveService.getAllTrainingWeeksRaw())
+        r.id: _HeldRow(r, r.updatedAt, r.dirty, r.deletedAt),
+    },
+    'workout_plans': {
+      for (final r in HiveService.getAllPlansRaw())
+        '${r.id}': _HeldRow(r, r.updatedAt, r.dirty, r.deletedAt, r.splitId),
+    },
+    'workout_sessions': {
+      for (final r in HiveService.getAllSessionsRaw())
+        '${r.id}': _HeldRow(r, r.updatedAt, r.dirty, r.deletedAt, r.splitId),
+    },
+    'workout_progress': {
+      for (final r in HiveService.getAllWorkoutProgressRaw())
+        r.id: _HeldRow(r, r.updatedAt, r.dirty, r.deletedAt),
+    },
+    'split_preferences': {
+      for (final r in HiveService.getAllSplitPreferencesRaw())
+        r.userId: _HeldRow(r, r.updatedAt, r.dirty),
+    },
+  });
+
+  /// Whether any row was added, removed or changed since. Marking one as
+  /// uploaded is no change. [same] compares two versions of a row.
+  bool changed(bool Function(String table, Object before, Object now) same) {
+    final _HeldRows now;
+    try {
+      now = _HeldRows.now();
+    } catch (_) {
+      // Storage closed, or a row that can't be read: nothing can be ruled out.
+      return true;
+    }
+    var compared = 0;
+    for (final MapEntry(key: table, value: rows) in now._tables.entries) {
+      final before = _tables[table]!;
+      if (rows.length != before.length) return true;
+      for (final MapEntry(key: id, value: row) in rows.entries) {
+        final was = before[id];
+        if (was == null || row.editedSince(was)) return true;
+        if (identical(row.value, was.value)) continue;
+        if (++compared > _mostCompared) return true;
+        if (!same(table, was.value, row.value)) return true;
+      }
+    }
+    return false;
+  }
+}
+
+/// One row as it was. Its marks are copied, because some writers edit the
+/// stored object itself; those always stamp it, delete it, move it to another
+/// split or mark it to upload.
+class _HeldRow {
+  _HeldRow(
+    this.value,
+    this.updatedAt,
+    bool? dirty, [
+    this.deletedAt,
+    this.splitId,
+  ]) : dirty = dirty == true;
+
+  final Object value;
+  final DateTime? updatedAt;
+  final bool dirty;
+  final DateTime? deletedAt;
+  final String? splitId;
+
+  bool editedSince(_HeldRow was) =>
+      (dirty && !was.dirty) ||
+      splitId != was.splitId ||
+      !SyncService._sameInstant(updatedAt, was.updatedAt) ||
+      !SyncService._sameInstant(deletedAt, was.deletedAt);
 }
 
 /// One of this device's changes waiting to upload: its row, and [step], its

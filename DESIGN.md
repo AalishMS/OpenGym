@@ -864,7 +864,7 @@ migration, adoption and recovery got is kept in one record,
 [Migrations And Recovery On This Device](#migrations-and-recovery-on-this-device).
 
 Normalization durably writes an owner-scoped safety artifact before changing links.
-It runs at every launch and twice in every sync, and almost always finds nothing
+It runs at every launch and once or twice in every sync, and almost always finds nothing
 to do, so a settled pass only reads: `prepareGraph` returns a row it left alone as
 the same object, only rows that differ are compared and written, and with none
 there is no journal phase, no flush and no preference write. Keep it that way: a
@@ -1027,6 +1027,14 @@ then pulls again and replays completion evidence. Deleted splits normally upload
 last; capacity/name reuse may require uploading a pending parent tombstone first.
 Schema 2 activation backfills intended duration and per-plan availability
 without rewinding progress, then rejects schema 1 clients for that account.
+The second normalization runs only when a row changed after the first.
+
+`SyncService.changes` makes every open screen read its data again, so a sync
+fires it only when this device's rows are different afterwards
+(`_HeldRows`), or when a change was newly refused or is no longer. A row that
+was only uploaded, and came back as it was sent, is not a change.
+`statusChanges` fires after every sync.
+
 Installing the migration alone does not activate an account. Schema 3 adds the exercise catalog and protects exercise IDs from older clients.
 Schema 4 adds the block lifecycle, and schema 5 protects the settings nested in
 exercises (both below).
@@ -1440,7 +1448,7 @@ handle state only builds since then make.
 | Id-key migration (`HiveService._migrateToIdKeys`) | `HiveService.init`, until done | Rows from before 1.0.1 keyed by position, without IDs or sync metadata. A JSON copy (`idkey_backup_*`) is taken first | Ledger `idKeysMigrated`. Also the marker the intro and the theme default use to tell an old install | Every release runs it at first launch, so an update finds it done unless that run failed and is retrying |
 | Split migration (`HiveService.ensureSplitWorkspace`) | Every account preparation and every sync | Plans and workouts from before splits (1.0.4 and older) without a split; an account without a workspace or active split | Runs every time (idempotent). Ledger `splitScopeBackedUp` per account records its one safety copy (`split_scope_backup_*_<id>`, removed at handover) | Yes: data from 1.0.1 to 1.0.4 |
 | Unowned workspace (`HiveService.ensureOfflineSplitWorkspace`) | Preparing an unowned cache (offline-only build, local-only use) | Unowned plans and workouts with no split, or no split at all | None: idempotent | Yes |
-| Training normalization (`TrainingBlockMigration`) | Every preparation, twice per sync, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
+| Training normalization (`TrainingBlockMigration`) | Every preparation, once per sync and again when its last pull changed a row, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
 | Exercise identity (`ExerciseIdentityMigration`) | Inside normalization and replacement | Occurrences without an exercise ID (before 1.0.17) | None: pure, read from the rows | Yes |
 | Replacement roll-forward (`TrainingBlockRestore`) | `replace`: backup import, clearing data, sample data, ready-made programs and the Coach's plans. `recover`: every preparation, the start of every sync, a block delete, a handover, the data gate's retry | A replacement of the whole graph stopped between writes. Rolled forward, never back, after a process death | Ledger journal `restore` per owner (owner, operation, safety copy, last phase), present until complete. Safety copy `training-restore-<owner>` holds the original and the fixed desired graph | Yes, since 1.0.14 |
 | Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
