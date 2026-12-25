@@ -11,7 +11,7 @@ List<TrainingWeek> plannedTrainingWeeks(
     for (final w in supplied)
       if (w.blockId == block.id && w.deletedAt == null) w.number: w,
   };
-  final count = block.plannedWeekCount ?? 1;
+  final count = block.plannedWeeks ?? 1;
   for (var n = 1; n <= count; n++) {
     byNumber.putIfAbsent(
       n,

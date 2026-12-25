@@ -161,6 +161,17 @@ void main() {
       expect(sundayWeeks.map((week) => week.volumeLoad), [500, 500]);
     });
 
+    test('a workout dated in the wrong century adds no weeks', () {
+      final weeks = analytics.weeklyVolume([
+        _session('typo', DateTime(1026, 11, 21, 18)),
+        sunday,
+      ], now: _thursday);
+      expect(weeks.map((week) => week.weekStart), [
+        DateTime(2026, 11, 16),
+        DateTime(2026, 11, 23),
+      ]);
+    });
+
     test('periods end with the chosen week', () {
       // Four weeks back from a Sunday week reaches Sunday 1 November; a Monday
       // week only reaches Monday 2 November.

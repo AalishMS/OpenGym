@@ -25,6 +25,7 @@ import 'training_block_graph.dart';
 import 'training_block_lifecycle.dart';
 import 'training_block_migration.dart';
 import 'training_block_restore.dart';
+import 'training_row_rules.dart';
 import 'workout_progression_service.dart';
 
 // Every file that syncs stamps edits with SyncClock, so it comes with SyncService.
@@ -2116,15 +2117,35 @@ class SyncService {
     if (row['user_id'] != owner) {
       throw SyncRowRejected('Remote row has the wrong owner.');
     }
+    if (row['id'] case final String id when !TrainingRowRules.storableId(id)) {
+      throw SyncRowRejected('The ID is too long to store.');
+    }
     if (table == 'exercise_definitions') {
-      ExerciseDefinition.fromJson({
+      final value = ExerciseDefinition.fromJson({
         ...Map<String, dynamic>.from(row['data'] as Map),
         'id': row['id'],
         'userId': owner,
       });
+      if (!TrainingRowRules.exerciseOrigin(value.id, builtIn: value.builtIn)) {
+        throw SyncRowRejected('Invalid exercise ID.');
+      }
       return;
     }
-    if (table == 'splits') return;
+    if (table == 'splits') {
+      if (!TrainingRowRules.splitName(row['name'] as String)) {
+        throw SyncRowRejected('Invalid split name.');
+      }
+      return;
+    }
+    if (table == 'workout_plans' || table == 'workout_sessions') {
+      final exercises = (row['data'] as Map)['exercises'] as List?;
+      for (final exercise in exercises ?? const []) {
+        final id = (exercise as Map)['exerciseId'];
+        if (id is String && !TrainingRowRules.storableId(id)) {
+          throw SyncRowRejected('An exercise ID is too long to store.');
+        }
+      }
+    }
     final splitId =
         (table == 'split_preferences'
                 ? row['active_split_id']
@@ -2171,11 +2192,23 @@ class SyncService {
         );
       }
     }
-    if (table == 'training_blocks' &&
-        row['planned_week_count'] != null &&
-        (row['planned_week_count'] is! int ||
-            (row['planned_week_count'] as int) < 1)) {
-      throw SyncRowRejected('Invalid intended block length.');
+    if (table == 'training_blocks') {
+      if (!TrainingRowRules.blockName(row['name'] as String)) {
+        throw SyncRowRejected('Invalid block name.');
+      }
+      final weeks = row['planned_week_count'];
+      // A deletion goes through whatever the length: it is the way to be rid
+      // of a block that is too long.
+      if (weeks is! int? ||
+          (weeks != null && weeks < 1) ||
+          (row['deleted_at'] == null && !TrainingRowRules.blockLength(weeks))) {
+        throw SyncRowRejected('Invalid intended block length.');
+      }
+    }
+    if (table == 'training_weeks' &&
+        row['deleted_at'] == null &&
+        !TrainingRowRules.weekNumber(row['number'] as int)) {
+      throw SyncRowRejected('Invalid week number.');
     }
     if (table == 'workout_progress') {
       for (final id in (row['available_week_ids'] as List?) ?? []) {

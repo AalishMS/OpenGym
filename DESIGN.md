@@ -1406,6 +1406,7 @@ handle state only builds since then make.
 | Set-aside restore (`AccountSetAside`) | The account signing in on this device | Unsynced rows lost at a handover | The set-aside copies `training-set-aside-<id>` themselves; each is removed once restored | Unreleased |
 | Kept exercise names (`ExerciseNameAdoption`) | Every preparation, until done; waits until the owner has a plan or a workout | Renames of bundled movements made before catalog names (1.0.25 and older) seeming to undo themselves | Ledger `exerciseNamesKept` per owner | Yes, since 1.0.26 |
 | Sync's own recovery (`SyncService`) | Every sync | A pulled row that cannot apply (`sync_pull_rejected_<id>`, retried each sync); splits the server never had (`_settleLocalOnlySplits`); duration clocks on a server below schema 4 | `SyncService`'s own SharedPreferences keys: sync state, owned and cleared there, not in the ledger | Partly unreleased |
+| Exercise catalog repair (`removeUnreadableExercises`) | `ExerciseCatalog.open`, only when the catalog's box won't open | A damaged entry in the catalog's file. Its movement keeps its name in every plan and workout. The original file stays beside the new one as `.unreadable` | None: a file that opens is left alone | Yes |
 | Theme default and first run (`SettingsProvider.resolveStoredThemeMode`, `TutorialPreferences.loadIntroPending`) | Startup, before Hive opens | An old install switching to the new theme default, or being shown the intro | Their own settings keys. Both read `RecoveryLedger.idKeysMigrated` to tell an old install | Yes |
 
 No path has been removed: each can still be reached from a released version,
@@ -2730,6 +2731,10 @@ source-account provenance. Imports validate the complete graph before replacing
 local data. Versions 1–5 reuse exercise identity migration; versions 1–4 also normalize
 training structure. Unsupported future versions and v6 backups missing exercise
 IDs/definitions fail explicitly, as do v5+ backups missing duration/availability.
+The limits on one row (names, an ID of at most 200 bytes, a block of at most 520
+weeks) are in `TrainingRowRules`, which sync uses too: a backup over them is
+refused with the reason, and a synced row over them is set aside. The
+two size limits are for what comes in, not for data already on a device.
 
 Same-account restore preserves training identities unless live restored rows
 would resurrect known tombstones. Resurrection cases copy the training graph to

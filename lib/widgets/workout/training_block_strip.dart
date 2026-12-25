@@ -19,7 +19,7 @@ import 'plan_pager.dart';
 /// back to its highest week number, the same rule
 /// `TrainingBlockRepository.updateBlock` uses for the shortest it may become.
 int trainingBlockLength(TrainingBlock block, List<TrainingWeek> weeks) =>
-    block.plannedWeekCount ??
+    block.plannedWeeks ??
     weeks.fold<int>(1, (highest, w) => w.number > highest ? w.number : highest);
 
 /// `4 weeks` for [trainingBlockLength].

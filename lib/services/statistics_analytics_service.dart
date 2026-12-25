@@ -55,7 +55,12 @@ class StatisticsAnalyticsService {
         ifAbsent: () => volume,
       );
     }
-    final first = totals.keys.fold(current, (a, b) => a.isBefore(b) ? a : b);
+    // A workout dated in the wrong century gets no bar, and neither does every
+    // week since.
+    final earliest = DateTime(current.year - 100);
+    final first = totals.keys
+        .where((week) => week.isAfter(earliest))
+        .fold(current, (a, b) => a.isBefore(b) ? a : b);
     return List.unmodifiable([
       for (
         var week = first;
@@ -573,7 +578,7 @@ class StatisticsAnalyticsService {
       );
     }
     final last = weeks.isEmpty ? 0 : weeks.last.number;
-    for (var n = last + 1; n <= (block.plannedWeekCount ?? 0); n++) {
+    for (var n = last + 1; n <= (block.plannedWeeks ?? 0); n++) {
       weekStats.add(BlockWeekStatistics(weekId: null, number: n));
     }
     ordered.sort((a, b) => a.date.compareTo(b.date));

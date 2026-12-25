@@ -259,14 +259,22 @@ class BackupService {
             'Backup is missing block duration or available weeks.',
           );
         }
-        graph.validate(enforceSplitLimit: true, enforceUniqueNames: true);
+        graph.validate(
+          enforceSplitLimit: true,
+          enforceUniqueNames: true,
+          incoming: true,
+        );
       }
       if (source == null || source != userId) {
         graph = graph.remap(ownerId: userId, remapExerciseIds: true);
       } else {
         graph = graph.ownedBy(userId);
       }
-      graph.validate(enforceSplitLimit: true, enforceUniqueNames: true);
+      graph.validate(
+        enforceSplitLimit: true,
+        enforceUniqueNames: true,
+        incoming: true,
+      );
       return ImportResult.success(
         graph: graph,
         settings: Map<String, dynamic>.from(parsed['settings'] as Map),
