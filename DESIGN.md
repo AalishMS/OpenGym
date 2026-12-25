@@ -355,7 +355,9 @@ after logging all read it, so they cannot disagree.
 - Each later workout is compared with the workouts before it, not with its own
   sets, so it breaks each record at most once. Its best set is a *heaviest
   weight*, *best set volume* (weight × reps) or *estimated 1RM* record when it
-  beats the previous best. An estimated 1RM needs an earlier one to beat.
+  beats the previous best. An estimated 1RM needs an earlier one to beat. A gain
+  under 0.001 kg is not one: a weight changed from pounds and back differs that
+  little without anything heavier being lifted.
 - **Estimated 1RM.** Trends and records share the formula but not the rep
   range. Epley (`weight × (1 + reps/30)`) is used as-is for 1–12 reps. Epley
   and its relatives overestimate as reps climb, since a long set is limited by
