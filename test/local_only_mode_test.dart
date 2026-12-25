@@ -228,6 +228,12 @@ void main() {
       );
       await pumpUntil(
         tester,
+        () => find.text('Add to account').evaluate().isNotEmpty,
+      );
+      expect(HiveService.getPlanById(planId)!.userId, isNull);
+      await tester.tap(find.text('Add to account'));
+      await pumpUntil(
+        tester,
         () => HiveService.getPlanById(planId)?.userId == _userId,
       );
       await pumpUntil(tester, showsApp);
@@ -327,6 +333,11 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
       await pumpUntil(
         tester,
+        () => find.text('Add to account').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('Add to account'));
+      await pumpUntil(
+        tester,
         () => HiveService.getPlanById(planId)?.userId == _userId,
       );
       await pumpUntil(
@@ -400,7 +411,8 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(
         find.text(
-          'The plans and workouts on this device move into your account.',
+          'You choose whether to add the plans and workouts on this device to '
+          'your account.',
         ),
         findsOneWidget,
       );

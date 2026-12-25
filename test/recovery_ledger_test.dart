@@ -884,7 +884,10 @@ void main() {
         () async {
           await setOld({'adopted_account-a': true});
           await seedMixed('account-a');
-          await AdoptLocalData.prepareLocalForUser('account-a');
+          await AdoptLocalData.prepareLocalForUser(
+            'account-a',
+            addLocalData: true,
+          );
           expect(HiveService.getPlanById('synced')!.dirty, isFalse);
           expect(HiveService.getPlanById('local')!.userId, 'account-a');
           expect(HiveService.getPlanById('local')!.dirty, isTrue);
@@ -895,7 +898,10 @@ void main() {
 
       test('a first adoption takes every row, as it always has', () async {
         await seedMixed('account-a');
-        await AdoptLocalData.prepareLocalForUser('account-a');
+        await AdoptLocalData.prepareLocalForUser(
+          'account-a',
+          addLocalData: true,
+        );
         expect(HiveService.getPlanById('synced')!.dirty, isTrue);
         expect(HiveService.getPlanById('local')!.userId, 'account-a');
         expect(
@@ -1370,7 +1376,10 @@ void main() {
       };
 
       // Account A adopts it.
-      await AdoptLocalData.prepareLocalForUser('account-a');
+      await AdoptLocalData.prepareLocalForUser(
+        'account-a',
+        addLocalData: true,
+      );
       final a = await steps('account-a');
       expect(a, {
         'adopted': true,

@@ -331,7 +331,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 : _newPassword
                                 ? 'Save a new password for your account.'
                                 : widget.asPage
-                                ? 'The plans and workouts on this device move into your account.'
+                                ? 'You choose whether to add the plans and workouts on this device to your account.'
                                 : _isSignUp
                                 ? 'Sync your training across devices.'
                                 : 'Continue with your saved plans and history.',

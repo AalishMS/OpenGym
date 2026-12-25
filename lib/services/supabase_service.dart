@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Central access point for the Supabase client and the current user.
@@ -46,9 +47,47 @@ class SupabaseService {
   static bool get isConfigured =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
-  static Future<void> init() async {
+  /// How a link that opens the app may sign it in: only by finishing a request
+  /// this installation made (a password reset, say). [_isSignInLink] picks
+  /// those links out, and the one-time code they carry is worth nothing
+  /// without the secret kept here when the request was made.
+  @visibleForTesting
+  static const authOptions = FlutterAuthClientOptions(
+    authFlowType: AuthFlowType.pkce,
+    detectSessionInUriPredicate: _isSignInLink,
+  );
+
+  /// Whether [uri] answers a request made here: a one-time code, or the error
+  /// the server sent instead of one. Read as the SDK reads it, with the
+  /// fragment joined to the query, so the two can't disagree about a link.
+  static bool _isSignInLink(Uri uri) {
+    final Map<String, String> parameters;
+    try {
+      parameters =
+          Uri.parse(
+            uri.toString().replaceAll('#', uri.hasQuery ? '&' : '?'),
+          ).queryParameters;
+    } catch (_) {
+      return false; // Not a link anything here could have asked for.
+    }
+    if (parameters.containsKey('access_token') ||
+        parameters.containsKey('refresh_token')) {
+      return false;
+    }
+    return const [
+      'code',
+      'error',
+      'error_code',
+      'error_description',
+    ].any(parameters.containsKey);
+  }
+
+  /// [httpClient] stands in for the network in tests.
+  static Future<void> init({@visibleForTesting http.Client? httpClient}) async {
     if (!isConfigured) return; // offline-only build; skip Supabase entirely
     await Supabase.initialize(
+      httpClient: httpClient,
+      authOptions: authOptions,
       url: supabaseUrl,
       // The dart-define is still named SUPABASE_ANON_KEY (what the Supabase
       // dashboard calls the "anon public" key); supabase_flutter renamed the

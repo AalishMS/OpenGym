@@ -1256,11 +1256,24 @@ account's), and the Coach from chat to review and apply.
   failure at every launch. A password-reset link opened in local-only use
   signs in to that account, so the app is not built under the recovery screen
   until the new password is saved; cancelling the reset returns to local-only
-  use with nothing moved.
-- **Signing in adopts unowned data.** When an account signs in over an unowned
-  cache, every unowned row is stamped with the account and marked dirty, next
-  to whatever the account already has (the ledger's `adopted` step only
-  records that this device has adopted for it before). The rows were made on
+  use with nothing moved, and finishing it asks about the device's data like
+  any sign-in.
+- **Signing in asks first.** When an account signs in over an unowned cache
+  that holds work (a live plan or workout, a custom exercise, or a split of
+  the person's own), preparation stops with `LocalDataNeedsConsent` before
+  anything is given to the account, and `AddLocalDataScreen` shows the
+  account's email, what would be added, *Add to account* and *Cancel
+  sign-in*. Cancelling ends the session and nothing else, so the device goes
+  back to what it was. An unanswered question is asked again at the next
+  launch, and nothing syncs until it is answered.
+- **Links sign in only what this device asked for.** `SupabaseService.authOptions`
+  keeps the SDK to the one-time codes of requests made here (a password reset,
+  an email confirmation) and the errors sent in their place. Every other link
+  opens the app and changes nothing.
+- **Then the account adopts unowned data.** Once told to add it, every unowned
+  row is stamped with the account and marked dirty, next to whatever the
+  account already has (the ledger's `adopted` step only records that this
+  device has adopted for it before). The rows were made on
   the device, so their IDs are new to the account and add to it; a split whose
   name the account already uses is renamed on upload (*My Split (2)*). The
   workspace check runs provisionally, so a default split or active-split

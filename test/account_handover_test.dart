@@ -461,7 +461,7 @@ void main() {
       );
       await TrainingBlockMigration().normalize(ownerId: null);
 
-      await AdoptLocalData.prepareLocalForUser(b);
+      await AdoptLocalData.prepareLocalForUser(b, addLocalData: true);
       final adopted = HiveService.getPlanById(localPlan)!;
       expect(adopted.userId, b);
       expect(adopted.dirty, isTrue);
