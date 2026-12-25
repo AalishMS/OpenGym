@@ -64,6 +64,9 @@ class WorkoutController extends ChangeNotifier {
   /// saved as running, and start this one.
   final Future<bool> Function(WorkoutSession conflict) confirmPauseOther;
 
+  /// Closes the workout on screen, which another device has deleted.
+  final VoidCallback? onDeletedElsewhere;
+
   late final TrainingBlockProvider training;
   late final bool _ownsTraining;
   late final TrainingBlockRepository structure;
@@ -79,6 +82,7 @@ class WorkoutController extends ChangeNotifier {
     required this._sessions,
     required this.showMessage,
     required this.confirmPauseOther,
+    this.onDeletedElsewhere,
   }) {
     _ownsTraining = provided == null || provided.splitId != plan.splitId;
     training =
@@ -705,11 +709,23 @@ class WorkoutController extends ChangeNotifier {
 
   /// Replaces the selected week's workout with an edited copy, unsaved.
   void updateSession(WorkoutSession session) {
-    if (currentSession().deletedAt != null) return;
+    if (currentSession().deletedAt != null) return _deletedElsewhere();
     _weekSessions[currentWeek] = session;
     _hasUnsavedChanges = true;
     _draftRevision++;
     _notify();
+  }
+
+  bool _toldDeleted = false;
+
+  /// The workout on screen was deleted on another device, so what is typed
+  /// here has nowhere to go: says so once, and closes it.
+  void _deletedElsewhere() {
+    if (_disposed || _toldDeleted) return;
+    _toldDeleted = true;
+    showMessage('This workout was deleted on another device.');
+    // A move to another week or out of the screen is already under way.
+    if (!isNavigating) onDeletedElsewhere?.call();
   }
 
   /// Saves the selected week's workout. Concurrent calls share one save,
@@ -735,11 +751,23 @@ class WorkoutController extends ChangeNotifier {
           // Edits to a log that is already completed here save normally.
           _weekSessions[currentWeek] = saved;
           _hasUnsavedChanges = false;
+          if (saved.deletedAt != null) _deletedElsewhere();
           return true;
         }
         if (!_hasUnsavedChanges && saved == null) return true;
         final hasSets = session.exercises.any((e) => e.sets.isNotEmpty);
         if (!hasSets && !_hasUnsavedChanges) return true;
+        // The timer is saved as it changes, here or from its notification,
+        // so an older copy of it never comes back with an edit.
+        if (saved != null && !session.isCompleted) {
+          session = session.copyWith(
+            startedAt: saved.startedAt ?? session.startedAt,
+            date: saved.startedAt == null ? session.date : saved.date,
+            timerStartedAt: saved.timerStartedAt,
+            durationSeconds: saved.durationSeconds,
+          );
+          _syncTicker(session);
+        }
         final revision = _draftRevision;
         final week = currentWeek;
         // Keep the identity assigned by the first write for subsequent edits.

@@ -261,6 +261,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             _contextOf(key),
             conflict,
           ),
+      onDeletedElsewhere: () => _closeDeleted(key),
     )..addListener(_workoutChanged);
     _workouts[key] = workout;
     if (_replayed) _replayedBefore.add(key);
@@ -756,6 +757,20 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   Future<void> _leaveScreen() async {
     if (!await _saveOthers() || !mounted) return;
     Navigator.pop(context);
+  }
+
+  /// Closes the screen, and anything open over it, once the workout on show
+  /// turns out to be deleted. A plan swiped away has nothing to close.
+  void _closeDeleted(Object key) {
+    if (!mounted || key != _currentKey) return;
+    SetEntryTable.closeKeypad();
+    _workout.leaveDeletedLog();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      Navigator.of(context).popUntil((r) => r == route);
+      unawaited(_leaveScreen());
+    });
   }
 
   /// Which page stands where: [index]'s place in pages from the current
