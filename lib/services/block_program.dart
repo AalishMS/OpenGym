@@ -187,28 +187,41 @@ class BlockProgram {
 
 /// Applies a block's program to a workout built for a new week.
 abstract final class BlockProgramApplier {
-  /// How much heavier [week] is than [source] under [plan]'s programs: 1
-  /// when they are equally heavy or there is no source.
+  /// How much heavier [week] is than [source] under [plan]'s programs, or
+  /// than the plan's own targets without a source: 1 when equally heavy.
   static double ratio({
     required WorkoutPlan plan,
     required TrainingWeek week,
     TrainingWeek? source,
   }) {
-    if (source == null) return 1;
-    return BlockProgram.of(plan, week.blockId).multiplier(week.number) /
+    final own = BlockProgram.of(plan, week.blockId).multiplier(week.number);
+    if (source == null) return own;
+    return own /
         BlockProgram.of(plan, source.blockId).multiplier(source.number);
+  }
+
+  /// [kg] at [ratio] times its load, to the nearest [step]. A step too coarse
+  /// for the change leaves the load as it is: a heavier week is never lighter,
+  /// a lighter one never heavier, and no load rounds away to nothing.
+  static double scale(double kg, double ratio, double step) {
+    if ((ratio - 1).abs() < 0.0001) return kg;
+    final exact = kg * ratio;
+    if (step <= 0) return exact;
+    final rounded = (exact / step).round() * step;
+    final wrongWay = ratio > 1 ? rounded < kg : rounded > kg;
+    return rounded <= 0 || wrongWay ? kg : rounded;
   }
 
   /// [session], just built for [week], with this week's program applied to
   /// its pending rows: loads scaled from the week it was copied from to this
-  /// one, and the working sets set. [source] is the week the rows came from
-  /// (null when they came from the plan's targets). Assisted, bodyweight
-  /// (added load included) and timed rows keep their values; performed rows
-  /// are never touched.
+  /// one, and the working sets set. [source] is the week the rows came from;
+  /// without one, rows at the plan's targets scale from those. Assisted,
+  /// bodyweight (added load included) and timed rows keep their values;
+  /// performed rows are never touched.
   ///
   /// Loads round to the exercise's progression step, else the default step
-  /// for [unit]. So that rounding does not compound week after week, a row
-  /// still at the load the program gave it is worked out again from
+  /// for [unit] (see [scale]). So that rounding does not compound week after
+  /// week, a row still at the load the program gave it is worked out again from
   /// [baseline], the block's first logged week ([baselineWeek]); a load the
   /// lifter changed is scaled from what they lifted.
   static WorkoutSession apply(
@@ -260,7 +273,8 @@ abstract final class BlockProgramApplier {
           _apply(
             e,
             unit: unit,
-            ratio: ratio,
+            ratio:
+                source != null || _atTargets(e, templates[keys[i]]) ? ratio : 1,
             template: templates[keys[i]],
             weekMultiplier: program.multiplier(week.number),
             start: starts[keys[i]],
@@ -271,6 +285,13 @@ abstract final class BlockProgramApplier {
       ],
     );
   }
+
+  /// Whether every row of [e] still holds [template]'s target load.
+  static bool _atTargets(Exercise e, ExerciseTemplate? template) =>
+      template != null &&
+      e.sets.indexed.every(
+        (row) => (template.targetAt(row.$1)?.weight ?? 0) == row.$2.weight,
+      );
 
   static Exercise _apply(
     Exercise e, {
@@ -296,7 +317,10 @@ abstract final class BlockProgramApplier {
     final step = template?.progression != null
         ? ProgressionRule.fromMap(template!.progression).incrementKg
         : ProgressionRule.defaultIncrement(unit);
-    double round(double kg) => step <= 0 ? kg : (kg / step).round() * step;
+    double load(double kg, double by) => scale(kg, by, step);
+    // How versions up to 1.0.31 rounded, which a row logged then still holds.
+    double nearest(double kg) => step <= 0 ? kg : (kg / step).round() * step;
+    bool same(double a, double b) => (a - b).abs() < 0.001;
     double scaled(int index, gym.Set s) {
       // The block's first week, when this row still holds what the program
       // made of it: scaling that again would compound the rounding.
@@ -307,10 +331,11 @@ abstract final class BlockProgramApplier {
           first != null &&
           first.performed &&
           first.weight > 0 &&
-          (round(first.weight * fromStart.source) - s.weight).abs() < 0.001) {
-        return round(first.weight * fromStart.week);
+          (same(load(first.weight, fromStart.source), s.weight) ||
+              same(nearest(first.weight * fromStart.source), s.weight))) {
+        return load(first.weight, fromStart.week);
       }
-      return round(s.weight * ratio);
+      return load(s.weight, ratio);
     }
 
     var rows = [
@@ -333,7 +358,7 @@ abstract final class BlockProgramApplier {
                 : gym.Set(
                     reps: target.reps,
                     weight: scales
-                        ? round(target.weight * weekMultiplier)
+                        ? load(target.weight, weekMultiplier)
                         : target.weight,
                     rpe: target.rpe,
                     done: false,

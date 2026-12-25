@@ -788,9 +788,13 @@ until the next edit; *All plans in this split* sits under the table. It saves fo
 split. When a fresh week
 is built, `BlockProgramApplier` scales the pending loads by the ratio of this
 week's load to the source week's. Adjusted weights round to the exercise's
-progression step, else the default step (2.5 kg or 5 lb); a row still at the
+progression step, else the default step (2.5 kg or 5 lb). A load too light for
+its step stays as it is: a heavier week is never lighter than the one before, a
+lighter one never heavier, and no load rounds to nothing. A row still at the
 load the program gave it is worked out from the block's first logged week, so
-rounding does not build up week on week. Bodyweight (added load included),
+rounding does not build up week on week. A week with no workout to copy, such as
+Week 1, scales the plan's own targets, and leaves an exercise whose rows came
+from anywhere else. Bodyweight (added load included),
 assisted and timed loads stay unchanged. The program also sets the working
 set count. A week after an override returns to the plan's count, the sets it
 left out coming back from the plan's own targets at this week's load. Saved drafts and logs are never changed, and
