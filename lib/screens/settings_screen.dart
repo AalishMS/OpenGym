@@ -887,6 +887,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 mimeType: 'application/json',
               ),
             ],
+            // A file made from bytes has no name of its own on a phone.
+            fileNameOverrides: [result.fileName],
             text: 'OpenGym Backup',
           ),
         );

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/auth/data_preparation_failure.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/split_provider.dart';
@@ -25,6 +26,7 @@ import 'support/test_fonts.dart';
 /// A backup the app says it made has to exist, and has to restore.
 void main() {
   final harness = HiveTestHarness();
+  final shared = <String>[];
   setUpAll(() async {
     await loadTestFonts();
     SharedPreferences.setMockInitialValues({});
@@ -39,10 +41,9 @@ void main() {
     Split(id: 's$n', name: 'Split $n', createdAt: DateTime(2026, 1, n)),
   );
 
-  Future<void> export(WidgetTester tester, {required String answer}) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(400, 4000);
-    addTearDown(tester.view.reset);
+  /// Stands in for the share sheet: notes what it is given, then answers as
+  /// Android does. Returns the folder the files are made in.
+  Directory shareSheet(WidgetTester tester, {required String answer}) {
     final messenger = tester.binding.defaultBinaryMessenger;
     final temp = Directory.systemTemp.createTempSync('backup_export_');
     addTearDown(() => temp.deleteSync(recursive: true));
@@ -50,14 +51,23 @@ void main() {
       const MethodChannel('plugins.flutter.io/path_provider'),
       (_) async => temp.path,
     );
-    var shares = 0;
+    shared.clear();
     messenger.setMockMethodCallHandler(
       const MethodChannel('dev.fluttercommunity.plus/share'),
-      (_) async {
-        shares++;
+      (call) async {
+        final paths = (call.arguments as Map)['paths'] as List;
+        shared.addAll(paths.cast<String>());
         return answer;
       },
     );
+    return temp;
+  }
+
+  Future<void> export(WidgetTester tester, {required String answer}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 4000);
+    addTearDown(tester.view.reset);
+    shareSheet(tester, answer: answer);
     await tester.runAsync(() async {
       await split(1);
       await TrainingBlockMigration().normalize(ownerId: null);
@@ -80,7 +90,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Export').last);
     await pumpWithStorage(tester);
-    expect(shares, 1);
+    expect(shared, hasLength(1));
   }
 
   testWidgets('closing the share sheet says no backup was saved', (
@@ -101,6 +111,34 @@ void main() {
       await export(tester, answer: 'com.example.files/.Save');
       expect(find.text('Backup exported successfully'), findsOneWidget);
       expect(find.text('No backup was saved'), findsNothing);
+    } finally {
+      await closeStorageWithFrames(tester, harness.close);
+    }
+  });
+
+  testWidgets('the shared file is named as a backup, with its date', (
+    tester,
+  ) async {
+    try {
+      await export(tester, answer: 'com.example.files/.Save');
+      expect(
+        File(shared.single).uri.pathSegments.last,
+        matches(RegExp(r'^gymapp_backup_\d{4}-\d{2}-\d{2}.*\.json$')),
+      );
+    } finally {
+      await closeStorageWithFrames(tester, harness.close);
+    }
+  });
+
+  testWidgets('a safety copy keeps its name too', (tester) async {
+    try {
+      final temp = shareSheet(tester, answer: 'com.example.files/.Save');
+      final copy = File('${temp.path}/copy')..writeAsStringSync('{}');
+      await tester.runAsync(() => exportTrainingSafetyCopy(copy.path));
+      expect(
+        File(shared.single).uri.pathSegments.last,
+        'opengym-training-safety.json',
+      );
     } finally {
       await closeStorageWithFrames(tester, harness.close);
     }
