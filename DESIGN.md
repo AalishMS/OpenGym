@@ -398,9 +398,10 @@ after logging all read it, so they cannot disagree.
     every set. When the same lift also has loaded sets, the two are not
     comparable, so the weight-based measures keep the loaded sets only.
   - Records: an assisted set is an N-rep best when its weight (-10 beats -20)
-    beats the best for N or more reps; bodyweight sets join once the lift has
-    assisted history. Assisted sets never earn heaviest weight, estimated 1RM
-    or set volume, and stay out of *most reps*.
+    beats the best for N or more reps. Once the lift has assisted history,
+    every earlier unassisted set counts too, bodyweight or weighted, so going
+    back to assistance never breaks a record. Assisted sets never earn heaviest
+    weight, estimated 1RM or set volume, and stay out of *most reps*.
   - Volume treats assistance as no load: it adds 0, never a negative amount.
   - Display: assistance is never shown as a minus sign: `20 kg assist`
     (`formatAssistance`). Storage stays kg and conversion stays in
