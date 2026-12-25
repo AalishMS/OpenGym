@@ -140,6 +140,10 @@ class SupabaseService {
 
   static const recoveryAppUrl = 'io.opengym.app://reset-password/';
 
+  /// How long the server lets this app use a link after asking for it. The link
+  /// in the email lasts longer, but opening it later than this fails.
+  static const emailLinkMinutes = 5;
+
   /// The web app's sign-in page, where a desktop build sends someone who
   /// forgot their password.
   static const recoveryWebUrl = 'https://open-gym-product-page.vercel.app/app/';

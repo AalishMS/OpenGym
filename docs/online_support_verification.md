@@ -20,7 +20,10 @@ Deployment checks that require live accounts remain manual:
   it opens `https://open-gym-product-page.vercel.app/app/` in the browser, where
   the request is made with *Forgot password?*. The email request and reset link
   must use that same browser, so its PKCE verifier is available. Mobile requests
-  must open their email link on the same installation that requested it.
+  must open their email link on the same installation that requested it. Open it
+  within 5 minutes of the request (`SupabaseService.emailLinkMinutes`): the
+  email link itself lasts an hour, but the server refuses the app's exchange
+  after that. The app says so when it sends the email and when a link fails.
 - Check password recovery with a real account on web and Android/iOS, including
   an app cold start, cancellation, an expired/reused link, a service failure,
   and the new password's sign-in. Confirm that the configured password policy

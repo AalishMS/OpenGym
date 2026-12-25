@@ -254,7 +254,7 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(
             () =>
                 _message =
-                    'If an account uses this email, you will receive a reset link. Open it on this device${kIsWeb ? ' in this browser' : ''} to choose a new password.',
+                    'If an account uses this email, you will receive a reset link. Open it on this device${kIsWeb ? ' in this browser' : ''} within ${SupabaseService.emailLinkMinutes} minutes to choose a new password.',
           );
         }
       } else if (_newPassword) {

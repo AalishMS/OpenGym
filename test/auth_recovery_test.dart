@@ -148,6 +148,43 @@ void main() {
     },
   );
 
+  testWidgets('a reset request says how long its link works in the app', (
+    tester,
+  ) async {
+    await openRecovery(tester);
+    await tester.enterText(find.byType(TextField), 'person@example.com');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Send reset email'));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Open it on this device within 5 minutes'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a link that fails says to open the next one within 5 minutes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(gateHost());
+    await tester.pumpAndSettle();
+    // What the SDK emits when the server refuses a link opened too late.
+    // ignore: invalid_use_of_internal_member
+    SupabaseService.auth.notifyException(
+      AuthApiException('Flow state has expired', statusCode: '403'),
+      StackTrace.current,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in'), findsWidgets);
+    expect(
+      find.textContaining(
+        'Request a new link and open it on this device within 5 minutes.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('invalid email keeps focus and errors clear after correction', (
     tester,
   ) async {

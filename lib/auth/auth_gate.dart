@@ -113,7 +113,7 @@ class _AuthGateState extends State<AuthGate> {
                   ? '$_kOfflineTitle. $_kOfflineDetail'
                   : error is AuthRetryableFetchException
                   ? kServerUnavailableMessage
-                  : 'Could not verify the sign-in or reset link. Request a new link and try again.';
+                  : 'Could not verify the sign-in or reset link. Request a new link and open it on this device within ${SupabaseService.emailLinkMinutes} minutes.';
         });
       },
     );
