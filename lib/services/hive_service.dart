@@ -333,6 +333,7 @@ class HiveService {
   }) async {
     await recoverTrainingWeekRebase(ownerId: ownerId);
     await recoverTrainingOperation(ownerId: ownerId);
+    await TrainingBlockRestore().recoverAddition(ownerId: ownerId);
     await WorkoutProgressionService.recoverBoundaryUnderGate(ownerId: ownerId);
   }
 
@@ -864,18 +865,20 @@ class HiveService {
           throw StateError('The plan split is unavailable.');
         }
         plan.id ??= _uuid.v4();
+        // Anything interrupted is finished before the rows are read, so what
+        // is added below is added to all of them.
+        await TrainingBlockRestore().recover(ownerId: split.userId);
+        await recoverTrainingOperations(ownerId: split.userId);
         if (getPlanById(plan.id!) != null) {
           throw StateError('The plan already exists.');
         }
         plan.userId = split.userId;
         plan.updatedAt = SyncClock.now();
         plan.dirty = true;
-        await recoverTrainingOperations(ownerId: split.userId);
-        final stored = readTrainingGraph(
-          ownerId: split.userId,
-        ).ownedBy(split.userId);
+        final before = readTrainingGraph(ownerId: split.userId);
+        final stored = before.isOwned ? before : before.ownedBy(split.userId);
         var input = stored
-            .copyWith(plans: [...getAllPlansRaw(), plan])
+            .copyWith(plans: [...stored.plans, plan])
             .ensureNewStructure(split.id);
         // The split's first plan turns its bootstrap Block 1 (one week) into
         // a block of the default length, as a new split's Block 1 is.
@@ -890,10 +893,7 @@ class HiveService {
         if (startingWeekId != null) {
           graph = graph.withStartingWeek(plan.id!, startingWeekId);
         }
-        await TrainingBlockRestore().replaceUnderGate(
-          graph: graph,
-          stampRecords: false,
-        );
+        await TrainingBlockRestore().addUnderGate(before: before, graph: graph);
       });
 
   static bool _exerciseOwnerCurrent(String? splitId, String? owner) {

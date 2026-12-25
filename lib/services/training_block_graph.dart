@@ -582,6 +582,16 @@ class TrainingBlockGraph {
     );
   }
 
+  /// Whether every row already belongs to [ownerId].
+  bool get isOwned =>
+      exerciseDefinitions.every((r) => r.userId == ownerId) &&
+      splits.every((r) => r.userId == ownerId) &&
+      plans.every((r) => r.userId == ownerId) &&
+      sessions.every((r) => r.userId == ownerId) &&
+      blocks.every((r) => r.userId == ownerId) &&
+      weeks.every((r) => r.userId == ownerId) &&
+      progress.every((r) => r.userId == ownerId);
+
   TrainingBlockGraph ownedBy(String? owner) => copyWith(
     ownerId: owner,
     exerciseDefinitions: [

@@ -1027,8 +1027,6 @@ tables that predate migrations and is marked applied, not run, in production.
 Sync pulls/normalizes before migrated uploads, pushes parents before children,
 then pulls again and replays completion evidence. Deleted splits normally upload
 last; capacity/name reuse may require uploading a pending parent tombstone first.
-Schema 2 activation backfills intended duration and per-plan availability
-without rewinding progress, then rejects schema 1 clients for that account.
 The second normalization runs only when a row changed after the first.
 
 `SyncService.changes` makes every open screen read its data again, so a sync
@@ -1037,6 +1035,8 @@ fires it only when this device's rows are different afterwards
 was only uploaded, and came back as it was sent, is not a change.
 `statusChanges` fires after every sync.
 
+Schema 2 activation backfills intended duration and per-plan availability
+without rewinding progress, then rejects schema 1 clients for that account.
 Installing the migration alone does not activate an account. Schema 3 adds the exercise catalog and protects exercise IDs from older clients.
 Schema 4 adds the block lifecycle, and schema 5 protects the settings nested in
 exercises (both below).
@@ -1453,7 +1453,7 @@ handle state only builds since then make.
 | Training normalization (`TrainingBlockMigration`) | Every preparation, once per sync and again when its last pull changed a row, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
 | Exercise identity (`ExerciseIdentityMigration`) | Inside normalization and replacement | Occurrences without an exercise ID (before 1.0.17) | None: pure, read from the rows | Yes |
 | Replacement roll-forward (`TrainingBlockRestore`) | `replace`: backup import, clearing data, sample data, ready-made programs and the Coach's plans. `recover`: every preparation, the start of every sync, a block delete, a handover, the data gate's retry | A replacement of the whole graph stopped between writes. Rolled forward, never back, after a process death | Ledger journal `restore` per owner (owner, operation, safety copy, last phase), present until complete. Safety copy `training-restore-<owner>` holds the original and the fixed desired graph | Yes, since 1.0.14 |
-| Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
+| Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a new plan or split (`addition`, `TrainingBlockRestore.addUnderGate`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes. Only rows still missing are written, so a later edit or delete stays. A new plan or split that also changes rows already here (old workouts without a week, rows without an owner) is a full replacement instead | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
 | First adoption (`AdoptLocalData`, `_adoptRows`) | An account preparing over an unowned cache, or for the first time on this device | Unowned rows that never upload; a workspace made on the device overwriting the account's | Ledger `adopted` per account, set once rows are stamped; ledger `cacheOwner`, set before | Yes |
 | Local pieces of an adoption (`_adoptLocalPreference`, `_dropDeletedLocalSplits`, `CoachKeySlots.moveDeviceKeyTo`) | Every adoption | The local active split; splits deleted in local-only use; the Coach key saved without an account | None: each is idempotent and read from rows or key slots | Unreleased |
 | Handover (`AdoptLocalData._handOver`) | Another account, local-only use or a sign-out taking the device | One account's cache seen by another; unsynced rows lost | Ledger `cacheOwner`, cleared last, so an interrupted handover runs again. Pull cursors and `training_full_pull_<id>` go first. The owner's journals and safety copies go once its recoveries have run | Yes: any release's owner |
