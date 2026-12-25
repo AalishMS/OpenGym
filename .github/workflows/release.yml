@@ -91,7 +91,9 @@ jobs:
         with:
           flutter-version: '3.47.8'
           channel: stable
-          cache: true
+          # The cache step is another action, which this one calls by a label
+          # that can move. A release downloads Flutter afresh instead.
+          cache: false
 
       - name: Install dependencies
         run: flutter pub get
