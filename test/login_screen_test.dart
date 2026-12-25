@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/screens/login_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
@@ -92,6 +94,63 @@ void main() {
     await tester.pump();
     expect(password().obscureText, isFalse);
     expect(find.byTooltip('Hide password'), findsOneWidget);
+  });
+
+  testWidgets('a new password needs eight characters, an old one still works', (
+    tester,
+  ) async {
+    pendingAuth = Completer<http.Response>();
+    await tester.pumpWidget(loginHost());
+    Future<void> submit(String password, String action) async {
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Email'),
+        'person@example.com',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Password'),
+        password,
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, action));
+      await tester.pump();
+    }
+
+    await tester.tap(find.text('No account? Create one'));
+    await tester.pumpAndSettle();
+    await submit('1234567', 'Create account');
+    expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await tester.tap(find.text('Have an account? Sign in'));
+    await tester.pumpAndSettle();
+    await submit('123456', 'Sign in');
+    expect(find.textContaining('Use at least'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    pendingAuth!.complete(http.Response('{}', 400));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Forgot password on a computer opens the web app', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      opened.add((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      await tester.pumpWidget(loginHost());
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      expect(opened, ['https://open-gym-product-page.vercel.app/app/']);
+      expect(find.textContaining('in the browser'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('loading disables submission and mode switching', (tester) async {

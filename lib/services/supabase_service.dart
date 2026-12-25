@@ -139,7 +139,10 @@ class SupabaseService {
   static Future<void> signOut() => auth.signOut();
 
   static const recoveryAppUrl = 'io.opengym.app://reset-password/';
-  static const recoveryWebUrl = 'https://open-gym.netlify.app/';
+
+  /// The web app's sign-in page, where a desktop build sends someone who
+  /// forgot their password.
+  static const recoveryWebUrl = 'https://open-gym-product-page.vercel.app/app/';
 
   static Future<void> requestPasswordReset(String email) =>
       auth.resetPasswordForEmail(
