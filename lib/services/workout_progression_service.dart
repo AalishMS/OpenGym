@@ -20,6 +20,9 @@ import 'workout_today.dart';
 class WorkoutProgressionService {
   final String? Function() _owner;
   final DateTime Function() _clock;
+
+  /// The device's own clock, which the workout timer started on.
+  final DateTime Function() _timerClock;
   final Future<void> Function(WorkoutSession) _writeSession;
   final Future<void> Function(WorkoutProgress) _writeProgress;
   static const _uuid = Uuid();
@@ -31,6 +34,7 @@ class WorkoutProgressionService {
     Future<void> Function(WorkoutProgress)? writeProgress,
   }) : _owner = ownerId ?? (() => SupabaseService.currentUserId),
        _clock = clock ?? SyncClock.now,
+       _timerClock = clock ?? DateTime.now,
        _writeSession = writeSession ?? HiveService.putSessionRaw,
        _writeProgress = writeProgress ?? HiveService.putWorkoutProgressRaw;
 
@@ -266,7 +270,7 @@ class WorkoutProgressionService {
         final result = await WorkoutCompletionService.complete(
           draft,
           confirmRemaining: confirmRemaining,
-          now: now,
+          now: _timerClock(),
           upsert:
               (completed) => _writeSession(
                 completed.copyWith(

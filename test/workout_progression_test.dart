@@ -7,6 +7,7 @@ import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:gymapp/services/sync_clock.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
@@ -194,6 +195,31 @@ void main() {
       expect(HiveService.getAllSessionsRaw(), hasLength(1));
     },
   );
+
+  test('the logged time is the phone\'s, however far off its clock is', () async {
+    addTearDown(SyncClock.reset);
+    for (final off in [const Duration(minutes: 10), const Duration(hours: -1)]) {
+      SyncClock.reset(offset: off);
+      final started = DateTime.now().subtract(const Duration(hours: 1));
+      final id = 'log $off';
+      await HiveService.putSessionRaw(
+        (await draft(id: id, plan: 'pull')).copyWith(
+          date: started,
+          startedAt: started,
+          timerStartedAt: started,
+        ),
+      );
+      final result = await WorkoutProgressionService(
+        ownerId: () => 'owner',
+      ).complete(id);
+      expect(result.session.durationSeconds, closeTo(3600, 30));
+      // The sync stamp still follows the server's clock.
+      expect(
+        result.session.updatedAt!.difference(DateTime.now().add(off)).inSeconds,
+        closeTo(0, 30),
+      );
+    }
+  });
 
   test('editing a completed log preserves its recorded outcome', () async {
     await draft();
