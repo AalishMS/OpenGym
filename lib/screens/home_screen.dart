@@ -16,6 +16,8 @@ import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/hive_service.dart';
 import '../services/live_session_index.dart';
+import '../services/unfinished_workouts.dart';
+import '../services/workout_today.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
 import '../theme/radii.dart';
@@ -27,6 +29,7 @@ import '../widgets/action_progress.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/coach/coach_button.dart';
+import '../widgets/home/delete_plan_dialog.dart';
 import '../widgets/home/home_plan_row.dart';
 import '../widgets/home/plan_grid.dart';
 import '../widgets/home/training_snapshot.dart';
@@ -886,23 +889,65 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () async {
                       if (_mutatingPlan) return;
                       Navigator.pop(ctx);
-                      final provider = context.read<WorkoutPlanProvider>();
-                      await _persistPlanAction(
-                        title: 'Delete plan?',
-                        action: 'Delete',
-                        progress: 'Deleting plan',
-                        message:
-                            'Delete “${titleCase(plan.name)}”? Workout history will be kept.',
-                        success: 'Plan deleted',
-                        persist: () => provider.deletePlan(plan.id!),
-                        destructive: true,
-                      );
+                      await _deletePlan(plan);
                     },
                   ),
                 ],
               ),
             ),
           ),
+    );
+  }
+
+  /// Deletes [plan], after settling a workout that is still open in it: with
+  /// the plan gone there would be no workout screen to finish it in.
+  Future<void> _deletePlan(WorkoutPlan plan) async {
+    final plans = context.read<WorkoutPlanProvider>();
+    final sessions = context.read<WorkoutSessionProvider>();
+    final id = plan.id!;
+    final name = titleCase(plan.name);
+    final open = UnfinishedWorkouts.ofPlan(id);
+    final done = [
+      for (final session in open) WorkoutToday.finishCounts(session).performed,
+    ].fold(0, (sum, count) => sum + count);
+    var finish = false;
+    if (done > 0) {
+      final answer = await showDeletePlanDialog(
+        context,
+        planName: name,
+        workouts: open.length,
+        setsDone: done,
+        untouched:
+            open
+                .where((s) => WorkoutToday.finishCounts(s).performed == 0)
+                .length,
+      );
+      if (answer == null || !mounted) return;
+      finish = answer == UnfinishedChoice.finish;
+    }
+    await _persistPlanAction(
+      title: 'Delete plan?',
+      action: 'Delete',
+      progress: 'Deleting plan',
+      message: [
+        'Delete “$name”? Workout history will be kept.',
+        if (open.isNotEmpty && done == 0)
+          'Its unfinished workout has no sets marked done and will be '
+              'discarded.',
+      ].join('\n\n'),
+      success: finish ? 'Workout logged and plan deleted' : 'Plan deleted',
+      persist: () async {
+        if (open.isNotEmpty) {
+          try {
+            await UnfinishedWorkouts.settle(id, open, finish: finish);
+          } finally {
+            sessions.loadSessions();
+          }
+        }
+        await plans.deletePlan(id);
+      },
+      destructive: true,
+      startImmediately: done > 0,
     );
   }
 

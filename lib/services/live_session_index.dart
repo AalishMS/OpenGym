@@ -33,10 +33,12 @@ abstract final class LiveSessions {
   }
 
   /// The running timer if there is one, otherwise the most recently started
-  /// paused workout from within [pauseWindow].
+  /// paused workout from within [pauseWindow]. One that [isStranded] has no
+  /// plan to open it from, so it stays until it is finished or discarded.
   static WorkoutSession? live(
     Iterable<WorkoutSession> sessions, {
     DateTime? now,
+    bool Function(WorkoutSession session)? isStranded,
   }) {
     final running = LiveSessions.running(sessions);
     if (running != null) return running;
@@ -48,7 +50,9 @@ abstract final class LiveSessions {
         continue;
       }
       if ((session.durationSeconds ?? 0) <= 0) continue;
-      if (startedAt.isBefore(cutoff)) continue;
+      if (startedAt.isBefore(cutoff) && !(isStranded?.call(session) ?? false)) {
+        continue;
+      }
       if (latest == null || startedAt.isAfter(latest.startedAt!)) {
         latest = session;
       }
@@ -72,7 +76,7 @@ typedef LiveRef = ({String id, String? planId});
 /// cares which workout it is rather than its timer.
 class LiveSessionIndex extends ChangeNotifier {
   /// `now` is the clock, replaceable so a test can move past the pause window.
-  LiveSessionIndex(this._box, {this._now = DateTime.now}) {
+  LiveSessionIndex(this._box, {this._now = DateTime.now, this._isStranded}) {
     _scan();
     _subscription = _box.watch().listen(_onEvent);
     ref = ValueNotifier<LiveRef?>(_refOf(live));
@@ -81,6 +85,9 @@ class LiveSessionIndex extends ChangeNotifier {
 
   final Box<WorkoutSession> _box;
   final DateTime Function() _now;
+
+  /// Whether a workout's plan was deleted (see [LiveSessions.live]).
+  final bool Function(WorkoutSession session)? _isStranded;
   Timer? _expiry;
   final Map<String, WorkoutSession> _open = {};
   StreamSubscription<BoxEvent>? _subscription;
@@ -93,7 +100,8 @@ class LiveSessionIndex extends ChangeNotifier {
   Box<WorkoutSession> get box => _box;
 
   /// The workout in progress, or null.
-  WorkoutSession? get live => LiveSessions.live(_open.values, now: _now());
+  WorkoutSession? get live =>
+      LiveSessions.live(_open.values, now: _now(), isStranded: _isStranded);
 
   /// The workout whose timer is running, optionally other than [excludingId].
   WorkoutSession? running({String? excludingId}) =>
@@ -134,6 +142,7 @@ class LiveSessionIndex extends ChangeNotifier {
     final current = live;
     final startedAt = current?.startedAt;
     if (current == null || current.isTimerRunning || startedAt == null) return;
+    if (_isStranded?.call(current) ?? false) return;
     final left = startedAt.add(LiveSessions.pauseWindow).difference(_now());
     _expiry = Timer(
       left.isNegative ? Duration.zero : left + const Duration(milliseconds: 1),

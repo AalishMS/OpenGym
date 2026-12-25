@@ -1079,7 +1079,14 @@ class HiveService {
     final index = _liveIndex;
     if (index != null && identical(index.box, box) && box.isOpen) return index;
     index?.dispose();
-    return _liveIndex = LiveSessionIndex(box);
+    return _liveIndex = LiveSessionIndex(box, isStranded: planWasDeleted);
+  }
+
+  /// Whether [session]'s plan was deleted, which leaves it no workout screen
+  /// to open in.
+  static bool planWasDeleted(WorkoutSession session) {
+    final planId = session.planId;
+    return planId != null && getPlanById(planId)?.deletedAt != null;
   }
 
   /// Fires on every session write, including sync pulls and completion, which

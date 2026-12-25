@@ -659,6 +659,25 @@ History) is performed; when the log left rows for next time, it is the first
 of them done late (`WorkoutToday.withLoggedSet`), so it leaves `unperformed`
 and next week keeps the plan's count rather than gaining a set.
 
+### A workout changed or left elsewhere
+
+- **Deleted on another device.** The workout screen says *This workout was
+  deleted on another device.* once and closes, instead of taking sets that have
+  nowhere to go.
+- **The timer is saved as it changes**, on the screen or from its notification,
+  so saving a set keeps the stored timer rather than the screen's older copy.
+- **Its plan is deleted.** Deleting a plan with a workout in progress says how
+  many sets are marked done and asks: *Finish and delete plan* logs those sets,
+  *Discard and delete plan* deletes the workout, *Cancel* keeps both. With
+  nothing marked done, deleting the plan discards the workout and says so.
+  `UnfinishedWorkouts` does it, workout first, so an interruption never leaves
+  the workout without its plan.
+- **Its plan is already gone** (deleted on another device, or by an older
+  version). There is no workout screen to open, so the resume strip opens
+  History's editor, which says *This workout is not in History yet.* with
+  *Finish*, and offers *Discard workout* in its menu. Such a workout stays on
+  the strip past the usual 12 hours, until one of the two is chosen.
+
 ### Today-only changes
 
 Recorded in `Exercise.adjustments` (`TodayAdjustments`): *Do later* moves an
@@ -1572,7 +1591,9 @@ While a workout is in progress, a resume strip sits directly above the bottom
 navigation (below the content beside the desktop rail). It shows the plan's
 colour, the plan name, and the live session clock, and opens that workout in
 one tap, switching split if needed. It shows the running timer, or else a paused
-workout started within the last 12 hours (`LiveSessions.live`). It follows
+workout started within the last 12 hours (`LiveSessions.live`), or longer ago
+when its plan has been deleted, which opens in History's editor instead. It
+follows
 the live-session index, which follows the sessions box, so finishing, deleting,
 or a sync pull removes it. Pushed routes such as the workout screen cover it. When it appears
 or goes while the shell is in view, it folds open or closed above the
