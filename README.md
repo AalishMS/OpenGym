@@ -90,7 +90,7 @@ across two training blocks and four plans. No personal data is shown.
     </td>
     <td align="center">
       <strong>Appearance and preferences</strong><br>
-      <img src="screenshots/settings.png" width="300" alt="OpenGym settings grouped into cards for appearance, workout units and data">
+      <img src="screenshots/settings.png" width="300" alt="OpenGym settings grouped into cards for appearance and workout preferences">
     </td>
     <td align="center">
       <strong>Training blocks</strong><br>
