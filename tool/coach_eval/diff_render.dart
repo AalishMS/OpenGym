@@ -48,20 +48,21 @@ Map<String, int> diffCounts(ProposalDiff diff) {
   };
 }
 
-String sets(List<CoachSet> sets) {
+String _sets(List<CoachSet> sets, String unit) {
   if (sets.isEmpty) return '';
+  String weight(double kg) =>
+      kg == 0 ? 'no target' : '${coachWeight(kg, unit)} $unit';
   final first = sets.first;
   if (sets.every((set) => set == first)) {
-    return '${sets.length}×${first.reps} @ ${_kg(first.kg)}';
+    return '${sets.length}×${first.reps} @ ${weight(first.kg)}';
   }
-  return sets.map((set) => '${set.reps}@${_kg(set.kg)}').join(', ');
+  return sets.map((set) => '${set.reps}@${weight(set.kg)}').join(', ');
 }
-
-String _kg(double kg) => kg == 0 ? 'no target' : '${coachNumber(kg)} kg';
 
 /// One block per affected plan, marked like the review screen: `+` added,
 /// `-` removed, `~` changed, `=` unchanged.
-String renderDiff(ProposalDiff diff) {
+String renderDiff(ProposalDiff diff, String unit) {
+  String sets(List<CoachSet> values) => _sets(values, unit);
   final lines = <String>[];
   for (final plan in diff.plans) {
     final title =
@@ -83,6 +84,11 @@ String renderDiff(ProposalDiff diff) {
       lines.add(line);
       if (exercise.noteChanged && exercise.noteAfter != null) {
         lines.add('      note: ${exercise.noteAfter}');
+      }
+      if (exercise.guidanceChanged) {
+        final before = exercise.guidanceBefore.label();
+        final after = exercise.guidanceAfter.label() ?? 'nothing set';
+        lines.add('      how: ${before == null ? '' : '$before → '}$after');
       }
     }
   }

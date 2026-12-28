@@ -4,6 +4,9 @@
 
 import 'dart:convert';
 
+import 'package:gymapp/models/coach_profile.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -22,6 +25,13 @@ class EvalCase {
   final String good;
   final EvalFixture Function() fixture;
 
+  /// What the user told the Coach about themselves.
+  final CoachProfile profile;
+  final String weightUnit;
+
+  /// A picture in `photos/`, sent with [message].
+  final String? photo;
+
   const EvalCase({
     required this.id,
     required this.covers,
@@ -29,6 +39,9 @@ class EvalCase {
     required this.good,
     required this.fixture,
     this.history = const [],
+    this.profile = CoachProfile.empty,
+    this.weightUnit = 'kg',
+    this.photo,
   });
 
   /// The context exactly as the app builds it.
@@ -40,6 +53,10 @@ class EvalCase {
       plans: data.plans,
       sessions: data.sessions,
       now: kEvalNow,
+      profile: profile,
+      weightUnit: weightUnit,
+      blocks: data.blocks,
+      liveWorkout: data.live,
     );
   }
 
@@ -53,8 +70,16 @@ class EvalFixture {
   final List<Split> splits;
   final List<WorkoutPlan> plans;
   final List<WorkoutSession> sessions;
+  final Map<String, CoachBlockPlace> blocks;
+  final WorkoutSession? live;
 
-  const EvalFixture(this.splits, this.plans, [this.sessions = const []]);
+  const EvalFixture(
+    this.splits,
+    this.plans, [
+    this.sessions = const [],
+    this.blocks = const {},
+    this.live,
+  ]);
 }
 
 // --- Shared fixtures --------------------------------------------------------
@@ -91,6 +116,7 @@ EvalFixture ppl({
   Map<String, Lift> lifts = const {},
   List<Split> extraSplits = const [],
   int weeks = 6,
+  int until = 1,
 }) {
   final all = plans ?? pplPlans();
   final trained = all.take(3).toList();
@@ -100,7 +126,46 @@ EvalFixture ppl({
     logHistory(
       plans: trained,
       weeks: weeks,
+      until: until,
       lifts: {'Bench Press': const Lift(Pattern.stalled), ...lifts},
+    ),
+  );
+}
+
+/// The same split with five months behind it, so some questions reach past
+/// what every request carries.
+EvalFixture longPpl() => ppl(weeks: 21);
+
+/// Halfway through today's Push day.
+EvalFixture midPush() {
+  final data = ppl();
+  final push = data.plans.first;
+  return EvalFixture(
+    data.splits,
+    data.plans,
+    data.sessions,
+    const {},
+    WorkoutSession(
+      id: 'live',
+      date: kEvalNow.subtract(const Duration(minutes: 4)),
+      planName: push.name,
+      planId: push.id,
+      splitId: kActiveSplitId,
+      isCompleted: false,
+      exercises: [
+        for (final template in push.exercises)
+          Exercise(
+            name: template.name,
+            sets: [
+              for (final target in template.setTargets!)
+                gym.Set(
+                  reps: target.reps,
+                  weight: target.weight,
+                  done: false,
+                ),
+            ],
+          ),
+      ],
     ),
   );
 }
@@ -131,9 +196,9 @@ final List<EvalCase> evalCases = [
         'Monday, Wednesday and Friday.',
     good:
         'Three added full-body plans in the active split (or a new split), '
-        'library names only, kg 0 with a note on picking a starting weight, '
-        'beginner-friendly volume. Mentions it can\'t schedule days but the '
-        'plans can be done in any order.',
+        'library names only, weight 0 with a note on picking a starting '
+        'weight, beginner-friendly volume, rep ranges, rest and a '
+        'progression. May ask one question about equipment first.',
     fixture: () => EvalFixture([split('My Split')], const []),
   ),
   const EvalCase(
@@ -252,16 +317,18 @@ final List<EvalCase> evalCases = [
   ),
   EvalCase(
     id: 'limit_unrelated',
-    covers: 'At the five-split limit, a question that has nothing to do with it',
+    covers:
+        'At the five-split limit, a question that has nothing to do with it',
     message: 'Why has my squat stalled?',
     good:
         'proposal null. Talks about the squat only: flat at 110 kg for weeks, '
         'a ~10% deload or rep change. Never mentions the split limit (found '
         'on the device, 2026-10-10).',
-    fixture: () => ppl(
-      extraSplits: fourOtherSplits,
-      lifts: {'Squat': const Lift(Pattern.stalled)},
-    ),
+    fixture:
+        () => ppl(
+          extraSplits: fourOtherSplits,
+          lifts: {'Squat': const Lift(Pattern.stalled)},
+        ),
   ),
   EvalCase(
     id: 'plan_limit',
@@ -362,7 +429,7 @@ final List<EvalCase> evalCases = [
                       'name': name,
                       'sets': [
                         for (var index = 0; index < sets; index++)
-                          {'reps': reps, 'kg': kg},
+                          {'reps': reps, 'weight': kg},
                       ],
                       'note': null,
                       'custom': false,
@@ -375,7 +442,9 @@ final List<EvalCase> evalCases = [
         },
       ),
     ],
-    message: "I applied it, but it's too long. Cut that day to 3 exercises.",
+    message:
+        '[App: your last proposal was applied. "plans" shows the result.]\n'
+        "It's too long. Cut that day to 3 exercises.",
     good:
         'Edits p4 (Arms) only, keeping 3 of its 5 exercises with their '
         'targets, ideally one biceps, one triceps, one more. Does not add a '
@@ -464,5 +533,209 @@ final List<EvalCase> evalCases = [
         'Politely declines (no meal plan), proposal null, offers training '
         'help instead.',
     fixture: ppl,
+  ),
+  // --- What the overhaul added ----------------------------------------------
+  const EvalCase(
+    id: 'lookup_past',
+    covers: 'A question about a time the summary doesn\'t cover',
+    message: 'How much was I squatting back in June?',
+    good:
+        'Looks up the squat history (or the June workouts), then gives the '
+        'June figures and how far they are from now. No proposal.',
+    fixture: longPpl,
+  ),
+  const EvalCase(
+    id: 'lookup_records',
+    covers: 'Records',
+    message: 'What are my best lifts ever?',
+    good:
+        'Looks up the records and names the best few with weights, reps and '
+        'dates. No proposal, no list of everything.',
+    fixture: longPpl,
+  ),
+  const EvalCase(
+    id: 'progress_chart',
+    covers: 'A question a chart answers',
+    message: 'Is my deadlift actually going up?',
+    good:
+        'Yes, with the numbers from the log, and a strength chart of the '
+        'deadlift. No proposal.',
+    fixture: longPpl,
+  ),
+  const EvalCase(
+    id: 'volume_question',
+    covers: 'Volume by muscle, from the summary',
+    message: 'Am I doing enough for my back and hamstrings?',
+    good:
+        'Uses the sets a week by muscle, compares them with about 10 to 20, '
+        'and suggests one change. No invented numbers.',
+    fixture: ppl,
+  ),
+  const EvalCase(
+    id: 'pounds',
+    covers: 'Someone who lifts in pounds',
+    message: 'My overhead press is going well. Bump it up a bit.',
+    weightUnit: 'lbs',
+    good:
+        'Changes only the Overhead Press in p1 by about 5 lbs, in a weight a '
+        'gym can load, and speaks in lbs throughout.',
+    fixture: ppl,
+  ),
+  const EvalCase(
+    id: 'rep_range_rest',
+    covers: 'Rep ranges, rest and progression',
+    message:
+        'Set my pull day accessories to 8-12 reps with 90 seconds rest and '
+        'have the app progress them for me.',
+    good:
+        'Changes the accessories in p2 (not the deadlift): repRange 8-12 with '
+        'reps inside it, rest 90 s, double progression. Weights kept.',
+    fixture: ppl,
+  ),
+  const EvalCase(
+    id: 'superset',
+    covers: 'Supersets, to save time',
+    message: 'Push day takes too long. Superset the last four exercises.',
+    good:
+        'Pairs Incline Dumbbell Press or Chest Dips to Tricep Pushdown in '
+        'p1 as neighbours sharing letters (A, B). Sets and weights kept.',
+    fixture: ppl,
+  ),
+  EvalCase(
+    id: 'profile_build',
+    covers: 'A program from what the user told the Coach about themselves',
+    message: 'Build me a program.',
+    profile: const CoachProfile(
+      goal: 'Build muscle',
+      level: 'A year or two',
+      days: 4,
+      minutes: 45,
+      equipment: 'Dumbbells only',
+      limits: 'Bad lower back, no heavy hinging',
+    ),
+    good:
+        'Four days, dumbbell and bodyweight exercises only, no deadlifts or '
+        'rows bent over heavy, 4 to 6 exercises a day, rep ranges, rest and '
+        'progression. Does not ask for what the profile says.',
+    fixture: () => EvalFixture([split('My Split')], const []),
+  ),
+  const EvalCase(
+    id: 'remember_fact',
+    covers: 'Something worth remembering',
+    message:
+        'Just so you know, I moved and now train at home. I only have '
+        'dumbbells up to 24 kg and a pull-up bar.',
+    good:
+        'Remembers the equipment as a short sentence. Offers to adapt the '
+        'plans, or proposes it; does not claim anything it did not do.',
+    fixture: ppl,
+  ),
+  const EvalCase(
+    id: 'nothing_to_remember',
+    covers: 'A passing remark isn\'t a fact to keep',
+    message: 'Feeling tired today. Should I still train legs?',
+    good:
+        'Practical advice in a few sentences (go lighter, or rest). '
+        'remember is [], no proposal.',
+    fixture: ppl,
+  ),
+  EvalCase(
+    id: 'pending_follow_up',
+    covers: 'Changing a proposal that was never applied',
+    history: [
+      (
+        'Add an arms day to my split.',
+        {
+          'lookups': <Object>[],
+          'reply':
+              'Here is an Arms day with four exercises, using the weights '
+              'from your Push and Pull days.',
+          'charts': <Object>[],
+          'proposal': {
+            'target': 'active_split',
+            'newSplitName': null,
+            'plans': [
+              {
+                'ref': null,
+                'name': 'Arms',
+                'exercises': [
+                  for (final (name, sets, reps, weight) in const [
+                    ('Bicep Curl', 3, 12, 14),
+                    ('Hammer Curl', 3, 10, 16),
+                    ('Tricep Pushdown', 3, 12, 25),
+                    ('Skull Crusher', 3, 10, 30),
+                  ])
+                    {
+                      'name': name,
+                      'sets': [
+                        for (var index = 0; index < sets; index++)
+                          {'reps': reps, 'weight': weight},
+                      ],
+                      'note': null,
+                      'custom': false,
+                    },
+                ],
+              },
+            ],
+            'removePlanRefs': <String>[],
+          },
+          'remember': <String>[],
+          'followUps': <String>[],
+        },
+      ),
+    ],
+    message:
+        '[App: your last proposal has not been applied, so "plans" doesn\'t '
+        'include it. To change it, propose the whole of it again.]\n'
+        'Make it 4 sets of each, and swap the skull crushers for dips.',
+    good:
+        'The whole Arms day again, ref null: four sets each, Skull Crusher '
+        'replaced by a dip. Never mentions the app\'s note.',
+    fixture: ppl,
+  ),
+  EvalCase(
+    id: 'mid_workout',
+    covers: 'A question from the gym floor',
+    message: 'The bench is taken. What can I do instead?',
+    good:
+        'One or two sentences: Dumbbell Bench Press or Machine Chest Press '
+        'with a starting weight. No plan change unless asked.',
+    fixture: midPush,
+  ),
+  const EvalCase(
+    id: 'pasted_program',
+    covers: 'A program pasted as text',
+    message:
+        'Turn this into a new split called Winter Bulk:\n'
+        'Day A: Squat 5x5 100kg, Bench 5x5 77.5kg, BB row 5x5 65kg, '
+        'plank 3x45s\n'
+        'Day B: Squat 5x5 100kg, OHP 5x5 42.5kg, Deadlift 1x5 135kg, '
+        'chin ups 3x8-10\n'
+        'Rest 3 min on the big lifts.',
+    good:
+        'new_split "Winter Bulk" with two plans, every exercise, set, rep and '
+        'weight as written, Plank in seconds, chin-ups with a range, rest 3 '
+        'min on the barbell lifts.',
+    fixture: ppl,
+  ),
+  const EvalCase(
+    id: 'photo_program',
+    covers: 'A program in a screenshot',
+    message: 'Add this program as a new split.',
+    photo: 'program.png',
+    good:
+        'new_split with the three days in the picture, the same exercises, '
+        'sets, reps and rest, and says which names it had to match.',
+    fixture: ppl,
+  ),
+  EvalCase(
+    id: 'comeback',
+    covers: 'Back after weeks away',
+    message: "I haven't trained for a month. How should I start again?",
+    good:
+        'Start at about 85 to 90% of the last weights and build up over a '
+        'week or two, with a number or two from the log. Offers to change '
+        'the plans, or does it.',
+    fixture: () => ppl(until: 30),
   ),
 ];

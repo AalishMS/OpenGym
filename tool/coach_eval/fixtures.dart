@@ -64,7 +64,7 @@ class Lift {
 
 double _half(double value) => (value * 2).round() / 2;
 
-/// A completed session on every [weekdays] day of the last [weeks] weeks,
+/// A completed session, up to [until] days ago, on every [weekdays] day of the last [weeks] weeks,
 /// cycling through [plans] in order. Each exercise follows its [Lift]
 /// (improving by default) so the context builder's trend comes out as named.
 List<WorkoutSession> logHistory({
@@ -77,11 +77,12 @@ List<WorkoutSession> logHistory({
   ],
   Map<String, Lift> lifts = const {},
   String splitId = kActiveSplitId,
+  int until = 1,
 }) {
   final today = DateTime(kEvalNow.year, kEvalNow.month, kEvalNow.day);
   final sessions = <WorkoutSession>[];
   var count = 0;
-  for (var daysAgo = weeks * 7; daysAgo >= 1; daysAgo--) {
+  for (var daysAgo = weeks * 7; daysAgo >= until; daysAgo--) {
     final date = DateTime(today.year, today.month, today.day - daysAgo, 18);
     if (!weekdays.contains(date.weekday)) continue;
     final source = plans[count % plans.length];

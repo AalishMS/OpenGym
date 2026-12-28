@@ -1,0 +1,194 @@
+{
+  "run": "2026-12-28T08-59-22_v2-final",
+  "startedAt": "2026-12-28T08:59:22.589949",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "prompt": "v2-final",
+  "promptFile": null,
+  "calls": 5,
+  "turns": [
+    {
+      "case": "new_from_nothing",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "retryable",
+          "status": 503,
+          "latencyMs": 4994,
+          "firstWordsMs": 1529
+        }
+      ],
+      "lookups": [],
+      "passedFirst": false,
+      "passedAfterRetry": false,
+      "infraFailure": true,
+      "latencyMs": 4994,
+      "reply": null,
+      "planUnusable": false
+    },
+    {
+      "case": "remove_day",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 4350,
+          "firstWordsMs": 3954,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've removed the extra Arms workout so your routine is a streamlined 3-day Push Pull Legs split. This fits your new schedule nicely.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [],\n    \"removePlanRefs\": [\n      \"p4\"\n    ]\n  },\n  \"remember\": [\n    \"Trains 3 days a week\"\n  ],\n  \"followUps\": [\n    \"How is my weekly volume?\",\n    \"Should I adjust my weights?\",\n    \"Review my Push workout\"\n  ]\n}",
+          "inputTokens": 6864,
+          "outputTokens": 842,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 4350,
+      "reply": "I've removed the extra Arms workout so your routine is a streamlined 3-day Push Pull Legs split. This fits your new schedule nicely.",
+      "charts": [],
+      "remember": [
+        "Trains 3 days a week"
+      ],
+      "followUps": [
+        "How is my weekly volume?",
+        "Should I adjust my weights?",
+        "Review my Push workout"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan removed",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 0,
+          "plansRemoved": 1,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "REMOVED · Arms\n  - Bicep Curl  3×12 @ 14 kg\n  - Hammer Curl  3×10 @ 16 kg\n  - Preacher Curl  3×10 @ 25 kg\n  - Tricep Pushdown  3×12 @ 25 kg\n  - Skull Crusher  3×10 @ 30 kg"
+      }
+    },
+    {
+      "case": "abbreviations",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5087,
+          "firstWordsMs": 1887,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've swapped Overhead Press for Dumbbell Shoulder Press, changed Incline Dumbbell Press to Incline Bench Press, and added 3 sets of 10 of Dumbbell Row to your Pull day.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Shoulder Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 20},\n              {\"reps\": 8, \"weight\": 20},\n              {\"reps\": 8, \"weight\": 20}\n            ],\n            \"note\": \"Swapped from Overhead Press\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Bench Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 50},\n              {\"reps\": 10, \"weight\": 50},\n              {\"reps\": 10, \"weight\": 50}\n            ],\n            \"note\": \"Changed from Incline Dumbbell Press\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 140}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Row\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24}\n            ],\n            \"note\": \"Added to Pull day\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How are my legs looking?\",\n    \"Should I change my rep ranges?\",\n    \"What about my bench press?\"\n  ]\n}",
+          "inputTokens": 6653,
+          "outputTokens": 1256,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5087,
+      "reply": "I've swapped Overhead Press for Dumbbell Shoulder Press, changed Incline Dumbbell Press to Incline Bench Press, and added 3 sets of 10 of Dumbbell Row to your Pull day.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How are my legs looking?",
+        "Should I change my rep ranges?",
+        "What about my bench press?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "2 plans changed",
+        "counts": {
+          "plansChanged": 2,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 3,
+          "exercisesRemoved": 2,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Push\n  = Bench Press  3×5 @ 80 kg\n  + Dumbbell Shoulder Press  3×8 @ 20 kg\n      note: Swapped from Overhead Press\n  + Incline Bench Press  3×10 @ 50 kg\n      note: Changed from Incline Dumbbell Press\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 8 kg\n  = Tricep Pushdown  3×12 @ 25 kg\n  - Overhead Press  3×8 @ 45 kg\n  - Incline Dumbbell Press  3×10 @ 26 kg\nCHANGED · Pull\n  = Deadlift  1×5 @ 140 kg\n  = Barbell Row  3×8 @ 70 kg\n  + Dumbbell Row  3×10 @ 24 kg\n      note: Added to Pull day\n  = Lat Pulldown  3×10 @ 60 kg\n  = Face Pull  3×15 @ 20 kg\n  = Bicep Curl  3×12 @ 14 kg"
+      }
+    },
+    {
+      "case": "follow_up_question",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5689,
+          "firstWordsMs": 4014,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've updated your Push day to drop your Bench Press to 72.5 kg for 3 sets of 5. Run through this deload weight, and you'll be back on track to break past 80 kg soon.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\n                \"reps\": 5,\n                \"weight\": 72.5\n              },\n              {\n                \"reps\": 5,\n                \"weight\": 72.5\n              },\n              {\n                \"reps\": 5,\n                \"weight\": 72.5\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 45\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 45\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 45\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 26\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 26\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 26\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 0\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 0\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 0\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 8\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 8\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 8\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 25\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 25\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 25\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How does my Pull day look?\",\n    \"Should I change my reps too?\"\n  ]\n}",
+          "inputTokens": 6712,
+          "outputTokens": 1986,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5689,
+      "reply": "I've updated your Push day to drop your Bench Press to 72.5 kg for 3 sets of 5. Run through this deload weight, and you'll be back on track to break past 80 kg soon.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How does my Pull day look?",
+        "Should I change my reps too?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 1
+        },
+        "diff": "CHANGED · Push\n  ~ Bench Press  3×5 @ 80 kg → 3×5 @ 72.5 kg\n  = Overhead Press  3×8 @ 45 kg\n  = Incline Dumbbell Press  3×10 @ 26 kg\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 8 kg\n  = Tricep Pushdown  3×12 @ 25 kg"
+      }
+    },
+    {
+      "case": "nothing_to_remember",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 3284,
+          "firstWordsMs": 3065,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"You trained legs yesterday on Oct 9, so with you feeling tired today, it is best to take a rest day. Recovery is just as important as lifting for your progress. Take it easy today and hit your push workout when you feel fresh.\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"When is my next workout?\",\n    \"Should I take a rest day?\"\n  ]\n}",
+          "inputTokens": 6635,
+          "outputTokens": 606,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3284,
+      "reply": "You trained legs yesterday on Oct 9, so with you feeling tired today, it is best to take a rest day. Recovery is just as important as lifting for your progress. Take it easy today and hit your push workout when you feel fresh.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "When is my next workout?",
+        "Should I take a rest day?"
+      ],
+      "proposal": null
+    }
+  ]
+}

@@ -1,3 +1,50 @@
+## Findings, 2026-12-28
+
+Written by Claude after reading every reply of the runs labelled `v2`. The turns
+were read against each case's "good" note, not graded.
+
+### Decision
+
+**Keep `gemini-3.5-flash-lite` with `low` thinking, and `gemini-3.1-flash-lite`
+as the fallback.** On the shipped prompt 34 of the 35 turns Google answered
+passed first time, and the other after its retry.
+
+- **`minimal` thinking** starts sooner (1.2 s against 2.7 s) but needed a retry in
+  3 of 11 turns and judged worse: it merged a replaced lift into six sets, and
+  rewrote plans for a request that should get a question first.
+- **`high` thinking** took two to three times as long (9.7 s a turn, up to 17 s)
+  for answers no better, so the app offers no "think longer" switch.
+- **Google's 503s** hit 6 of the 44 calls of the final run, in 1 to 5 seconds
+  each. The eval has no fallback; the app does. `new_from_nothing` never got
+  through on the final prompt; it passed on the version just before it, whose
+  run isn't kept.
+
+### What the first draft got wrong, and what fixed it
+
+1. **A fact taken as a request.** "I train at home now" rewrote every plan. The
+   prompt now says to remember it, say what it changes, and offer.
+2. **Weekday requests renamed plans** ("Saturday Legs"). The prompt now says how
+   the app works: any plan can be started on any day.
+3. **Suggestions nobody can use**, such as "Log my workout" or "Looks good". The
+   prompt limits them to what the Coach can do, and the validator drops the
+   small talk.
+4. **Weights no gym can load** (104.25 lbs, a 48.5 kg press). The step up, deload
+   and comeback weights are now worked out on the phone. In `progress_weights`
+   and `comeback` the model used all 30 it was given exactly, and deloaded the
+   stalled bench rather than raising it.
+5. **One superset of four exercises** instead of two pairs. Fixed in the prompt.
+6. **A stand-in lift in the middle of a workout** was once written into the plan
+   for good. The prompt now asks for it in words only.
+7. **A rep range that didn't hold its sets** cost a retry. The validator now
+   moves the reps, or drops the range, instead of asking again.
+
+### Still open
+
+- It sometimes sums up loosely. One run listed the records correctly and then
+  said all of those lifts were trending upward, with the bench stalled. Charts
+  come from the log, but the words are the model's.
+- At the ten-plan limit it can fold two requested days into one plan. It says so.
+
 ## Findings, 2026-10-10
 
 Written by Claude after the runs below. The grades are provisional and await

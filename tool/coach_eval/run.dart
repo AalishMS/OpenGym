@@ -1,20 +1,22 @@
 // Coach eval runner. See docs/coach.md, "Eval".
 //
 // Builds each case's context with the real CoachContextBuilder, sends it
-// through the app's own Gemini client (prompt, schema, request shaping, no
-// fallback), validates with the real ProposalValidator, and retries once with
-// {previousOutput, errors} exactly as CoachProvider does. Never part of
-// `flutter test` or CI: it spends real model requests on your own key.
+// through the app's own Gemini client (prompt, schema, streaming, no
+// fallback), answers its lookups from the case's log, validates with the real
+// ProposalValidator, and retries once, exactly as CoachProvider does. Never
+// part of CI: it spends real model requests on your own key.
 //
-// From the repo root:
-//   dart run tool/coach_eval/run.dart --model gemini-3.5-flash-lite --repeat 2
-//   dart run tool/coach_eval/run.dart --model gemini-3.5-flash \
-//     --cases sore_shoulder,new_split_upper_lower --max-calls 2
-//   dart run tool/coach_eval/run.dart --dry-run      # contexts only, no calls
+// The exercise catalog needs Flutter, so it runs under the test runner. From
+// the repo root:
+//   tool/coach_eval/run.sh --model gemini-3.5-flash-lite --repeat 2
+//   tool/coach_eval/run.sh --cases sore_shoulder,new_split_upper_lower
+//   tool/coach_eval/run.sh --dry-run      # contexts only, no calls
+//   tool/coach_eval/run.sh --report       # re-render report.md, no calls
 //
-// Options: --model, --cases (comma-separated ids), --repeat N, --max-calls N,
-// --prompt FILE (a candidate system prompt, tested without deploying),
-// --label NAME (also names the prompt in the report), --pace SECONDS between calls (default 5).
+// Options: --model, --thinking LEVEL (minimal, low, medium, high; default
+// low), --cases (comma-separated ids), --repeat N, --max-calls N, --prompt
+// FILE (a candidate system prompt), --label NAME (names the prompt in the
+// report), --pace SECONDS between calls (default 5).
 // Reads the key from the GEMINI_API_KEY environment variable (never a file in
 // the repo). Writes tool/coach_eval/results/<run>.json, then regenerates
 // report.md.
@@ -25,8 +27,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:gymapp/models/coach_proposal.dart';
 import 'package:gymapp/services/coach/coach_context_builder.dart';
 import 'package:gymapp/services/coach/coach_key_store.dart';
+import 'package:gymapp/services/coach/coach_partial.dart';
 import 'package:gymapp/services/coach/coach_prompt.dart';
 import 'package:gymapp/services/coach/coach_request.dart';
 import 'package:gymapp/services/coach/gemini_coach_client.dart';
@@ -40,8 +44,9 @@ import 'report.dart' as report;
 const String _keyVariable = 'GEMINI_API_KEY';
 const String _resultsDir = 'tool/coach_eval/results';
 
-Future<void> main(List<String> args) async {
+Future<void> runEval(List<String> args) async {
   final options = _Options.parse(args);
+  if (options.reportOnly) return report.writeReport(_resultsDir);
   final cases =
       options.caseIds == null
           ? evalCases
@@ -56,11 +61,7 @@ Future<void> main(List<String> args) async {
   if (options.dryRun) {
     for (final item in cases) {
       final context = item.context();
-      final request = fitRequest(
-        context.json,
-        item.encodedHistory(),
-        item.message,
-      );
+      final request = fitRequest(context.json, item);
       final bytes = utf8.encode(jsonEncode(request.toJson())).length;
       print(
         '${item.id}: ${context.snapshot.plans.length} plans, '
@@ -73,8 +74,7 @@ Future<void> main(List<String> args) async {
 
   final key = Platform.environment[_keyVariable]?.trim() ?? '';
   if (key.isEmpty) {
-    stderr.writeln('Set $_keyVariable to a Google AI Studio key.');
-    exit(2);
+    throw StateError('Set $_keyVariable to a Google AI Studio key.');
   }
   final helper = _ModelCaller(
     key,
@@ -87,16 +87,24 @@ Future<void> main(List<String> args) async {
   final started = DateTime.now();
   final turns = <Map<String, dynamic>>[];
   try {
-    for (var rep = 1; rep <= options.repeat; rep++) {
-      for (final item in cases) {
-        if (runner.budgetLeft == 0) break;
+    // Turns overlap, so a run takes as long as the rate limit makes it, not
+    // as long as the answers added up.
+    final queue = [
+      for (var rep = 1; rep <= options.repeat; rep++)
+        for (final item in cases) (item, rep),
+    ];
+    Future<void> work() async {
+      while (queue.isNotEmpty &&
+          runner.budgetLeft != 0 &&
+          !runner.dailyLimitHit) {
+        final (item, rep) = queue.removeAt(0);
         final turn = await runner.runTurn(item, rep);
         turns.add(turn);
         _printTurn(turn);
-        if (runner.dailyLimitHit) break;
       }
-      if (runner.dailyLimitHit || runner.budgetLeft == 0) break;
     }
+
+    await Future.wait([for (var worker = 0; worker < 4; worker++) work()]);
   } finally {
     helper.close();
   }
@@ -113,7 +121,8 @@ Future<void> main(List<String> args) async {
       'run': '${stamp}_$label',
       'startedAt': started.toIso8601String(),
       'model': options.model,
-      'prompt': options.label ?? (options.promptFile == null ? 'v1' : 'custom'),
+      'thinking': options.thinking,
+      'prompt': options.label ?? (options.promptFile == null ? 'v2' : 'custom'),
       'promptFile': options.promptFile,
       'calls': runner.calls,
       'turns': turns,
@@ -121,16 +130,11 @@ Future<void> main(List<String> args) async {
   );
   print('\n${runner.calls} calls. Wrote ${file.path}');
   report.writeReport(_resultsDir);
-  exit(0);
 }
 
 /// `CoachProvider._fitRequest`: as much history as fits the size cap.
-CoachRequest fitRequest(
-  Map<String, dynamic> context,
-  List<(String, String)> history,
-  String text,
-) {
-  var turns = history;
+CoachRequest fitRequest(Map<String, dynamic> context, EvalCase item) {
+  var turns = item.encodedHistory();
   while (true) {
     final request = CoachRequest(
       context: context,
@@ -139,7 +143,14 @@ CoachRequest fitRequest(
           CoachMessage.user(question),
           CoachMessage.assistant(answer),
         ],
-        CoachMessage.user(text),
+        CoachMessage.user(item.message),
+      ],
+      images: [
+        if (item.photo case final photo?)
+          CoachImage(
+            bytes: File('tool/coach_eval/photos/$photo').readAsBytesSync(),
+            mimeType: 'image/png',
+          ),
       ],
     );
     if (turns.isEmpty ||
@@ -153,6 +164,7 @@ CoachRequest fitRequest(
 
 class _Options {
   final String model;
+  final String thinking;
   final List<String>? caseIds;
   final int repeat;
   final int? maxCalls;
@@ -160,9 +172,11 @@ class _Options {
   final String? label;
   final Duration pace;
   final bool dryRun;
+  final bool reportOnly;
 
   _Options({
     required this.model,
+    required this.thinking,
     required this.caseIds,
     required this.repeat,
     required this.maxCalls,
@@ -170,15 +184,19 @@ class _Options {
     required this.label,
     required this.pace,
     required this.dryRun,
+    required this.reportOnly,
   });
 
   factory _Options.parse(List<String> args) {
     final values = <String, String>{};
     var dryRun = false;
+    var reportOnly = false;
     for (var index = 0; index < args.length; index++) {
       final arg = args[index];
       if (arg == '--dry-run') {
         dryRun = true;
+      } else if (arg == '--report') {
+        reportOnly = true;
       } else if (arg.startsWith('--') && index + 1 < args.length) {
         values[arg.substring(2)] = args[++index];
       } else {
@@ -186,7 +204,8 @@ class _Options {
       }
     }
     return _Options(
-      model: values['model'] ?? 'gemini-3.5-flash-lite',
+      model: values['model'] ?? kCoachModel,
+      thinking: values['thinking'] ?? 'low',
       caseIds: values['cases']?.split(',').map((id) => id.trim()).toList(),
       repeat: int.parse(values['repeat'] ?? '1'),
       maxCalls:
@@ -195,6 +214,7 @@ class _Options {
       label: values['label'],
       pace: Duration(seconds: int.parse(values['pace'] ?? '5')),
       dryRun: dryRun,
+      reportOnly: reportOnly,
     );
   }
 }
@@ -205,7 +225,7 @@ class _Runner {
   final ProposalValidator validator = const ProposalValidator();
   int calls = 0;
   bool dailyLimitHit = false;
-  DateTime? _lastCall;
+  DateTime _nextCall = DateTime.now();
 
   _Runner(this.helper, this.options);
 
@@ -214,46 +234,67 @@ class _Runner {
 
   Future<Map<String, dynamic>> runTurn(EvalCase item, int rep) async {
     final context = item.context();
-    final request = fitRequest(
-      context.json,
-      item.encodedHistory(),
-      item.message,
-    );
+    var request = fitRequest(context.json, item);
     final attempts = <Map<String, dynamic>>[];
+    final lookups = <Map<String, dynamic>>[];
     final turn = <String, dynamic>{
       'case': item.id,
       'model': options.model,
       'rep': rep,
       'attempts': attempts,
+      'lookups': lookups,
     };
 
-    final first = await _call(request);
-    attempts.add(first);
-    if (first['kind'] != 'ok') return _finish(turn, item, context, null);
-    final checked = validator.validate(first['output'], context.snapshot);
-    first['errors'] = checked.errors;
-    if (checked.isValid) return _finish(turn, item, context, checked);
-
-    if (budgetLeft == 0 || dailyLimitHit) {
-      turn['retrySkipped'] = true;
-      return _finish(turn, item, context, null);
+    // The same loop as CoachProvider.send.
+    var retried = false;
+    while (true) {
+      if (attempts.isNotEmpty && (budgetLeft == 0 || dailyLimitHit)) {
+        turn['retrySkipped'] = true;
+        return _finish(turn, item, context, null);
+      }
+      final result = await _call(request);
+      attempts.add(result);
+      if (result['kind'] != 'ok') return _finish(turn, item, context, null);
+      final output = result['output'] as String;
+      final checked = validator.validate(
+        output,
+        context.snapshot,
+        allowLookups:
+            !retried && request.lookups.length < kCoachMaxLookupRounds,
+      );
+      result['errors'] = checked.errors;
+      final reply = checked.reply;
+      if (reply == null) {
+        if (retried) return _finish(turn, item, context, null);
+        retried = true;
+        request = request.withRetry(
+          CoachRetry(previousOutput: output, errors: checked.errors),
+        );
+        continue;
+      }
+      if (reply.lookups.isEmpty) return _finish(turn, item, context, checked);
+      final answers = [
+        for (final lookup in reply.lookups) context.log!.answer(lookup),
+      ];
+      lookups.addAll([
+        for (final (index, lookup) in reply.lookups.indexed)
+          {
+            'asked': _describe(lookup),
+            'bytes': utf8.encode(jsonEncode(answers[index])).length,
+          },
+      ]);
+      request = request.withLookup(
+        CoachLookupRound(previousOutput: output, results: answers),
+      );
     }
-    final second = await _call(
-      CoachRequest(
-        context: request.context,
-        messages: request.messages,
-        retry: CoachRetry(
-          previousOutput: first['output'],
-          errors: checked.errors,
-        ),
-      ),
-    );
-    attempts.add(second);
-    if (second['kind'] != 'ok') return _finish(turn, item, context, null);
-    final rechecked = validator.validate(second['output'], context.snapshot);
-    second['errors'] = rechecked.errors;
-    return _finish(turn, item, context, rechecked.isValid ? rechecked : null);
   }
+
+  static String _describe(CoachLookup lookup) => [
+    lookup.kind.name,
+    ?lookup.exercise,
+    if (lookup.from case final from?) 'from ${coachDate(from)}',
+    if (lookup.to case final to?) 'to ${coachDate(to)}',
+  ].join(' ');
 
   Map<String, dynamic> _finish(
     Map<String, dynamic> turn,
@@ -263,8 +304,8 @@ class _Runner {
   ) {
     final attempts = turn['attempts'] as List<Map<String, dynamic>>;
     turn['passedFirst'] =
-        attempts.first['kind'] == 'ok' &&
-        (attempts.first['errors'] as List).isEmpty;
+        valid != null &&
+        attempts.every((attempt) => (attempt['errors'] as List?)!.isEmpty);
     turn['passedAfterRetry'] = valid != null;
     turn['infraFailure'] = attempts.any((attempt) => attempt['kind'] != 'ok');
     turn['latencyMs'] = attempts.fold<int>(
@@ -274,6 +315,13 @@ class _Runner {
     final reply = valid?.reply;
     if (reply != null) {
       turn['reply'] = reply.reply;
+      turn['charts'] = [
+        for (final chart in reply.charts)
+          '${chart.exercise} (${chart.metric.wireName}'
+              '${context.log?.progress(chart) == null ? ', nothing to draw' : ''})',
+      ];
+      turn['remember'] = reply.remember;
+      turn['followUps'] = reply.followUps;
       final proposal = reply.proposal;
       if (proposal != null) {
         final diff = ProposalDiff.compute(proposal);
@@ -282,7 +330,7 @@ class _Runner {
           'newSplitName': proposal.newSplitName,
           'summary': diffSummary(diff),
           'counts': diffCounts(diff),
-          'diff': renderDiff(diff),
+          'diff': renderDiff(diff, context.snapshot.weightUnit),
         };
       } else {
         turn['proposal'] = null;
@@ -302,14 +350,15 @@ class _Runner {
   Future<Map<String, dynamic>> _call(CoachRequest request) async {
     var waits = 0;
     while (true) {
-      final last = _lastCall;
-      if (last != null) {
-        final wait = options.pace - DateTime.now().difference(last);
-        if (!wait.isNegative) await Future<void>.delayed(wait);
-      }
-      _lastCall = DateTime.now();
+      final now = DateTime.now();
+      final slot = _nextCall.isAfter(now) ? _nextCall : now;
+      _nextCall = slot.add(options.pace);
+      await Future<void>.delayed(slot.difference(now));
       calls++;
-      final result = await helper.call(model: options.model, request: request);
+      final result = await helper.call(
+        model: GeminiModel(options.model, thinkingLevel: options.thinking),
+        request: request,
+      );
       if (result['kind'] != 'rate_limited') {
         if (waits > 0) result['rateLimitWaits'] = waits;
         return result;
@@ -352,6 +401,9 @@ void _printTurn(Map<String, dynamic> turn) {
     '${turn['case']} #${turn['rep']}: $verdict, ${turn['latencyMs']} ms, '
     '$summary',
   );
+  for (final lookup in turn['lookups'] as List) {
+    print('    looked up: ${lookup['asked']} (${lookup['bytes']} bytes)');
+  }
   for (final attempt in attempts) {
     for (final error in (attempt['errors'] as List?) ?? const []) {
       print('    $error');
@@ -368,16 +420,25 @@ class _ModelCaller {
   _ModelCaller(this._key, {String? systemPrompt})
     : _client = GeminiCoachClient(
         keys: _OneKey(_key),
-        fallbackModel: null,
         systemPrompt: systemPrompt ?? kCoachSystemPrompt,
       );
 
   Future<Map<String, dynamic>> call({
-    required String model,
+    required GeminiModel model,
     required CoachRequest request,
   }) async {
     final started = DateTime.now();
-    final attempt = await _client.attempt(_key, request, model);
+    int? firstWordsMs;
+    final attempt = await _client.attempt(
+      _key,
+      request,
+      model,
+      onOutput: (output) {
+        if (firstWordsMs == null && CoachPartial.parse(output).reply != '') {
+          firstWordsMs = DateTime.now().difference(started).inMilliseconds;
+        }
+      },
+    );
     final latencyMs = DateTime.now().difference(started).inMilliseconds;
     return {
       'kind': switch (attempt.kind) {
@@ -386,6 +447,7 @@ class _ModelCaller {
       },
       'status': attempt.status,
       'latencyMs': latencyMs,
+      'firstWordsMs': ?firstWordsMs,
       if (attempt.output != null) 'output': attempt.output,
       if (attempt.kind == GeminiAttemptKind.ok) ...{
         'inputTokens': attempt.inputTokens,
