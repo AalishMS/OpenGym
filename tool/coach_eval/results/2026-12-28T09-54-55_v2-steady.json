@@ -1,0 +1,75 @@
+{
+  "run": "2026-12-28T09-54-55_v2-steady",
+  "startedAt": "2026-12-28T09:54:55.294538",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "prompt": "v2-steady",
+  "promptFile": null,
+  "calls": 2,
+  "turns": [
+    {
+      "case": "photo_program",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "retryable",
+          "status": 503,
+          "latencyMs": 6026
+        }
+      ],
+      "lookups": [],
+      "passedFirst": false,
+      "passedAfterRetry": false,
+      "infraFailure": true,
+      "latencyMs": 6026,
+      "reply": null,
+      "planUnusable": false
+    },
+    {
+      "case": "stalled_fix",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 6014,
+          "firstWordsMs": 5044,
+          "output": "{\"lookups\":[],\"reply\":\"Your squat has stalled at **110 kg** since Sep 18. Let's drop it to your deload weight of **100 kg** for 3 sets of 5 to reset and build back up. Here is the adjusted leg plan.\",\"charts\":[{\"exercise\":\"Squat\",\"metric\":\"strength\"}],\"proposal\":{\"target\":\"active_split\",\"newSplitName\":null,\"plans\":[{\"ref\":\"p3\",\"name\":\"Legs\",\"exercises\":[{\"name\":\"Squat\",\"sets\":[{\"reps\":5,\"weight\":100},{\"reps\":5,\"weight\":100},{\"reps\":5,\"weight\":100}],\"note\":null,\"custom\":false},{\"name\":\"Romanian Deadlift\",\"sets\":[{\"reps\":8,\"weight\":90},{\"reps\":8,\"weight\":90},{\"reps\":8,\"weight\":90}],\"note\":null,\"custom\":false},{\"name\":\"Leg Press\",\"sets\":[{\"reps\":12,\"weight\":180},{\"reps\":12,\"weight\":180},{\"reps\":12,\"weight\":180}],\"note\":null,\"custom\":false},{\"name\":\"Leg Curl\",\"sets\":[{\"reps\":12,\"weight\":45},{\"reps\":12,\"weight\":45},{\"reps\":12,\"weight\":45}],\"note\":null,\"custom\":false},{\"name\":\"Calf Raise\",\"sets\":[{\"reps\":15,\"weight\":60},{\"reps\":15,\"weight\":60},{\"reps\":15,\"weight\":60}],\"note\":null,\"custom\":false}]}],\"removePlanRefs\":[]},\"remember\":[],\"followUps\":[\"How long should the deload last?\",\"What about my bench press?\"]}",
+          "inputTokens": 7529,
+          "outputTokens": 1204,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 6014,
+      "reply": "Your squat has stalled at **110 kg** since Sep 18. Let's drop it to your deload weight of **100 kg** for 3 sets of 5 to reset and build back up. Here is the adjusted leg plan.",
+      "charts": [
+        "Squat (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "How long should the deload last?",
+        "What about my bench press?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 1
+        },
+        "diff": "CHANGED · Legs\n  ~ Squat  3×5 @ 110 kg → 3×5 @ 100 kg\n  = Romanian Deadlift  3×8 @ 90 kg\n  = Leg Press  3×12 @ 180 kg\n  = Leg Curl  3×12 @ 45 kg\n  = Calf Raise  3×15 @ 60 kg"
+      }
+    }
+  ]
+}

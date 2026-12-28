@@ -51,7 +51,9 @@ WorkoutPlan plan(
   updatedAt: DateTime(2026, 9, 1),
 );
 
-enum Pattern { improving, stalled, declining }
+/// [heavier] is as strong as ever on a heavier weight for fewer reps, as when
+/// a block goes from sets of 8 to sets of 5.
+enum Pattern { improving, heavier, stalled, declining }
 
 /// How one exercise was logged. [lastKg] is the latest working weight, which
 /// can differ from the plan's target; null uses the target.
@@ -154,6 +156,10 @@ gym.Set _loggedSet({
       reps: reps,
       weight: _half(base - step * weeksAgo),
     ),
+    Pattern.heavier =>
+      weeksAgo < 2
+          ? gym.Set(reps: reps, weight: base)
+          : gym.Set(reps: reps + 3, weight: _half(base * 0.92)),
     // Same weight every week; the last set misses a rep now and then.
     Pattern.stalled => gym.Set(reps: missesRep ? reps - 1 : reps, weight: base),
     Pattern.declining => gym.Set(

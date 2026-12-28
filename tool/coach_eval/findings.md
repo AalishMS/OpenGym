@@ -38,6 +38,34 @@ passed first time, and the other after its retry.
 7. **A rep range that didn't hold its sets** cost a retry. The validator now
    moves the reps, or drops the range, instead of asking again.
 
+### What a phone showed, and what fixed it
+
+Found by using the app on a OnePlus Nord with a six-week log, after the runs
+above. The final prompt was tried there and on `stalled_fix` here, and `review_by_lift`
+ran just before the last wording changes (both labelled `v2-steady`). The other
+cases weren't rerun: Google answered 503 to 7 of the 10 calls that hour, and those
+runs aren't kept. New cases: `mid_workout_sets_left`, `mid_workout_target`,
+`review_by_lift`, and a stricter `photo_program`.
+
+1. **A date copied from the prompt.** The review example read "67.5 kg for 5
+   since late November", and the Coach wrote "since late November" about a squat
+   first done on Dec 22. Example replies in the prompt now hold placeholders, never a
+   weight or a date that could pass for the user's.
+2. **A new heaviest squat called a stall.** 85 kg for 8 and 92.5 kg for 5 give
+   the same estimated 1RM, so it was told to deload. That is now `steady`, and
+   each lift comes with its `earlierSet`, so a review compares two real sets.
+3. **The next weight told as a lifted one** ("Up to 140 kg" on a 135 kg
+   deadlift). The prompt now says those are for the next workouts.
+4. **"I've reset the weight" before anything was saved.** Telling it not to
+   changed nothing. Giving the reply its first words ("This lowers...", "Here
+   is...") fixed it on 3.5, while 3.1, the fallback, still wrote "I have
+   adjusted your plan". So the card says *Not saved yet* whatever the words are.
+5. **RPE 8 on every lift of a copied program.** A line under *Photos* didn't stop
+   it. The rule now sits where `rpe` is defined: only when asked for or given.
+6. **Seven harmless renames listed, and the one real swap left out** when it
+   copied a photo. A swap now goes in that exercise's note ("Replaces EZ Bar
+   Curl"), which is on screen while reviewing, and the reply lists no names.
+
 ### Still open
 
 - It sometimes sums up loosely. One run listed the records correctly and then

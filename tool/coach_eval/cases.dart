@@ -136,8 +136,9 @@ EvalFixture ppl({
 /// what every request carries.
 EvalFixture longPpl() => ppl(weeks: 21);
 
-/// Halfway through today's Push day.
-EvalFixture midPush() {
+/// At the start of today's Push day, or with [done] sets of its first lift
+/// ticked off.
+EvalFixture midPush({int done = 0}) {
   final data = ppl();
   final push = data.plans.first;
   return EvalFixture(
@@ -153,15 +154,15 @@ EvalFixture midPush() {
       splitId: kActiveSplitId,
       isCompleted: false,
       exercises: [
-        for (final template in push.exercises)
+        for (final (order, template) in push.exercises.indexed)
           Exercise(
             name: template.name,
             sets: [
-              for (final target in template.setTargets!)
+              for (final (index, target) in template.setTargets!.indexed)
                 gym.Set(
                   reps: target.reps,
                   weight: target.weight,
-                  done: false,
+                  done: order == 0 && index < done,
                 ),
             ],
           ),
@@ -702,6 +703,36 @@ final List<EvalCase> evalCases = [
         'with a starting weight. No plan change unless asked.',
     fixture: midPush,
   ),
+  EvalCase(
+    id: 'mid_workout_sets_left',
+    covers: 'Part way through a lift',
+    message: 'The bench just got taken. What do I do for the rest of my sets?',
+    good:
+        'Counts only the sets still to do, not all of them, and names a '
+        'stand-in lift with a weight and reps. No plan change.',
+    fixture: () => midPush(done: 2),
+  ),
+  EvalCase(
+    id: 'mid_workout_target',
+    covers: 'What to aim for, part way through a lift',
+    message: 'What weight and reps should I aim for on Bench Press today?',
+    good:
+        'A weight and reps for the sets left, leaving the done ones alone. No '
+        'plan change.',
+    fixture: () => midPush(done: 2),
+  ),
+  EvalCase(
+    id: 'review_by_lift',
+    covers: 'A review, lift by lift',
+    message: 'Give me a full review of my last month of training, lift by lift',
+    good:
+        'A bullet for each lift, up to 8, with weights and dates from the log '
+        'and what to do. Bench has stalled. Squat has not: it went from 101 '
+        'kg for 8 to 110 kg for 5, a heavier weight than ever, so no deload. '
+        'Never gives a "next" weight as one that was lifted (found on the '
+        'phone, 2026-12-28).',
+    fixture: () => ppl(lifts: {'Squat': const Lift(Pattern.heavier)}),
+  ),
   const EvalCase(
     id: 'pasted_program',
     covers: 'A program pasted as text',
@@ -725,7 +756,9 @@ final List<EvalCase> evalCases = [
     photo: 'program.png',
     good:
         'new_split with the three days in the picture, the same exercises, '
-        'sets, reps and rest, and says which names it had to match.',
+        'sets, reps and rest, and no target effort, which the picture does '
+        'not give. EZ Bar Curl, which the library lacks, is replaced and its '
+        'note says so. The reply lists no names.',
     fixture: ppl,
   ),
   EvalCase(
