@@ -79,6 +79,34 @@ void main() {
     expect(found.first.prompt, contains('Bench Press'));
   });
 
+  test('of the stalled lifts, the one that moved least is named', () {
+    final found = insights(
+      trained(const {
+        'Overhead Press': 0.3,
+        'Bench Press': 0.0,
+        'Squat': 3.0,
+        'Barbell Row': 3.0,
+      }),
+    );
+    expect(found.first.title, 'Bench Press has stalled');
+    expect(found.first.detail, contains('the same as two weeks before'));
+  });
+
+  test('of the lifts going up, the heaviest of the most trained is named', () {
+    final found = insights([
+      for (var day = 2; day < 42; day += 3)
+        session(daysAgo(day), {
+          'Overhead Press': [(8, 40 - day / 7)],
+          'Squat': [(5, 140 - day / 7 * 3)],
+          'Barbell Row': [(8, 60 - day / 7)],
+        }),
+    ]);
+    expect(
+      found.singleWhere((i) => i.kind == CoachInsightKind.improving).title,
+      'Squat is going up',
+    );
+  });
+
   test('a lift no plan has any more is left alone', () {
     final found = insights(trained({...everything, 'Leg Press': -4.0}));
     expect(kinds(found), isNot(contains(CoachInsightKind.declining)));

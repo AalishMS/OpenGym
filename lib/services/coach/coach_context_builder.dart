@@ -17,6 +17,10 @@ export 'coach_training_log.dart' show coachDate;
 
 enum ExerciseTrend {
   improving,
+
+  /// About as strong as before, but on a set never done before, such as a
+  /// heavier one for fewer reps. Not a stall, and nothing to deload from.
+  steady,
   stalled,
   declining,
   newExercise,
@@ -27,6 +31,7 @@ enum ExerciseTrend {
 extension ExerciseTrendWire on ExerciseTrend {
   String get wireName => switch (this) {
     ExerciseTrend.improving => 'improving',
+    ExerciseTrend.steady => 'steady',
     ExerciseTrend.stalled => 'stalled',
     ExerciseTrend.declining => 'declining',
     ExerciseTrend.newExercise => 'new',
@@ -51,6 +56,11 @@ class ExerciseSummary {
   final String? metric;
   final double? bestRecent;
   final double? bestEarlier;
+
+  /// The set behind [bestEarlier] and the first day it was done, so the model
+  /// can compare two real sets instead of two estimates.
+  final CoachSet? earlierSet;
+  final DateTime? earlierDate;
   final ExerciseTrend trend;
 
   const ExerciseSummary({
@@ -61,6 +71,8 @@ class ExerciseSummary {
     required this.metric,
     required this.bestRecent,
     required this.bestEarlier,
+    this.earlierSet,
+    this.earlierDate,
     required this.trend,
   });
 
@@ -79,7 +91,10 @@ class ExerciseSummary {
       ExerciseTrend.stalled || ExerciseTrend.declining => {
         'deload': coachNumber(CoachLoads.deload(weight, unit)),
       },
-      ExerciseTrend.notEnoughData || ExerciseTrend.notRecent => const {},
+      // A steady lift earns its next step by adding reps at this weight.
+      ExerciseTrend.steady ||
+      ExerciseTrend.notEnoughData ||
+      ExerciseTrend.notRecent => const {},
     };
   }
 
@@ -99,6 +114,8 @@ class ExerciseSummary {
       'metric': metric,
       'bestRecent': best(bestRecent),
       'bestEarlier': best(bestEarlier),
+      if ((earlierSet, earlierDate) case (final set?, final date?))
+        'earlierSet': {'date': coachDate(date), ...set.toJson(unit)},
       'trend': trend.wireName,
       ..._load(unit, daysAway),
     };
@@ -165,8 +182,15 @@ class CoachContextBuilder {
   /// ones.
   static const int recentWorkouts = 5;
 
-  /// A change smaller than this either way is a stall.
+  /// A change smaller than this either way is a stall, unless it is a new
+  /// best (see [newBestThreshold]) or was made on a set never done before
+  /// (see [ExerciseTrend.steady]).
   static const double trendThreshold = 0.025;
+
+  /// The rise that counts as progress when the lift has never been better:
+  /// 2.5 kg on a 200 kg leg press, which [trendThreshold] alone would call a
+  /// stall. Under it, a trade of weight for reps can look like a gain.
+  static const double newBestThreshold = 0.01;
 
   final StatisticsAnalyticsService analytics;
 
@@ -387,6 +411,12 @@ class CoachContextBuilder {
 
     final bestRecent = inWindow.isEmpty ? null : best(recent);
     final bestEarlier = inWindow.isEmpty ? null : best(earlier);
+    // The oldest session that reached it, so a lift that hasn't moved is
+    // compared with when it got there.
+    final earlierBest =
+        bestEarlier == null
+            ? null
+            : earlier.lastWhere((entry) => best([entry]) == bestEarlier);
     final ExerciseTrend trend;
     if (inWindow.isEmpty) {
       trend = ExerciseTrend.notRecent;
@@ -399,11 +429,18 @@ class CoachContextBuilder {
       trend = ExerciseTrend.notEnoughData;
     } else {
       final change = (bestRecent - bestEarlier) / bestEarlier;
+      // A steady step on a heavy lift is a small share of it. It still counts
+      // when it is more than the exercise has ever done before.
+      final bestBefore =
+          best(history.where((entry) => entry.day.isBefore(recentStart))) ?? 0;
       trend =
-          change > trendThreshold
+          change > trendThreshold ||
+                  (change >= newBestThreshold && bestRecent > bestBefore)
               ? ExerciseTrend.improving
               : change < -trendThreshold
               ? ExerciseTrend.declining
+              : useE1rm && _brokeNewGround(history, recentStart, bestEarlier)
+              ? ExerciseTrend.steady
               : ExerciseTrend.stalled;
     }
 
@@ -415,8 +452,35 @@ class CoachContextBuilder {
       metric: inWindow.isEmpty ? null : (useE1rm ? 'e1rm' : 'reps'),
       bestRecent: bestRecent,
       bestEarlier: bestEarlier,
+      earlierSet: useE1rm ? earlierBest?.strongest : earlierBest?.longest,
+      earlierDate: earlierBest?.day,
       trend: trend,
     );
+  }
+
+  /// Whether a set since [recentStart] was one the lift had never had, as
+  /// heavy for as many reps, and about as strong as [bestEarlier]. An easy set
+  /// at an odd weight doesn't count.
+  static bool _brokeNewGround(
+    List<_SessionBest> history,
+    DateTime recentStart,
+    double bestEarlier,
+  ) {
+    final before = [
+      for (final entry in history)
+        if (entry.day.isBefore(recentStart)) ...entry.sets,
+    ];
+    return history
+        .where((entry) => !entry.day.isBefore(recentStart))
+        .expand((entry) => entry.sets)
+        .any(
+          (set) =>
+              StatisticsAnalyticsService.estimatedOneRepMax(set) >=
+                  bestEarlier * (1 - trendThreshold) &&
+              !before.any(
+                (old) => old.weight >= set.weight && old.reps >= set.reps,
+              ),
+        );
   }
 
   Map<String, dynamic> _planJson(
@@ -516,36 +580,55 @@ class CoachContextBuilder {
 
 class _SessionBest {
   final DateTime day;
+  final List<gym.Set> sets;
   final CoachSet top;
+
+  /// The set with the best estimated 1RM, and that estimate. Null and 0 when
+  /// no set has one.
+  final CoachSet? strongest;
   final double e1rm;
+
+  /// The set with the most reps, and how many.
+  final CoachSet longest;
   final int reps;
 
   const _SessionBest({
     required this.day,
+    required this.sets,
     required this.top,
+    required this.strongest,
     required this.e1rm,
+    required this.longest,
     required this.reps,
   });
 
   factory _SessionBest.of(DateTime day, List<gym.Set> sets) {
+    // An assisted set keeps its negative weight: less help is harder.
+    CoachSet kept(gym.Set set) => CoachSet(reps: set.reps, kg: set.weight);
     var top = sets.first;
+    gym.Set? strongest;
     var e1rm = 0.0;
-    var reps = 0;
+    var longest = sets.first;
     for (final set in sets) {
       if (set.weight > top.weight ||
           (set.weight == top.weight && set.reps > top.reps)) {
         top = set;
       }
       final estimate = StatisticsAnalyticsService.estimatedOneRepMax(set);
-      if (estimate > e1rm) e1rm = estimate;
-      if (set.reps > reps) reps = set.reps;
+      if (estimate > e1rm) {
+        e1rm = estimate;
+        strongest = set;
+      }
+      if (set.reps > longest.reps) longest = set;
     }
     return _SessionBest(
       day: day,
-      // An assisted set keeps its negative weight: less help is harder.
-      top: CoachSet(reps: top.reps, kg: top.weight),
+      sets: sets,
+      top: kept(top),
+      strongest: strongest == null ? null : kept(strongest),
       e1rm: e1rm,
-      reps: reps,
+      longest: kept(longest),
+      reps: longest.reps,
     );
   }
 }

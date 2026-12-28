@@ -51,7 +51,11 @@ const List<GeminiModel> kCoachModels = [
 
 /// How long a model may stay silent, before its first word or between two,
 /// until it counts as failed.
-const Duration kCoachSilenceTimeout = Duration(seconds: 40);
+const Duration kCoachSilenceTimeout = Duration(seconds: 30);
+
+/// How long a model may take to its first word while there is another to try.
+/// In the eval every answer began within 6 seconds, so one this late is stuck.
+const Duration kCoachFirstWordTimeout = Duration(seconds: 15);
 
 /// How one call to one model ended, reduced to what the fallback and the
 /// message need.
@@ -103,6 +107,7 @@ class GeminiCoachClient implements CoachClient {
   final String _baseUrl;
   final List<GeminiModel> _models;
   final Duration _timeout;
+  final Duration _firstWordTimeout;
   final String _systemPrompt;
 
   GeminiCoachClient({
@@ -111,6 +116,7 @@ class GeminiCoachClient implements CoachClient {
     String baseUrl = kGeminiBaseUrl,
     this._models = kCoachModels,
     this._timeout = kCoachSilenceTimeout,
+    this._firstWordTimeout = kCoachFirstWordTimeout,
     this._systemPrompt = kCoachSystemPrompt,
   }) : _http = httpClient ?? http.Client(),
        _baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
@@ -164,6 +170,11 @@ class GeminiCoachClient implements CoachClient {
         key,
         request,
         model,
+        // Photos can take that long to upload.
+        firstWord:
+            identical(model, _models.last) || request.images.isNotEmpty
+                ? null
+                : _firstWordTimeout,
         onOutput: onOutput,
         abort: abort,
       );
@@ -219,12 +230,14 @@ class GeminiCoachClient implements CoachClient {
   };
 
   /// One call to one [model]. Public so the eval can score a single model
-  /// without the fallback. [plain] leaves out the schema.
+  /// without the fallback. [plain] leaves out the schema. One with no word
+  /// after [firstWord] has failed.
   Future<GeminiAttempt> attempt(
     String key,
     CoachRequest request,
     GeminiModel model, {
     bool plain = false,
+    Duration? firstWord,
     void Function(String output)? onOutput,
     Future<void>? abort,
   }) async {
@@ -238,6 +251,14 @@ class GeminiCoachClient implements CoachClient {
     }
 
     if (abort != null) unawaited(abort.whenComplete(end));
+    var late = false;
+    final waiting =
+        firstWord == null
+            ? null
+            : Timer(firstWord, () {
+              late = true;
+              end();
+            });
     onOutput?.call('');
     try {
       final call = http.AbortableRequest(
@@ -273,7 +294,10 @@ class GeminiCoachClient implements CoachClient {
           .timeout(_timeout)
           .transform(utf8.decoder)
           .transform(const LineSplitter())) {
-        if (answer.add(line)) onOutput?.call(answer.output);
+        if (answer.add(line)) {
+          waiting?.cancel();
+          onOutput?.call(answer.output);
+        }
       }
       answer.close();
       if (answer.errorStatus case final failed?) {
@@ -295,8 +319,11 @@ class GeminiCoachClient implements CoachClient {
     } on SocketException {
       return ended(GeminiAttemptKind.offline);
     } on http.ClientException {
-      return ended(GeminiAttemptKind.offline);
+      return ended(
+        late ? GeminiAttemptKind.retryable : GeminiAttemptKind.offline,
+      );
     } finally {
+      waiting?.cancel();
       end();
     }
   }

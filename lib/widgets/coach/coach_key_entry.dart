@@ -99,6 +99,8 @@ class _CoachKeyFormState extends State<CoachKeyForm> {
           keyboardType: TextInputType.visiblePassword,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _save(),
+          // Room for the button under it above the keyboard.
+          scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
           decoration: InputDecoration(
             labelText: 'Google AI Studio key',
             hintText: 'Paste your key',

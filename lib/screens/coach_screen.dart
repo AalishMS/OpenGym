@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
@@ -59,6 +60,10 @@ class _CoachScreenState extends State<CoachScreen> {
   /// can't hold both.
   ScrollController? _scroll;
   int _shownEntries = 0;
+  bool _shownSending = false;
+
+  /// The row of the newest question, which its answer is read from.
+  (int, BuildContext)? _questionRow;
 
   /// How many chat rows were already on screen as of the last frame: the
   /// conversation the Coach opened with, and every row since. Only rows past
@@ -111,6 +116,9 @@ class _CoachScreenState extends State<CoachScreen> {
     if (written.isEmpty && photos.isEmpty) return;
     _input.clear();
     setState(() => _photos = const []);
+    // The keyboard makes way for the answer. A hardware one takes no room, so
+    // there the next question can be typed straight away.
+    if (View.of(context).viewInsets.bottom > 0) _focus.unfocus();
     coach.send(written.isEmpty ? _photoPrompt : written, images: photos);
   }
 
@@ -183,20 +191,61 @@ class _CoachScreenState extends State<CoachScreen> {
     });
   }
 
-  /// Keeps the newest message in view as the conversation grows.
-  void _followConversation(int count) {
-    if (count == _shownEntries) return;
-    _shownEntries = count;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+  /// Keeps the newest message in view as the conversation grows. A finished
+  /// answer takes the progress line's row, so the count stays the same while a
+  /// chart, a plan to review or `Try again` arrives below: that is shown too.
+  void _followConversation(int count, {required bool sending}) {
+    final answered = _shownSending && !sending;
+    _shownSending = sending;
+    if (count != _shownEntries) {
+      _shownEntries = count;
+      _showNewest();
+    } else if (answered && _readingAlong) {
+      _showNewest();
+    }
+  }
+
+  /// Keeps the words being written in view.
+  void _followDraft() {
+    if (_readingAlong) _showNewest(animate: false);
+  }
+
+  /// Whether the end of the chat is on screen, or nearly. One who has scrolled
+  /// back to read is left there.
+  bool get _readingAlong {
+    final scroll = _following;
+    return scroll != null &&
+        !scroll.position.isScrollingNotifier.value &&
+        scroll.position.extentAfter <= _nearEnd;
+  }
+
+  /// Scrolls to the end of the chat, or as far as its newest question at the
+  /// top of the screen: a long answer then grows downwards instead of running
+  /// away from its reader. Never scrolls back.
+  void _showNewest({bool animate = true}) {
+    final binding = WidgetsBinding.instance..ensureVisualUpdate();
+    binding.addPostFrameCallback((_) {
       final scroll = _following;
       if (scroll == null) return;
       final end = scroll.position.maxScrollExtent;
-      final duration = AppMotion.of(context, AppMotion.enter);
+      final target = math.min(end, _questionOffset ?? end);
+      if (target <= scroll.position.pixels) return;
+      final duration =
+          animate ? AppMotion.of(context, AppMotion.enter) : Duration.zero;
       if (duration == Duration.zero) {
-        scroll.jumpTo(end);
-      } else {
-        scroll.animateTo(end, duration: duration, curve: AppMotion.curve);
+        scroll.jumpTo(target);
+        return;
       }
+      // The height of rows not built yet is a guess, so the end may turn out
+      // to be further on. A touch in between stops it short of the target.
+      scroll
+          .animateTo(target, duration: duration, curve: AppMotion.curve)
+          .then((_) {
+            final now = _following;
+            if (identical(now, scroll) && scroll.position.pixels == target) {
+              _showNewest();
+            }
+          });
     });
   }
 
@@ -209,20 +258,20 @@ class _CoachScreenState extends State<CoachScreen> {
         : scroll;
   }
 
-  /// Keeps the words being written in view for someone reading along. One who
-  /// has scrolled back to read is left there.
-  void _followDraft() {
-    final scroll = _following;
-    if (scroll == null ||
-        scroll.position.isScrollingNotifier.value ||
-        scroll.position.extentAfter > _nearEnd) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final scroll = _following;
-      if (scroll != null) scroll.jumpTo(scroll.position.maxScrollExtent);
-    });
+  /// Where the chat is scrolled to with the newest question at the top. Null
+  /// when that row isn't built.
+  double? get _questionOffset {
+    final (index, row) = _questionRow ?? (-1, null);
+    if (row == null || !row.mounted) return null;
+    if (index != _coach.entries.lastIndexWhere(_isQuestion)) return null;
+    final box = row.findRenderObject();
+    if (box == null || !box.attached) return null;
+    return RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset -
+        AppSpacing.xl;
   }
+
+  static bool _isQuestion(CoachEntry entry) =>
+      entry.role == CoachEntryRole.user;
 
   /// Space above an entry. A question opens a new turn, so it gets more room
   /// than the answer under it.
@@ -256,6 +305,9 @@ class _CoachScreenState extends State<CoachScreen> {
       // notifications.
       listenable: pending ? coach.progress : _still,
       builder: (context, _) {
+        if (index == entries.lastIndexWhere(_isQuestion)) {
+          _questionRow = (index, context);
+        }
         final Widget content;
         final Key key;
         if (pending) {
@@ -315,7 +367,7 @@ class _CoachScreenState extends State<CoachScreen> {
     final entries = coach.entries;
     final rows = _rowsFor(entries, sending: coach.sending);
     _settleRows(rows, entries);
-    _followConversation(rows);
+    _followConversation(rows, sending: busy);
     final hasKey = coach.keyState != CoachKeyState.missing;
     final subtitle = [
       ?splitName,
@@ -419,7 +471,12 @@ class _CoachScreenState extends State<CoachScreen> {
                 child: Column(
                   children: [
                     Collapsible(
-                      open: coach.connectionNotice,
+                      // A question that just failed for want of one says so
+                      // itself, with `Try again`.
+                      open:
+                          coach.connectionNotice &&
+                          entries.lastOrNull?.failure !=
+                              CoachFailureKind.noConnection,
                       child: const _ConnectionNotice(),
                     ),
                     Expanded(

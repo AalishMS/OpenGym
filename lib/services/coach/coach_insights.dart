@@ -65,13 +65,17 @@ abstract final class CoachInsights {
     final lifts = [
       for (final summary in context.exercises)
         if (planned.contains(ExerciseCatalog.identity(summary.name))) summary,
-    ]..sort((a, b) => b.sessionsInWindow.compareTo(a.sessionsInWindow));
-    ExerciseSummary? lift(ExerciseTrend trend) =>
-        lifts.where((summary) => summary.trend == trend).firstOrNull;
+    ];
+    ExerciseSummary? lift(
+      ExerciseTrend trend,
+      Comparator<ExerciseSummary> order,
+    ) =>
+        (lifts.where((summary) => summary.trend == trend).toList()..sort(order))
+            .firstOrNull;
 
-    final declining = lift(ExerciseTrend.declining);
-    final stalled = lift(ExerciseTrend.stalled);
-    final improving = lift(ExerciseTrend.improving);
+    final declining = lift(ExerciseTrend.declining, _mostBehind);
+    final stalled = lift(ExerciseTrend.stalled, _mostBehind);
+    final improving = lift(ExerciseTrend.improving, _biggest);
     final missing = _missingMuscle(context);
     final ending = _endingBlock(context);
     return [
@@ -82,6 +86,25 @@ abstract final class CoachInsights {
       ?missing,
       if (improving != null) _improving(improving, log.unit),
     ].take(maxInsights).toList();
+  }
+
+  /// The lift furthest behind where it was, so one that hasn't moved at all
+  /// comes before one that crept up.
+  static int _mostBehind(ExerciseSummary a, ExerciseSummary b) {
+    double change(ExerciseSummary lift) =>
+        (lift.bestRecent ?? 0) / (lift.bestEarlier ?? 1);
+    final byChange = change(a).compareTo(change(b));
+    return byChange != 0 ? byChange : _biggest(a, b);
+  }
+
+  /// The most-trained lift, then the heaviest: progress on a squat is better
+  /// news than progress on a curl.
+  static int _biggest(ExerciseSummary a, ExerciseSummary b) {
+    final bySessions = b.sessionsInWindow.compareTo(a.sessionsInWindow);
+    if (bySessions != 0) return bySessions;
+    double weight(ExerciseSummary lift) =>
+        lift.metric == 'e1rm' ? lift.bestRecent ?? 0 : 0;
+    return weight(b).compareTo(weight(a));
   }
 
   static CoachInsight _comeback(int days) => CoachInsight(

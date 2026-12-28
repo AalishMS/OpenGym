@@ -152,7 +152,7 @@ class CoachProvider with ChangeNotifier {
     weightUnit: _weightUnit,
     profile: _profile,
     blocks: _blockPlaces(split.id),
-    liveWorkout: HiveService.liveSessionIndex().live,
+    liveWorkout: HiveService.liveSessionIndex().underway,
   );
 
   /// Where each plan is in its block, by plan ID.
@@ -434,7 +434,9 @@ class CoachProvider with ChangeNotifier {
   }
 
   /// Saves a key the user pasted. Returns the line to show when [raw] can't
-  /// be a key or the key couldn't be stored, and null once it is saved.
+  /// be a key or the key couldn't be stored, and null once it is saved. A
+  /// question that was waiting for a key, or that the old one failed, is asked
+  /// with the new one.
   Future<String?> saveKey(String raw) async {
     final key = CoachApiKey.normalize(raw);
     if (key == null) return CoachApiKey.errorFor(raw);
@@ -445,11 +447,23 @@ class CoachProvider with ChangeNotifier {
       return "The key couldn't be saved on this device. Try again.";
     }
     _keyState = CoachKeyState.present;
+    // Read before the failures go: the question the old key left unanswered.
+    final unanswered = switch (_entries.lastOrNull) {
+      final CoachEntry last
+          when (last.failure?.needsKey ?? false) && !_sending =>
+        last,
+      _ => null,
+    };
+    final photos =
+        unanswered != null && _entries.length > 1
+            ? _entries[_entries.length - 2].images
+            : const <CoachImage>[];
     _dropKeyFailures();
     notifyListeners();
-    final queued = _queued;
+    final question = _queued ?? unanswered?.prompt;
+    final images = _queued == null ? photos : const <CoachImage>[];
     _queued = null;
-    if (queued != null) unawaited(send(queued));
+    if (question != null) unawaited(send(question, images: images));
     return null;
   }
 

@@ -625,6 +625,87 @@ void main() {
       );
     });
 
+    group('on a phone', () {
+      /// Fills the screen, so the next answer lands past its end.
+      Future<_Fixture> openLongChat(WidgetTester tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(400, 640);
+        addTearDown(tester.view.reset);
+        final fixture = await _openChat(tester);
+        fixture.client.answer(_output(List.filled(60, 'Before.').join(' ')));
+        await _send(tester, 'First');
+        return fixture;
+      }
+
+      Rect chat(WidgetTester tester) => tester.getRect(find.byType(ListView));
+
+      testWidgets('an answer that comes with a plan shows Review', (
+        tester,
+      ) async {
+        final fixture = await openLongChat(tester);
+        fixture.client.answer(_validProposal);
+        await _send(tester, 'Swap my bench');
+
+        final review = tester.getRect(find.text('Review'));
+        expect(review.bottom, lessThanOrEqualTo(chat(tester).bottom));
+        expect(find.text('Not saved yet').hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('a failure shows Try again', (tester) async {
+        final fixture = await openLongChat(tester);
+        fixture.client.fail(CoachFailureKind.unavailable);
+        await _send(tester, 'And now?');
+        expect(find.text('Try again').hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('a long answer is read from its question down', (
+        tester,
+      ) async {
+        final fixture = await openLongChat(tester);
+        final pending = Completer<CoachClientResult>();
+        fixture.client.enqueue(pending.future);
+        await tester.enterText(
+          find.byKey(const ValueKey('coach-input')),
+          'Tell me everything',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('coach-send')));
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Tell me everything').hitTestable(), findsOneWidget);
+        pending.complete(
+          CoachAnswer(output: _output(List.filled(200, 'After.').join(' '))),
+        );
+        await pumpWithStorage(tester);
+
+        final question = tester.getRect(find.text('Tell me everything'));
+        expect(question.top, greaterThanOrEqualTo(chat(tester).top));
+        expect(question.top, lessThan(chat(tester).top + 60));
+      });
+
+      testWidgets('the keyboard makes way for the answer', (tester) async {
+        final fixture = await _openChat(tester);
+        final input = find.byKey(const ValueKey('coach-input'));
+        bool focused() => tester.widget<TextField>(input).focusNode!.hasFocus;
+
+        fixture.client
+          ..answer(_output('One.'))
+          ..answer(_output('Two.'));
+        await _send(tester, 'With a hardware keyboard');
+        expect(focused(), isTrue);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        addTearDown(tester.view.reset);
+        await tester.enterText(input, 'With one on screen');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('coach-send')));
+        await pumpWithStorage(tester);
+        expect(focused(), isFalse);
+      });
+    });
+
     testWidgets('a second failure shows the reply without a plan', (
       tester,
     ) async {
@@ -653,13 +734,9 @@ void main() {
         fixture.client.fail(kind);
         await _send(tester, 'Hi');
 
-        // No connection also raises the notice above the chat.
-        expect(
-          find.text(kind.message),
-          kind == CoachFailureKind.noConnection
-              ? findsNWidgets(2)
-              : findsOneWidget,
-        );
+        // Once, even for no connection: the notice above the chat says the
+        // same and stays away.
+        expect(find.text(kind.message), findsOneWidget);
         expect(
           find.text('Change key'),
           kind == CoachFailureKind.invalidKey ? findsOneWidget : findsNothing,
@@ -709,11 +786,12 @@ void main() {
       expect(find.text('Try again'), findsNothing);
     });
 
-    testWidgets('a rejected key offers Change key, and a new key clears it', (
-      tester,
-    ) async {
+    testWidgets('a rejected key offers Change key, and the question is asked '
+        'again with the new one', (tester) async {
       final fixture = await _openChat(tester);
-      fixture.client.fail(CoachFailureKind.invalidKey);
+      fixture.client
+        ..fail(CoachFailureKind.invalidKey)
+        ..answer(_output('Hello.'));
       await _send(tester, 'Hi');
       expect(find.text(CoachFailureKind.invalidKey.message), findsOneWidget);
 
@@ -731,9 +809,10 @@ void main() {
 
       expect(fixture.keys.value, 'AIzaSyReplacementKeyNotReal00000000000');
       expect(find.text('Coach key'), findsNothing);
-      // The line the old key caused is gone, so the question can be asked again.
       expect(find.text(CoachFailureKind.invalidKey.message), findsNothing);
-      expect(find.text('Hi'), findsNothing);
+      expect(find.text('Hi'), findsOneWidget);
+      expect(find.text('Hello.'), findsOneWidget);
+      expect(fixture.client.requests, hasLength(2));
     });
 
     testWidgets('a spent key quota is a plain line and the chat stays open', (

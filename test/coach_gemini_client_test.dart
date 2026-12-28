@@ -241,7 +241,6 @@ void main() {
     test('uses the models the Coach was evaluated on', () {
       expect(kCoachModel, 'gemini-3.5-flash-lite');
       expect(kCoachFallbackModel, 'gemini-3.1-flash-lite');
-      expect(kCoachSilenceTimeout, const Duration(seconds: 40));
       expect(
         [for (final model in kCoachModels) (model.name, model.thinkingLevel)],
         [(kCoachModel, 'low'), (kCoachFallbackModel, 'low')],
@@ -613,6 +612,74 @@ void main() {
         '{"reply":"Très bien","proposal":null}',
       );
       expect(seen.last, '{"reply":"Très bien","proposal":null}');
+    });
+
+    group('a model that never starts', () {
+      /// A first model that says nothing until it is cut off, then one that
+      /// answers after [delay].
+      (GeminiCoachClient, List<String>) stuck({
+        Duration delay = Duration.zero,
+      }) {
+        final models = <String>[];
+        final client = GeminiCoachClient(
+          keys: MemoryCoachKeyStore(kTestCoachKey),
+          httpClient: MockClient.streaming((request, bytes) async {
+            models.add(request.url.pathSegments.last.split(':').first);
+            if (models.length > 1) {
+              await Future<void>.delayed(delay);
+              return http.StreamedResponse(Stream.value(piece(_okOutput)), 200);
+            }
+            await (request as http.Abortable).abortTrigger;
+            throw http.RequestAbortedException(request.url);
+          }),
+          timeout: const Duration(seconds: 1),
+          firstWordTimeout: const Duration(milliseconds: 20),
+        );
+        return (client, models);
+      }
+
+      test('hands over to the next one early, which gets longer', () async {
+        final (client, models) = stuck(delay: const Duration(milliseconds: 80));
+        final result = await client.send(_request);
+        expect((result as CoachAnswer).output, _okOutput);
+        expect(models, [kCoachModel, kCoachFallbackModel]);
+      });
+
+      test('gets the full time with a photo, which may be uploading', () async {
+        final (client, models) = stuck();
+        final stop = Completer<void>();
+        final result = client.send(
+          CoachRequest(
+            messages: _request.messages,
+            context: _request.context,
+            images: [CoachImage(bytes: Uint8List(3), mimeType: 'image/jpeg')],
+          ),
+          abort: stop.future,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(models, [kCoachModel]);
+        stop.complete();
+        await result;
+      });
+    });
+
+    test('a model past its first word may take its time', () async {
+      final (_, body, models) = streaming();
+      final client = GeminiCoachClient(
+        keys: MemoryCoachKeyStore(kTestCoachKey),
+        httpClient: MockClient.streaming((request, bytes) async {
+          models.add('first');
+          return http.StreamedResponse(body.stream, 200);
+        }),
+        firstWordTimeout: const Duration(milliseconds: 40),
+      );
+      final result = client.send(_request);
+      body.add(piece('{"reply":"Slow'));
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+      body.add(piece(' but fine","proposal":null}'));
+      await body.close();
+      expect((await result as CoachAnswer).output, contains('Slow but fine'));
+      expect(models, ['first']);
     });
 
     test('a stream that goes silent falls back, and starts over', () async {

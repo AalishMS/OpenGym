@@ -387,8 +387,9 @@ class CoachProposalCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final secondary = textSecondaryColor(context);
     final (status, action) = switch (item.status) {
+      // The answer above can read as if the change were made.
       CoachProposalStatus.pending => (
-        null,
+        'Not saved yet',
         TextButton(onPressed: onReview, child: const Text('Review')),
       ),
       CoachProposalStatus.applied => (
@@ -429,11 +430,10 @@ class CoachProposalCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                if (status != null)
-                  Text(
-                    status,
-                    style: textTheme.bodySmall?.copyWith(color: secondary),
-                  ),
+                Text(
+                  status,
+                  style: textTheme.bodySmall?.copyWith(color: secondary),
+                ),
               ],
             ),
           ),

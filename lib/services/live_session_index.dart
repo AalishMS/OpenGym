@@ -103,6 +103,27 @@ class LiveSessionIndex extends ChangeNotifier {
   WorkoutSession? get live =>
       LiveSessions.live(_open.values, now: _now(), isStranded: _isStranded);
 
+  /// The workout the user is doing, timed or not: [live], or the one whose
+  /// sets were ticked off last without starting its timer, which is optional.
+  /// The Coach answers about this one. The resume strip and the one-timer
+  /// rule stay with [live].
+  WorkoutSession? get underway {
+    final timed = live;
+    if (timed != null) return timed;
+    final cutoff = _now().subtract(LiveSessions.pauseWindow);
+    WorkoutSession? latest;
+    for (final session in _open.values) {
+      final edited = session.updatedAt;
+      if (edited == null || edited.isBefore(cutoff)) continue;
+      final begun = session.exercises.any(
+        (exercise) => exercise.performedSets.any((set) => set.reps > 0),
+      );
+      if (!begun) continue;
+      if (latest == null || edited.isAfter(latest.updatedAt!)) latest = session;
+    }
+    return latest;
+  }
+
   /// The workout whose timer is running, optionally other than [excludingId].
   WorkoutSession? running({String? excludingId}) =>
       LiveSessions.running(_open.values, excludingId: excludingId);

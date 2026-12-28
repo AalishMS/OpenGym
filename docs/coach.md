@@ -162,6 +162,7 @@ first screen's insights are read from.
       "metric": "e1rm",
       "bestRecent": 116.7,
       "bestEarlier": 116.7,
+      "earlierSet": { "date": "2026-09-15", "reps": 5, "weight": 100 },
       "trend": "stalled",
       "deload": 90
     }
@@ -182,10 +183,13 @@ first screen's insights are read from.
   hold. Lines cost about a third of the tokens of the same sets as objects.
 - **`user`** is the profile from *About you* and the facts remembered from
   chats. Only what is filled in is sent.
-- **`workoutInProgress`** is there while a workout of this split is running: its
-  sets done and still to do. The prompt asks for a one or two sentence answer
-  then, and for a stand-in lift in words: a plan change is for good, and doesn't
-  reach the workout being logged.
+- **`workoutInProgress`** is there during a workout of this split: its sets done
+  and still to do. That is the one with the timer, or, since the timer is
+  optional, the one whose sets were ticked off last within 12 hours
+  (`LiveSessionIndex.underway`). The prompt asks for a one or two sentence
+  answer then, counting only the sets left, and for today's targets and stand-in
+  lifts in words: a plan change is for good, and doesn't reach the workout being
+  logged.
 - **`timed: true`** marks an exercise whose `reps` are seconds.
 - **`prescription` and `effort`** carry what the plan says when it doesn't fit
   `repRange` or `rpe`, such as a mixed `1 x 1 + 1 x 3` or an RIR target.
@@ -204,17 +208,26 @@ first screen's insights are read from.
   - `new`: the first time it was ever trained falls inside the window.
   - `not_enough_data`: fewer than 3 sessions in the window, or one half has
     none.
-  - `improving`: `bestRecent` is more than 2.5% above `bestEarlier`.
+  - `improving`: `bestRecent` is more than 2.5% above `bestEarlier`, or at
+    least 1% above it and better than the exercise has ever been. Steady steps
+    on a heavy lift are small ones: 5 kg on a 200 kg leg press is 2.4%.
   - `declining`: `bestRecent` is more than 2.5% below `bestEarlier`.
+  - `steady`: about as strong as before, on a set the exercise had never had: no
+    earlier set was as heavy for as many reps. 85 kg for 8 and then 92.5 kg for
+    5 give the same estimate, but the bar has never been heavier, so it is no
+    stall. It also covers sets of 13 to 20 reps, whose estimate follows the
+    weight but not the reps: a Face Pull that goes from 15 to 18 reps.
   - `stalled`: anything else.
 
-  Known gap: from 13 to 20 reps the estimate follows the weight but not the
-  reps, so a Face Pull that goes from 15 to 18 reps at the same weight reads as
-  `stalled`. Above 20 reps a weight increase doesn't show either.
+  Known gap: above 20 reps a weight increase doesn't show.
+- **`earlierSet`** is the set behind `bestEarlier` and the first day it was done,
+  so a review compares two sets the user remembers ("85 kg for 8 on Dec 1, now
+  92.5 kg for 5") and never has to guess a date.
 - **Weights to propose** are worked out on the phone (`CoachLoads`) from the last
   top set, on a step a gym can load, and each lift carries at most one:
   - `next`, one small step up, while it is `improving` or `new`
   - `deload`, about a tenth off, once it is `stalled` or `declining`
+  - neither while it is `steady`: it earns the next step by adding reps
   - `comeback` instead of either after 14 days without a workout: 90% of the
     last weight, 85% from four weeks, 80% from eight
 
@@ -451,7 +464,7 @@ x-goog-api-key: <the user's key>
   show the reply so far and to tell a lookup, a reply and a plan apart. Nothing
   partial is ever validated or applied.
 - **Stopping.** The request is an `AbortableRequest`: `Stop`, a changed split or
-  account, and the silence timeout all cancel it.
+  account, and either timeout cancel it.
 - **Prompt and schema are in the app.** `lib/services/coach/coach_prompt.dart`
   holds `kCoachSystemPrompt` and `coachResponseSchema`. Changing either needs
   an app release. The user's data and conversation are the only things that
@@ -500,7 +513,8 @@ x-goog-api-key: <the user's key>
 | Primary | `gemini-3.5-flash-lite` (`kCoachModel`) |
 | Fallback | `gemini-3.1-flash-lite` (`kCoachFallbackModel`), a second Flash-Lite generation with its own free-tier quota |
 | Thinking | `low` on both. `minimal` made worse plans, and `high` took two to three times as long for the same ones (see Eval) |
-| Silence timeout | 40 seconds without a word, before the first or between two |
+| First word | 15 seconds, then the fallback is tried. The slowest answer in the eval began within 6. Not with a photo, which may still be uploading |
+| Silence | 30 seconds without a word: between two, and before the fallback's first |
 
 On a 429, a 5xx, a network error, or a timeout the client tries the fallback
 once, and the last attempt decides the outcome. A rejected key or request (a
@@ -592,11 +606,11 @@ first screen says something useful before a message is sent. In order:
 | --- | --- |
 | Ease back in | 10 or more days since the last workout. Shown alone: everything else describes training that has stopped |
 | Look back at a workout | The last one was today or yesterday |
-| A lift is going down | By its trend, for lifts still in a plan, most-trained first |
+| A lift is going down | By its trend, for lifts still in a plan. The one furthest behind where it was |
 | A block is in its last week | Every plan is in the last week of the same block |
 | A lift has stalled | As above |
 | A muscle group left out | No legs, back, chest or shoulders in four weeks with 6 or more workouts. Skipped when a custom exercise was logged, since it has no muscle group |
-| A lift is going up | As above |
+| A lift is going up | By its trend. The heaviest of the most-trained lifts |
 
 Tapping one sends its question.
 
@@ -665,6 +679,11 @@ Tapping one sends its question.
   - While an answer is on its way, one line says what is happening: "Reading
     your training", "Checking your Bench Press history", "Writing the plan". The
     reply shows as it is written, and the send button is `Stop`.
+  - The chat keeps its end in view while an answer is written, until the
+    question reaches the top of the screen. A long answer then grows downwards,
+    so it can be read from its start. A finished answer's chart, `Review` or
+    `Try again` is scrolled into view the same way. Someone who has scrolled
+    back is left there. Sending closes an on-screen keyboard.
   - `CoachRichText` draws bold figures, bullets and numbered steps. Any other
     marks a model adds are dropped, and so is one that hasn't been closed yet.
   - Under the reply come its charts, the proposal card, what was saved to About
@@ -678,12 +697,12 @@ Tapping one sends its question.
   the failed question and its failure line and sends the message again, so a
   recovered turn reads as one question and one answer. `noKey` and `invalidKey`
   add `Change key`, which opens the key sheet; saving a new key removes those
-  lines, so the question can be asked again. `quotaExhausted` and `badRequest`
+  lines and asks the newest question again. `quotaExhausted` and `badRequest`
   are plain lines. Only the newest failure offers `Try again`: once the
   conversation moves on, an older failure stays as a plain line.
 - **Proposal card:** a reply that carries a proposal shows a card under it, such
-  as "Push Pull Legs · 2 plans changed, 1 added", with a `Review` button. A
-  stale proposal shows "Plans changed. Ask again with the latest?" instead.
+  as "Push Pull Legs · 2 plans changed, 1 added", with "Not saved yet" under it
+  and a `Review` button. A stale proposal shows "Plans changed. Ask again with the latest?" instead.
 - **Review screen:** a header names the split ("Changes to your split" or "New
   split"), says nothing is saved until the user applies, and counts the
   selection ("6 of 8 changes selected") next to `Select all` / `Clear all`.
@@ -830,9 +849,13 @@ What the Coach is made of, in the order it depends on itself:
 
 ## Eval
 
-`tool/coach_eval/` scores a model on 36 realistic requests. Run it after any
+`tool/coach_eval/` scores a model on 39 realistic requests. Run it after any
 change to the prompt, the schema or the context: unit tests can't tell whether
 the answers got worse.
+
+Example replies in the prompt hold placeholders (`<weight> for <reps> on
+<date>`), never a weight or a date. The model repeats what it is shown, and a
+borrowed date reads like one from the user's log.
 
 ### Method
 
@@ -875,7 +898,7 @@ Free-tier limits read in AI Studio on 2026-10-10: `gemini-3.5-flash-lite`
 
 ```bash
 tool/coach_eval/run.sh --dry-run                      # contexts only
-tool/coach_eval/run.sh --label my-change --pace 4     # all 36, about 3 minutes
+tool/coach_eval/run.sh --label my-change --pace 4     # all 39, about 3 minutes
 tool/coach_eval/run.sh --cases sore_shoulder,vague --repeat 3
 tool/coach_eval/run.sh --report                       # re-render only
 ```
@@ -906,6 +929,9 @@ version just before it. These turns were read, not graded.
   as a 48.5 kg press. With `next`, `deload` and `comeback` in the context it used
   all 30 figures it was given in two cases exactly.
 - **The fallback** is close behind, with slightly weaker judgement.
+- **Since that run** the prompt changed after a check on a phone (the review
+  format, `steady`, swaps noted on the exercise, `rpe` only when asked for). Only
+  the cases it touched were rerun; see `findings.md`.
 
 ### Results, 2026-10-10 (first version)
 
