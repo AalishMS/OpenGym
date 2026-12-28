@@ -69,20 +69,20 @@ void main() {
       expect(context.snapshot.planVersions.keys, ['push', 'legs']);
     });
 
-    test('sets are reps and kg pairs; missing targets show as 8 at 0', () {
+    test('sets are reps and weight; missing targets show as 8 at 0', () {
       final plans = build().json['plans'] as List;
       final bench = plans[0]['exercises'][0];
       expect(bench['sets'], [
-        {'reps': 8, 'kg': 60},
-        {'reps': 8, 'kg': 60},
-        {'reps': 6, 'kg': 65},
+        {'reps': 8, 'weight': 60},
+        {'reps': 8, 'weight': 60},
+        {'reps': 6, 'weight': 65},
       ]);
       expect(bench['note'], 'Pause the first rep');
       expect(plans[0]['exercises'][1].containsKey('note'), isFalse);
       expect(plans[1]['exercises'][0]['sets'], [
-        {'reps': 8, 'kg': 0},
-        {'reps': 8, 'kg': 0},
-        {'reps': 8, 'kg': 0},
+        {'reps': 8, 'weight': 0},
+        {'reps': 8, 'weight': 0},
+        {'reps': 8, 'weight': 0},
       ]);
     });
 
@@ -181,7 +181,7 @@ void main() {
       'lastWorkout': '2026-10-08',
     });
     final squat = (json['exercises'] as List).single;
-    expect(squat['lastTopSet'], {'reps': 5, 'kg': 100});
+    expect(squat['lastTopSet'], {'reps': 5, 'weight': 100});
   });
 
   test('session and set notes are never sent', () {
@@ -244,6 +244,34 @@ void main() {
         summarize(squatHistory(100, 95), 'Squat').trend,
         ExerciseTrend.declining,
       );
+    });
+
+    test('each carries the one weight that fits how it is going', () {
+      Map<String, dynamic> json(double earlier, double recent) =>
+          summarize(squatHistory(earlier, recent), 'Squat').toJson();
+      expect(json(100, 105), containsPair('next', 110));
+      expect(json(100, 105), isNot(contains('deload')));
+      // Nothing to raise a stalled or declining lift to.
+      expect(json(100, 101), containsPair('deload', 90));
+      expect(json(100, 101), isNot(contains('next')));
+      expect(json(100, 95), containsPair('deload', 85));
+      // Away from training, only the weight to come back at.
+      final away = summarize(squatHistory(100, 105), 'Squat').toJson('kg', 30);
+      expect(away, containsPair('comeback', 90));
+      expect(away, isNot(contains('next')));
+    });
+
+    test('bodyweight work has no weight to propose', () {
+      final pullUps = summarize([
+        session(daysAgo(20), {
+          'Pull-ups': [(8, 0)],
+        }),
+        session(daysAgo(2), {
+          'Pull-ups': [(10, 0)],
+        }),
+      ], 'Pull-ups');
+      expect(pullUps.toJson(), isNot(contains('next')));
+      expect(pullUps.toJson('kg', 30), isNot(contains('comeback')));
     });
 
     test('an exercise first trained inside the window is new', () {

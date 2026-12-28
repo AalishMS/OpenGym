@@ -73,7 +73,9 @@ CoachSnapshot snapshot(
   List<String> splitNames = const ['Push Pull Legs'],
   List<String> customExercises = const [],
   int maxSplits = 5,
+  String weightUnit = 'kg',
 }) => CoachSnapshot(
+  weightUnit: weightUnit,
   splitId: kSplitId,
   splitName: 'Push Pull Legs',
   plans: plans,

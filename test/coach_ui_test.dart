@@ -30,6 +30,7 @@ import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:gymapp/widgets/coach/coach_button.dart';
 import 'package:gymapp/widgets/coach/coach_key_entry.dart';
+import 'package:gymapp/widgets/coach/coach_welcome.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -58,7 +59,11 @@ class FakeCoachClient implements CoachClient {
   void enqueue(Future<CoachClientResult> result) => _queue.add(result);
 
   @override
-  Future<CoachClientResult> send(CoachRequest request) async {
+  Future<CoachClientResult> send(
+    CoachRequest request, {
+    void Function(String output)? onOutput,
+    Future<void>? abort,
+  }) async {
     requests.add(request);
     if (_queue.isEmpty) fail(CoachFailureKind.unavailable);
     return _queue.removeAt(0);
@@ -79,8 +84,8 @@ Map<String, dynamic> _editPush(String exercise) => {
         {
           'name': exercise,
           'sets': [
-            {'reps': 10, 'kg': 22.5},
-            {'reps': 10, 'kg': 22.5},
+            {'reps': 10, 'weight': 22.5},
+            {'reps': 10, 'weight': 22.5},
           ],
           'note': null,
           'custom': false,
@@ -94,7 +99,7 @@ Map<String, dynamic> _editPush(String exercise) => {
         {
           'name': 'Squat',
           'sets': [
-            {'reps': 5, 'kg': 100},
+            {'reps': 5, 'weight': 100},
           ],
           'note': null,
           'custom': false,
@@ -521,27 +526,25 @@ void main() {
   });
 
   group('chat', () {
-    testWidgets('the empty state offers three suggestions that send', (
-      tester,
-    ) async {
+    testWidgets('the empty state offers suggestions that send', (tester) async {
       final fixture = await _openChat(tester);
       for (final suggestion in kCoachSuggestions) {
         expect(find.text(suggestion.prompt), findsOneWidget);
         expect(find.text(suggestion.hint), findsOneWidget);
       }
       fixture.client.answer(_output('Sure.'));
-      await tester.tap(find.text('My squat has stalled'));
+      const question = 'Which muscles am I neglecting?';
+      await tester.ensureVisible(find.text(question));
+      await tester.tap(find.text(question));
       await pumpWithStorage(tester);
 
       final sent = fixture.client.requests.single;
-      expect(sent.messages.single.content, 'My squat has stalled');
+      expect(sent.messages.single.content, question);
       expect(sent.context['split'], containsPair('name', 'Push Pull Legs'));
       expect(find.text('Sure.'), findsOneWidget);
     });
 
-    testWidgets('the send button shows progress while a request is out', (
-      tester,
-    ) async {
+    testWidgets('Send becomes Stop while a request is out', (tester) async {
       final fixture = await _openChat(tester);
       final pending = Completer<CoachClientResult>();
       fixture.client.enqueue(pending.future);
@@ -551,12 +554,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('coach-send')));
       await tester.pump();
 
-      expect(find.bySemanticsLabel('Sending'), findsOneWidget);
-      expect(find.text('Reading your plans'), findsOneWidget);
+      expect(find.bySemanticsLabel('Stop'), findsOneWidget);
+      expect(find.text('Reading your training'), findsOneWidget);
 
       pending.complete(CoachAnswer(output: _output('Hello.')));
       await pumpWithStorage(tester);
-      expect(find.text('Reading your plans'), findsNothing);
+      expect(find.text('Reading your training'), findsNothing);
+      expect(find.bySemanticsLabel('Send'), findsOneWidget);
       expect(find.text('Hello.'), findsOneWidget);
     });
 
@@ -771,21 +775,26 @@ void main() {
       expect(find.byKey(const ValueKey('coach-input')), findsOneWidget);
     });
 
-    testWidgets('the status names the model that answered', (tester) async {
+    testWidgets('the header names the model that answered', (tester) async {
       final fixture = await _openChat(tester);
-      expect(find.text('Using your own Google AI Studio key.'), findsOneWidget);
+      expect(find.text('Push Pull Legs'), findsOneWidget);
       // There is no daily counter: the limit is Google's, on the user's key.
       expect(find.textContaining('left today'), findsNothing);
 
       fixture.client.answer(_output('One.'), model: 'gemini-3.5-flash-lite');
       await _send(tester, 'Hi');
-      expect(find.text('Currently on gemini-3.5-flash-lite'), findsOneWidget);
-      expect(find.text('Using your own Google AI Studio key.'), findsNothing);
+      expect(
+        find.text('Push Pull Legs · Gemini 3.5 Flash-Lite'),
+        findsOneWidget,
+      );
 
       // A fallback answer names the model that actually answered.
       fixture.client.answer(_output('Two.'), model: 'gemini-3.1-flash-lite');
       await _send(tester, 'Again');
-      expect(find.text('Currently on gemini-3.1-flash-lite'), findsOneWidget);
+      expect(
+        find.text('Push Pull Legs · Gemini 3.1 Flash-Lite'),
+        findsOneWidget,
+      );
     });
   });
 
@@ -1430,7 +1439,13 @@ void main() {
 
       expect(fixture.client.requests, hasLength(2));
       final again = fixture.client.requests.last;
-      expect(again.messages.last.content, 'Swap my bench');
+      expect(
+        again.messages.last.content,
+        allOf(
+          startsWith('[App: the plans changed after your last proposal'),
+          endsWith('\nSwap my bench'),
+        ),
+      );
       final plans = again.context['plans'] as List;
       expect((plans.first as Map)['name'], 'Push day');
       expect(find.text('Updated for your latest plans.'), findsOneWidget);

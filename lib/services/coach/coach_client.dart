@@ -66,5 +66,26 @@ class CoachFailure extends CoachClientResult {
 
 /// One model call. Never throws: every outcome is a [CoachClientResult].
 abstract interface class CoachClient {
-  Future<CoachClientResult> send(CoachRequest request);
+  /// [onOutput] is called with everything the model has written so far, each
+  /// time more arrives. It starts over, from an empty string, when another
+  /// model takes the request. Completing [abort] ends the call early.
+  Future<CoachClientResult> send(
+    CoachRequest request, {
+    void Function(String output)? onOutput,
+    Future<void>? abort,
+  });
+}
+
+/// A model's ID as a name: `gemini-3.5-flash-lite` is `Gemini 3.5 Flash-Lite`.
+/// An ID of another shape is shown as it is.
+String coachModelLabel(String id) {
+  final match = RegExp(
+    r'^gemini-([\d.]+)-([a-z]+(?:-[a-z]+)*)$',
+  ).firstMatch(id);
+  if (match == null) return id;
+  final variant = [
+    for (final word in match[2]!.split('-'))
+      '${word[0].toUpperCase()}${word.substring(1)}',
+  ].join('-');
+  return 'Gemini ${match[1]} $variant';
 }

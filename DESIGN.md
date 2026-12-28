@@ -859,6 +859,8 @@ than one workout for a plan.
 `exercise_definitions` box stores account-wide custom movements and redirects. Browser-only
 `training_recovery_snapshots` holds safety/replacement JSON artifacts in
 IndexedDB; native targets retain flushed files with atomic pending-file rename.
+The Coach's `coach_memory` box holds its profile and chats as JSON text. It opens
+with the Coach rather than at startup, and is neither synced nor backed up.
 These artifacts are separate from the live graph and operation intents. UI reads
 hide tombstones; raw reads retain them for synchronization. How far each
 migration, adoption and recovery got is kept in one record,
@@ -1368,7 +1370,8 @@ account's), and the Coach from chat to review and apply.
   use, and every row under them, leave the device instead: they never reached
   a server, and their tombstones would upload children of a parent the server
   has never had. A Coach key saved without an account moves to the account's
-  slot unless the account has one; either way the device slot is emptied. The
+  slot unless the account has one, and so does the Coach's profile; its chats
+  always move. Either way the device slot is emptied. The
   move is idempotent and runs again on a sign-in resumed after the app
   stopped.
 - **The split limit.** Adoption takes every local split, with no question to
@@ -1415,7 +1418,9 @@ account's), and the Coach from chat to review and apply.
   session and hands the cache over: the account's Hive rows, pull cursors,
   full-sync stamp, split-migration backups and recovery snapshots leave the
   device, and so does its Coach key, whether its data was removed or set
-  aside (a credential, pasted again after signing in); the same happens when
+  aside (a credential, pasted again after signing in). The Coach's profile and
+  chats go too: they are only ever on the device, and the sign-out dialog says
+  so. The same happens when
   another account or local-only use takes the device after a session ended.
   The login screen follows, and *Continue without account* starts an empty
   local workspace.
@@ -1476,7 +1481,7 @@ handle state only builds since then make.
 | Replacement roll-forward (`TrainingBlockRestore`) | `replace`: backup import, clearing data, sample data, ready-made programs and the Coach's plans. `recover`: every preparation, the start of every sync, a block delete, a handover, the data gate's retry | A replacement of the whole graph stopped between writes. Rolled forward, never back, after a process death | Ledger journal `restore` per owner (owner, operation, safety copy, last phase), present until complete. Safety copy `training-restore-<owner>` holds the original and the fixed desired graph | Yes, since 1.0.14 |
 | Training operation intents (`HiveService.recoverTrainingOperations`, `WorkoutProgressionService.recoverBoundaryUnderGate`) | Before every training batch, every preparation, the start of every sync | A block creation (`create`), a new plan or split (`addition`, `TrainingBlockRestore.addUnderGate`), a week relabel (`weekRebase`) or a week boundary (`boundary`) stopped between writes. Only rows still missing are written, so a later edit or delete stays. A new plan or split that also changes rows already here (old workouts without a week, rows without an owner) is a full replacement instead | The intent in the `training_operations` Hive box: the data and the marker in one, deleted when finished. Replacement safety copies include it | Yes, since 1.0.14 |
 | First adoption (`AdoptLocalData`, `_adoptRows`) | An account preparing over an unowned cache, or for the first time on this device | Unowned rows that never upload; a workspace made on the device overwriting the account's | Ledger `adopted` per account, set once rows are stamped; ledger `cacheOwner`, set before | Yes |
-| Local pieces of an adoption (`_adoptLocalPreference`, `_dropDeletedLocalSplits`, `CoachKeySlots.moveDeviceKeyTo`) | Every adoption | The local active split; splits deleted in local-only use; the Coach key saved without an account | None: each is idempotent and read from rows or key slots | Unreleased |
+| Local pieces of an adoption (`_adoptLocalPreference`, `_dropDeletedLocalSplits`, `CoachKeySlots.moveDeviceKeyTo`, `CoachMemorySlots.moveDeviceTo`) | Every adoption | The local active split; splits deleted in local-only use; the Coach key, profile and chats kept without an account | None: each is idempotent and read from rows or slots | Unreleased |
 | Handover (`AdoptLocalData._handOver`) | Another account, local-only use or a sign-out taking the device | One account's cache seen by another; unsynced rows lost | Ledger `cacheOwner`, cleared last, so an interrupted handover runs again. Pull cursors and `training_full_pull_<id>` go first. The owner's journals and safety copies go once its recoveries have run | Yes: any release's owner |
 | Other owners' rows (`_setAsideOtherOwners`) | Preparing an unowned cache | An account's row left by an interrupted handover or a save that landed after it | None: read from the rows' owners | Unreleased |
 | Set-aside restore (`AccountSetAside`) | The account signing in on this device | Unsynced rows lost at a handover | The set-aside copies `training-set-aside-<id>` themselves; each is removed once restored | Unreleased |
@@ -1656,6 +1661,8 @@ change together at once, and the clock ticks without animating.
 Workout plan creation, editing, and active workout logging are separate screens
 opened from the main flow. The Coach is the exception: it opens over Home
 inside the Home tab, so the tab bar or rail stays visible (see `docs/coach.md`).
+Asked from another screen (an exercise's menu, the workout summary, Stats, the
+block review), it is an ordinary pushed page with that question already sent.
 It arrives as a page one level deeper does in the exercise picker, fading in
 while it travels the last 24px from the end side, and leaves the same way back
 over `AppMotion.standard`. Home keeps its state beneath, stops taking taps the
@@ -2121,8 +2128,8 @@ signature:
   that session. Optional RPE is included in the target preview.
 - Settings is four or five groups, each a quiet label over one raised card of
   rows split by hairlines: Appearance (theme, accent), Workout (weight unit,
-  week start, the Coach switch and, with it on, the *Coach key* row,
-  *Manage exercises*), Data (export, import, *Clear current split
+  week start, the Coach switch and, with it on, the *About you* and *Coach key*
+  rows, *Manage exercises*), Data (export, import, *Clear current split
   data* last and in the error colour), Account (signed in: the email with the
   sync status and *Retry*, then *Sign out*; without an account: *Sign in or
   create account*), and About (update
@@ -2142,9 +2149,10 @@ signature:
 - Settings → Workout → *Weight unit* (Kilograms / Pounds, styled like the theme
   selector) sets `SettingsProvider.weightUnit` (`kg` or `lbs`, stored as
   `weight_unit`, backed up as `weightUnit`). **Storage is always kilograms**:
-  Hive, sync rows, backups and the Coach's request and response never change.
+  Hive, sync rows and backups never change.
   The unit only converts at the interface edge, and every conversion goes
-  through `lib/utils/weight_units.dart`. The set table and keypad, the edit-set
+  through `lib/utils/weight_units.dart`. The Coach's request and response are
+  such an edge: the model reads and writes the chosen unit, and Dart converts. The set table and keypad, the edit-set
   and add-set dialogs, the History edit screen, the plan editor previews and the
   Coach diff card show and accept the chosen unit; Stats, History, the
   workout summary and the desktop Dashboard convert through
@@ -2812,7 +2820,7 @@ handles reduced motion itself.
 
 `BackupService` exports format v6: exercise definitions and merge redirects, all splits/plans/sessions, intended block
 lengths, allocated weeks, each plan's available/active weeks, settings and
-source-account provenance. Imports validate the complete graph before replacing
+source-account provenance. The Coach's key, profile and chats are not in it. Imports validate the complete graph before replacing
 local data. Versions 1–5 reuse exercise identity migration; versions 1–4 also normalize
 training structure. Unsupported future versions and v6 backups missing exercise
 IDs/definitions fail explicitly, as do v5+ backups missing duration/availability.

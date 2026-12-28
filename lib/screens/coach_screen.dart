@@ -1,38 +1,32 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../models/coach_chat.dart';
 import '../providers/coach_provider.dart';
 import '../providers/split_provider.dart';
 import '../providers/workout_plan_provider.dart';
+import '../services/coach/coach_client.dart';
+import '../services/coach/coach_photos.dart';
 import '../theme/app_theme.dart';
 import '../theme/breakpoints.dart';
 import '../theme/motion.dart';
-import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../widgets/app_header.dart';
 import '../widgets/coach/coach_chat_entry.dart';
+import '../widgets/coach/coach_chats_sheet.dart';
+import '../widgets/coach/coach_input_bar.dart';
 import '../widgets/coach/coach_key_entry.dart';
-import '../widgets/coach/coach_status_bar.dart';
+import '../widgets/coach/coach_profile_sheet.dart';
+import '../widgets/coach/coach_welcome.dart';
+import '../widgets/menu_action_label.dart';
 import '../widgets/motion/collapsible.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/own_scroll_controller.dart';
 import 'coach_review_screen.dart';
-
-/// A starting question for an empty chat, with what kind of help it asks for.
-class CoachSuggestion {
-  final String prompt;
-  final String hint;
-
-  const CoachSuggestion(this.prompt, this.hint);
-}
-
-const List<CoachSuggestion> kCoachSuggestions = [
-  CoachSuggestion('Build a 4-day upper/lower', 'Start a new split'),
-  CoachSuggestion('My squat has stalled', 'Look at your recent training'),
-  CoachSuggestion('Swap exercises for a sore shoulder', 'Adjust your plans'),
-];
 
 /// The Coach chat. The app shell shows it inside the Home tab and passes
 /// [onClose]; without it, the screen is a pushed route.
@@ -46,7 +40,18 @@ class CoachScreen extends StatefulWidget {
 }
 
 class _CoachScreenState extends State<CoachScreen> {
+  /// How close to the end of the chat still counts as reading along.
+  static const double _nearEnd = 120;
+
+  /// What a photo sent without a word asks for.
+  static const String _photoPrompt = 'Turn this program into plans';
+
+  static const Listenable _still = AlwaysStoppedAnimation<double>(0);
+
   final TextEditingController _input = TextEditingController();
+  final FocusNode _focus = FocusNode();
+  List<CoachImage> _photos = const [];
+  late final CoachProvider _coach;
 
   /// The conversation list on show. The list owns its controller
   /// ([OwnScrollController]): a conversation that starts again while the
@@ -62,20 +67,25 @@ class _CoachScreenState extends State<CoachScreen> {
   int _settledRows = 0;
   int? _settlingRows;
 
+  /// Answers already on screen. Any other has just taken its draft's place.
+  final Set<CoachEntry> _settledEntries = Set.identity();
+
   @override
   void initState() {
     super.initState();
-    final coach = context.read<CoachProvider>();
+    final coach = _coach = context.read<CoachProvider>();
     _settledRows = _rowCount(coach);
-    coach.loadKey();
-    coach.refreshStale();
-    coach.checkConnection();
+    _settledEntries.addAll(coach.entries);
+    coach.open();
+    coach.progress.addListener(_followDraft);
     _input.addListener(() => setState(() {}));
   }
 
   @override
   void dispose() {
+    _coach.progress.removeListener(_followDraft);
     _input.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -88,12 +98,54 @@ class _CoachScreenState extends State<CoachScreen> {
     }
   }
 
+  /// Sends what is in the bar, or [text] on its own.
   void _send([String? text]) {
     final coach = context.read<CoachProvider>();
-    final message = text ?? _input.text;
-    if (coach.sending || message.trim().isEmpty) return;
-    if (text == null) _input.clear();
-    coach.send(message);
+    if (coach.sending) return;
+    if (text != null) {
+      coach.send(text);
+      return;
+    }
+    final photos = _photos;
+    final written = _input.text.trim();
+    if (written.isEmpty && photos.isEmpty) return;
+    _input.clear();
+    setState(() => _photos = const []);
+    coach.send(written.isEmpty ? _photoPrompt : written, images: photos);
+  }
+
+  /// Stops the answer and puts the question back to be changed, unless
+  /// another is already being written.
+  void _stop() {
+    final question = context.read<CoachProvider>().stop();
+    if (question == null || _input.text.isNotEmpty) return;
+    _input.text = question.text;
+    setState(() => _photos = question.images);
+  }
+
+  Future<void> _addPhotos() async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String message) =>
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+    try {
+      final picked = await CoachPhotos.pick(
+        CoachPhotos.maxPhotos - _photos.length,
+      );
+      if (!mounted) return;
+      if (picked.photos.isNotEmpty) {
+        setState(() => _photos = [..._photos, ...picked.photos]);
+        _focus.requestFocus();
+      }
+      if (picked.skipped) {
+        say(
+          "Some photos weren't added. You can send "
+          '${CoachPhotos.maxPhotos} at a time.',
+        );
+      }
+    } catch (error) {
+      debugPrint('Coach photo not added: ${error.runtimeType}');
+      if (mounted) say("The photo couldn't be opened. Try another one.");
+    }
   }
 
   Future<void> _review(CoachEntry entry) async {
@@ -102,12 +154,10 @@ class _CoachScreenState extends State<CoachScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => CoachReviewScreen(entry: entry)),
     );
-    // Applying returns to Home. As a pushed route, the review screen has
-    // already popped this one; inside the shell, the Coach closes itself.
+    // Applying returns to where the Coach was opened: Home inside the shell,
+    // or the screen under it, such as the workout in progress.
     if (!mounted) return;
-    if (entry.proposal?.status == CoachProposalStatus.applied) {
-      widget.onClose?.call();
-    }
+    if (entry.proposal?.status == CoachProposalStatus.applied) _close();
   }
 
   /// Chat rows: every entry, and the progress line while a reply is in
@@ -120,14 +170,16 @@ class _CoachScreenState extends State<CoachScreen> {
 
   /// Rows built this frame see the count from before it, so every row new
   /// in it arrives; afterwards they are settled.
-  void _settleRows(int count) {
-    if (_settlingRows == null && count == _settledRows) return;
+  void _settleRows(int count, List<CoachEntry> entries) {
+    final settled = entries.every(_settledEntries.contains);
+    if (_settlingRows == null && count == _settledRows && settled) return;
     final scheduled = _settlingRows != null;
     _settlingRows = count;
     if (scheduled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _settledRows = _settlingRows ?? _settledRows;
       _settlingRows = null;
+      if (mounted) _settledEntries.addAll(_coach.entries);
     });
   }
 
@@ -136,11 +188,8 @@ class _CoachScreenState extends State<CoachScreen> {
     if (count == _shownEntries) return;
     _shownEntries = count;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Only the conversation on show: none while the welcome shows, and
-      // never one on its way out.
-      final scroll = _scroll;
-      if (!mounted || scroll == null || !scroll.hasClients) return;
-      if (context.read<CoachProvider>().isEmpty) return;
+      final scroll = _following;
+      if (scroll == null) return;
       final end = scroll.position.maxScrollExtent;
       final duration = AppMotion.of(context, AppMotion.enter);
       if (duration == Duration.zero) {
@@ -148,6 +197,30 @@ class _CoachScreenState extends State<CoachScreen> {
       } else {
         scroll.animateTo(end, duration: duration, curve: AppMotion.curve);
       }
+    });
+  }
+
+  /// The list to keep at its end: only the conversation on show, so none while
+  /// the welcome shows, and never one on its way out.
+  ScrollController? get _following {
+    final scroll = _scroll;
+    return !mounted || scroll == null || !scroll.hasClients || _coach.isEmpty
+        ? null
+        : scroll;
+  }
+
+  /// Keeps the words being written in view for someone reading along. One who
+  /// has scrolled back to read is left there.
+  void _followDraft() {
+    final scroll = _following;
+    if (scroll == null ||
+        scroll.position.isScrollingNotifier.value ||
+        scroll.position.extentAfter > _nearEnd) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final scroll = _following;
+      if (scroll != null) scroll.jumpTo(scroll.position.maxScrollExtent);
     });
   }
 
@@ -163,6 +236,8 @@ class _CoachScreenState extends State<CoachScreen> {
   /// One chat row. Each row is a place in the conversation whose content can
   /// cross to the next: the progress line hands over to the reply in the
   /// same place, and a failure to the progress line when it is tried again.
+  /// A reply read as it was written keeps its key once it is whole, so its
+  /// words hold still and only what comes with them arrives.
   /// A row new to the screen (a question just sent, and the progress line
   /// under it) also fades and lifts into place, once. A row that crosses
   /// from what was there doesn't, so nothing fades twice.
@@ -173,36 +248,57 @@ class _CoachScreenState extends State<CoachScreen> {
     required int settledRows,
     required bool busy,
   }) {
-    final arrives = index >= settledRows;
-    final Widget content;
-    final Key key;
-    if (index == entries.length) {
-      key = const ValueKey('coach-thinking');
-      content = const _Thinking();
-    } else {
-      final entry = entries[index];
-      // A question sent again (Try again) is the same line in the same
-      // place, so it holds still rather than crossing to itself.
-      key =
-          entry.role == CoachEntryRole.user
-              ? ValueKey(('coach-question', index, entry.text))
-              : ObjectKey(entry);
-      content = CoachChatEntry(
-        entry: entry,
-        onReview: () => _review(entry),
-        onAskAgain: busy ? null : () => coach.askAgain(entry),
-        onRetry:
-            busy || !coach.canRetry(entry) ? null : () => coach.retry(entry),
-        onChangeKey: () => showCoachKeySheet(context),
-      );
-    }
-    return StateSwitcher(
-      child: Entrance(
-        key: key,
-        animate: arrives,
-        index: arrives ? index - settledRows : 0,
-        child: content,
-      ),
+    final pending = index == entries.length;
+    final arrives =
+        index >= settledRows && (pending || !entries[index].restored);
+    return ListenableBuilder(
+      // Only the answer on its way changes between the provider's own
+      // notifications.
+      listenable: pending ? coach.progress : _still,
+      builder: (context, _) {
+        final Widget content;
+        final Key key;
+        if (pending) {
+          final progress = coach.progress.value;
+          key =
+              progress.draft.isEmpty
+                  ? const ValueKey('coach-thinking')
+                  : ValueKey(('coach-answer', index));
+          content = CoachPendingReply(progress: progress);
+        } else {
+          final entry = entries[index];
+          // A question sent again (Try again) is the same line in the same
+          // place, so it holds still rather than crossing to itself.
+          key =
+              entry.role == CoachEntryRole.user
+                  ? ValueKey(('coach-question', index, entry.text))
+                  : entry.streamed
+                  ? ValueKey(('coach-answer', index))
+                  : ObjectKey(entry);
+          final last = index == entries.length - 1;
+          content = CoachChatEntry(
+            entry: entry,
+            arriving: entry.streamed && !_settledEntries.contains(entry),
+            onReview: () => _review(entry),
+            onAskAgain: busy ? null : () => coach.askAgain(entry),
+            onRetry:
+                busy || !coach.canRetry(entry)
+                    ? null
+                    : () => coach.retry(entry),
+            onChangeKey: () => showCoachKeySheet(context),
+            onForget: () => coach.forget(entry),
+            onFollowUp: last && !busy ? _send : null,
+          );
+        }
+        return StateSwitcher(
+          child: Entrance(
+            key: key,
+            animate: arrives,
+            index: arrives ? index - settledRows : 0,
+            child: content,
+          ),
+        );
+      },
     );
   }
 
@@ -218,14 +314,31 @@ class _CoachScreenState extends State<CoachScreen> {
     // after the provider may have cleared them for another split.
     final entries = coach.entries;
     final rows = _rowsFor(entries, sending: coach.sending);
-    _settleRows(rows);
+    _settleRows(rows, entries);
     _followConversation(rows);
+    final hasKey = coach.keyState != CoachKeyState.missing;
+    final subtitle = [
+      ?splitName,
+      // Named once it has answered, so a fallback shows.
+      if (coach.model case final model?) coachModelLabel(model),
+    ].join(' · ');
+    // The app bar grows with large text, so the second line isn't cut off.
+    // AppBar itself stops its title growing at this scale.
+    final titleScaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(maxScaleFactor: 1.34);
+    double lineHeight(TextStyle? style) =>
+        titleScaler.scale(style?.fontSize ?? 0) * (style?.height ?? 1.4);
+    final titleHeight =
+        lineHeight(AppBarTheme.of(context).titleTextStyle) +
+        lineHeight(textTheme.bodySmall);
 
     return Scaffold(
       backgroundColor: backgroundColor(context),
       // Inside the shell, its Scaffold already makes room for the keyboard.
       resizeToAvoidBottomInset: widget.onClose == null,
       appBar: AppHeader(
+        toolbarHeight: math.max(kToolbarHeight, titleHeight + AppSpacing.sm),
         leading: AppBackButton(
           tooltip: widget.onClose == null ? 'Back' : 'Back to plans',
           onPressed: _close,
@@ -235,15 +348,28 @@ class _CoachScreenState extends State<CoachScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Coach'),
-            if (splitName != null)
+            if (subtitle.isNotEmpty)
               Text(
-                splitName,
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: textTheme.bodySmall?.copyWith(
                   color: textSecondaryColor(context),
                 ),
               ),
           ],
         ),
+        actions: [
+          if (hasKey && !coach.isEmpty)
+            IconButton(
+              key: const ValueKey('coach-new-chat'),
+              tooltip: 'New chat',
+              onPressed: coach.applying ? null : coach.newChat,
+              icon: const Icon(LucideIcons.squarePen, size: 20),
+            ),
+          if (hasKey) const _CoachMenu(),
+          const SizedBox(width: AppSpacing.xs),
+        ],
       ),
       // Without a key there is nothing to chat with: the key screen takes the
       // place of the conversation, and crosses back to it once one is saved.
@@ -267,6 +393,10 @@ class _CoachScreenState extends State<CoachScreen> {
     );
   }
 
+  bool get _photosFull => _photos.length >= CoachPhotos.maxPhotos;
+
+  void _openChat(CoachChat chat) => context.read<CoachProvider>().openChat(chat);
+
   Widget _chatBody(
     CoachProvider coach, {
     required String? splitName,
@@ -280,7 +410,6 @@ class _CoachScreenState extends State<CoachScreen> {
       top: false,
       child: Column(
         children: [
-          CoachStatusBar(model: coach.model),
           Expanded(
             child: Center(
               child: ConstrainedBox(
@@ -299,11 +428,18 @@ class _CoachScreenState extends State<CoachScreen> {
                       child: StateSwitcher(
                         child:
                             coach.isEmpty
-                                ? _EmptyState(
+                                ? CoachWelcome(
                                   key: const ValueKey('coach-welcome'),
                                   splitName: splitName,
                                   planCount: planCount,
-                                  onSuggestion: busy ? null : _send,
+                                  insights: coach.insights,
+                                  lastChat: coach.chats.firstOrNull,
+                                  introduces: coach.profile.isBlank,
+                                  onAsk: busy ? null : _send,
+                                  onPhoto: _photosFull ? null : _addPhotos,
+                                  onContinue: _openChat,
+                                  onAboutYou:
+                                      () => showCoachProfileSheet(context),
                                 )
                                 : OwnScrollController(
                                   key: const ValueKey('coach-chat'),
@@ -347,10 +483,25 @@ class _CoachScreenState extends State<CoachScreen> {
                                 ),
                       ),
                     ),
-                    _InputBar(
+                    CoachInputBar(
                       controller: _input,
+                      focusNode: _focus,
+                      photos: _photos,
                       sending: coach.sending,
-                      onSend: busy || _input.text.trim().isEmpty ? null : _send,
+                      onSend:
+                          _input.text.trim().isEmpty && _photos.isEmpty
+                              ? null
+                              : _send,
+                      onStop: _stop,
+                      onAddPhoto: _photosFull ? null : _addPhotos,
+                      onRemovePhoto:
+                          (photo) => setState(
+                            () =>
+                                _photos = [
+                                  for (final other in _photos)
+                                    if (!identical(other, photo)) other,
+                                ],
+                          ),
                     ),
                   ],
                 ),
@@ -399,278 +550,52 @@ class _ConnectionNotice extends StatelessWidget {
   }
 }
 
-class _EmptyState extends StatelessWidget {
-  final String? splitName;
-  final int? planCount;
-  final ValueChanged<String>? onSuggestion;
+enum _CoachMenuItem { aboutYou, chats, key }
 
-  const _EmptyState({
-    super.key,
-    required this.splitName,
-    required this.planCount,
-    required this.onSuggestion,
-  });
-
-  /// What the Coach will read, in plain words.
-  String get _scope {
-    final plans = switch (planCount) {
-      null || 0 => 'your plans',
-      1 => 'your 1 plan',
-      final count => 'your $count plans',
-    };
-    final where = splitName == null ? '' : ' in $splitName';
-    return 'The Coach reads $plans$where and your last four weeks of '
-        'training, and sends them to Google with your own key. Nothing '
-        'changes until you review and apply it.';
-  }
+/// What isn't part of the chat itself: the profile, earlier chats, the key.
+class _CoachMenu extends StatelessWidget {
+  const _CoachMenu();
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final secondary = textSecondaryColor(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.xl,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'What should we work on?',
-            style: textTheme.headlineMedium?.copyWith(
-              color: textPrimaryColor(context),
+  Widget build(BuildContext context) => PopupMenuButton<_CoachMenuItem>(
+    key: const ValueKey('coach-menu'),
+    tooltip: 'Coach options',
+    icon: Icon(
+      LucideIcons.ellipsisVertical,
+      color: textSecondaryColor(context),
+    ),
+    onSelected:
+        (item) => switch (item) {
+          _CoachMenuItem.aboutYou => showCoachProfileSheet(context),
+          _CoachMenuItem.chats => showCoachChatsSheet(context),
+          _CoachMenuItem.key => showCoachKeySheet(context),
+        },
+    itemBuilder:
+        (context) => const [
+          PopupMenuItem(
+            value: _CoachMenuItem.aboutYou,
+            height: 48,
+            child: MenuActionLabel(
+              icon: LucideIcons.userRound,
+              label: 'About you',
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(_scope, style: textTheme.bodyMedium?.copyWith(color: secondary)),
-          const SizedBox(height: AppSpacing.xxl),
-          Text(
-            'Try asking',
-            style: textTheme.labelMedium?.copyWith(color: secondary),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          for (final suggestion in kCoachSuggestions)
-            _SuggestionRow(
-              suggestion: suggestion,
-              onTap:
-                  onSuggestion == null
-                      ? null
-                      : () => onSuggestion!(suggestion.prompt),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A suggestion as a plain row between hairlines: the question, what it helps
-/// with, and an arrow.
-class _SuggestionRow extends StatelessWidget {
-  final CoachSuggestion suggestion;
-  final VoidCallback? onTap;
-
-  const _SuggestionRow({required this.suggestion, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final enabled = onTap != null;
-    final accent = accentColor(context);
-    final secondary = textSecondaryColor(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: hairlineColor(context))),
-      ),
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        child: InkWell(
-          onTap: onTap,
-          splashColor: accent.withAlpha(36),
-          highlightColor: accent.withAlpha(18),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        suggestion.prompt,
-                        style: textTheme.titleMedium?.copyWith(
-                          color:
-                              enabled ? textPrimaryColor(context) : secondary,
-                        ),
-                      ),
-                      Text(
-                        suggestion.hint,
-                        style: textTheme.bodySmall?.copyWith(color: secondary),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                ExcludeSemantics(
-                  child: Icon(
-                    LucideIcons.arrowUpRight,
-                    size: 18,
-                    color: enabled ? accent : secondary,
-                  ),
-                ),
-              ],
+          PopupMenuItem(
+            value: _CoachMenuItem.chats,
+            height: 48,
+            child: MenuActionLabel(
+              icon: LucideIcons.history,
+              label: 'Past chats',
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Thinking extends StatelessWidget {
-  const _Thinking();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      label: 'The Coach is reading your plans',
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const CoachSpeakerLabel(),
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              children: [
-                SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: accentColor(context),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  'Reading your plans',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: textSecondaryColor(context),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InputBar extends StatelessWidget {
-  final TextEditingController controller;
-  final bool sending;
-  final VoidCallback? onSend;
-
-  const _InputBar({
-    required this.controller,
-    required this.sending,
-    required this.onSend,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final fill = accentFillColor(context);
-    final secondary = textSecondaryColor(context);
-    final enabled = onSend != null;
-    return Container(
-      decoration: BoxDecoration(
-        color: backgroundColor(context),
-        border: Border(top: BorderSide(color: hairlineColor(context))),
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.sm,
-        AppSpacing.sm,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: TextField(
-              key: const ValueKey('coach-input'),
-              controller: controller,
-              minLines: 1,
-              maxLines: 5,
-              maxLength: 1000,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => onSend?.call(),
-              decoration: const InputDecoration(
-                hintText: 'Ask about your plans',
-                counterText: '',
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          SizedBox.square(
-            dimension: 48,
-            // The ground eases between quiet and the accent as the message
-            // empties and fills, while the arrow crosses with it, or to the
-            // progress ring while sending.
-            child: TweenAnimationBuilder<Color?>(
-              tween: ColorTween(
-                end: enabled ? fill : controlFillColor(context),
-              ),
-              duration: AppMotion.of(context, AppMotion.quick),
-              curve: AppMotion.curve,
-              builder:
-                  (context, ground, child) => Material(
-                    color: ground,
-                    borderRadius: AppRadius.button,
-                    child: child,
-                  ),
-              child: InkWell(
-                key: const ValueKey('coach-send'),
-                onTap: onSend,
-                borderRadius: AppRadius.button,
-                child: Semantics(
-                  button: true,
-                  enabled: enabled,
-                  label: sending ? 'Sending' : 'Send',
-                  child: Center(
-                    child: StateSwitcher(
-                      alignment: Alignment.center,
-                      child:
-                          sending
-                              ? SizedBox.square(
-                                key: const ValueKey('sending'),
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: secondary,
-                                ),
-                              )
-                              : Icon(
-                                LucideIcons.arrowUp,
-                                key: ValueKey(enabled),
-                                size: 20,
-                                color:
-                                    enabled
-                                        ? onAccentColor(context)
-                                        : secondary,
-                              ),
-                    ),
-                  ),
-                ),
-              ),
+          PopupMenuItem(
+            value: _CoachMenuItem.key,
+            height: 48,
+            child: MenuActionLabel(
+              icon: LucideIcons.keyRound,
+              label: 'Coach key',
             ),
           ),
         ],
-      ),
-    );
-  }
+  );
 }

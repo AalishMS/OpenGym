@@ -11,6 +11,8 @@ import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
+import '../app_button.dart';
+import '../coach/coach_button.dart';
 import '../motion/app_modals.dart';
 import '../sheet_kit.dart';
 import '../statistics/trend_line.dart' show niceAxisCeiling;
@@ -73,6 +75,22 @@ Future<void> showBlockReview(
               upcoming: !week.logged && week.number > reached,
               indexWidth: indexWidth,
             ),
+          if (coachAvailable(context)) ...[
+            const SizedBox(height: AppSpacing.md),
+            AppButton.text(
+              label: 'Ask the Coach what to change',
+              icon: const Icon(LucideIcons.messageSquareText, size: 18),
+              onPressed: () {
+                Navigator.of(sheet).pop();
+                openCoach(
+                  context,
+                  prompt:
+                      'How did ${block.name} go for $planName, week by week, '
+                      'and what should I change for the next block?',
+                );
+              },
+            ),
+          ],
         ],
       );
     },

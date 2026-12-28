@@ -1,94 +1,33 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
 
+import '../models/coach_chat.dart';
+import '../models/coach_profile.dart';
 import '../models/coach_proposal.dart';
 import '../models/split.dart';
+import '../services/block_program.dart';
 import '../services/coach/coach_applier.dart';
 import '../services/coach/coach_client.dart';
 import '../services/coach/coach_connection.dart';
 import '../services/coach/coach_context_builder.dart';
+import '../services/coach/coach_entry.dart';
+import '../services/coach/coach_insights.dart';
 import '../services/coach/coach_key_store.dart';
+import '../services/coach/coach_memory.dart';
+import '../services/coach/coach_partial.dart';
+import '../services/coach/coach_training_log.dart';
 import '../services/coach/gemini_coach_client.dart';
-import '../services/coach/proposal_diff.dart';
-import '../services/coach/proposal_selection.dart';
 import '../services/coach/proposal_validator.dart';
 import '../services/hive_service.dart';
 import '../services/supabase_service.dart';
+import '../utils/weight_units.dart';
 import 'split_provider.dart';
 
-enum CoachEntryRole { user, coach, failure }
-
-enum CoachProposalStatus { pending, applied, discarded, stale }
-
-/// A validated proposal in the chat, with the diff its card and review screen
-/// show.
-class CoachProposalItem {
-  final ValidatedProposal proposal;
-  final ProposalDiff diff;
-
-  /// The changes the user keeps. Lives here so leaving the review screen and
-  /// coming back keeps their choices.
-  late final ProposalSelection selection = ProposalSelection(diff);
-  CoachProposalStatus status = CoachProposalStatus.pending;
-
-  /// Applied with some changes skipped.
-  bool appliedPartly = false;
-
-  CoachProposalItem(this.proposal) : diff = ProposalDiff.compute(proposal);
-
-  /// The split the plans land in.
-  String get splitName => proposal.newSplitName ?? proposal.snapshot.splitName;
-
-  /// "2 plans changed, 1 added".
-  String get summary {
-    final parts = [
-      for (final (kind, verb) in const [
-        (DiffKind.changed, 'changed'),
-        (DiffKind.added, 'added'),
-        (DiffKind.removed, 'removed'),
-      ])
-        if (diff.count(kind) > 0) (diff.count(kind), verb),
-    ];
-    return [
-      for (var index = 0; index < parts.length; index++)
-        index == 0
-            ? '${parts[index].$1} ${parts[index].$1 == 1 ? 'plan' : 'plans'} '
-                '${parts[index].$2}'
-            : '${parts[index].$1} ${parts[index].$2}',
-    ].join(', ');
-  }
-}
-
-/// One line of the conversation.
-class CoachEntry {
-  final CoachEntryRole role;
-
-  /// The user's message, the Coach's reply, or the failure copy.
-  final String text;
-
-  /// For Coach and failure entries: the user message that asked for it, so
-  /// it can be sent again.
-  final String? prompt;
-
-  /// What the model said, as sent back in later turns. Coach entries only.
-  final String? output;
-
-  /// The model suggested a plan that failed validation twice.
-  final bool planUnusable;
-  final CoachFailureKind? failure;
-  final CoachProposalItem? proposal;
-
-  const CoachEntry._({
-    required this.role,
-    required this.text,
-    this.prompt,
-    this.output,
-    this.planUnusable = false,
-    this.failure,
-    this.proposal,
-  });
-}
+export '../services/coach/coach_entry.dart';
+export '../services/coach/coach_partial.dart' show CoachStage;
 
 typedef CoachContextSource = CoachContext Function(Split split);
 
@@ -96,22 +35,60 @@ typedef CoachContextSource = CoachContext Function(Split split);
 /// the Coach doesn't flash its key screen at someone who already has one.
 enum CoachKeyState { unknown, missing, present }
 
-/// The Coach conversation for this app session. Never stored: not in Hive,
-/// not synced, not in backups. It clears when the account changes and starts
+/// How far along the answer on its way is.
+class CoachProgress {
+  final CoachStage stage;
+
+  /// The reply so far.
+  final String draft;
+
+  /// What is being looked up, for [CoachStage.lookingUp]: `Checking your
+  /// Bench Press history`.
+  final String? lookingUp;
+
+  const CoachProgress(this.stage, {this.draft = '', this.lookingUp});
+
+  static const CoachProgress start = CoachProgress(CoachStage.thinking);
+
+  @override
+  bool operator ==(Object other) =>
+      other is CoachProgress &&
+      other.stage == stage &&
+      other.draft == draft &&
+      other.lookingUp == lookingUp;
+
+  @override
+  int get hashCode => Object.hash(stage, draft, lookingUp);
+}
+
+/// The Coach conversation. Kept on this device through [CoachMemory], and
+/// never synced or backed up. It clears when the account changes and starts
 /// over when the active split changes, because refs and proposals belong to
 /// one split.
 class CoachProvider with ChangeNotifier {
   /// History turns sent with each request. Every call is billed to the
   /// user's own key, so the history stays short.
-  static const int maxHistoryTurns = 5;
+  static const int maxHistoryTurns = 6;
+
+  /// Lines kept of a long chat.
+  static const int maxSavedEntries = 60;
+
+  static const Uuid _uuid = Uuid();
 
   late final CoachKeyStore _keys;
   late final CoachClient _client;
   final SplitProvider _splits;
   final String? Function() _userIdProvider;
-  final CoachContextSource _contextSource;
+  late final CoachContextSource _contextSource;
+  final CoachMemory _memory;
   final ProposalValidator _validator;
   final Future<bool> Function() _probeConnection;
+
+  /// The answer on its way, apart from the provider's own notifications: it
+  /// changes many times a second, and only the row that shows it rebuilds.
+  final ValueNotifier<CoachProgress> progress = ValueNotifier(
+    CoachProgress.start,
+  );
 
   final List<CoachEntry> _entries = [];
   String? _model;
@@ -123,6 +100,21 @@ class CoachProvider with ChangeNotifier {
   String? _splitId;
   String? _ownerId;
   bool _enabled;
+  String _weightUnit = kWeightUnitKg;
+
+  CoachProfile _profile = CoachProfile.empty;
+  List<CoachChat> _chats = const [];
+
+  /// Loads the profile and chats once for each owner and split.
+  Future<void>? _loading;
+
+  /// The conversation on screen, once it has something to keep.
+  String? _chatId;
+  List<CoachInsight>? _insights;
+
+  /// A question that waits for a key.
+  String? _queued;
+  Completer<void>? _abort;
 
   /// Bumped on every reset, so a reply to an abandoned conversation is
   /// dropped.
@@ -132,6 +124,7 @@ class CoachProvider with ChangeNotifier {
     required SplitProvider splitProvider,
     CoachClient? client,
     CoachKeyStore? keyStore,
+    CoachMemory? memory,
     String? Function()? userIdProvider,
     CoachContextSource? contextSource,
     this._validator = const ProposalValidator(),
@@ -140,23 +133,54 @@ class CoachProvider with ChangeNotifier {
   }) : _splits = splitProvider,
        _userIdProvider =
            userIdProvider ?? (() => SupabaseService.currentUserId),
-       _contextSource = contextSource ?? _hiveContext(splitProvider),
+       _memory = memory ?? SessionCoachMemory(),
        _probeConnection = probeConnection ?? probeCoachConnection {
     _keys = keyStore ?? SecureCoachKeyStore(ownerId: _userIdProvider);
     _client = client ?? GeminiCoachClient(keys: _keys);
+    _contextSource = contextSource ?? _hiveContext;
     _splitId = _splits.activeSplitId;
     _ownerId = ownerId;
     _splits.addListener(_onSplitsChanged);
   }
 
-  static CoachContextSource _hiveContext(SplitProvider splits) =>
-      (split) => const CoachContextBuilder().build(
-        split: split,
-        splits: splits.splits,
-        plans: HiveService.getPlans(splitId: split.id),
-        sessions: HiveService.getCompletedSessions(splitId: split.id),
-        maxSplits: SplitProvider.maxSplits,
+  CoachContext _hiveContext(Split split) => const CoachContextBuilder().build(
+    split: split,
+    splits: _splits.splits,
+    plans: HiveService.getPlans(splitId: split.id),
+    sessions: HiveService.getCompletedSessions(splitId: split.id),
+    maxSplits: SplitProvider.maxSplits,
+    weightUnit: _weightUnit,
+    profile: _profile,
+    blocks: _blockPlaces(split.id),
+    liveWorkout: HiveService.liveSessionIndex().live,
+  );
+
+  /// Where each plan is in its block, by plan ID.
+  static Map<String, CoachBlockPlace> _blockPlaces(String splitId) {
+    final places = <String, CoachBlockPlace>{};
+    for (final plan in HiveService.getPlans(splitId: splitId)) {
+      final progress = HiveService.progressForPlan(splitId, plan.id!);
+      final week =
+          progress == null
+              ? null
+              : HiveService.getTrainingWeekById(progress.activeWeekId);
+      final block =
+          week == null ? null : HiveService.getTrainingBlockById(week.blockId);
+      if (week == null || block == null || block.deletedAt != null) continue;
+      places[plan.id!] = CoachBlockPlace(
+        block: block.name,
+        week: week.number,
+        weeks:
+            block.plannedWeeks ??
+            HiveService.weeksForBlock(splitId, block.id).length,
+        program: [
+          for (final week in BlockProgram.of(plan, block.id).weeks)
+            week.describe(),
+        ],
       );
+    }
+    return places;
+  }
 
   List<CoachEntry> get entries => List.unmodifiable(_entries);
   bool get isEmpty => _entries.isEmpty;
@@ -177,6 +201,206 @@ class CoachProvider with ChangeNotifier {
   bool get available => _enabled;
 
   bool get enabled => _enabled;
+
+  /// The unit the user lifts in, which the Coach reads and answers in.
+  set weightUnit(String value) {
+    final unit = normalizeWeightUnit(value);
+    if (unit == _weightUnit) return;
+    _weightUnit = unit;
+    _insights = null;
+  }
+
+  /// What the user told the Coach about themselves.
+  CoachProfile get profile => _profile;
+
+  /// Earlier chats about the active split, newest first, without the one on
+  /// screen.
+  List<CoachChat> get chats => [
+    for (final chat in _chats)
+      if (chat.id != _chatId) chat,
+  ];
+
+  /// What in the log is worth asking about. Read from history the first time
+  /// it is asked for, then kept until something changes.
+  List<CoachInsight> get insights => _insights ??= _findInsights();
+
+  List<CoachInsight> _findInsights() {
+    final split = _splits.activeSplit;
+    if (split == null) return const [];
+    try {
+      return CoachInsights.of(_contextSource(split));
+    } catch (error) {
+      debugPrint('Coach insights not read: ${error.runtimeType}');
+      return const [];
+    }
+  }
+
+  /// Called each time the Coach opens: its key, what it remembers, and
+  /// whatever the log says today.
+  void open() {
+    _insights = null;
+    loadKey();
+    unawaited(loadMemory());
+    refreshStale();
+    checkConnection();
+  }
+
+  /// The profile and chats of this owner and split. A store that can't be
+  /// read leaves the Coach without them rather than unusable.
+  Future<void> loadMemory() => _loading ??= () async {
+    final owner = ownerId;
+    final split = _splits.activeSplitId;
+    try {
+      final profile = await _memory.profile(owner);
+      final chats =
+          split == null
+              ? const <CoachChat>[]
+              : await _memory.chats(owner, split);
+      if (_disposed || owner != ownerId || split != _splits.activeSplitId) {
+        return;
+      }
+      _profile = profile;
+      _chats = chats;
+      notifyListeners();
+    } catch (error) {
+      debugPrint('Coach memory not read: ${error.runtimeType}');
+    }
+  }();
+
+  /// Saves what the user wrote about themselves. Returns false when it could
+  /// not be stored.
+  Future<bool> saveProfile(CoachProfile profile) async {
+    _profile = profile;
+    notifyListeners();
+    try {
+      await _memory.saveProfile(ownerId, profile);
+      return true;
+    } catch (error) {
+      debugPrint('Coach profile not saved: ${error.runtimeType}');
+      return false;
+    }
+  }
+
+  /// Takes back what [entry] added to the profile.
+  Future<void> forget(CoachEntry entry) async {
+    entry.forgotten = true;
+    await saveProfile(_profile.forgetting(entry.remembered));
+    _saveChat();
+  }
+
+  /// Leaves the conversation for a new one. What was said stays in [chats].
+  void newChat() {
+    _reset();
+    notifyListeners();
+  }
+
+  /// Opens an earlier chat where it was left. A proposal still waiting in it
+  /// can be applied only if the plans haven't changed since.
+  void openChat(CoachChat chat) {
+    final split = _splits.activeSplit;
+    if (split == null || split.id != chat.splitId || _applying) return;
+    _reset();
+    CoachContext? context;
+    try {
+      context = _contextSource(split);
+    } catch (error) {
+      debugPrint('Coach chat opened without the log: ${error.runtimeType}');
+    }
+    _chatId = chat.id;
+    _entries.addAll([
+      for (final entry in chat.entries)
+        ?CoachEntry.fromJson(
+          entry,
+          snapshot: context?.snapshot,
+          rebuild: (output, snapshot) => _validator
+              .validate(output, snapshot, allowLookups: false)
+              .reply
+              ?.proposal,
+          charts: (refs) => _chartsFor(refs, context?.log),
+        ),
+    ]);
+    notifyListeners();
+  }
+
+  Future<void> deleteChat(CoachChat chat) async {
+    _chats = [
+      for (final other in _chats)
+        if (other.id != chat.id) other,
+    ];
+    if (chat.id == _chatId) _reset();
+    notifyListeners();
+    try {
+      await _memory.deleteChat(ownerId, chat.id);
+    } catch (error) {
+      debugPrint('Coach chat not deleted: ${error.runtimeType}');
+    }
+  }
+
+  /// Every chat about every split, the one on screen included.
+  Future<void> deleteAllChats() async {
+    _chats = const [];
+    _reset();
+    notifyListeners();
+    try {
+      await _memory.deleteChats(ownerId);
+    } catch (error) {
+      debugPrint('Coach chats not deleted: ${error.runtimeType}');
+    }
+  }
+
+  /// Keeps the conversation as it is now, in the background. [entries] is a
+  /// conversation that has since left the screen.
+  void _saveChat({String? id, String? splitId, List<CoachEntry>? entries}) {
+    final lines = entries ?? _entries;
+    final split = splitId ?? _splitId;
+    final question =
+        lines.where((entry) => entry.role == CoachEntryRole.user).firstOrNull;
+    // Nothing to keep until the Coach has said something.
+    if (split == null ||
+        question == null ||
+        !lines.any((entry) => entry.role == CoachEntryRole.coach)) {
+      return;
+    }
+    final chat = CoachChat(
+      id: id ?? (_chatId ??= _uuid.v4()),
+      splitId: split,
+      title: CoachProfile.clean(question.text, 80) ?? 'Chat',
+      updatedAt: DateTime.now(),
+      entries: [
+        for (final entry in lines.skip(
+          lines.length > maxSavedEntries ? lines.length - maxSavedEntries : 0,
+        ))
+          entry.toJson(),
+      ],
+    );
+    if (split == _splits.activeSplitId) {
+      _chats = [
+        chat,
+        for (final other in _chats)
+          if (other.id != chat.id) other,
+      ];
+    }
+    unawaited(
+      _memory
+          .saveChat(ownerId, chat)
+          .catchError(
+            (Object error) =>
+                debugPrint('Coach chat not saved: ${error.runtimeType}'),
+          ),
+    );
+  }
+
+  List<CoachChart> _chartsFor(
+    List<CoachChartRef> refs,
+    CoachTrainingLog? log,
+  ) => [
+    for (final ref in refs)
+      if (log?.progress(ref) case final progress?)
+        CoachChart(
+          CoachChartRef(log!.trainedName(ref.exercise)!, ref.metric),
+          progress,
+        ),
+  ];
 
   /// Follows the Settings toggle. Turning it off drops the conversation and
   /// any reply still on its way.
@@ -223,6 +447,9 @@ class CoachProvider with ChangeNotifier {
     _keyState = CoachKeyState.present;
     _dropKeyFailures();
     notifyListeners();
+    final queued = _queued;
+    _queued = null;
+    if (queued != null) unawaited(send(queued));
     return null;
   }
 
@@ -267,8 +494,13 @@ class CoachProvider with ChangeNotifier {
     _ownerId = ownerId;
     _model = null;
     _keyState = CoachKeyState.unknown;
+    _profile = CoachProfile.empty;
+    _chats = const [];
+    _loading = null;
+    _queued = null;
     _reset();
     loadKey();
+    unawaited(loadMemory());
   }
 
   Future<void> checkConnection() async {
@@ -278,68 +510,172 @@ class CoachProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  /// One turn: context, request, validation, and at most one retry.
-  Future<void> send(String rawText) async {
+  /// Asks [prompt] from another screen, in a chat of its own. Without a key it
+  /// waits for one, so the question isn't lost to the key screen.
+  Future<void> ask(String prompt) async {
+    if (_sending || _applying) return;
+    if (_keyState != CoachKeyState.present) await loadKey();
+    if (_sending || _applying || _disposed) return;
+    if (_entries.isNotEmpty) newChat();
+    if (_keyState == CoachKeyState.missing) {
+      _queued = prompt;
+      return;
+    }
+    return send(prompt);
+  }
+
+  /// One turn: the context, then as many calls as the answer takes. The model
+  /// may look things up in the log first, [kCoachMaxLookupRounds] times at
+  /// most, and an answer that can't be used is sent back once.
+  Future<void> send(
+    String rawText, {
+    List<CoachImage> images = const [],
+  }) async {
     final text = rawText.trim();
     final split = _splits.activeSplit;
     if (text.isEmpty || _sending || split == null || !available) return;
     if (ownerId != _ownerId) resetForAccount();
     if (split.id != _splitId) {
       _splitId = split.id;
+      _loading = null;
       _reset();
     }
 
     final generation = _generation;
     final history = _history();
-    _entries.add(CoachEntry._(role: CoachEntryRole.user, text: text));
+    _entries.add(
+      CoachEntry(role: CoachEntryRole.user, text: text, images: images),
+    );
     _sending = true;
+    _queued = null;
+    progress.value = CoachProgress.start;
+    final abort = _abort = Completer<void>();
     notifyListeners();
+    bool left() => _disposed || generation != _generation;
 
     try {
+      await loadMemory();
+      if (left()) return;
       final context = _contextSource(split);
-      final request = _fitRequest(context.json, history, text);
-      final first = await _client.send(request);
-      if (generation != _generation) return;
-      if (first is CoachFailure) return _fail(first, text);
-      final answer = first as CoachAnswer;
-      _model = answer.model ?? _model;
-
-      final checked = _validator.validate(answer.output, context.snapshot);
-      if (checked.isValid) return _answer(checked.reply!, answer.output, text);
-
-      final second = await _client.send(
-        CoachRequest(
-          context: request.context,
-          messages: request.messages,
-          retry: CoachRetry(
-            previousOutput: answer.output,
-            errors: checked.errors,
-          ),
-        ),
-      );
-      if (generation != _generation) return;
-      if (second is CoachAnswer) {
-        _model = second.model ?? _model;
-        final rechecked = _validator.validate(second.output, context.snapshot);
-        if (rechecked.isValid) {
-          return _answer(rechecked.reply!, second.output, text);
+      var request = _fitRequest(context.json, history, text, images);
+      // What the first of two unusable answers said.
+      String? rejected;
+      while (true) {
+        final result = await _client.send(
+          request,
+          onOutput: (output) {
+            if (!left()) _follow(output, correcting: rejected != null);
+          },
+          abort: abort.future,
+        );
+        if (left()) return;
+        if (result is! CoachAnswer) {
+          return rejected == null
+              ? _fail(result as CoachFailure, text)
+              : _unusable(replyText(rejected), text);
         }
-        return _unusable(
-          replyText(second.output) ?? replyText(answer.output),
-          text,
+        _model = result.model ?? _model;
+
+        final checked = _validator.validate(
+          result.output,
+          context.snapshot,
+          allowLookups:
+              rejected == null &&
+              request.lookups.length < kCoachMaxLookupRounds &&
+              context.log != null,
+        );
+        final reply = checked.reply;
+        if (reply == null) {
+          if (rejected != null) {
+            return _unusable(
+              replyText(result.output) ?? replyText(rejected),
+              text,
+            );
+          }
+          rejected = result.output;
+          request = request.withRetry(
+            CoachRetry(
+              previousOutput: result.output,
+              errors: checked.errors,
+            ),
+          );
+          continue;
+        }
+        if (reply.lookups.isEmpty) {
+          return _answer(reply, result.output, text, context.log);
+        }
+        progress.value = CoachProgress(
+          CoachStage.lookingUp,
+          lookingUp: _lookupLabel(reply.lookups, context.log!),
+        );
+        request = request.withLookup(
+          CoachLookupRound(
+            previousOutput: compactOutput(result.output),
+            results: [
+              for (final lookup in reply.lookups) context.log!.answer(lookup),
+            ],
+          ),
         );
       }
-      _unusable(replyText(answer.output), text);
     } catch (error) {
-      if (generation != _generation) return;
+      if (left()) return;
       debugPrint('Coach turn failed: ${error.runtimeType}');
       _fail(const CoachFailure(CoachFailureKind.unavailable), text);
     } finally {
-      if (generation == _generation) {
+      if (!left()) {
         _sending = false;
+        _abort = null;
         notifyListeners();
       }
     }
+  }
+
+  /// Shows the answer as it is written. An answer being corrected keeps the
+  /// reply already read on screen, so it isn't typed out twice.
+  void _follow(String output, {required bool correcting}) {
+    final partial = CoachPartial.parse(output);
+    final shown = progress.value;
+    if (correcting) {
+      progress.value = CoachProgress(CoachStage.planning, draft: shown.draft);
+      return;
+    }
+    // Between a lookup and the answer it leads to, the last line stands.
+    if (partial.stage == CoachStage.thinking &&
+        shown.stage == CoachStage.lookingUp) {
+      return;
+    }
+    progress.value = CoachProgress(
+      partial.stage,
+      draft: partial.reply,
+      lookingUp:
+          partial.stage == CoachStage.lookingUp ? shown.lookingUp : null,
+    );
+  }
+
+  static String _lookupLabel(List<CoachLookup> lookups, CoachTrainingLog log) {
+    final lookup = lookups.first;
+    return switch (lookup.kind) {
+      CoachLookupKind.exerciseHistory =>
+        'Checking your '
+            '${log.trainedName(lookup.exercise!) ?? lookup.exercise!} history',
+      CoachLookupKind.workouts => 'Looking through your workouts',
+      CoachLookupKind.records => 'Checking your records',
+      CoachLookupKind.volume => 'Adding up your weekly sets',
+    };
+  }
+
+  /// Stops the answer on its way and takes its question back out of the chat.
+  /// Returns the question, so it can be edited and sent again.
+  CoachEntry? stop() {
+    if (!_sending) return null;
+    final question = _entries.last;
+    _generation++;
+    _abort?.complete();
+    _abort = null;
+    _sending = false;
+    _entries.removeLast();
+    notifyListeners();
+    return question;
   }
 
   /// Only the newest failure can be retried. Once the conversation has moved
@@ -366,8 +702,9 @@ class CoachProvider with ChangeNotifier {
         index > 0 && _entries[index - 1].role == CoachEntryRole.user
             ? index - 1
             : index;
+    final images = _entries[question].images;
     _entries.removeRange(question, index + 1);
-    return send(prompt);
+    return send(prompt, images: images);
   }
 
   /// Marks a proposal out of date and asks the same question again with the
@@ -375,7 +712,11 @@ class CoachProvider with ChangeNotifier {
   Future<void> askAgain(CoachEntry entry) {
     entry.proposal?.status = CoachProposalStatus.stale;
     notifyListeners();
-    return send(entry.prompt ?? '');
+    final index = _entries.indexOf(entry);
+    return send(
+      entry.prompt ?? '',
+      images: index > 0 ? _entries[index - 1].images : const [],
+    );
   }
 
   /// Marks pending proposals whose plans changed since they were made.
@@ -410,6 +751,10 @@ class CoachProvider with ChangeNotifier {
   }) async {
     final item = entry.proposal!;
     final selection = item.selection;
+    // A new split becomes the active one, which starts the conversation over
+    // before this returns: the chat it came from is saved as it was.
+    final (chatId, splitId) = (_chatId, _splitId);
+    final entries = [..._entries];
     _applying = true;
     notifyListeners();
     try {
@@ -422,6 +767,8 @@ class CoachProvider with ChangeNotifier {
         CoachApplyStale() => CoachProposalStatus.stale,
       };
       item.appliedPartly = outcome is CoachApplied && !selection.keepsAll;
+      _insights = null;
+      _saveChat(id: chatId, splitId: splitId, entries: entries);
       return outcome;
     } finally {
       _applying = false;
@@ -431,6 +778,7 @@ class CoachProvider with ChangeNotifier {
 
   void discard(CoachEntry entry) {
     entry.proposal?.status = CoachProposalStatus.discarded;
+    _saveChat();
     notifyListeners();
   }
 
@@ -464,15 +812,23 @@ class CoachProvider with ChangeNotifier {
     final active = _splits.activeSplitId;
     if (active != _splitId) {
       _splitId = active;
+      _chats = const [];
+      _loading = null;
       _reset();
+      unawaited(loadMemory());
       return;
     }
+    _insights = null;
     refreshStale();
   }
 
   void _reset() {
     _generation++;
     final hadState = _entries.isNotEmpty || _sending || _applying;
+    _abort?.complete();
+    _abort = null;
+    _chatId = null;
+    _insights = null;
     _entries.clear();
     _sending = false;
     _applying = false;
@@ -481,15 +837,25 @@ class CoachProvider with ChangeNotifier {
 
   /// Completed turns, oldest first, as user/assistant pairs. Failed turns
   /// are left out so the roles keep alternating.
-  List<(String, String)> _history() {
-    final turns = <(String, String)>[];
+  List<_Turn> _history() {
+    final turns = <_Turn>[];
     for (var index = 1; index < _entries.length; index++) {
       final answer = _entries[index];
       final question = _entries[index - 1];
       if (answer.role == CoachEntryRole.coach &&
           question.role == CoachEntryRole.user &&
           answer.output != null) {
-        turns.add((question.text, answer.output!));
+        turns.add(
+          _Turn(
+            question.imageCount == 0
+                ? question.text
+                : '${question.text}\n[App: with ${question.imageCount} '
+                      '${question.imageCount == 1 ? 'photo' : 'photos'}, not '
+                      'attached again.]',
+            answer.output!,
+            answer.proposal?.status,
+          ),
+        );
       }
     }
     return turns.length > maxHistoryTurns
@@ -497,23 +863,52 @@ class CoachProvider with ChangeNotifier {
         : turns;
   }
 
+  /// What became of a proposal, told with the message after it. The plans in
+  /// the context include it only once it is applied, so without this "make it
+  /// four sets" would drop everything it changed.
+  static String? _proposalNote(CoachProposalStatus? status) => switch (status) {
+    null => null,
+    CoachProposalStatus.applied =>
+      '[App: your last proposal was applied. "plans" shows the result.]',
+    CoachProposalStatus.discarded =>
+      '[App: the user discarded your last proposal, so "plans" doesn\'t '
+          'include it.]',
+    CoachProposalStatus.stale =>
+      '[App: the plans changed after your last proposal, so it can\'t be '
+          'applied. "plans" shows them as they are now.]',
+    CoachProposalStatus.pending =>
+      '[App: your last proposal has not been applied, so "plans" doesn\'t '
+          'include it. To change it, propose the whole of it again.]',
+  };
+
   /// The request with as much history as fits the size cap.
   CoachRequest _fitRequest(
     Map<String, dynamic> context,
-    List<(String, String)> history,
+    List<_Turn> history,
     String text,
+    List<CoachImage> images,
   ) {
+    String noted(String? note, String message) =>
+        note == null ? message : '$note\n$message';
     var turns = history;
     while (true) {
       final request = CoachRequest(
         context: context,
         messages: [
-          for (final (question, answer) in turns) ...[
-            CoachMessage.user(question),
-            CoachMessage.assistant(answer),
+          for (final (index, turn) in turns.indexed) ...[
+            CoachMessage.user(
+              noted(
+                index == 0 ? null : _proposalNote(turns[index - 1].proposal),
+                turn.question,
+              ),
+            ),
+            CoachMessage.assistant(turn.answer),
           ],
-          CoachMessage.user(text),
+          CoachMessage.user(
+            noted(_proposalNote(turns.lastOrNull?.proposal), text),
+          ),
         ],
+        images: images,
       );
       if (turns.isEmpty ||
           utf8.encode(jsonEncode(request.toJson())).length <=
@@ -524,18 +919,35 @@ class CoachProvider with ChangeNotifier {
     }
   }
 
-  void _answer(CoachReply reply, String output, String prompt) {
+  void _answer(
+    CoachReply reply,
+    String output,
+    String prompt,
+    CoachTrainingLog? log,
+  ) {
     _connectionNotice = false;
     final proposal = reply.proposal;
+    final before = {..._profile.notes};
+    final profile = _profile.remembering(reply.remember);
+    final remembered = [
+      for (final note in profile.notes)
+        if (!before.contains(note)) note,
+    ];
+    if (remembered.isNotEmpty) unawaited(saveProfile(profile));
     _entries.add(
-      CoachEntry._(
+      CoachEntry(
         role: CoachEntryRole.coach,
         text: reply.reply,
         prompt: prompt,
         output: compactOutput(output),
         proposal: proposal == null ? null : CoachProposalItem(proposal),
+        charts: _chartsFor(reply.charts, log),
+        remembered: remembered,
+        followUps: reply.followUps,
+        streamed: progress.value.draft.isNotEmpty,
       ),
     );
+    _saveChat();
   }
 
   /// The second answer failed too: show what the Coach said, without a plan.
@@ -544,7 +956,7 @@ class CoachProvider with ChangeNotifier {
     _connectionNotice = false;
     final text = reply ?? '';
     _entries.add(
-      CoachEntry._(
+      CoachEntry(
         role: CoachEntryRole.coach,
         text: text,
         prompt: prompt,
@@ -553,6 +965,7 @@ class CoachProvider with ChangeNotifier {
         planUnusable: true,
       ),
     );
+    _saveChat();
   }
 
   void _fail(CoachFailure failure, String prompt) {
@@ -562,7 +975,7 @@ class CoachProvider with ChangeNotifier {
       _keyState = CoachKeyState.missing;
     }
     _entries.add(
-      CoachEntry._(
+      CoachEntry(
         role: CoachEntryRole.failure,
         text: failure.kind.message,
         prompt: prompt,
@@ -574,7 +987,20 @@ class CoachProvider with ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _abort?.complete();
     _splits.removeListener(_onSplitsChanged);
+    progress.dispose();
     super.dispose();
   }
+}
+
+/// A finished turn as later requests repeat it.
+class _Turn {
+  final String question;
+  final String answer;
+
+  /// What became of the plan it proposed, if it did.
+  final CoachProposalStatus? proposal;
+
+  const _Turn(this.question, this.answer, this.proposal);
 }

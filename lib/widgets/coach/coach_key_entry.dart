@@ -207,8 +207,9 @@ class CoachKeyIntro extends StatelessWidget {
                 'Your key stays on this device, in its secure storage, until '
                 'you remove it or sign out. It is never backed up or synced. '
                 'When you ask the Coach something, '
-                'your plans and a summary of your recent training go straight '
-                "from this phone to Google, under your key and Google's terms.",
+                'your message, your plans and the workouts it needs go '
+                'straight from this phone to Google, under your key and '
+                "Google's terms.",
                 style: textTheme.bodySmall?.copyWith(color: secondary),
               ),
             ],

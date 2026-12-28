@@ -29,11 +29,14 @@ class _CoachDisclosureSheetState extends State<CoachDisclosureSheet> {
   bool _adult = false;
 
   static const List<String> _points = [
-    'The Coach runs on your own Google AI Studio key. Your messages, this '
-        'split\'s plans, and a summary of your recent training go straight '
-        'from this phone to Google, not through OpenGym.',
+    'The Coach runs on your own Google AI Studio key. Your messages and '
+        'photos, what you write in About you, this split\'s plans, and the '
+        'workouts it needs go straight from this phone to Google, not through '
+        'OpenGym.',
     'It doesn\'t see your workout or set notes. It does see the notes on your '
         'plans\' exercises and the names of your custom exercises.',
+    'Your chats and About you are kept only on this device, until you delete '
+        'them or sign out.',
     'Google\'s terms for your key apply. On a free key, Google may use what '
         'you send to improve its products, and people there may read it, so '
         'keep personal details out of your messages.',

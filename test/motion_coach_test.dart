@@ -32,7 +32,7 @@ import 'support/test_fonts.dart';
 // moves.
 
 const String _userId = 'coach-motion-user';
-const String _thinking = 'Reading your plans';
+const String _thinking = 'Reading your training';
 const String _welcome = 'What should we work on?';
 const String _offline =
     'The Coach needs a connection. Your plans still work offline.';
@@ -54,7 +54,11 @@ class _Client implements CoachClient {
   }
 
   @override
-  Future<CoachClientResult> send(CoachRequest request) async {
+  Future<CoachClientResult> send(
+    CoachRequest request, {
+    void Function(String output)? onOutput,
+    Future<void>? abort,
+  }) async {
     if (_queue.isEmpty) {
       return const CoachFailure(CoachFailureKind.unavailable);
     }
@@ -76,7 +80,7 @@ String _proposal() => jsonEncode({
           {
             'name': 'Incline Dumbbell Press',
             'sets': [
-              {'reps': 10, 'kg': 22.5},
+              {'reps': 10, 'weight': 22.5},
             ],
             'note': null,
             'custom': false,
@@ -90,7 +94,7 @@ String _proposal() => jsonEncode({
           {
             'name': 'Squat',
             'sets': [
-              {'reps': 5, 'kg': 100},
+              {'reps': 5, 'weight': 100},
             ],
             'note': null,
             'custom': false,

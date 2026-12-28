@@ -64,7 +64,8 @@ database. On a real installation and test accounts, check:
   the app returns to local-only use and no local plan reached the account.
 - Sign out with everything synced: the device's Hive boxes and
   `training-*-<account>.json` files no longer hold the account's data, and
-  the Coach asks for a key again after signing back in.
+  the Coach asks for a key again after signing back in, with no past chats and
+  an empty *About you*.
 - Log a workout offline, then sign out: the warning names it, *Try again*
   fails while offline, and *Sign out anyway* leaves a
   `training-set-aside-<account>.json` file. Sign in with another account and

@@ -44,7 +44,11 @@ class _Coach implements CoachClient {
   final String output;
 
   @override
-  Future<CoachClientResult> send(CoachRequest request) async =>
+  Future<CoachClientResult> send(
+    CoachRequest request, {
+    void Function(String output)? onOutput,
+    Future<void>? abort,
+  }) async =>
       CoachAnswer(output: output);
 }
 
@@ -62,7 +66,7 @@ final String _proposal = jsonEncode({
           {
             'name': 'Incline Dumbbell Press',
             'sets': [
-              {'reps': 10, 'kg': 22.5},
+              {'reps': 10, 'weight': 22.5},
             ],
             'note': null,
             'custom': false,
@@ -76,7 +80,7 @@ final String _proposal = jsonEncode({
           {
             'name': 'Squat',
             'sets': [
-              {'reps': 5, 'kg': 100},
+              {'reps': 5, 'weight': 100},
             ],
             'note': null,
             'custom': false,

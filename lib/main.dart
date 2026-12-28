@@ -18,6 +18,7 @@ import 'providers/workout_plan_provider.dart';
 import 'providers/workout_session_provider.dart';
 import 'screens/intro_screen.dart';
 import 'services/adopt_local_data.dart';
+import 'services/coach/coach_memory.dart';
 import 'services/hive_service.dart';
 import 'services/local_only_mode.dart';
 import 'services/recovery_ledger.dart';
@@ -162,19 +163,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _settingsProvider = SettingsProvider();
     _coachProvider = CoachProvider(
       splitProvider: _splitProvider,
+      memory: const DeviceCoachMemory(),
       enabled: _settingsProvider.coachEnabled,
     );
-    _settingsProvider.addListener(_syncCoachEnabled);
+    _settingsProvider.addListener(_syncCoachSettings);
   }
 
-  void _syncCoachEnabled() {
-    _coachProvider.enabled = _settingsProvider.coachEnabled;
+  void _syncCoachSettings() {
+    _coachProvider
+      ..enabled = _settingsProvider.coachEnabled
+      ..weightUnit = _settingsProvider.weightUnit;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _settingsProvider.removeListener(_syncCoachEnabled);
+    _settingsProvider.removeListener(_syncCoachSettings);
     _trainingBlockProvider.dispose();
     super.dispose();
   }

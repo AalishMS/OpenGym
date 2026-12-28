@@ -27,8 +27,8 @@ Map<String, dynamic> exercise(
   'sets':
       sets ??
       [
-        {'reps': 10, 'kg': 20},
-        {'reps': 10, 'kg': 20},
+        {'reps': 10, 'weight': 20},
+        {'reps': 10, 'weight': 20},
       ],
   'note': note,
   'custom': ?custom,
@@ -195,14 +195,14 @@ void main() {
         exercise(
           'Bench Press',
           sets: [
-            for (var i = 0; i < 3; i++) {'reps': 8, 'kg': 60},
+            for (var i = 0; i < 3; i++) {'reps': 8, 'weight': 60},
           ],
           note: 'Pause rep one',
         ),
         exercise(
           'Lateral Raise',
           sets: [
-            for (var i = 0; i < 2; i++) {'reps': 12, 'kg': 8},
+            for (var i = 0; i < 2; i++) {'reps': 12, 'weight': 8},
           ],
         ),
       ]);
@@ -288,8 +288,8 @@ void main() {
               exercise(
                 'Bench Press',
                 sets: [
-                  {'reps': 8, 'kg': 61.3},
-                  {'reps': 8.0},
+                  {'reps': 8, 'weight': 61.3},
+                  {'reps': 8.0, 'weight': 0},
                 ],
               ),
             ]),
@@ -308,16 +308,18 @@ void main() {
               exercise(
                 'Bench Press',
                 sets: [
-                  {'reps': 0, 'kg': 60},
-                  {'reps': 8.5, 'kg': 60},
-                  {'reps': 8, 'kg': -5},
+                  {'reps': 0, 'weight': 60},
+                  {'reps': 8.5, 'weight': 60},
+                  {'reps': 8, 'weight': -5},
+                  // Never read as 0, which would clear the target.
+                  {'reps': 8},
                   [8, 60],
                 ],
               ),
               exercise(
                 'Squat',
                 sets: [
-                  for (var i = 0; i < 11; i++) {'reps': 5, 'kg': 100},
+                  for (var i = 0; i < 11; i++) {'reps': 5, 'weight': 100},
                 ],
               ),
             ]),
@@ -327,8 +329,9 @@ void main() {
       expect(errors, [
         startsWith('proposal.plans[0].exercises[0].sets[0].reps:'),
         startsWith('proposal.plans[0].exercises[0].sets[1].reps:'),
-        startsWith('proposal.plans[0].exercises[0].sets[2].kg:'),
-        startsWith('proposal.plans[0].exercises[0].sets[3]:'),
+        startsWith('proposal.plans[0].exercises[0].sets[2].weight:'),
+        startsWith('proposal.plans[0].exercises[0].sets[3].weight:'),
+        startsWith('proposal.plans[0].exercises[0].sets[4]:'),
         startsWith('proposal.plans[0].exercises[1].sets:'),
       ]);
     });
@@ -472,6 +475,347 @@ void main() {
 
     test('returns nothing when no word is shared', () {
       expect(ProposalValidator.closestExercises('Zumba'), isEmpty);
+    });
+  });
+
+  group('units', () {
+    final pounds = snapshot([
+      // 135 lbs, as the app stores what was typed.
+      plan('push', 'Push', [
+        template('Bench Press', [(5, 61.23496995)]),
+        template('Overhead Press', [(5, 45)]),
+      ]),
+    ], weightUnit: 'lbs');
+
+    CoachExercise read(String name, num weight) {
+      final result = validator.validate(
+        output(
+          plans: [
+            planJson('p1', 'Push', [
+              exercise(
+                name,
+                sets: [
+                  {'reps': 6, 'weight': weight},
+                ],
+              ),
+            ]),
+          ],
+        ),
+        pounds,
+      );
+      expect(result.errors, isEmpty);
+      return result.reply!.proposal!.plans.single.exercises.single;
+    }
+
+    test('a weight the model copied is the stored weight, to the gram', () {
+      expect(read('Bench Press', 135).sets.single.kg, 61.23496995);
+      // 45 kg reads 99.25 lbs in the context.
+      expect(read('Overhead Press', 99.25).sets.single.kg, 45);
+    });
+
+    test('a new weight is read in the unit the user lifts in', () {
+      expect(read('Bench Press', 140).sets.single.kg, closeTo(63.503, 0.001));
+    });
+
+    test('the limits are in that unit too', () {
+      final result = validator.validate(
+        output(
+          plans: [
+            planJson('p1', 'Push', [
+              exercise(
+                'Bench Press',
+                sets: [
+                  {'reps': 5, 'weight': 1200},
+                ],
+              ),
+            ]),
+          ],
+        ),
+        pounds,
+      );
+      expect(result.errors.single, contains('from 0 to 1102'));
+    });
+  });
+
+  group('how an exercise is done', () {
+    CoachExercise read(Map<String, dynamic> fields, {int reps = 10}) =>
+        valid(
+          output(
+            plans: [
+              planJson(null, 'Upper', [
+                {
+                  ...exercise(
+                    'Bench Press',
+                    sets: [
+                      {'reps': reps, 'weight': 60},
+                      {'reps': reps, 'weight': 60},
+                    ],
+                  ),
+                  ...fields,
+                },
+              ]),
+            ],
+          ),
+        ).plans.single.exercises.single;
+
+    test('range, effort, rest and progression are read', () {
+      final guidance =
+          read({
+            'repRange': '8-12',
+            'rpe': 8,
+            'rest': '2-3 min',
+            'progression': 'double',
+          }).guidance;
+      expect(
+        guidance.label(),
+        '8–12 reps · RPE 8 · Rest 2-3 min · Double progression',
+      );
+    });
+
+    test('sets that all miss the range move to its nearest end', () {
+      final fixed = read({'repRange': '8-12'}, reps: 15);
+      expect(fixed.sets.map((set) => set.reps), [12, 12]);
+      expect(fixed.guidance.repsMax, 12);
+    });
+
+    test('a range only some sets fit is dropped, not the sets', () {
+      final mixed = read({
+        'repRange': '8-12',
+        'rest': '3 min',
+        'sets': [
+          {'reps': 5, 'weight': 80},
+          {'reps': 10, 'weight': 60},
+        ],
+      });
+      expect(mixed.sets.map((set) => set.reps), [5, 10]);
+      expect(mixed.guidance.repsMin, isNull);
+      expect(mixed.guidance.rest, '3 min');
+    });
+
+    test('what cannot be read is left out rather than sent back', () {
+      final guidance =
+          read({
+            'repRange': 'lots',
+            'rpe': 14,
+            'progression': 'magic',
+            'superset': 'AB',
+          }).guidance;
+      expect(guidance, CoachGuidance.unset);
+    });
+
+    test('a superset letter needs a neighbour that shares it', () {
+      final exercises =
+          valid(
+            output(
+              plans: [
+                planJson(null, 'Arms', [
+                  {...exercise('Bicep Curl'), 'superset': 'a'},
+                  {...exercise('Tricep Pushdown'), 'superset': 'A'},
+                  {...exercise('Hammer Curl'), 'superset': 'B'},
+                ]),
+              ],
+            ),
+          ).plans.single.exercises;
+      expect(
+        [for (final exercise in exercises) exercise.guidance.superset],
+        ['A', 'A', null],
+      );
+    });
+
+    test('a change to the guidance alone is a change', () {
+      final proposal = valid(
+        output(
+          plans: [
+            planJson('p2', 'Pull', [
+              {
+                ...exercise(
+                  'Barbell Row',
+                  sets: [
+                    {'reps': 8, 'weight': 60},
+                    {'reps': 8, 'weight': 60},
+                  ],
+                ),
+                'rest': '90 sec',
+              },
+            ]),
+          ],
+        ),
+      );
+      expect(proposal.plans.single.exercises.single.guidance.rest, '90 sec');
+    });
+  });
+
+  group('timed and assisted exercises', () {
+    test('a hold counts seconds, well past the rep limit', () {
+      final hold =
+          valid(
+            output(
+              plans: [
+                planJson(null, 'Core', [
+                  exercise(
+                    'Plank',
+                    sets: [
+                      {'reps': 180, 'weight': 0},
+                    ],
+                  ),
+                ]),
+              ],
+            ),
+          ).plans.single.exercises.single;
+      expect(hold.sets.single.reps, 180);
+      expect(
+        errorsOf(
+          output(
+            plans: [
+              planJson(null, 'Core', [
+                exercise(
+                  'Squat',
+                  sets: [
+                    {'reps': 180, 'weight': 0},
+                  ],
+                ),
+              ]),
+            ],
+          ),
+        ),
+        [contains('from 1 to 100')],
+      );
+    });
+
+    test('help from a machine is a negative weight, however it is signed', () {
+      final assisted = snapshot([
+        plan('pull', 'Pull', [
+          template('Pull-ups', [(8, -20)]),
+        ]),
+      ]);
+      for (final weight in [-15, 15]) {
+        final result = validator.validate(
+          output(
+            plans: [
+              planJson('p1', 'Pull', [
+                exercise(
+                  'Pull-ups',
+                  sets: [
+                    {'reps': 8, 'weight': weight},
+                  ],
+                ),
+              ]),
+            ],
+          ),
+          assisted,
+        );
+        expect(result.errors, isEmpty);
+        expect(
+          result.reply!.proposal!.plans.single.exercises.single.sets.single.kg,
+          -15,
+        );
+      }
+    });
+  });
+
+  group('lookups', () {
+    String asking(Object? lookups, {Object? proposal, String reply = ''}) =>
+        jsonEncode({'lookups': lookups, 'reply': reply, 'proposal': proposal});
+
+    test('a request to look something up needs no reply', () {
+      final reply =
+          check(
+            asking([
+              {'type': 'exercise_history', 'exercise': ' Squat '},
+              {'type': 'workouts', 'from': '2026-08-31', 'to': '2026-08-01'},
+              {'type': 'records'},
+              {'type': 'exercise_history'},
+              {'type': 'secrets'},
+            ]),
+          ).reply!;
+      expect(
+        [for (final lookup in reply.lookups) lookup.kind],
+        [
+          CoachLookupKind.exerciseHistory,
+          CoachLookupKind.workouts,
+          CoachLookupKind.records,
+        ],
+      );
+      expect(reply.lookups.first.exercise, 'Squat');
+      // A range written backwards is still that range.
+      expect(reply.lookups[1].from, DateTime(2026, 8, 1));
+      expect(reply.lookups[1].to, DateTime(2026, 8, 31));
+    });
+
+    test('once they are used up an answer is required', () {
+      final raw = asking([
+        {'type': 'records'},
+      ]);
+      expect(validator.validate(raw, current, allowLookups: false).errors, [
+        contains('reply: must be a non-empty string'),
+      ]);
+    });
+
+    test('an answer with a plan in it is an answer', () {
+      final result = check(
+        asking(
+          [
+            {'type': 'records'},
+          ],
+          reply: 'Done.',
+          proposal: {
+            'target': 'active_split',
+            'newSplitName': null,
+            'plans': [planJson(null, 'Arms')],
+            'removePlanRefs': <String>[],
+          },
+        ),
+      );
+      expect(result.reply!.lookups, isEmpty);
+      expect(result.reply!.proposal, isNotNull);
+    });
+  });
+
+  group('extras beside the answer', () {
+    CoachReply extras(Map<String, Object?> fields) =>
+        check(
+          jsonEncode({'reply': 'Fine.', 'proposal': null, ...fields}),
+        ).reply!;
+
+    test('charts, facts and follow-ups are read, each once and capped', () {
+      final reply = extras({
+        'charts': [
+          {'exercise': 'Squat', 'metric': 'strength'},
+          {'exercise': 'squat', 'metric': 'strength'},
+          {'exercise': 'Bench Press', 'metric': 'volume'},
+          {'exercise': 'Deadlift', 'metric': 'reps'},
+        ],
+        'remember': ['Trains at  home', 'trains at home', 'x' * 300],
+        'followUps': ['One?', 'Two?', 'Three?', 'Four?'],
+      });
+      expect(
+        [for (final chart in reply.charts) (chart.exercise, chart.metric)],
+        [
+          ('Squat', CoachChartMetric.strength),
+          ('Bench Press', CoachChartMetric.volume),
+        ],
+      );
+      expect(reply.remember, ['Trains at home']);
+      expect(reply.followUps, ['One?', 'Two?', 'Three?']);
+    });
+
+    test('a suggestion that asks nothing is dropped', () {
+      final reply = extras({
+        'followUps': ['Looks good', 'Thanks!', 'Is that good for legs?'],
+      });
+      expect(reply.followUps, ['Is that good for legs?']);
+    });
+
+    test('a broken extra never costs the answer', () {
+      final reply = extras({
+        'charts': 'none',
+        'remember': [1, null],
+        'followUps': {'a': 'b'},
+      });
+      expect(reply.reply, 'Fine.');
+      expect(reply.charts, isEmpty);
+      expect(reply.remember, isEmpty);
+      expect(reply.followUps, isEmpty);
     });
   });
 }

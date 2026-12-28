@@ -15,6 +15,11 @@ class ExerciseDiff {
   final String? noteBefore;
   final String? noteAfter;
 
+  /// Rep range, effort, rest, superset and progression, as they are now and
+  /// as they would be.
+  final CoachGuidance guidanceBefore;
+  final CoachGuidance guidanceAfter;
+
   /// Its position among the exercises both versions share changed.
   final bool moved;
 
@@ -38,6 +43,8 @@ class ExerciseDiff {
     required List<CoachSet> after,
     this.noteBefore,
     this.noteAfter,
+    this.guidanceBefore = CoachGuidance.unset,
+    this.guidanceAfter = CoachGuidance.unset,
     this.moved = false,
     this.custom = false,
     this.original,
@@ -49,6 +56,8 @@ class ExerciseDiff {
   bool get setsChanged => !_sameSets(before, after);
 
   bool get noteChanged => noteBefore != noteAfter;
+
+  bool get guidanceChanged => guidanceBefore != guidanceAfter;
 }
 
 class PlanDiff {
@@ -193,7 +202,12 @@ class ProposalDiff {
   }) {
     final beforeSets = coachSetsOf(before);
     final noteBefore = coachNote(before.note);
-    final same = _sameSets(beforeSets, after.sets) && noteBefore == after.note;
+    final guidanceBefore = CoachGuidance.of(before);
+    final guidanceAfter = after.guidance.over(guidanceBefore);
+    final same =
+        _sameSets(beforeSets, after.sets) &&
+        noteBefore == after.note &&
+        guidanceBefore == guidanceAfter;
     return ExerciseDiff(
       kind: same ? DiffKind.unchanged : DiffKind.changed,
       name: after.name,
@@ -201,6 +215,8 @@ class ProposalDiff {
       after: after.sets,
       noteBefore: noteBefore,
       noteAfter: after.note,
+      guidanceBefore: guidanceBefore,
+      guidanceAfter: guidanceAfter,
       moved: moved,
       custom: after.custom,
       original: before,
@@ -215,6 +231,7 @@ class ProposalDiff {
     before: const [],
     after: exercise.sets,
     noteAfter: exercise.note,
+    guidanceAfter: exercise.guidance.over(CoachGuidance.unset),
     custom: exercise.custom,
     proposed: exercise,
   );
@@ -226,6 +243,7 @@ class ProposalDiff {
         before: coachSetsOf(exercise),
         after: const [],
         noteBefore: coachNote(exercise.note),
+        guidanceBefore: CoachGuidance.of(exercise),
         original: exercise,
         originalIndex: index,
       );

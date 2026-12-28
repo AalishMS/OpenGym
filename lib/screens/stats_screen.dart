@@ -20,6 +20,7 @@ import '../theme/spacing.dart';
 import '../utils/scroll_to_top.dart';
 import '../utils/statistics_format.dart';
 import '../widgets/app_header.dart';
+import '../widgets/coach/coach_button.dart';
 import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/page_switcher.dart';
@@ -573,7 +574,7 @@ class StatsScreenState extends State<StatsScreen> {
                     'Try a longer time range or another measure. Estimated 1RM uses weighted sets of 1–20 reps.',
                 icon: LucideIcons.chartNoAxesCombined,
               )
-            else
+            else ...[
               StrengthTrend(
                 key: ValueKey('strength-$splitId'),
                 dataset:
@@ -582,6 +583,12 @@ class StatsScreenState extends State<StatsScreen> {
                 metric: _metric,
                 weightUnit: unit,
               ),
+              CoachAskButton(
+                prompt:
+                    'How is my ${lift.exerciseName} going over time, and what '
+                    'should I change?',
+              ),
+            ],
           ],
         );
       case _StatisticsView.blocks:

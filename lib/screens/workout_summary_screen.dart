@@ -27,6 +27,7 @@ import '../utils/statistics_format.dart';
 import '../utils/workout_context.dart';
 import '../widgets/app_header.dart';
 import '../widgets/app_wordmark.dart';
+import '../widgets/coach/coach_button.dart';
 import '../widgets/motion/press_give.dart';
 import '../widgets/motion/state_switcher.dart';
 import '../widgets/plan_theme.dart';
@@ -322,23 +323,35 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
                 AppSpacing.xl,
                 AppSpacing.lg,
               ),
-              child: SizedBox(
-                width: double.infinity,
-                child: PressGive(
-                  child: FilledButton(
-                    key: const ValueKey('summary-done'),
-                    onPressed: () => Navigator.pop(context),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accentFillColor(context),
-                      foregroundColor: onAccentColor(context),
-                      minimumSize: const Size.fromHeight(52),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.button,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CoachAskButton(
+                    label: 'Ask the Coach how it went',
+                    prompt:
+                        'I just finished ${session.planName}. How did it go '
+                        'compared with last time, and what should I aim for '
+                        'next time?',
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: PressGive(
+                      child: FilledButton(
+                        key: const ValueKey('summary-done'),
+                        onPressed: () => Navigator.pop(context),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accentFillColor(context),
+                          foregroundColor: onAccentColor(context),
+                          minimumSize: const Size.fromHeight(52),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.button,
+                          ),
+                        ),
+                        child: const Text('Done'),
                       ),
                     ),
-                    child: const Text('Done'),
                   ),
-                ),
+                ],
               ),
             ),
           ),
