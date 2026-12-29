@@ -69,7 +69,9 @@ class _TrainingBoundaryPromptState extends State<TrainingBoundaryPrompt> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _c.training,
+    // The workout too, which moves to another store if the active split
+    // changes while the choices are open.
+    listenable: Listenable.merge([_c, _c.training]),
     builder: (context, _) {
       final revision = widget.revision;
       final planName = titleCase(_c.plan.name);

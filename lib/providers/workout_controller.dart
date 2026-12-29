@@ -67,8 +67,15 @@ class WorkoutController extends ChangeNotifier {
   /// Closes the workout on screen, which another device has deleted.
   final VoidCallback? onDeletedElsewhere;
 
-  late final TrainingBlockProvider training;
-  late final bool _ownsTraining;
+  /// The app's training store, which follows the active split.
+  final TrainingBlockProvider? _shared;
+  late TrainingBlockProvider _training;
+
+  /// The training of the plan's own split: the shared store while it holds
+  /// that split, else one of this workout's own. The active split can change
+  /// under an open workout (a sync, a split made with the Coach), so read it
+  /// again after an await.
+  TrainingBlockProvider get training => _training;
   late final TrainingBlockRepository structure;
   late final WorkoutProgressionService progression;
   late final RunningTimerConflicts _timerConflicts;
@@ -83,15 +90,8 @@ class WorkoutController extends ChangeNotifier {
     required this.showMessage,
     required this.confirmPauseOther,
     this.onDeletedElsewhere,
-  }) {
-    _ownsTraining = provided == null || provided.splitId != plan.splitId;
-    training =
-        !_ownsTraining
-            ? provided!
-            : TrainingBlockProvider(
-              splitIdProvider: () => plan.splitId,
-              ownerId: () => plan.userId,
-            );
+  }) : _shared = provided {
+    _training = _sharedFits ? _shared! : _openOwnTraining();
     structure = TrainingBlockRepository(ownerId: () => plan.userId);
     progression = WorkoutProgressionService(
       ownerId: () => plan.userId,
@@ -102,7 +102,7 @@ class WorkoutController extends ChangeNotifier {
     );
     _records = LiveRecordTracker(splitId: () => plan.splitId);
     _loadStructure(initial: true);
-    training.addListener(_onTrainingChanged);
+    _shared?.addListener(_onSharedChanged);
   }
 
   bool _disposed = false;
@@ -209,8 +209,8 @@ class WorkoutController extends ChangeNotifier {
     _disposed = true;
     _ticker?.cancel();
     _now.dispose();
-    training.removeListener(_onTrainingChanged);
-    if (_ownsTraining) training.dispose();
+    _shared?.removeListener(_onSharedChanged);
+    if (!identical(_training, _shared)) _training.dispose();
     super.dispose();
   }
 
@@ -259,6 +259,33 @@ class WorkoutController extends ChangeNotifier {
     }
     _loadSessionForCurrentWeek();
     _notify();
+  }
+
+  bool get _sharedFits {
+    final shared = _shared;
+    return shared != null && shared.splitId == plan.splitId;
+  }
+
+  TrainingBlockProvider _openOwnTraining() => TrainingBlockProvider(
+    splitIdProvider: () => plan.splitId,
+    ownerId: () => plan.userId,
+  )..addListener(_onTrainingChanged);
+
+  /// The shared store reloaded, perhaps for another split. The workout moves
+  /// to the store that holds its own split at once, even with edits unsaved or
+  /// a save in flight: only taking in what the store holds waits for those.
+  void _onSharedChanged() {
+    if (_disposed) return;
+    final own = identical(_training, _shared) ? null : _training;
+    if (_sharedFits) {
+      _training = _shared!;
+      own?.dispose();
+    } else if (own == null) {
+      _training = _openOwnTraining();
+    } else {
+      return; // Another split's news.
+    }
+    _onTrainingChanged();
   }
 
   void _onTrainingChanged() {

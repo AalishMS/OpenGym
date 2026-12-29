@@ -159,6 +159,9 @@ history:
   progress are as they were. A row that is new, finished, deleted or in
   another week takes a full `reload`. Other open workouts are told with
   `draftSaved`, so a timer paused from its notification still shows.
+  A workout whose split is no longer the active one reads a store of its own
+  (see *A workout changed or left elsewhere*), and a set is taken in there the
+  same way.
 - `TabGate` (`lib/widgets/tab_gate.dart`) keeps a tab nobody can see from
   rebuilding. The shell passes each tab `active`; a tab is in view when it is
   active and no pushed route (the workout screen) covers it. Out of view it
@@ -676,6 +679,13 @@ and next week keeps the plan's count rather than gaining a set.
   nowhere to go.
 - **The timer is saved as it changes**, on the screen or from its notification,
   so saving a set keeps the stored timer rather than the screen's older copy.
+- **Another split becomes the active one** (a new split applied from the Coach
+  over the workout, or a sync). The open workout stays in its own split: its
+  `WorkoutController` moves from the app's shared `TrainingBlockProvider`,
+  which follows the active split, to a store of its own, and back once its
+  split is active again. The move is made at once; only reading the structure
+  again waits for unsaved edits. The tabs and the swipe keep to the workout's
+  split too.
 - **Its plan is deleted.** Deleting a plan with a workout in progress says how
   many sets are marked done and asks: *Finish and delete plan* logs those sets,
   *Discard and delete plan* deletes the workout, *Cancel* keeps both. With

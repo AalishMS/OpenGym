@@ -13,6 +13,7 @@ import '../providers/training_block_provider.dart';
 import '../providers/workout_controller.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
+import '../services/hive_service.dart';
 import '../theme/app_typography.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
@@ -142,6 +143,34 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   bool _refreshScheduled = false;
 
   WorkoutController get _workout => _workouts[_currentKey]!;
+
+  /// Whether [workout] reads a training store of its own: the app's shared
+  /// one holds another split, or there is none.
+  bool _ownsTraining(WorkoutController workout) =>
+      !identical(workout.training, _training);
+
+  /// The plans of the split this screen was opened in, for the tabs and the
+  /// swipe.
+  List<WorkoutPlan> get _splitPlans =>
+      _plansOfSplit(context.read<WorkoutPlanProvider>().plans);
+
+  /// The provider's [active] plans, or this split's own once another split has
+  /// become the active one, so the tabs stay the workout's. Read once per
+  /// change of the provider's list.
+  List<WorkoutPlan> _plansOfSplit(List<WorkoutPlan> active) {
+    final splitId = widget.plan.splitId;
+    if (splitId == null || active.any((plan) => plan.splitId == splitId)) {
+      return active;
+    }
+    if (!identical(active, _otherPlans)) {
+      _otherPlans = active;
+      _ownPlans = HiveService.getPlans(splitId: splitId);
+    }
+    return _ownPlans;
+  }
+
+  List<WorkoutPlan>? _otherPlans;
+  List<WorkoutPlan> _ownPlans = const [];
 
   @override
   void initState() {
@@ -275,7 +304,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// then the plans further off, so a tab tap does.
   void _ensureWindow() {
     if (!mounted || !_neighboursAllowed) return;
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, _currentKey);
     if (index < 0) return;
     var built = false;
@@ -293,7 +322,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// while fewer than [PlanPager.kept] are.
   WorkoutPlan? _nextToWarm() {
     if (_workouts.length >= PlanPager.kept) return null;
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, _currentKey);
     if (index < 0) return null;
     for (var away = 2; away < plans.length; away++) {
@@ -314,7 +343,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// show catching up with its workout, nearest first, else the page of a
   /// plan further off being built.
   VoidCallback? _quietWork() {
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, _currentKey);
     Object? behind;
     var nearest = plans.length + 1;
@@ -379,7 +408,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   Future<bool> _replayFor(Object key, {required bool again}) async {
     final workout = _workouts[key]!;
     // A workout with its own training store has its own to reload.
-    if (_training == null) return workout.replayProgress();
+    if (_ownsTraining(workout)) return workout.replayProgress();
     final shared = again ? null : _replay;
     if (shared == null) {
       final run = workout.replayProgress();
@@ -398,7 +427,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     try {
       replayed = await shared;
     } catch (_) {}
-    if (!replayed) return workout.replayProgress();
+    // The active split may have changed meanwhile, and the workout with it
+    // moved to a store of its own.
+    if (!replayed || _ownsTraining(workout)) return workout.replayProgress();
     return _replayedBefore.remove(key) || workout.adoptReplay();
   }
 
@@ -452,18 +483,34 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final store = _training;
     final draft = _sessionProvider?.changedDraft;
     if (store != null) {
-      if (draft == null || !store.adoptDraft(draft)) {
-        store.reload();
-      } else {
-        for (final workout in _workouts.values) {
-          workout.draftSaved(draft);
-        }
+      final own = _workouts.values.where(_ownsTraining).toList();
+      _takeIn(store, draft);
+      for (final workout in own) {
+        // Unless that reload has just brought it back to the shared store.
+        if (_ownsTraining(workout)) _takeIn(workout.training, draft);
       }
     } else {
       _stale.addAll(_workouts.keys);
       _freshen(_currentKey);
     }
     _fellBehind();
+  }
+
+  /// Brings [store] up to date with the unfinished workout [draft], or with
+  /// any change when null.
+  void _takeIn(TrainingBlockProvider store, String? draft) {
+    if (draft != null) {
+      final splitId = HiveService.getSessionById(draft)?.splitId;
+      // Another split's workout, which this store never holds.
+      if (splitId != null && splitId != store.splitId) return;
+      if (store.adoptDraft(draft)) {
+        for (final workout in _workouts.values) {
+          if (identical(workout.training, store)) workout.draftSaved(draft);
+        }
+        return;
+      }
+    }
+    store.reload();
   }
 
   /// The plans changed: a program saved for every plan changes what the
@@ -486,7 +533,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   /// Freshens the pages beside the current one, about to come into sight.
   void _freshenNeighbours() {
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, _currentKey);
     if (index < 0) return;
     for (final at in [index - 1, index + 1]) {
@@ -524,7 +571,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   void _dragStart() {
     if (_busy || _leaving) return;
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     if (_indexOf(plans, _currentKey) < 0) return;
     SetEntryTable.closeKeypad();
     _offset.stop();
@@ -546,7 +593,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   void _dragUpdate(double distance) {
     if (!_dragging || _reduceMotion) return;
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, _currentKey);
     if (index < 0) return;
     final pitch = _pitch;
@@ -561,7 +608,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   void _dragEnd(double distance, double velocity) {
     if (!_dragging) return;
     _dragging = false;
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, _currentKey);
     if (index < 0) return _settle(0);
     final pitch = _pitch;
@@ -639,6 +686,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     SetEntryTable.closeKeypad();
     final left = _currentKey;
     final steps = index - from;
+    // With a store each, a block or week added from one plan's page is news
+    // to the next.
+    if (_training != null && _ownsTraining(_workouts[key]!)) _stale.add(key);
     _freshen(key);
     // Re-based on the new plan. A plan further off comes in beside the one
     // left, which stands in for the plans between, so the pages travel at
@@ -700,7 +750,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   /// plan on show are still in the list.
   void _bringBack(Object key) {
     if (key == _currentKey || !_workouts.containsKey(key)) return;
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     final index = _indexOf(plans, key);
     if (index >= 0 && _indexOf(plans, _currentKey) >= 0) {
       _goTo(plans, index, felt: false);
@@ -710,7 +760,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   }
 
   void _selectPlan(WorkoutPlan plan, int index) {
-    final plans = context.read<WorkoutPlanProvider>().plans;
+    final plans = _splitPlans;
     _neighboursAllowed = true;
     _goTo(plans, index);
   }
@@ -900,7 +950,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   @override
   Widget build(BuildContext context) {
     navigationStateChanged();
-    final plans = context.watch<WorkoutPlanProvider>().plans;
+    final plans = _plansOfSplit(context.watch<WorkoutPlanProvider>().plans);
     final index = _indexOf(plans, _currentKey);
     final current = _workout;
     final activePlan = index >= 0 ? plans[index] : _plans[_currentKey]!;
