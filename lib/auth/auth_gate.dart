@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_shell.dart';
+import '../providers/coach_provider.dart';
 import '../providers/split_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
@@ -317,6 +318,8 @@ class _AuthenticatedHomeState extends State<AuthenticatedHome> {
   Future<void> _prepare({String? addLocalDataTo}) async {
     await AdoptLocalData.prepareLocal(addLocalDataTo: addLocalDataTo);
     if (!mounted) return;
+    // Before the splits: a new active split loads the Coach's chats.
+    context.read<CoachProvider?>()?.rereadMemory();
     context.read<SplitProvider>().loadSplits();
     context.read<WorkoutPlanProvider>().loadPlans();
     context.read<WorkoutSessionProvider>().loadSessions();

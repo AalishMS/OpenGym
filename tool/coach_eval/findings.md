@@ -1,3 +1,78 @@
+## Findings, 2026-12-28
+
+Written by Claude after reading every reply of the runs labelled `v2`. The turns
+were read against each case's "good" note, not graded.
+
+### Decision
+
+**Keep `gemini-3.5-flash-lite` with `low` thinking, and `gemini-3.1-flash-lite`
+as the fallback.** On the shipped prompt 34 of the 35 turns Google answered
+passed first time, and the other after its retry.
+
+- **`minimal` thinking** starts sooner (1.2 s against 2.7 s) but needed a retry in
+  3 of 11 turns and judged worse: it merged a replaced lift into six sets, and
+  rewrote plans for a request that should get a question first.
+- **`high` thinking** took two to three times as long (9.7 s a turn, up to 17 s)
+  for answers no better, so the app offers no "think longer" switch.
+- **Google's 503s** hit 6 of the 44 calls of the final run, in 1 to 5 seconds
+  each. The eval has no fallback; the app does. `new_from_nothing` never got
+  through on the final prompt; it passed on the version just before it, whose
+  run isn't kept.
+
+### What the first draft got wrong, and what fixed it
+
+1. **A fact taken as a request.** "I train at home now" rewrote every plan. The
+   prompt now says to remember it, say what it changes, and offer.
+2. **Weekday requests renamed plans** ("Saturday Legs"). The prompt now says how
+   the app works: any plan can be started on any day.
+3. **Suggestions nobody can use**, such as "Log my workout" or "Looks good". The
+   prompt limits them to what the Coach can do, and the validator drops the
+   small talk.
+4. **Weights no gym can load** (104.25 lbs, a 48.5 kg press). The step up, deload
+   and comeback weights are now worked out on the phone. In `progress_weights`
+   and `comeback` the model used all 30 it was given exactly, and deloaded the
+   stalled bench rather than raising it.
+5. **One superset of four exercises** instead of two pairs. Fixed in the prompt.
+6. **A stand-in lift in the middle of a workout** was once written into the plan
+   for good. The prompt now asks for it in words only.
+7. **A rep range that didn't hold its sets** cost a retry. The validator now
+   moves the reps, or drops the range, instead of asking again.
+
+### What a phone showed, and what fixed it
+
+Found by using the app on a OnePlus Nord with a six-week log, after the runs
+above. The final prompt was tried there and on `stalled_fix` here, and `review_by_lift`
+ran just before the last wording changes (both labelled `v2-steady`). The other
+cases weren't rerun: Google answered 503 to 7 of the 10 calls that hour, and those
+runs aren't kept. New cases: `mid_workout_sets_left`, `mid_workout_target`,
+`review_by_lift`, and a stricter `photo_program`.
+
+1. **A date copied from the prompt.** The review example read "67.5 kg for 5
+   since late November", and the Coach wrote "since late November" about a squat
+   first done on Dec 22. Example replies in the prompt now hold placeholders, never a
+   weight or a date that could pass for the user's.
+2. **A new heaviest squat called a stall.** 85 kg for 8 and 92.5 kg for 5 give
+   the same estimated 1RM, so it was told to deload. That is now `steady`, and
+   each lift comes with its `earlierSet`, so a review compares two real sets.
+3. **The next weight told as a lifted one** ("Up to 140 kg" on a 135 kg
+   deadlift). The prompt now says those are for the next workouts.
+4. **"I've reset the weight" before anything was saved.** Telling it not to
+   changed nothing. Giving the reply its first words ("This lowers...", "Here
+   is...") fixed it on 3.5, while 3.1, the fallback, still wrote "I have
+   adjusted your plan". So the card says *Not saved yet* whatever the words are.
+5. **RPE 8 on every lift of a copied program.** A line under *Photos* didn't stop
+   it. The rule now sits where `rpe` is defined: only when asked for or given.
+6. **Seven harmless renames listed, and the one real swap left out** when it
+   copied a photo. A swap now goes in that exercise's note ("Replaces EZ Bar
+   Curl"), which is on screen while reviewing, and the reply lists no names.
+
+### Still open
+
+- It sometimes sums up loosely. One run listed the records correctly and then
+  said all of those lifts were trending upward, with the bench stalled. Charts
+  come from the log, but the words are the model's.
+- At the ten-plan limit it can fold two requested days into one plan. It says so.
+
 ## Findings, 2026-10-10
 
 Written by Claude after the runs below. The grades are provisional and await

@@ -105,7 +105,7 @@ void main() {
         '2 × 8 · 132.25 lbs, 1 × 6',
       );
       // The sets themselves are untouched kilograms.
-      expect(sets.first.toJson(), {'reps': 8, 'kg': 60});
+      expect(sets.first.toJson(), {'reps': 8, 'weight': 60});
     });
   });
 

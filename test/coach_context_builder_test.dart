@@ -69,20 +69,20 @@ void main() {
       expect(context.snapshot.planVersions.keys, ['push', 'legs']);
     });
 
-    test('sets are reps and kg pairs; missing targets show as 8 at 0', () {
+    test('sets are reps and weight; missing targets show as 8 at 0', () {
       final plans = build().json['plans'] as List;
       final bench = plans[0]['exercises'][0];
       expect(bench['sets'], [
-        {'reps': 8, 'kg': 60},
-        {'reps': 8, 'kg': 60},
-        {'reps': 6, 'kg': 65},
+        {'reps': 8, 'weight': 60},
+        {'reps': 8, 'weight': 60},
+        {'reps': 6, 'weight': 65},
       ]);
       expect(bench['note'], 'Pause the first rep');
       expect(plans[0]['exercises'][1].containsKey('note'), isFalse);
       expect(plans[1]['exercises'][0]['sets'], [
-        {'reps': 8, 'kg': 0},
-        {'reps': 8, 'kg': 0},
-        {'reps': 8, 'kg': 0},
+        {'reps': 8, 'weight': 0},
+        {'reps': 8, 'weight': 0},
+        {'reps': 8, 'weight': 0},
       ]);
     });
 
@@ -181,7 +181,7 @@ void main() {
       'lastWorkout': '2026-10-08',
     });
     final squat = (json['exercises'] as List).single;
-    expect(squat['lastTopSet'], {'reps': 5, 'kg': 100});
+    expect(squat['lastTopSet'], {'reps': 5, 'weight': 100});
   });
 
   test('session and set notes are never sent', () {
@@ -234,9 +234,102 @@ void main() {
 
     test('a change within 2.5% is stalled', () {
       expect(
-        summarize(squatHistory(100, 101), 'Squat').trend,
+        summarize(squatHistory(100, 100), 'Squat').trend,
         ExerciseTrend.stalled,
       );
+      expect(
+        summarize(squatHistory(100, 98), 'Squat').trend,
+        ExerciseTrend.stalled,
+      );
+    });
+
+    test('a heavier set for fewer reps is steady, not stalled', () {
+      // As a block goes from sets of 8 to sets of 5: the estimated 1RM barely
+      // moves, and the bar has never been heavier.
+      final squat = summarize([
+        session(daysAgo(41), {
+          'Squat': [(8, 80)],
+        }),
+        session(daysAgo(27), {
+          'Squat': [(8, 85), (8, 85)],
+        }),
+        session(daysAgo(20), {
+          'Squat': [(8, 67.5)],
+        }),
+        session(daysAgo(13), {
+          'Squat': [(6, 90), (5, 90)],
+        }),
+        session(daysAgo(6), {
+          'Squat': [(5, 92.5), (4, 92.5)],
+        }),
+      ], 'Squat');
+      expect(squat.trend, ExerciseTrend.steady);
+      final json = squat.toJson();
+      expect(json, containsPair('trend', 'steady'));
+      expect(json, isNot(contains('deload')));
+      expect(json, isNot(contains('next')));
+    });
+
+    test('a lighter set for reps never done is steady too', () {
+      final history = [
+        ...squatHistory(100, 100).take(3),
+        session(daysAgo(5), {
+          'Squat': [(9, 90)],
+        }),
+      ];
+      expect(summarize(history, 'Squat').trend, ExerciseTrend.steady);
+    });
+
+    test('more reps past the estimate are not a stall', () {
+      // Above 12 reps the estimated 1RM stops rising with the reps.
+      final facePull = summarize([
+        for (final (day, reps) in [(40, 15), (20, 15), (16, 15), (3, 18)])
+          session(daysAgo(day), {
+            'Face Pull': [(reps, 20)],
+          }),
+      ], 'Face Pull');
+      expect(facePull.trend, ExerciseTrend.steady);
+    });
+
+    test('an easy set at a new weight hides no stall', () {
+      final history = [
+        ...squatHistory(100, 100),
+        session(daysAgo(3), {
+          'Squat': [(8, 62.5)],
+        }),
+      ];
+      expect(summarize(history, 'Squat').trend, ExerciseTrend.stalled);
+    });
+
+    test('the earlier set comes with the day it was first done', () {
+      expect(
+        summarize(squatHistory(100, 100), 'Squat').toJson()['earlierSet'],
+        {'date': coachDate(daysAgo(20)), 'reps': 5, 'weight': 100},
+      );
+      final onlyRecent = summarize([
+        session(daysAgo(3), {
+          'Squat': [(5, 100)],
+        }),
+      ], 'Squat');
+      expect(onlyRecent.toJson(), isNot(contains('earlierSet')));
+    });
+
+    test('a small step up is improving when it is a new best', () {
+      // 5 kg on a 200 kg leg press is 2.4%, and nothing like a stall.
+      final press = summarize(squatHistory(200, 204.5), 'Squat');
+      expect(press.trend, ExerciseTrend.improving);
+      expect(press.toJson(), contains('next'));
+      expect(press.toJson(), isNot(contains('deload')));
+    });
+
+    test('a small step back to an old best is still stalled', () {
+      final history = [
+        session(daysAgo(60), {
+          'Squat': [(5, 210)],
+        }),
+        ...squatHistory(200, 204.5),
+      ];
+      expect(summarize(history, 'Squat').trend, ExerciseTrend.stalled);
     });
 
     test('a drop beyond 2.5% is declining', () {
@@ -244,6 +337,34 @@ void main() {
         summarize(squatHistory(100, 95), 'Squat').trend,
         ExerciseTrend.declining,
       );
+    });
+
+    test('each carries the one weight that fits how it is going', () {
+      Map<String, dynamic> json(double earlier, double recent) =>
+          summarize(squatHistory(earlier, recent), 'Squat').toJson();
+      expect(json(100, 105), containsPair('next', 110));
+      expect(json(100, 105), isNot(contains('deload')));
+      // Nothing to raise a stalled or declining lift to.
+      expect(json(100, 100), containsPair('deload', 90));
+      expect(json(100, 100), isNot(contains('next')));
+      expect(json(100, 95), containsPair('deload', 85));
+      // Away from training, only the weight to come back at.
+      final away = summarize(squatHistory(100, 105), 'Squat').toJson('kg', 30);
+      expect(away, containsPair('comeback', 90));
+      expect(away, isNot(contains('next')));
+    });
+
+    test('bodyweight work has no weight to propose', () {
+      final pullUps = summarize([
+        session(daysAgo(20), {
+          'Pull-ups': [(8, 0)],
+        }),
+        session(daysAgo(2), {
+          'Pull-ups': [(10, 0)],
+        }),
+      ], 'Pull-ups');
+      expect(pullUps.toJson(), isNot(contains('next')));
+      expect(pullUps.toJson('kg', 30), isNot(contains('comeback')));
     });
 
     test('an exercise first trained inside the window is new', () {
@@ -303,6 +424,7 @@ void main() {
       expect(pullUps.bestRecent, 10);
       expect(pullUps.trend, ExerciseTrend.improving);
       expect(pullUps.toJson()['bestRecent'], 10);
+      expect(pullUps.earlierSet?.reps, 8);
     });
 
     test('the top set is the heaviest, with more reps breaking a tie', () {

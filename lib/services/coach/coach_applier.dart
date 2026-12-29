@@ -141,13 +141,14 @@ class CoachApplier {
           ExerciseCatalog.identity(exercise.name, exercise.exerciseId):
               exercise,
       };
-      final exercises = [
+      final exercises = withWholeSupersets([
         for (final exercise in coachPlan.exercises)
           exercise.toTemplate(
             effortSource:
                 effortSources[ExerciseCatalog.identity(exercise.name)],
+            unit: proposal.snapshot.weightUnit,
           ),
-      ];
+      ]);
       if (existing != null) {
         final current = HiveService.getPlanById(existing.id!)!;
         written[current.id!] =
@@ -234,9 +235,10 @@ class CoachApplier {
         name: coachPlan.name,
         position: index,
         planColor: kPlanColors[slot],
-        exercises: [
-          for (final exercise in coachPlan.exercises) exercise.toTemplate(),
-        ],
+        exercises: withWholeSupersets([
+          for (final exercise in coachPlan.exercises)
+            exercise.toTemplate(unit: proposal.snapshot.weightUnit),
+        ]),
       );
     }
 

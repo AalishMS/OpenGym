@@ -1,0 +1,45 @@
+{
+  "run": "2026-12-28T09-43-52_v2-steady",
+  "startedAt": "2026-12-28T09:43:52.941766",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "prompt": "v2-steady",
+  "promptFile": null,
+  "calls": 1,
+  "turns": [
+    {
+      "case": "review_by_lift",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 6452,
+          "firstWordsMs": 5323,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Here is how your key lifts have progressed over the past month.\\n- **Bench Press**: 80 kg for 5 on Sep 14, now 80 kg for 5. Take a deload to 72.5 kg.\\n- **Squat**: 101 kg for 8 on Sep 18, now 110 kg for 5. Add reps at this weight before going up.\\n- **Deadlift**: 135 kg for 5 on Sep 23, now 140 kg for 5. Move up to 145 kg next time.\\n- **Overhead Press**: 43 kg for 8 on Sep 21, now 45 kg for 8. Move up to 47.5 kg next time.\\n- **Barbell Row**: 65 kg for 8 on Sep 23, now 70 kg for 8. Move up to 72.5 kg next time.\\n- **Romanian Deadlift**: 85 kg for 8 on Sep 25, now 90 kg for 8. Move up to 92.5 kg next time.\\n- **Lat Pulldown**: 55 kg for 10 on Sep 23, now 60 kg for 10. Move up to 62.5 kg next time.\\n- **Incline Dumbbell Press**: 24 kg for 10 on Sep 21, now 26 kg for 10. Move up to 27.5 kg next time.\",\n  \"charts\": [\n    {\n      \"exercise\": \"Bench Press\",\n      \"metric\": \"strength\"\n    },\n    {\n      \"exercise\": \"Squat\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"Why has my bench press stalled?\",\n    \"How can I improve my squat?\",\n    \"Should I change my split?\"\n  ]\n}",
+          "inputTokens": 7420,
+          "outputTokens": 2604,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 6452,
+      "reply": "Here is how your key lifts have progressed over the past month.\n- **Bench Press**: 80 kg for 5 on Sep 14, now 80 kg for 5. Take a deload to 72.5 kg.\n- **Squat**: 101 kg for 8 on Sep 18, now 110 kg for 5. Add reps at this weight before going up.\n- **Deadlift**: 135 kg for 5 on Sep 23, now 140 kg for 5. Move up to 145 kg next time.\n- **Overhead Press**: 43 kg for 8 on Sep 21, now 45 kg for 8. Move up to 47.5 kg next time.\n- **Barbell Row**: 65 kg for 8 on Sep 23, now 70 kg for 8. Move up to 72.5 kg next time.\n- **Romanian Deadlift**: 85 kg for 8 on Sep 25, now 90 kg for 8. Move up to 92.5 kg next time.\n- **Lat Pulldown**: 55 kg for 10 on Sep 23, now 60 kg for 10. Move up to 62.5 kg next time.\n- **Incline Dumbbell Press**: 24 kg for 10 on Sep 21, now 26 kg for 10. Move up to 27.5 kg next time.",
+      "charts": [
+        "Bench Press (strength)",
+        "Squat (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "Why has my bench press stalled?",
+        "How can I improve my squat?",
+        "Should I change my split?"
+      ],
+      "proposal": null
+    }
+  ]
+}

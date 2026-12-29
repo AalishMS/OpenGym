@@ -10,14 +10,17 @@ import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
+import '../../utils/statistics_format.dart';
 import '../../utils/weight_units.dart';
 
 /// Sets as runs of identical sets: `3 × 8 · 60 kg, 1 × 6 · 65 kg`. A weight
-/// of 0 is "no weight target", so it's left out.
-///
-/// Display only: the Coach reads and writes kilograms, and [weightUnit] just
-/// converts what the review shows.
-String formatCoachSets(List<CoachSet> sets, {String weightUnit = 'kg'}) {
+/// of 0 is "no weight target", so it's left out, a negative one is help from
+/// a machine or band, and a [timed] exercise counts seconds.
+String formatCoachSets(
+  List<CoachSet> sets, {
+  String weightUnit = 'kg',
+  bool timed = false,
+}) {
   final runs = <(int, CoachSet)>[];
   for (final set in sets) {
     if (runs.isNotEmpty && runs.last.$2 == set) {
@@ -26,14 +29,16 @@ String formatCoachSets(List<CoachSet> sets, {String weightUnit = 'kg'}) {
       runs.add((1, set));
     }
   }
-  return [
-    for (final (count, set) in runs)
-      set.kg == 0
-          ? '$count × ${set.reps}'
-          : '$count × ${set.reps} · '
-              '${formatEntryWeight(set.kg, weightUnit)} '
-              '${weightUnitLabel(weightUnit)}',
-  ].join(', ');
+  String line(int count, CoachSet set) {
+    final reps = '$count × ${formatSetCount(set.reps, timed: timed)}';
+    if (set.kg == 0) return reps;
+    final weight =
+        '${formatEntryWeight(set.kg.abs(), weightUnit)} '
+        '${weightUnitLabel(weightUnit)}';
+    return '$reps · $weight${set.kg < 0 ? ' assist' : ''}';
+  }
+
+  return [for (final (count, set) in runs) line(count, set)].join(', ');
 }
 
 /// One affected plan on the review screen: a checkbox for the whole plan,
@@ -222,8 +227,11 @@ class _ChangeDetails extends StatelessWidget {
     final plan = change.plan;
     final exercise = change.exercise;
     final weightUnit = SettingsProvider.unitOf(context);
+    final timed =
+        exercise != null &&
+        ExerciseCatalog.isTimed(exercise.name, exercise.original?.exerciseId);
     String sets(List<CoachSet> sets) =>
-        formatCoachSets(sets, weightUnit: weightUnit);
+        formatCoachSets(sets, weightUnit: weightUnit, timed: timed);
 
     final (verb, icon, verbColor) = switch (change.kind) {
       ReviewChangeKind.rename => (
@@ -254,6 +262,9 @@ class _ChangeDetails extends StatelessWidget {
       switch (exercise.kind) {
         case DiffKind.added:
           details.add(_Value(sets(exercise.after), kept: kept));
+          if (exercise.guidanceAfter.label(timed: timed) case final guidance?) {
+            details.add(_Value(guidance, kept: kept));
+          }
           if (exercise.noteAfter case final note?) {
             details.add(_Value('Note: $note', kept: kept));
           }
@@ -265,6 +276,17 @@ class _ChangeDetails extends StatelessWidget {
               _BeforeAfter(
                 before: sets(exercise.before),
                 after: sets(exercise.after),
+                kept: kept,
+              ),
+            );
+          }
+          if (exercise.guidanceChanged) {
+            details.add(
+              _BeforeAfter(
+                label: 'How to do it',
+                before:
+                    exercise.guidanceBefore.label(timed: timed) ?? 'Not set',
+                after: exercise.guidanceAfter.label(timed: timed) ?? 'Not set',
                 kept: kept,
               ),
             );

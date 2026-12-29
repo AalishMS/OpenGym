@@ -30,6 +30,7 @@ import 'package:gymapp/theme/tones.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:gymapp/widgets/coach/coach_button.dart';
 import 'package:gymapp/widgets/coach/coach_key_entry.dart';
+import 'package:gymapp/widgets/coach/coach_welcome.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -58,7 +59,11 @@ class FakeCoachClient implements CoachClient {
   void enqueue(Future<CoachClientResult> result) => _queue.add(result);
 
   @override
-  Future<CoachClientResult> send(CoachRequest request) async {
+  Future<CoachClientResult> send(
+    CoachRequest request, {
+    void Function(String output)? onOutput,
+    Future<void>? abort,
+  }) async {
     requests.add(request);
     if (_queue.isEmpty) fail(CoachFailureKind.unavailable);
     return _queue.removeAt(0);
@@ -79,8 +84,8 @@ Map<String, dynamic> _editPush(String exercise) => {
         {
           'name': exercise,
           'sets': [
-            {'reps': 10, 'kg': 22.5},
-            {'reps': 10, 'kg': 22.5},
+            {'reps': 10, 'weight': 22.5},
+            {'reps': 10, 'weight': 22.5},
           ],
           'note': null,
           'custom': false,
@@ -94,7 +99,7 @@ Map<String, dynamic> _editPush(String exercise) => {
         {
           'name': 'Squat',
           'sets': [
-            {'reps': 5, 'kg': 100},
+            {'reps': 5, 'weight': 100},
           ],
           'note': null,
           'custom': false,
@@ -521,27 +526,25 @@ void main() {
   });
 
   group('chat', () {
-    testWidgets('the empty state offers three suggestions that send', (
-      tester,
-    ) async {
+    testWidgets('the empty state offers suggestions that send', (tester) async {
       final fixture = await _openChat(tester);
       for (final suggestion in kCoachSuggestions) {
         expect(find.text(suggestion.prompt), findsOneWidget);
         expect(find.text(suggestion.hint), findsOneWidget);
       }
       fixture.client.answer(_output('Sure.'));
-      await tester.tap(find.text('My squat has stalled'));
+      const question = 'Which muscles am I neglecting?';
+      await tester.ensureVisible(find.text(question));
+      await tester.tap(find.text(question));
       await pumpWithStorage(tester);
 
       final sent = fixture.client.requests.single;
-      expect(sent.messages.single.content, 'My squat has stalled');
+      expect(sent.messages.single.content, question);
       expect(sent.context['split'], containsPair('name', 'Push Pull Legs'));
       expect(find.text('Sure.'), findsOneWidget);
     });
 
-    testWidgets('the send button shows progress while a request is out', (
-      tester,
-    ) async {
+    testWidgets('Send becomes Stop while a request is out', (tester) async {
       final fixture = await _openChat(tester);
       final pending = Completer<CoachClientResult>();
       fixture.client.enqueue(pending.future);
@@ -551,12 +554,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('coach-send')));
       await tester.pump();
 
-      expect(find.bySemanticsLabel('Sending'), findsOneWidget);
-      expect(find.text('Reading your plans'), findsOneWidget);
+      expect(find.bySemanticsLabel('Stop'), findsOneWidget);
+      expect(find.text('Reading your training'), findsOneWidget);
 
       pending.complete(CoachAnswer(output: _output('Hello.')));
       await pumpWithStorage(tester);
-      expect(find.text('Reading your plans'), findsNothing);
+      expect(find.text('Reading your training'), findsNothing);
+      expect(find.bySemanticsLabel('Send'), findsOneWidget);
       expect(find.text('Hello.'), findsOneWidget);
     });
 
@@ -621,6 +625,87 @@ void main() {
       );
     });
 
+    group('on a phone', () {
+      /// Fills the screen, so the next answer lands past its end.
+      Future<_Fixture> openLongChat(WidgetTester tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(400, 640);
+        addTearDown(tester.view.reset);
+        final fixture = await _openChat(tester);
+        fixture.client.answer(_output(List.filled(60, 'Before.').join(' ')));
+        await _send(tester, 'First');
+        return fixture;
+      }
+
+      Rect chat(WidgetTester tester) => tester.getRect(find.byType(ListView));
+
+      testWidgets('an answer that comes with a plan shows Review', (
+        tester,
+      ) async {
+        final fixture = await openLongChat(tester);
+        fixture.client.answer(_validProposal);
+        await _send(tester, 'Swap my bench');
+
+        final review = tester.getRect(find.text('Review'));
+        expect(review.bottom, lessThanOrEqualTo(chat(tester).bottom));
+        expect(find.text('Not saved yet').hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('a failure shows Try again', (tester) async {
+        final fixture = await openLongChat(tester);
+        fixture.client.fail(CoachFailureKind.unavailable);
+        await _send(tester, 'And now?');
+        expect(find.text('Try again').hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('a long answer is read from its question down', (
+        tester,
+      ) async {
+        final fixture = await openLongChat(tester);
+        final pending = Completer<CoachClientResult>();
+        fixture.client.enqueue(pending.future);
+        await tester.enterText(
+          find.byKey(const ValueKey('coach-input')),
+          'Tell me everything',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('coach-send')));
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Tell me everything').hitTestable(), findsOneWidget);
+        pending.complete(
+          CoachAnswer(output: _output(List.filled(200, 'After.').join(' '))),
+        );
+        await pumpWithStorage(tester);
+
+        final question = tester.getRect(find.text('Tell me everything'));
+        expect(question.top, greaterThanOrEqualTo(chat(tester).top));
+        expect(question.top, lessThan(chat(tester).top + 60));
+      });
+
+      testWidgets('the keyboard makes way for the answer', (tester) async {
+        final fixture = await _openChat(tester);
+        final input = find.byKey(const ValueKey('coach-input'));
+        bool focused() => tester.widget<TextField>(input).focusNode!.hasFocus;
+
+        fixture.client
+          ..answer(_output('One.'))
+          ..answer(_output('Two.'));
+        await _send(tester, 'With a hardware keyboard');
+        expect(focused(), isTrue);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        addTearDown(tester.view.reset);
+        await tester.enterText(input, 'With one on screen');
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('coach-send')));
+        await pumpWithStorage(tester);
+        expect(focused(), isFalse);
+      });
+    });
+
     testWidgets('a second failure shows the reply without a plan', (
       tester,
     ) async {
@@ -649,13 +734,9 @@ void main() {
         fixture.client.fail(kind);
         await _send(tester, 'Hi');
 
-        // No connection also raises the notice above the chat.
-        expect(
-          find.text(kind.message),
-          kind == CoachFailureKind.noConnection
-              ? findsNWidgets(2)
-              : findsOneWidget,
-        );
+        // Once, even for no connection: the notice above the chat says the
+        // same and stays away.
+        expect(find.text(kind.message), findsOneWidget);
         expect(
           find.text('Change key'),
           kind == CoachFailureKind.invalidKey ? findsOneWidget : findsNothing,
@@ -705,11 +786,12 @@ void main() {
       expect(find.text('Try again'), findsNothing);
     });
 
-    testWidgets('a rejected key offers Change key, and a new key clears it', (
-      tester,
-    ) async {
+    testWidgets('a rejected key offers Change key, and the question is asked '
+        'again with the new one', (tester) async {
       final fixture = await _openChat(tester);
-      fixture.client.fail(CoachFailureKind.invalidKey);
+      fixture.client
+        ..fail(CoachFailureKind.invalidKey)
+        ..answer(_output('Hello.'));
       await _send(tester, 'Hi');
       expect(find.text(CoachFailureKind.invalidKey.message), findsOneWidget);
 
@@ -727,9 +809,10 @@ void main() {
 
       expect(fixture.keys.value, 'AIzaSyReplacementKeyNotReal00000000000');
       expect(find.text('Coach key'), findsNothing);
-      // The line the old key caused is gone, so the question can be asked again.
       expect(find.text(CoachFailureKind.invalidKey.message), findsNothing);
-      expect(find.text('Hi'), findsNothing);
+      expect(find.text('Hi'), findsOneWidget);
+      expect(find.text('Hello.'), findsOneWidget);
+      expect(fixture.client.requests, hasLength(2));
     });
 
     testWidgets('a spent key quota is a plain line and the chat stays open', (
@@ -771,21 +854,26 @@ void main() {
       expect(find.byKey(const ValueKey('coach-input')), findsOneWidget);
     });
 
-    testWidgets('the status names the model that answered', (tester) async {
+    testWidgets('the header names the model that answered', (tester) async {
       final fixture = await _openChat(tester);
-      expect(find.text('Using your own Google AI Studio key.'), findsOneWidget);
+      expect(find.text('Push Pull Legs'), findsOneWidget);
       // There is no daily counter: the limit is Google's, on the user's key.
       expect(find.textContaining('left today'), findsNothing);
 
       fixture.client.answer(_output('One.'), model: 'gemini-3.5-flash-lite');
       await _send(tester, 'Hi');
-      expect(find.text('Currently on gemini-3.5-flash-lite'), findsOneWidget);
-      expect(find.text('Using your own Google AI Studio key.'), findsNothing);
+      expect(
+        find.text('Push Pull Legs · Gemini 3.5 Flash-Lite'),
+        findsOneWidget,
+      );
 
       // A fallback answer names the model that actually answered.
       fixture.client.answer(_output('Two.'), model: 'gemini-3.1-flash-lite');
       await _send(tester, 'Again');
-      expect(find.text('Currently on gemini-3.1-flash-lite'), findsOneWidget);
+      expect(
+        find.text('Push Pull Legs · Gemini 3.1 Flash-Lite'),
+        findsOneWidget,
+      );
     });
   });
 
@@ -1430,7 +1518,13 @@ void main() {
 
       expect(fixture.client.requests, hasLength(2));
       final again = fixture.client.requests.last;
-      expect(again.messages.last.content, 'Swap my bench');
+      expect(
+        again.messages.last.content,
+        allOf(
+          startsWith('[App: the plans changed after your last proposal'),
+          endsWith('\nSwap my bench'),
+        ),
+      );
       final plans = again.context['plans'] as List;
       expect((plans.first as Map)['name'], 'Push day');
       expect(find.text('Updated for your latest plans.'), findsOneWidget);

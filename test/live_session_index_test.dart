@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/live_session_index.dart';
@@ -90,5 +92,51 @@ void main() {
     await tester.pump(const Duration(hours: 1, minutes: 1));
     expect(index.live, isNull);
     expect(index.ref.value, isNull);
+  });
+
+  testWidgets('a workout logged without its timer is underway, not live', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 9, 6, 20, 30);
+    final index = LiveSessionIndex(
+      Hive.box<WorkoutSession>(HiveService.sessionsBox),
+      now: () => now,
+    );
+    addTearDown(index.dispose);
+    WorkoutSession untimed(String id, {required bool done, int hoursAgo = 0}) =>
+        WorkoutSession(
+          id: id,
+          planId: 'plan-$id',
+          planName: 'Push',
+          date: now,
+          isCompleted: false,
+          updatedAt: now.subtract(Duration(hours: hoursAgo)),
+          exercises: [
+            Exercise(
+              name: 'Bench Press',
+              sets: [
+                gym.Set(reps: 5, weight: 60, done: done),
+                gym.Set(reps: 5, weight: 60, done: false),
+              ],
+            ),
+          ],
+        );
+
+    // Opened, with nothing done: only looked at.
+    await put(tester, untimed('looked-at', done: false));
+    // Left behind yesterday.
+    await put(tester, untimed('stale', done: true, hoursAgo: 20));
+    await tester.pump();
+    expect(index.underway, isNull);
+
+    await put(tester, untimed('earlier', done: true, hoursAgo: 2));
+    await put(tester, untimed('now', done: true));
+    await tester.pump();
+    expect(index.underway?.id, 'now');
+    expect(index.live, isNull, reason: 'the resume strip follows timers only');
+
+    await put(tester, draft('timed', startedAt: now, timerStartedAt: now));
+    await tester.pump();
+    expect(index.underway?.id, 'timed');
   });
 }

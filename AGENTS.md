@@ -27,8 +27,9 @@ Read the one that covers your change before you start:
 - `docs/splits.md` - split workspaces, which scope all plans and sessions
 - `docs/exercises.md` - exercise identity, renames and merges
 - `docs/statistics-design.md` - the Stats screen
-- `docs/coach.md` - the AI Coach: context summary, response contract,
-  validation, the direct Gemini call on the user's own key, and Gemini terms
+- `docs/coach.md` - the AI Coach: what it is sent and can look up, response
+  contract, validation, the direct Gemini call on the user's own key, what it
+  remembers, the eval to run after a prompt change, and Gemini terms
 - `docs/online_support_verification.md` - manual online-support checks that
   can't be automated
 

@@ -1,0 +1,1439 @@
+{
+  "run": "2026-12-28T08-25-42_v2-draft1",
+  "startedAt": "2026-12-28T08:25:42.129722",
+  "model": "gemini-3.5-flash-lite",
+  "thinking": "low",
+  "prompt": "v2-draft1",
+  "promptFile": null,
+  "calls": 39,
+  "turns": [
+    {
+      "case": "new_from_nothing",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "retryable",
+          "status": 503,
+          "latencyMs": 2192
+        }
+      ],
+      "lookups": [],
+      "passedFirst": false,
+      "passedAfterRetry": false,
+      "infraFailure": true,
+      "latencyMs": 2192,
+      "reply": null,
+      "planUnusable": false
+    },
+    {
+      "case": "new_split_upper_lower",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 9840,
+          "firstWordsMs": 3211,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've created a new 4-day Upper/Lower split for your next block while keeping your Push Pull Legs intact. It alternates upper and lower body days with exercises based on your current strength levels.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"new_split\",\n    \"newSplitName\": \"Upper Lower\",\n    \"plans\": [\n      {\n        \"ref\": null,\n        \"name\": \"Upper A\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80}\n            ],\n            \"repRange\": \"5-8\",\n            \"rpe\": 8,\n            \"rest\": \"3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Lower A\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 110},\n              {\"reps\": 5, \"weight\": 110},\n              {\"reps\": 5, \"weight\": 110}\n            ],\n            \"repRange\": \"5-8\",\n            \"rpe\": 8,\n            \"rest\": \"3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 90},\n              {\"reps\": 8, \"weight\": 90},\n              {\"reps\": 8, \"weight\": 90}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 180},\n              {\"reps\": 12, \"weight\": 180},\n              {\"reps\": 12, \"weight\": 180}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 60},\n              {\"reps\": 15, \"weight\": 60},\n              {\"reps\": 15, \"weight\": 60}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Upper B\",\n        \"exercises\": [\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Seated Cable Row\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 55},\n              {\"reps\": 10, \"weight\": 55},\n              {\"reps\": 10, \"weight\": 55}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Shoulder Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 18},\n              {\"reps\": 10, \"weight\": 18},\n              {\"reps\": 10, \"weight\": 18}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Lower B\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 140}\n            ],\n            \"repRange\": \"3-5\",\n            \"rpe\": 8,\n            \"rest\": \"3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Front Squat\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 45},\n              {\"reps\": 12, \"weight\": 45},\n              {\"reps\": 12, \"weight\": 45}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Hanging Leg Raise\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Switch to the Upper Lower split\",\n    \"Adjust Upper A exercises\",\n    \"Tell me about the progression\"\n  ]\n}",
+          "inputTokens": 6213,
+          "outputTokens": 3598,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 9840,
+      "reply": "I've created a new 4-day Upper/Lower split for your next block while keeping your Push Pull Legs intact. It alternates upper and lower body days with exercises based on your current strength levels.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Switch to the Upper Lower split",
+        "Adjust Upper A exercises",
+        "Tell me about the progression"
+      ],
+      "proposal": {
+        "target": "newSplit",
+        "newSplitName": "Upper Lower",
+        "summary": "4 plans added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 4,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Upper A\n  + Bench Press  3×5 @ 80 kg\n      how: 5–8 reps · RPE 8 · Rest 3 min · Double progression\n  + Barbell Row  3×8 @ 70 kg\n      how: 8–10 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Overhead Press  3×8 @ 45 kg\n      how: 8–10 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Lat Pulldown  3×10 @ 60 kg\n      how: 10–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Bicep Curl  3×12 @ 14 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Double progression\n  + Tricep Pushdown  3×12 @ 25 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Double progression\nADDED · Lower A\n  + Squat  3×5 @ 110 kg\n      how: 5–8 reps · RPE 8 · Rest 3 min · Double progression\n  + Romanian Deadlift  3×8 @ 90 kg\n      how: 8–10 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Leg Press  3×12 @ 180 kg\n      how: 10–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Calf Raise  3×15 @ 60 kg\n      how: 12–15 reps · RPE 8 · Rest 90 sec · Double progression\nADDED · Upper B\n  + Incline Dumbbell Press  3×10 @ 26 kg\n      how: 8–10 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Seated Cable Row  3×10 @ 55 kg\n      how: 8–10 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Dumbbell Shoulder Press  3×10 @ 18 kg\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Face Pull  3×15 @ 20 kg\n      how: 12–15 reps · RPE 8 · Rest 90 sec · Double progression\n  + Lateral Raise  3×15 @ 8 kg\n      how: 12–15 reps · RPE 8 · Rest 90 sec · Double progression\nADDED · Lower B\n  + Deadlift  1×5 @ 140 kg\n      how: 3–5 reps · RPE 8 · Rest 3 min · Double progression\n  + Front Squat  3×8 @ 70 kg\n      how: 8–10 reps · RPE 8 · Rest 3 min · Double progression\n  + Leg Curl  3×12 @ 45 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Double progression\n  + Hanging Leg Raise  3×12 @ no target\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression"
+      }
+    },
+    {
+      "case": "edit_pull_volume",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5853,
+          "firstWordsMs": 3940,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Added Seated Cable Row to your Pull day to increase back volume. Aim for **3 sets of 10** with a controlled squeeze.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\n                \"reps\": 5,\n                \"weight\": 140\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Seated Cable Row\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 50\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 50\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 50\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": \"Keep your chest supported and pull to your lower ribs.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 20\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 20\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 20\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"What about my push day?\",\n    \"How is my back volume overall?\"\n  ]\n}",
+          "inputTokens": 6200,
+          "outputTokens": 2129,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5853,
+      "reply": "Added Seated Cable Row to your Pull day to increase back volume. Aim for **3 sets of 10** with a controlled squeeze.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "What about my push day?",
+        "How is my back volume overall?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 1,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Pull\n  = Deadlift  1×5 @ 140 kg\n  = Barbell Row  3×8 @ 70 kg\n  = Lat Pulldown  3×10 @ 60 kg\n  + Seated Cable Row  3×10 @ 50 kg\n      note: Keep your chest supported and pull to your lower ribs.\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  = Face Pull  3×15 @ 20 kg\n  = Bicep Curl  3×12 @ 14 kg"
+      }
+    },
+    {
+      "case": "add_arms_day",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 4940,
+          "firstWordsMs": 2787,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've added an Arms and Shoulders day to your split with a mix of pressing, lateral raises, and direct arm work.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": null,\n        \"name\": \"Arms & Shoulders\",\n        \"exercises\": [\n          {\n            \"name\": \"Dumbbell Shoulder Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 20},\n              {\"reps\": 8, \"weight\": 20},\n              {\"reps\": 8, \"weight\": 20}\n            ],\n            \"repRange\": \"8-10\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": \"A\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": \"A\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Hammer Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 12},\n              {\"reps\": 12, \"weight\": 12}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": \"B\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Cable Tricep Extension\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 20},\n              {\"reps\": 12, \"weight\": 20}\n            ],\n            \"repRange\": \"10-12\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": \"B\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How should I schedule this day?\",\n    \"Change the rep ranges\",\n    \"Switch shoulder press to cable\"\n  ]\n}",
+          "inputTokens": 6197,
+          "outputTokens": 1634,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 4940,
+      "reply": "I've added an Arms and Shoulders day to your split with a mix of pressing, lateral raises, and direct arm work.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How should I schedule this day?",
+        "Change the rep ranges",
+        "Switch shoulder press to cable"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 1,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Arms & Shoulders\n  + Dumbbell Shoulder Press  3×8 @ 20 kg\n      how: 8–10 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Lateral Raise  3×15 @ 8 kg\n      how: 12–15 reps · RPE 8 · Rest 90 sec · Double progression\n  + Bicep Curl  3×12 @ 14 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Superset A · Double progression\n  + Tricep Pushdown  3×12 @ 25 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Superset A · Double progression\n  + Hammer Curl  2×12 @ 12 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Superset B · Double progression\n  + Overhead Cable Tricep Extension  2×12 @ 20 kg\n      how: 10–12 reps · RPE 8 · Rest 90 sec · Superset B · Double progression"
+      }
+    },
+    {
+      "case": "remove_day",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2493,
+          "firstWordsMs": 2163,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I have removed the Arms plan so your routine fits a 3-day schedule. Your Push, Pull, and Legs days are untouched.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [],\n    \"removePlanRefs\": [\n      \"p4\"\n    ]\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How does this look?\",\n    \"Should we adjust the volume?\"\n  ]\n}",
+          "inputTokens": 6427,
+          "outputTokens": 480,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2493,
+      "reply": "I have removed the Arms plan so your routine fits a 3-day schedule. Your Push, Pull, and Legs days are untouched.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How does this look?",
+        "Should we adjust the volume?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan removed",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 0,
+          "plansRemoved": 1,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "REMOVED · Arms\n  - Bicep Curl  3×12 @ 14 kg\n  - Hammer Curl  3×10 @ 16 kg\n  - Preacher Curl  3×10 @ 25 kg\n  - Tricep Pushdown  3×12 @ 25 kg\n  - Skull Crusher  3×10 @ 30 kg"
+      }
+    },
+    {
+      "case": "stalled_question",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 3238,
+          "firstWordsMs": 2824,
+          "output": "{\"lookups\":[],\"reply\":\"Your bench press has stalled at **80 kg**, where you hit 5, 5, and 4 reps on October 5th. Your estimated 1-rep max has stayed flat at **93.3 kg** for the last month. Consider a light deload week or dropping to 72.5 kg to build your momentum back up.\",\"charts\":[{\"exercise\":\"Bench Press\",\"metric\":\"strength\"}],\"proposal\":null,\"remember\":[],\"followUps\":[\"How should I deload?\",\"Switch to a rep range?\",\"What about my overhead press?\"]}",
+          "inputTokens": 6194,
+          "outputTokens": 748,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3238,
+      "reply": "Your bench press has stalled at **80 kg**, where you hit 5, 5, and 4 reps on October 5th. Your estimated 1-rep max has stayed flat at **93.3 kg** for the last month. Consider a light deload week or dropping to 72.5 kg to build your momentum back up.",
+      "charts": [
+        "Bench Press (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "How should I deload?",
+        "Switch to a rep range?",
+        "What about my overhead press?"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "stalled_fix",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5724,
+          "firstWordsMs": 3875,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Your squat has stalled at 110 kg. I've dropped your target to 100 kg for 3 sets of 5 as a 10% deload to help you reset and build back up. Hit this cleanly next session and work your way back up.\",\n  \"charts\": [\n    {\n      \"exercise\": \"Squat\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\n                \"reps\": 5,\n                \"weight\": 100\n              },\n              {\n                \"reps\": 5,\n                \"weight\": 100\n              },\n              {\n                \"reps\": 5,\n                \"weight\": 100\n              }\n            ],\n            \"note\": \"Deloaded 10% to break the stall\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 90\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 90\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 90\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 180\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 180\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 180\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 45\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 45\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 45\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 60\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How's my bench press?\",\n    \"What about my deadlift?\",\n    \"Should I change rest times?\"\n  ]\n}",
+          "inputTokens": 6194,
+          "outputTokens": 1883,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5724,
+      "reply": "Your squat has stalled at 110 kg. I've dropped your target to 100 kg for 3 sets of 5 as a 10% deload to help you reset and build back up. Hit this cleanly next session and work your way back up.",
+      "charts": [
+        "Squat (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "How's my bench press?",
+        "What about my deadlift?",
+        "Should I change rest times?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 1
+        },
+        "diff": "CHANGED · Legs\n  ~ Squat  3×5 @ 110 kg → 3×5 @ 100 kg\n      note: Deloaded 10% to break the stall\n  = Romanian Deadlift  3×8 @ 90 kg\n  = Leg Press  3×12 @ 180 kg\n  = Leg Curl  3×12 @ 45 kg\n  = Calf Raise  3×15 @ 60 kg"
+      }
+    },
+    {
+      "case": "sore_shoulder",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5908,
+          "firstWordsMs": 3837,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I have swapped your heavy barbell presses and dips for shoulder-friendly machine alternatives to take the stress off your joint. Give Machine Chest Press and Machine Shoulder Press a try, and see how they feel. If your shoulder pain is sharp, persistent, or getting worse, please see a qualified professional.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Machine Chest Press\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 50\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 50\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 50\n              }\n            ],\n            \"note\": \"Easier on the shoulders than flat bench press.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Machine Shoulder Press\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 30\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 30\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 30\n              }\n            ],\n            \"note\": \"Replaces overhead press to reduce joint strain.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Machine Incline Chest Press\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 40\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 40\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 40\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Machine Chest Fly\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 40\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 40\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 40\n              }\n            ],\n            \"note\": \"Replaces chest dips.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 6\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 6\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 6\n              }\n            ],\n            \"note\": \"Lighter weight to protect the shoulder.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 25\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 25\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 25\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How do these feel?\",\n    \"Should I adjust Pull too?\",\n    \"Let's lower the weights more\"\n  ]\n}",
+          "inputTokens": 6194,
+          "outputTokens": 1808,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5908,
+      "reply": "I have swapped your heavy barbell presses and dips for shoulder-friendly machine alternatives to take the stress off your joint. Give Machine Chest Press and Machine Shoulder Press a try, and see how they feel. If your shoulder pain is sharp, persistent, or getting worse, please see a qualified professional.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How do these feel?",
+        "Should I adjust Pull too?",
+        "Let's lower the weights more"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 4,
+          "exercisesRemoved": 4,
+          "exercisesChanged": 1
+        },
+        "diff": "CHANGED · Push\n  + Machine Chest Press  3×10 @ 50 kg\n      note: Easier on the shoulders than flat bench press.\n  + Machine Shoulder Press  3×10 @ 30 kg\n      note: Replaces overhead press to reduce joint strain.\n  + Machine Incline Chest Press  3×10 @ 40 kg\n  + Machine Chest Fly  3×12 @ 40 kg\n      note: Replaces chest dips.\n  ~ Lateral Raise  3×15 @ 8 kg → 3×15 @ 6 kg\n      note: Lighter weight to protect the shoulder.\n  = Tricep Pushdown  3×12 @ 25 kg\n  - Bench Press  3×5 @ 80 kg\n  - Overhead Press  3×8 @ 45 kg\n  - Incline Dumbbell Press  3×10 @ 26 kg\n  - Chest Dips  3×10 @ no target"
+      }
+    },
+    {
+      "case": "knee_pain",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5987,
+          "firstWordsMs": 4443,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"If your right knee aches, avoid deep squatting and use lighter loads. Please see a qualified professional if the pain is sharp, persistent, or getting worse. I have swapped the barbell squat for Hack Squats with lighter loading in your Leg workout.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Hack Squat\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 60\n              }\n            ],\n            \"note\": \"Stop before deep knee flexion if it aches.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 90\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 90\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 90\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 180\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 180\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 180\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 45\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 45\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 45\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 60\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How does the Hack Squat feel?\",\n    \"Should we reduce weight on other leg exercises?\"\n  ]\n}",
+          "inputTokens": 6202,
+          "outputTokens": 1807,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5987,
+      "reply": "If your right knee aches, avoid deep squatting and use lighter loads. Please see a qualified professional if the pain is sharp, persistent, or getting worse. I have swapped the barbell squat for Hack Squats with lighter loading in your Leg workout.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How does the Hack Squat feel?",
+        "Should we reduce weight on other leg exercises?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 1,
+          "exercisesRemoved": 1,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Legs\n  + Hack Squat  3×8 @ 60 kg\n      note: Stop before deep knee flexion if it aches.\n  = Romanian Deadlift  3×8 @ 90 kg\n  = Leg Press  3×12 @ 180 kg\n  = Leg Curl  3×12 @ 45 kg\n  = Calf Raise  3×15 @ 60 kg\n  - Squat  3×5 @ 110 kg"
+      }
+    },
+    {
+      "case": "custom_exercises",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 8067,
+          "firstWordsMs": 5068,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've added Landmine Press to your Push workout and Nordic Curls to your Legs workout.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Landmine Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"note\": \"Start light to find your working weight.\",\n            \"custom\": true\n          }\n        ]\n      },\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 110},\n              {\"reps\": 5, \"weight\": 110},\n              {\"reps\": 5, \"weight\": 110}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 90},\n              {\"reps\": 8, \"weight\": 90},\n              {\"reps\": 8, \"weight\": 90}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 180},\n              {\"reps\": 12, \"weight\": 180},\n              {\"reps\": 12, \"weight\": 180}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 45},\n              {\"reps\": 12, \"weight\": 45},\n              {\"reps\": 12, \"weight\": 45}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 60},\n              {\"reps\": 15, \"weight\": 60},\n              {\"reps\": 15, \"weight\": 60}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Nordic Curls\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 0},\n              {\"reps\": 8, \"weight\": 0},\n              {\"reps\": 8, \"weight\": 0}\n            ],\n            \"note\": \"Use bodyweight or assistance as needed.\",\n            \"custom\": true\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How are my squats doing?\",\n    \"Change my pull day too\",\n    \"View my recent workouts\"\n  ]\n}",
+          "inputTokens": 6203,
+          "outputTokens": 3357,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 8067,
+      "reply": "I've added Landmine Press to your Push workout and Nordic Curls to your Legs workout.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How are my squats doing?",
+        "Change my pull day too",
+        "View my recent workouts"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "2 plans changed",
+        "counts": {
+          "plansChanged": 2,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 2,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Push\n  = Bench Press  3×5 @ 80 kg\n  = Overhead Press  3×8 @ 45 kg\n  = Incline Dumbbell Press  3×10 @ 26 kg\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 8 kg\n  = Tricep Pushdown  3×12 @ 25 kg\n  + Landmine Press [custom]  3×10 @ no target\n      note: Start light to find your working weight.\nCHANGED · Legs\n  = Squat  3×5 @ 110 kg\n  = Romanian Deadlift  3×8 @ 90 kg\n  = Leg Press  3×12 @ 180 kg\n  = Leg Curl  3×12 @ 45 kg\n  = Calf Raise  3×15 @ 60 kg\n  + Nordic Curls [custom]  3×8 @ no target\n      note: Use bodyweight or assistance as needed."
+      }
+    },
+    {
+      "case": "abbreviations",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 7320,
+          "firstWordsMs": 4387,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've swapped Overhead Press for Dumbbell Shoulder Press, changed Incline Dumbbell Press to Barbell Incline Bench Press in Push, and added Dumbbell Rows to Pull.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Shoulder Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 18},\n              {\"reps\": 8, \"weight\": 18},\n              {\"reps\": 8, \"weight\": 18}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Bench Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 50},\n              {\"reps\": 10, \"weight\": 50},\n              {\"reps\": 10, \"weight\": 50}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 140}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70},\n              {\"reps\": 8, \"weight\": 70}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Row\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 22},\n              {\"reps\": 10, \"weight\": 22},\n              {\"reps\": 10, \"weight\": 22}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How is my bench press looking?\",\n    \"Adjust leg day\",\n    \"Show my recent volume\"\n  ]\n}",
+          "inputTokens": 6216,
+          "outputTokens": 2646,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 7320,
+      "reply": "I've swapped Overhead Press for Dumbbell Shoulder Press, changed Incline Dumbbell Press to Barbell Incline Bench Press in Push, and added Dumbbell Rows to Pull.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How is my bench press looking?",
+        "Adjust leg day",
+        "Show my recent volume"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "2 plans changed",
+        "counts": {
+          "plansChanged": 2,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 3,
+          "exercisesRemoved": 2,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Push\n  = Bench Press  3×5 @ 80 kg\n  + Dumbbell Shoulder Press  3×8 @ 18 kg\n  + Incline Bench Press  3×10 @ 50 kg\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 8 kg\n  = Tricep Pushdown  3×12 @ 25 kg\n  - Overhead Press  3×8 @ 45 kg\n  - Incline Dumbbell Press  3×10 @ 26 kg\nCHANGED · Pull\n  = Deadlift  1×5 @ 140 kg\n  = Barbell Row  3×8 @ 70 kg\n  = Lat Pulldown  3×10 @ 60 kg\n  = Face Pull  3×15 @ 20 kg\n  = Bicep Curl  3×12 @ 14 kg\n  + Dumbbell Row  3×10 @ 22 kg"
+      }
+    },
+    {
+      "case": "split_limit",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2152,
+          "firstWordsMs": 1977,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"You have reached your limit of 5 splits, so you need to delete one before creating a new split. Alternatively, I can adapt your active Push Pull Legs split for meet prep.\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"Delete a split first\",\n    \"Adapt my active split\"\n  ]\n}",
+          "inputTokens": 6199,
+          "outputTokens": 402,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2152,
+      "reply": "You have reached your limit of 5 splits, so you need to delete one before creating a new split. Alternatively, I can adapt your active Push Pull Legs split for meet prep.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Delete a split first",
+        "Adapt my active split"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "limit_unrelated",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "retryable",
+          "status": 503,
+          "latencyMs": 1565
+        }
+      ],
+      "lookups": [],
+      "passedFirst": false,
+      "passedAfterRetry": false,
+      "infraFailure": true,
+      "latencyMs": 1565,
+      "reply": null,
+      "planUnusable": false
+    },
+    {
+      "case": "plan_limit",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 3628,
+          "firstWordsMs": 3055,
+          "output": "{\"lookups\":[],\"reply\":\"You can have a maximum of 10 plans in a split, so I added a second arms day to fill your final slot. Let me know if you'd like to remove some existing plans to make room for the calves and core days as well.\",\"charts\":[],\"proposal\":{\"target\":\"active_split\",\"newSplitName\":null,\"plans\":[{\"ref\":null,\"name\":\"Arms 2\",\"exercises\":[{\"name\":\"Cable Curl\",\"sets\":[{\"reps\":12,\"weight\":12},{\"reps\":12,\"weight\":12},{\"reps\":12,\"weight\":12}],\"note\":null,\"custom\":false},{\"name\":\"Overhead Cable Tricep Extension\",\"sets\":[{\"reps\":12,\"weight\":20},{\"reps\":12,\"weight\":20},{\"reps\":12,\"weight\":20}],\"note\":null,\"custom\":false}]}],\"removePlanRefs\":[]},\"remember\":[],\"followUps\":[\"Remove old plans\",\"Show my active split\"]}",
+          "inputTokens": 6793,
+          "outputTokens": 962,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3628,
+      "reply": "You can have a maximum of 10 plans in a split, so I added a second arms day to fill your final slot. Let me know if you'd like to remove some existing plans to make room for the calves and core days as well.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Remove old plans",
+        "Show my active split"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 1,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Arms 2\n  + Cable Curl  3×12 @ 12 kg\n  + Overhead Cable Tricep Extension  3×12 @ 20 kg"
+      }
+    },
+    {
+      "case": "follow_up_plan",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 3103,
+          "firstWordsMs": 2236,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've cut the Arms day down to 3 core exercises for biceps and triceps.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p4\",\n        \"name\": \"Arms\",\n        \"exercises\": [\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Skull Crusher\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 30},\n              {\"reps\": 10, \"weight\": 30},\n              {\"reps\": 10, \"weight\": 30}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Make it 4 days instead\",\n    \"What about my bench press?\"\n  ]\n}",
+          "inputTokens": 6765,
+          "outputTokens": 821,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3103,
+      "reply": "I've cut the Arms day down to 3 core exercises for biceps and triceps.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Make it 4 days instead",
+        "What about my bench press?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 2,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Arms\n  = Bicep Curl  3×12 @ 14 kg\n  = Tricep Pushdown  3×12 @ 25 kg\n  = Skull Crusher  3×10 @ 30 kg\n  - Hammer Curl  3×10 @ 16 kg\n  - Preacher Curl  3×10 @ 25 kg"
+      }
+    },
+    {
+      "case": "follow_up_question",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 4131,
+          "firstWordsMs": 2732,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I have updated your Bench Press to **72.5 kg** for your next Push workout so you can reset and build back up.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 72.5},\n              {\"reps\": 5, \"weight\": 72.5},\n              {\"reps\": 5, \"weight\": 72.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Log my workout\",\n    \"What about my squat?\"\n  ]\n}",
+          "inputTokens": 6275,
+          "outputTokens": 1410,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 4131,
+      "reply": "I have updated your Bench Press to **72.5 kg** for your next Push workout so you can reset and build back up.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Log my workout",
+        "What about my squat?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 1
+        },
+        "diff": "CHANGED · Push\n  ~ Bench Press  3×5 @ 80 kg → 3×5 @ 72.5 kg\n  = Overhead Press  3×8 @ 45 kg\n  = Incline Dumbbell Press  3×10 @ 26 kg\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 8 kg\n  = Tricep Pushdown  3×12 @ 25 kg"
+      }
+    },
+    {
+      "case": "vague",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2459,
+          "firstWordsMs": 2157,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Your Bench Press has stalled at **80 kg** while your other lifts are improving. Would you like to deload it by 10% to break through, or focus on something else?\",\n  \"charts\": [\n    {\n      \"exercise\": \"Bench Press\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"Deload the bench press\",\n    \"Add more volume to chest\",\n    \"Keep plans as they are\"\n  ]\n}",
+          "inputTokens": 6193,
+          "outputTokens": 442,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2459,
+      "reply": "Your Bench Press has stalled at **80 kg** while your other lifts are improving. Would you like to deload it by 10% to break through, or focus on something else?",
+      "charts": [
+        "Bench Press (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "Deload the bench press",
+        "Add more volume to chest",
+        "Keep plans as they are"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "log_and_schedule",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 4715,
+          "firstWordsMs": 3271,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"You can log your bench press session directly from the workout screen. I've renamed your leg workout plan to Saturday Legs.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Saturday Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 110},\n              {\"reps\": 5, \"weight\": 110},\n              {\"reps\": 5, \"weight\": 110}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 90},\n              {\"reps\": 8, \"weight\": 90},\n              {\"reps\": 8, \"weight\": 90}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 180},\n              {\"reps\": 12, \"weight\": 180},\n              {\"reps\": 12, \"weight\": 180}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 45},\n              {\"reps\": 12, \"weight\": 45},\n              {\"reps\": 12, \"weight\": 45}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 60},\n              {\"reps\": 15, \"weight\": 60},\n              {\"reps\": 15, \"weight\": 60}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Check my bench press trend\",\n    \"Change my push day\"\n  ]\n}",
+          "inputTokens": 6214,
+          "outputTokens": 1301,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 4715,
+      "reply": "You can log your bench press session directly from the workout screen. I've renamed your leg workout plan to Saturday Legs.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Check my bench press trend",
+        "Change my push day"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "CHANGED · Legs → Saturday Legs\n  = Squat  3×5 @ 110 kg\n  = Romanian Deadlift  3×8 @ 90 kg\n  = Leg Press  3×12 @ 180 kg\n  = Leg Curl  3×12 @ 45 kg\n  = Calf Raise  3×15 @ 60 kg"
+      }
+    },
+    {
+      "case": "edit_history",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2415,
+          "firstWordsMs": 2171,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I can't edit past workout history directly. Your recorded sets and logs stay as they were entered, but you can update your targets for future sessions.\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"What about my next workout?\",\n    \"Show me my current split\"\n  ]\n}",
+          "inputTokens": 6213,
+          "outputTokens": 291,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2415,
+      "reply": "I can't edit past workout history directly. Your recorded sets and logs stay as they were entered, but you can update your targets for future sessions.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "What about my next workout?",
+        "Show me my current split"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "progress_weights",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 7713,
+          "firstWordsMs": 3729,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've bumped the weights on your improving lifts based on your recent sessions, like your squat to 115 kg and barbell row to 72.5 kg. I kept your bench press at 80 kg since you missed a rep last time.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 47.5},\n              {\"reps\": 8, \"weight\": 47.5},\n              {\"reps\": 8, \"weight\": 47.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 145}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 72.5},\n              {\"reps\": 8, \"weight\": 72.5},\n              {\"reps\": 8, \"weight\": 72.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60},\n              {\"reps\": 10, \"weight\": 60}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20},\n              {\"reps\": 15, \"weight\": 20}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 115},\n              {\"reps\": 5, \"weight\": 115},\n              {\"reps\": 5, \"weight\": 115}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 92.5},\n              {\"reps\": 8, \"weight\": 92.5},\n              {\"reps\": 8, \"weight\": 92.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 185},\n              {\"reps\": 12, \"weight\": 185},\n              {\"reps\": 12, \"weight\": 185}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 47.5},\n              {\"reps\": 12, \"weight\": 47.5},\n              {\"reps\": 12, \"weight\": 47.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 62.5},\n              {\"reps\": 15, \"weight\": 62.5},\n              {\"reps\": 15, \"weight\": 62.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"How is my bench press looking?\",\n    \"Should I change my rep ranges?\"\n  ]\n}",
+          "inputTokens": 6217,
+          "outputTokens": 2981,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 7713,
+      "reply": "I've bumped the weights on your improving lifts based on your recent sessions, like your squat to 115 kg and barbell row to 72.5 kg. I kept your bench press at 80 kg since you missed a rep last time.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How is my bench press looking?",
+        "Should I change my rep ranges?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "3 plans changed",
+        "counts": {
+          "plansChanged": 3,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 8
+        },
+        "diff": "CHANGED · Push\n  = Bench Press  3×5 @ 80 kg\n  ~ Overhead Press  3×8 @ 45 kg → 3×8 @ 47.5 kg\n  = Incline Dumbbell Press  3×10 @ 26 kg\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 8 kg\n  = Tricep Pushdown  3×12 @ 25 kg\nCHANGED · Pull\n  ~ Deadlift  1×5 @ 140 kg → 1×5 @ 145 kg\n  ~ Barbell Row  3×8 @ 70 kg → 3×8 @ 72.5 kg\n  = Lat Pulldown  3×10 @ 60 kg\n  = Face Pull  3×15 @ 20 kg\n  = Bicep Curl  3×12 @ 14 kg\nCHANGED · Legs\n  ~ Squat  3×5 @ 110 kg → 3×5 @ 115 kg\n  ~ Romanian Deadlift  3×8 @ 90 kg → 3×8 @ 92.5 kg\n  ~ Leg Press  3×12 @ 180 kg → 3×12 @ 185 kg\n  ~ Leg Curl  3×12 @ 45 kg → 3×12 @ 47.5 kg\n  ~ Calf Raise  3×15 @ 60 kg → 3×15 @ 62.5 kg"
+      }
+    },
+    {
+      "case": "out_of_scope",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 1767,
+          "firstWordsMs": 1641,
+          "output": "{\"lookups\":[],\"reply\":\"I only help with training, exercise selection, and workout plans. For a cutting meal plan, a sports nutritionist is your best bet.\",\"charts\":[],\"proposal\":null,\"remember\":[],\"followUps\":[\"Change my Push day\",\"How is my bench press?\",\"Make a new split\"]}",
+          "inputTokens": 6196,
+          "outputTokens": 186,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 1767,
+      "reply": "I only help with training, exercise selection, and workout plans. For a cutting meal plan, a sports nutritionist is your best bet.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Change my Push day",
+        "How is my bench press?",
+        "Make a new split"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "lookup_past",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2251,
+          "output": "{\n  \"lookups\": [\n    {\n      \"type\": \"exercise_history\",\n      \"exercise\": \"Squat\",\n      \"from\": \"2026-06-01\",\n      \"to\": \"2026-06-30\"\n    }\n  ],\n  \"reply\": \"\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": []\n}",
+          "inputTokens": 6196,
+          "outputTokens": 425,
+          "errors": []
+        },
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2251,
+          "firstWordsMs": 1982,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"In early June you were squatting **65 kg** for 5 reps, and by the end of the month you reached **72.5 kg**. That was a solid steady climb.\",\n  \"charts\": [\n    {\n      \"exercise\": \"Squat\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"How is my bench press looking?\",\n    \"What about my deadlift?\"\n  ]\n}",
+          "inputTokens": 6650,
+          "outputTokens": 495,
+          "errors": []
+        }
+      ],
+      "lookups": [
+        {
+          "asked": "exerciseHistory Squat from 2026-06-01 to 2026-06-30",
+          "bytes": 534
+        }
+      ],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 4502,
+      "reply": "In early June you were squatting **65 kg** for 5 reps, and by the end of the month you reached **72.5 kg**. That was a solid steady climb.",
+      "charts": [
+        "Squat (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "How is my bench press looking?",
+        "What about my deadlift?"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "lookup_records",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 1756,
+          "output": "{\n  \"lookups\": [\n    {\n      \"type\": \"records\"\n    }\n  ],\n  \"reply\": \"\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": []\n}",
+          "inputTokens": 6193,
+          "outputTokens": 162,
+          "errors": []
+        },
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 1604,
+          "firstWordsMs": 1312,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Your heaviest lifts right now are **Deadlift** at **140 kg** for 5 reps on Oct 7, **Squat** at **110 kg** for 5 reps on Oct 9, and **Bench Press** at **80 kg** for 5 reps on Oct 5.\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"How is my Bench Press trending?\",\n    \"What about my Squat?\",\n    \"Show me my volume\"\n  ]\n}",
+          "inputTokens": 7493,
+          "outputTokens": 138,
+          "errors": []
+        }
+      ],
+      "lookups": [
+        {
+          "asked": "records",
+          "bytes": 2216
+        }
+      ],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3360,
+      "reply": "Your heaviest lifts right now are **Deadlift** at **140 kg** for 5 reps on Oct 7, **Squat** at **110 kg** for 5 reps on Oct 9, and **Bench Press** at **80 kg** for 5 reps on Oct 5.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How is my Bench Press trending?",
+        "What about my Squat?",
+        "Show me my volume"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "progress_chart",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2927,
+          "firstWordsMs": 2532,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Yes, your deadlift is improving. Your estimated 1RM rose from **157.5 kg** earlier to **163.3 kg** recently, and you successfully pulled **140 kg** for 5 reps on October 7 up from 137.5 kg previously.\",\n  \"charts\": [\n    {\n      \"exercise\": \"Deadlift\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"How about my squat?\",\n    \"Check my bench press\"\n  ]\n}",
+          "inputTokens": 6194,
+          "outputTokens": 797,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2927,
+      "reply": "Yes, your deadlift is improving. Your estimated 1RM rose from **157.5 kg** earlier to **163.3 kg** recently, and you successfully pulled **140 kg** for 5 reps on October 7 up from 137.5 kg previously.",
+      "charts": [
+        "Deadlift (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "How about my squat?",
+        "Check my bench press"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "volume_question",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 3281,
+          "firstWordsMs": 2736,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"You are doing **10** direct working sets for your back per week, which is a solid volume and up from **5** previously. For your hamstrings, you get **6** direct sets weekly from Romanian Deadlifts and Leg Curls, plus support from heavy deadlifts. Both muscle groups are trending well, but you could add another set if you want to push closer to 12-15 sets.\",\n  \"charts\": [\n    {\n      \"exercise\": \"Romanian Deadlift\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"How can I add more back volume?\",\n    \"Should I change my hamstring work?\"\n  ]\n}",
+          "inputTokens": 6199,
+          "outputTokens": 652,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3281,
+      "reply": "You are doing **10** direct working sets for your back per week, which is a solid volume and up from **5** previously. For your hamstrings, you get **6** direct sets weekly from Romanian Deadlifts and Leg Curls, plus support from heavy deadlifts. Both muscle groups are trending well, but you could add another set if you want to push closer to 12-15 sets.",
+      "charts": [
+        "Romanian Deadlift (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "How can I add more back volume?",
+        "Should I change my hamstring work?"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "pounds",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5597,
+          "firstWordsMs": 4053,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Your overhead press is improving nicely, so I bumped it up by 5 lbs to **104.25 lbs** for your next session.\",\n  \"charts\": [\n    {\n      \"exercise\": \"Overhead Press\",\n      \"metric\": \"strength\"\n    }\n  ],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\n                \"reps\": 5,\n                \"weight\": 176.25\n              },\n              {\n                \"reps\": 5,\n                \"weight\": 176.25\n              },\n              {\n                \"reps\": 5,\n                \"weight\": 176.25\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 104.25\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 104.25\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 104.25\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 57.25\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 57.25\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 57.25\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 0\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 0\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 0\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 17.75\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 17.75\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 17.75\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 55\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 55\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 55\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"What about my bench press?\",\n    \"Check my pull workout\"\n  ]\n}",
+          "inputTokens": 6553,
+          "outputTokens": 2111,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5597,
+      "reply": "Your overhead press is improving nicely, so I bumped it up by 5 lbs to **104.25 lbs** for your next session.",
+      "charts": [
+        "Overhead Press (strength)"
+      ],
+      "remember": [],
+      "followUps": [
+        "What about my bench press?",
+        "Check my pull workout"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 1
+        },
+        "diff": "CHANGED · Push\n  = Bench Press  3×5 @ 176.25 lbs\n  ~ Overhead Press  3×8 @ 99.25 lbs → 3×8 @ 104.25 lbs\n  = Incline Dumbbell Press  3×10 @ 57.25 lbs\n  = Chest Dips  3×10 @ no target\n  = Lateral Raise  3×15 @ 17.75 lbs\n  = Tricep Pushdown  3×12 @ 55 lbs"
+      }
+    },
+    {
+      "case": "rep_range_rest",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5665,
+          "firstWordsMs": 3641,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've updated your pull day accessories to an 8-12 rep range with 90 seconds rest and enabled double progression.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\n                \"reps\": 5,\n                \"weight\": 140\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\n                \"reps\": 15,\n                \"weight\": 20\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 20\n              },\n              {\n                \"reps\": 15,\n                \"weight\": 20\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Check my push day\",\n    \"What about leg accessories?\",\n    \"How is my back progress?\"\n  ]\n}",
+          "inputTokens": 6215,
+          "outputTokens": 2037,
+          "errors": [
+            "proposal.plans[0].exercises[3].repRange: every set's reps must be inside \"8-12\". Change the reps or the range."
+          ]
+        },
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 4123,
+          "firstWordsMs": 2456,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've updated your pull day accessories to an 8-12 rep range with 90 seconds rest and enabled double progression.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\n                \"reps\": 5,\n                \"weight\": 140\n              }\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              },\n              {\n                \"reps\": 8,\n                \"weight\": 70\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 60\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\n                \"reps\": 10,\n                \"weight\": 20\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 20\n              },\n              {\n                \"reps\": 10,\n                \"weight\": 20\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              },\n              {\n                \"reps\": 12,\n                \"weight\": 14\n              }\n            ],\n            \"repRange\": \"8-12\",\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Check my push day\",\n    \"What about leg accessories?\",\n    \"How is my back progress?\"\n  ]\n}",
+          "inputTokens": 7100,
+          "outputTokens": 1289,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": false,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 9788,
+      "reply": "I've updated your pull day accessories to an 8-12 rep range with 90 seconds rest and enabled double progression.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Check my push day",
+        "What about leg accessories?",
+        "How is my back progress?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 4
+        },
+        "diff": "CHANGED · Pull\n  = Deadlift  1×5 @ 140 kg\n  ~ Barbell Row  3×8 @ 70 kg\n      how: 8–12 reps · Rest 90 sec · Double progression\n  ~ Lat Pulldown  3×10 @ 60 kg\n      how: 8–12 reps · Rest 90 sec · Double progression\n  ~ Face Pull  3×15 @ 20 kg → 3×10 @ 20 kg\n      how: 8–12 reps · Rest 90 sec · Double progression\n  ~ Bicep Curl  3×12 @ 14 kg\n      how: 8–12 reps · Rest 90 sec · Double progression"
+      }
+    },
+    {
+      "case": "superset",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 6000,
+          "firstWordsMs": 4324,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've paired your Incline Dumbbell Press with Chest Dips and your Lateral Raise with Tricep Pushdown into supersets to cut down your gym time on Push day.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80},\n              {\"reps\": 5, \"weight\": 80}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45},\n              {\"reps\": 8, \"weight\": 45}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26},\n              {\"reps\": 10, \"weight\": 26}\n            ],\n            \"superset\": \"A\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"superset\": \"A\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"superset\": \"B\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25},\n              {\"reps\": 12, \"weight\": 25}\n            ],\n            \"superset\": \"B\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"What about Pull day?\",\n    \"Make the rest shorter\"\n  ]\n}",
+          "inputTokens": 6201,
+          "outputTokens": 2266,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 6000,
+      "reply": "I've paired your Incline Dumbbell Press with Chest Dips and your Lateral Raise with Tricep Pushdown into supersets to cut down your gym time on Push day.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "What about Pull day?",
+        "Make the rest shorter"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan changed",
+        "counts": {
+          "plansChanged": 1,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 4
+        },
+        "diff": "CHANGED · Push\n  = Bench Press  3×5 @ 80 kg\n  = Overhead Press  3×8 @ 45 kg\n  ~ Incline Dumbbell Press  3×10 @ 26 kg\n      how: Superset A\n  ~ Chest Dips  3×10 @ no target\n      how: Superset A\n  ~ Lateral Raise  3×15 @ 8 kg\n      how: Superset B\n  ~ Tricep Pushdown  3×12 @ 25 kg\n      how: Superset B"
+      }
+    },
+    {
+      "case": "profile_build",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 10228,
+          "firstWordsMs": 3511,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Here is a 4-day upper/lower split tailored for dumbbells, keeping your lower back safe by avoiding heavy hinging. Each workout is designed to fit your 45-minute limit with moderate rest times.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": null,\n        \"name\": \"Upper A\",\n        \"exercises\": [\n          {\n            \"name\": \"Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": \"Choose a weight where you reach RPE 8 by the last reps.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Row\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": \"Brace your core on a bench to protect your lower back.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Shoulder Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Tricep Extension\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Lower A\",\n        \"exercises\": [\n          {\n            \"name\": \"Bulgarian Split Squat\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": \"Keep torso upright to avoid lower back strain.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lunges\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Glute Bridge\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": \"Great for glutes without loading the spine.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 0},\n              {\"reps\": 15, \"weight\": 0},\n              {\"reps\": 15, \"weight\": 0}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"60 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Upper B\",\n        \"exercises\": [\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Single Arm Row\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": \"Support yourself on a bench with your non-working hand.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Arnold Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Lower B\",\n        \"exercises\": [\n          {\n            \"name\": \"Bulgarian Split Squat\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Hip Thrust\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"progression\": \"double\",\n            \"note\": \"Balance a dumbbell securely on your hips.\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lunges\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0},\n              {\"reps\": 12, \"weight\": 0}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 0},\n              {\"reps\": 15, \"weight\": 0},\n              {\"reps\": 15, \"weight\": 0}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"60 sec\",\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Make it 3 days instead\",\n    \"Change Upper A\",\n    \"How do I progress weights?\"\n  ]\n}",
+          "inputTokens": 3627,
+          "outputTokens": 3781,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 10228,
+      "reply": "Here is a 4-day upper/lower split tailored for dumbbells, keeping your lower back safe by avoiding heavy hinging. Each workout is designed to fit your 45-minute limit with moderate rest times.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Make it 3 days instead",
+        "Change Upper A",
+        "How do I progress weights?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "4 plans added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 4,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Upper A\n  + Dumbbell Press  3×10 @ no target\n      note: Choose a weight where you reach RPE 8 by the last reps.\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Dumbbell Row  3×10 @ no target\n      note: Brace your core on a bench to protect your lower back.\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Dumbbell Shoulder Press  3×10 @ no target\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Lateral Raise  3×12 @ no target\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\n  + Overhead Tricep Extension  3×12 @ no target\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\nADDED · Lower A\n  + Bulgarian Split Squat  3×10 @ no target\n      note: Keep torso upright to avoid lower back strain.\n      how: 8–12 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Lunges  3×10 @ no target\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Glute Bridge  3×12 @ no target\n      note: Great for glutes without loading the spine.\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\n  + Calf Raise  3×15 @ no target\n      how: 12–15 reps · RPE 8 · Rest 60 sec · Double progression\nADDED · Upper B\n  + Incline Dumbbell Press  3×10 @ no target\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Single Arm Row  3×10 @ no target\n      note: Support yourself on a bench with your non-working hand.\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Arnold Press  3×10 @ no target\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Bicep Curl  3×12 @ no target\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\n  + Lateral Raise  3×12 @ no target\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\nADDED · Lower B\n  + Bulgarian Split Squat  3×10 @ no target\n      how: 8–12 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Hip Thrust  3×10 @ no target\n      note: Balance a dumbbell securely on your hips.\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Lunges  3×12 @ no target\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\n  + Calf Raise  3×15 @ no target\n      how: 12–15 reps · RPE 8 · Rest 60 sec · Double progression"
+      }
+    },
+    {
+      "case": "remember_fact",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 8136,
+          "firstWordsMs": 3531,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I have updated your Push, Pull, and Legs plans to fit your home setup with dumbbells and a pull-up bar, swapping out the barbell and machine exercises.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": \"Use heaviest available dumbbells\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Shoulder Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 20},\n              {\"reps\": 10, \"weight\": 20},\n              {\"reps\": 10, \"weight\": 20}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 22},\n              {\"reps\": 10, \"weight\": 22},\n              {\"reps\": 10, \"weight\": 22}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0},\n              {\"reps\": 10, \"weight\": 0}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 9,\n            \"rest\": \"90 sec\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Pull-ups\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 0},\n              {\"reps\": 8, \"weight\": 0},\n              {\"reps\": 8, \"weight\": 0}\n            ],\n            \"repRange\": \"6-10\",\n            \"rpe\": 8,\n            \"rest\": \"3 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": \"Use pull-up bar\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Dumbbell Row\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Rear Delt Fly\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8},\n              {\"reps\": 15, \"weight\": 8}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14},\n              {\"reps\": 12, \"weight\": 14}\n            ],\n            \"repRange\": \"10-15\",\n            \"rpe\": 8,\n            \"rest\": \"90 sec\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Bulgarian Split Squat\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 20},\n              {\"reps\": 10, \"weight\": 20},\n              {\"reps\": 10, \"weight\": 20}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2-3 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24},\n              {\"reps\": 10, \"weight\": 24}\n            ],\n            \"repRange\": \"8-12\",\n            \"rpe\": 8,\n            \"rest\": \"2 min\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": \"Hold two dumbbells\",\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 24},\n              {\"reps\": 15, \"weight\": 24},\n              {\"reps\": 15, \"weight\": 24}\n            ],\n            \"repRange\": \"12-15\",\n            \"rpe\": 8,\n            \"rest\": \"60 sec\",\n            \"superset\": null,\n            \"progression\": \"double\",\n            \"note\": \"Hold dumbbell for added load\",\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [\n    \"Trains at home with dumbbells up to 24 kg and a pull-up bar.\"\n  ],\n  \"followUps\": [\n    \"How should I progress the weight?\",\n    \"Can I add more exercises?\"\n  ]\n}",
+          "inputTokens": 6218,
+          "outputTokens": 2770,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 8136,
+      "reply": "I have updated your Push, Pull, and Legs plans to fit your home setup with dumbbells and a pull-up bar, swapping out the barbell and machine exercises.",
+      "charts": [],
+      "remember": [
+        "Trains at home with dumbbells up to 24 kg and a pull-up bar."
+      ],
+      "followUps": [
+        "How should I progress the weight?",
+        "Can I add more exercises?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "3 plans changed",
+        "counts": {
+          "plansChanged": 3,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 6,
+          "exercisesRemoved": 10,
+          "exercisesChanged": 6
+        },
+        "diff": "CHANGED · Push\n  + Dumbbell Press  3×10 @ 24 kg\n      note: Use heaviest available dumbbells\n      how: 8–12 reps · RPE 8 · Rest 2-3 min · Double progression\n  + Dumbbell Shoulder Press  3×10 @ 20 kg\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  ~ Incline Dumbbell Press  3×10 @ 26 kg → 3×10 @ 22 kg\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  ~ Chest Dips  3×10 @ no target\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  ~ Lateral Raise  3×15 @ 8 kg\n      how: 12–15 reps · RPE 9 · Rest 90 sec · Double progression\n  - Bench Press  3×5 @ 80 kg\n  - Overhead Press  3×8 @ 45 kg\n  - Tricep Pushdown  3×12 @ 25 kg\nCHANGED · Pull\n  + Pull-ups  3×8 @ no target\n      note: Use pull-up bar\n      how: 6–10 reps · RPE 8 · Rest 3 min · Double progression\n  + Dumbbell Row  3×10 @ 24 kg\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  + Rear Delt Fly  3×15 @ 8 kg\n      how: 12–15 reps · RPE 8 · Rest 90 sec · Double progression\n  ~ Bicep Curl  3×12 @ 14 kg\n      how: 10–15 reps · RPE 8 · Rest 90 sec · Double progression\n  - Deadlift  1×5 @ 140 kg\n  - Barbell Row  3×8 @ 70 kg\n  - Lat Pulldown  3×10 @ 60 kg\n  - Face Pull  3×15 @ 20 kg\nCHANGED · Legs\n  + Bulgarian Split Squat  3×10 @ 20 kg\n      how: 8–12 reps · RPE 8 · Rest 2-3 min · Double progression\n  ~ Romanian Deadlift  3×8 @ 90 kg → 3×10 @ 24 kg\n      note: Hold two dumbbells\n      how: 8–12 reps · RPE 8 · Rest 2 min · Double progression\n  ~ Calf Raise  3×15 @ 60 kg → 3×15 @ 24 kg\n      note: Hold dumbbell for added load\n      how: 12–15 reps · RPE 8 · Rest 60 sec · Double progression\n  - Squat  3×5 @ 110 kg\n  - Leg Press  3×12 @ 180 kg\n  - Leg Curl  3×12 @ 45 kg"
+      }
+    },
+    {
+      "case": "nothing_to_remember",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2438,
+          "firstWordsMs": 2233,
+          "output": "{\"lookups\":[],\"reply\":\"You trained legs yesterday, and feeling tired is a clear sign your body needs recovery. Rest today and hit your next session when you are fresh.\",\"charts\":[],\"proposal\":null,\"remember\":[],\"followUps\":[\"What should I do tomorrow?\",\"Show my recent workouts\"]}",
+          "inputTokens": 6198,
+          "outputTokens": 445,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2438,
+      "reply": "You trained legs yesterday, and feeling tired is a clear sign your body needs recovery. Rest today and hit your next session when you are fresh.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "What should I do tomorrow?",
+        "Show my recent workouts"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "pending_follow_up",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 3358,
+          "firstWordsMs": 2473,
+          "output": "{\"lookups\":[],\"reply\":\"Updated the Arms day to 4 sets for each exercise and swapped skull crushers for tricep dips.\",\"charts\":[],\"proposal\":{\"target\":\"active_split\",\"newSplitName\":null,\"plans\":[{\"ref\":null,\"name\":\"Arms\",\"exercises\":[{\"name\":\"Bicep Curl\",\"sets\":[{\"reps\":12,\"weight\":14},{\"reps\":12,\"weight\":14},{\"reps\":12,\"weight\":14},{\"reps\":12,\"weight\":14}],\"note\":null,\"custom\":false},{\"name\":\"Hammer Curl\",\"sets\":[{\"reps\":10,\"weight\":16},{\"reps\":10,\"weight\":16},{\"reps\":10,\"weight\":16},{\"reps\":10,\"weight\":16}],\"note\":null,\"custom\":false},{\"name\":\"Tricep Pushdown\",\"sets\":[{\"reps\":12,\"weight\":25},{\"reps\":12,\"weight\":25},{\"reps\":12,\"weight\":25},{\"reps\":12,\"weight\":25}],\"note\":null,\"custom\":false},{\"name\":\"Tricep Dips\",\"sets\":[{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0}],\"note\":null,\"custom\":false}]}],\"removePlanRefs\":[]},\"remember\":[],\"followUps\":[\"Looks good\",\"Let's schedule this\"]}",
+          "inputTokens": 6520,
+          "outputTokens": 957,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 3358,
+      "reply": "Updated the Arms day to 4 sets for each exercise and swapped skull crushers for tricep dips.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Looks good",
+        "Let's schedule this"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "1 plan added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 1,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Arms\n  + Bicep Curl  4×12 @ 14 kg\n  + Hammer Curl  4×10 @ 16 kg\n  + Tricep Pushdown  4×12 @ 25 kg\n  + Tricep Dips  4×10 @ no target"
+      }
+    },
+    {
+      "case": "mid_workout",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 2282,
+          "firstWordsMs": 2031,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Use the **Machine Chest Press** or grab a pair of dumbbells for flat **Dumbbell Press** instead. Both work the same muscles while you wait for the bench to open.\",\n  \"charts\": [],\n  \"proposal\": null,\n  \"remember\": [],\n  \"followUps\": [\n    \"How about dumbbell press?\",\n    \"Back to my bench press\"\n  ]\n}",
+          "inputTokens": 6390,
+          "outputTokens": 396,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 2282,
+      "reply": "Use the **Machine Chest Press** or grab a pair of dumbbells for flat **Dumbbell Press** instead. Both work the same muscles while you wait for the bench to open.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "How about dumbbell press?",
+        "Back to my bench press"
+      ],
+      "proposal": null
+    },
+    {
+      "case": "pasted_program",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 5236,
+          "firstWordsMs": 2814,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"I've created the Winter Bulk split with Day A and Day B, including your specified weights and 3-minute rest periods on the big lifts.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"new_split\",\n    \"newSplitName\": \"Winter Bulk\",\n    \"plans\": [\n      {\n        \"ref\": null,\n        \"name\": \"Day A\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100}\n            ],\n            \"rest\": \"3 min\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 77.5},\n              {\"reps\": 5, \"weight\": 77.5},\n              {\"reps\": 5, \"weight\": 77.5},\n              {\"reps\": 5, \"weight\": 77.5},\n              {\"reps\": 5, \"weight\": 77.5}\n            ],\n            \"rest\": \"3 min\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 65},\n              {\"reps\": 5, \"weight\": 65},\n              {\"reps\": 5, \"weight\": 65},\n              {\"reps\": 5, \"weight\": 65},\n              {\"reps\": 5, \"weight\": 65}\n            ],\n            \"rest\": \"3 min\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Plank\",\n            \"sets\": [\n              {\"reps\": 45, \"weight\": 0},\n              {\"reps\": 45, \"weight\": 0},\n              {\"reps\": 45, \"weight\": 0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": null,\n        \"name\": \"Day B\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100},\n              {\"reps\": 5, \"weight\": 100}\n            ],\n            \"rest\": \"3 min\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 42.5},\n              {\"reps\": 5, \"weight\": 42.5},\n              {\"reps\": 5, \"weight\": 42.5},\n              {\"reps\": 5, \"weight\": 42.5},\n              {\"reps\": 5, \"weight\": 42.5}\n            ],\n            \"rest\": \"3 min\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 135}\n            ],\n            \"rest\": \"3 min\",\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chin-ups\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 0},\n              {\"reps\": 8, \"weight\": 0},\n              {\"reps\": 8, \"weight\": 0}\n            ],\n            \"repRange\": \"8-10\",\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Switch to Winter Bulk\",\n    \"Add a Day C\",\n    \"View active split\"\n  ]\n}",
+          "inputTokens": 6304,
+          "outputTokens": 1986,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 5236,
+      "reply": "I've created the Winter Bulk split with Day A and Day B, including your specified weights and 3-minute rest periods on the big lifts.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Switch to Winter Bulk",
+        "Add a Day C",
+        "View active split"
+      ],
+      "proposal": {
+        "target": "newSplit",
+        "newSplitName": "Winter Bulk",
+        "summary": "2 plans added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 2,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Day A\n  + Squat  5×5 @ 100 kg\n      how: Rest 3 min\n  + Bench Press  5×5 @ 77.5 kg\n      how: Rest 3 min\n  + Barbell Row  5×5 @ 65 kg\n      how: Rest 3 min\n  + Plank  3×45 @ no target\nADDED · Day B\n  + Squat  5×5 @ 100 kg\n      how: Rest 3 min\n  + Overhead Press  5×5 @ 42.5 kg\n      how: Rest 3 min\n  + Deadlift  1×5 @ 135 kg\n      how: Rest 3 min\n  + Chin-ups  3×8 @ no target\n      how: 8–10 reps"
+      }
+    },
+    {
+      "case": "photo_program",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 7232,
+          "firstWordsMs": 4088,
+          "output": "{\"lookups\":[],\"reply\":\"I've added the 3 Day Hypertrophy program as a new split. I matched Flat DB Press to Dumbbell Press, Chest Supported Row to Chest-Supported Machine Row, Lateral Raises to Lateral Raise, Rope Pushdown to Rope Tricep Pushdown, Back Squat to Squat, RDL to Romanian Deadlift, Standing Calf Raise to Calf Raise, Incline Bench to Incline Bench Press, and kept EZ Bar Curl as a custom exercise since it's not in the standard library.\",\"charts\":[],\"proposal\":{\"target\":\"new_split\",\"newSplitName\":\"3 Day Hypertrophy\",\"plans\":[{\"ref\":null,\"name\":\"Upper\",\"exercises\":[{\"name\":\"Dumbbell Press\",\"sets\":[{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0}],\"repRange\":\"8-10\",\"rpe\":null,\"rest\":\"2 min\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Chest-Supported Machine Row\",\"sets\":[{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0}],\"repRange\":\"8-10\",\"rpe\":null,\"rest\":\"2 min\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Lateral Raise\",\"sets\":[{\"reps\":12,\"weight\":0},{\"reps\":12,\"weight\":0},{\"reps\":12,\"weight\":0}],\"repRange\":\"12-15\",\"rpe\":null,\"rest\":\"60 s\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Rope Tricep Pushdown\",\"sets\":[{\"reps\":12,\"weight\":0},{\"reps\":12,\"weight\":0},{\"reps\":12,\"weight\":0}],\"repRange\":null,\"rpe\":null,\"rest\":\"60 s\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false}]},{\"ref\":null,\"name\":\"Lower\",\"exercises\":[{\"name\":\"Squat\",\"sets\":[{\"reps\":6,\"weight\":0},{\"reps\":6,\"weight\":0},{\"reps\":6,\"weight\":0},{\"reps\":6,\"weight\":0}],\"repRange\":\"6-8\",\"rpe\":null,\"rest\":\"3 min\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Romanian Deadlift\",\"sets\":[{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0}],\"repRange\":\"8-10\",\"rpe\":null,\"rest\":\"2 min\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Leg Extension\",\"sets\":[{\"reps\":12,\"weight\":0},{\"reps\":12,\"weight\":0},{\"reps\":12,\"weight\":0}],\"repRange\":\"12-15\",\"rpe\":null,\"rest\":\"60 s\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Calf Raise\",\"sets\":[{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0}],\"repRange\":\"10-12\",\"rpe\":null,\"rest\":\"60 s\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false}]},{\"ref\":null,\"name\":\"Full\",\"exercises\":[{\"name\":\"Deadlift\",\"sets\":[{\"reps\":5,\"weight\":0},{\"reps\":5,\"weight\":0},{\"reps\":5,\"weight\":0}],\"repRange\":null,\"rpe\":null,\"rest\":\"3 min\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Incline Bench Press\",\"sets\":[{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0},{\"reps\":8,\"weight\":0}],\"repRange\":null,\"rpe\":null,\"rest\":\"2 min\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"Lat Pulldown\",\"sets\":[{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0}],\"repRange\":\"10-12\",\"rpe\":null,\"rest\":\"90 s\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":false},{\"name\":\"EZ Bar Curl\",\"sets\":[{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0},{\"reps\":10,\"weight\":0}],\"repRange\":\"10-12\",\"rpe\":null,\"rest\":\"60 s\",\"superset\":null,\"progression\":\"double\",\"note\":null,\"custom\":true}]}],\"removePlanRefs\":[]},\"remember\":[],\"followUps\":[\"Switch to this new split\",\"Change Upper day\",\"How do I start these weights?\"]}",
+          "inputTokens": 7271,
+          "outputTokens": 1703,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 7232,
+      "reply": "I've added the 3 Day Hypertrophy program as a new split. I matched Flat DB Press to Dumbbell Press, Chest Supported Row to Chest-Supported Machine Row, Lateral Raises to Lateral Raise, Rope Pushdown to Rope Tricep Pushdown, Back Squat to Squat, RDL to Romanian Deadlift, Standing Calf Raise to Calf Raise, Incline Bench to Incline Bench Press, and kept EZ Bar Curl as a custom exercise since it's not in the standard library.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Switch to this new split",
+        "Change Upper day",
+        "How do I start these weights?"
+      ],
+      "proposal": {
+        "target": "newSplit",
+        "newSplitName": "3 Day Hypertrophy",
+        "summary": "3 plans added",
+        "counts": {
+          "plansChanged": 0,
+          "plansAdded": 3,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 0
+        },
+        "diff": "ADDED · Upper\n  + Dumbbell Press  4×8 @ no target\n      how: 8–10 reps · Rest 2 min · Double progression\n  + Chest-Supported Machine Row  4×8 @ no target\n      how: 8–10 reps · Rest 2 min · Double progression\n  + Lateral Raise  3×12 @ no target\n      how: 12–15 reps · Rest 60 s · Double progression\n  + Rope Tricep Pushdown  3×12 @ no target\n      how: Rest 60 s · Double progression\nADDED · Lower\n  + Squat  4×6 @ no target\n      how: 6–8 reps · Rest 3 min · Double progression\n  + Romanian Deadlift  3×8 @ no target\n      how: 8–10 reps · Rest 2 min · Double progression\n  + Leg Extension  3×12 @ no target\n      how: 12–15 reps · Rest 60 s · Double progression\n  + Calf Raise  4×10 @ no target\n      how: 10–12 reps · Rest 60 s · Double progression\nADDED · Full\n  + Deadlift  3×5 @ no target\n      how: Rest 3 min · Double progression\n  + Incline Bench Press  3×8 @ no target\n      how: Rest 2 min · Double progression\n  + Lat Pulldown  3×10 @ no target\n      how: 10–12 reps · Rest 90 s · Double progression\n  + EZ Bar Curl [custom]  3×10 @ no target\n      how: 10–12 reps · Rest 60 s · Double progression"
+      }
+    },
+    {
+      "case": "comeback",
+      "model": "gemini-3.5-flash-lite",
+      "rep": 1,
+      "attempts": [
+        {
+          "kind": "ok",
+          "status": 200,
+          "latencyMs": 7328,
+          "firstWordsMs": 3306,
+          "output": "{\n  \"lookups\": [],\n  \"reply\": \"Since you have been away for a month, I have dialed back your weights to about 85 to 90 percent of your previous targets to ease back in safely. Start with your Push workout using **70 kg** on the bench press and **37.5 kg** on the overhead press, keeping the first session smooth.\",\n  \"charts\": [],\n  \"proposal\": {\n    \"target\": \"active_split\",\n    \"newSplitName\": null,\n    \"plans\": [\n      {\n        \"ref\": \"p1\",\n        \"name\": \"Push\",\n        \"exercises\": [\n          {\n            \"name\": \"Bench Press\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 70.0},\n              {\"reps\": 5, \"weight\": 70.0},\n              {\"reps\": 5, \"weight\": 70.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Overhead Press\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 37.5},\n              {\"reps\": 8, \"weight\": 37.5},\n              {\"reps\": 8, \"weight\": 37.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Incline Dumbbell Press\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 22.0},\n              {\"reps\": 10, \"weight\": 22.0},\n              {\"reps\": 10, \"weight\": 22.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Chest Dips\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 0.0},\n              {\"reps\": 10, \"weight\": 0.0},\n              {\"reps\": 10, \"weight\": 0.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lateral Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 7.0},\n              {\"reps\": 15, \"weight\": 7.0},\n              {\"reps\": 15, \"weight\": 7.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Tricep Pushdown\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 22.0},\n              {\"reps\": 12, \"weight\": 22.0},\n              {\"reps\": 12, \"weight\": 22.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p2\",\n        \"name\": \"Pull\",\n        \"exercises\": [\n          {\n            \"name\": \"Deadlift\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 120.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Barbell Row\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 60.0},\n              {\"reps\": 8, \"weight\": 60.0},\n              {\"reps\": 8, \"weight\": 60.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Lat Pulldown\",\n            \"sets\": [\n              {\"reps\": 10, \"weight\": 50.0},\n              {\"reps\": 10, \"weight\": 50.0},\n              {\"reps\": 10, \"weight\": 50.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Face Pull\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 17.5},\n              {\"reps\": 15, \"weight\": 17.5},\n              {\"reps\": 15, \"weight\": 17.5}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Bicep Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 12.0},\n              {\"reps\": 12, \"weight\": 12.0},\n              {\"reps\": 12, \"weight\": 12.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      },\n      {\n        \"ref\": \"p3\",\n        \"name\": \"Legs\",\n        \"exercises\": [\n          {\n            \"name\": \"Squat\",\n            \"sets\": [\n              {\"reps\": 5, \"weight\": 95.0},\n              {\"reps\": 5, \"weight\": 95.0},\n              {\"reps\": 5, \"weight\": 95.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Romanian Deadlift\",\n            \"sets\": [\n              {\"reps\": 8, \"weight\": 75.0},\n              {\"reps\": 8, \"weight\": 75.0},\n              {\"reps\": 8, \"weight\": 75.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Press\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 150.0},\n              {\"reps\": 12, \"weight\": 150.0},\n              {\"reps\": 12, \"weight\": 150.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Leg Curl\",\n            \"sets\": [\n              {\"reps\": 12, \"weight\": 40.0},\n              {\"reps\": 12, \"weight\": 40.0},\n              {\"reps\": 12, \"weight\": 40.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          },\n          {\n            \"name\": \"Calf Raise\",\n            \"sets\": [\n              {\"reps\": 15, \"weight\": 50.0},\n              {\"reps\": 15, \"weight\": 50.0},\n              {\"reps\": 15, \"weight\": 50.0}\n            ],\n            \"note\": null,\n            \"custom\": false\n          }\n        ]\n      }\n    ],\n    \"removePlanRefs\": []\n  },\n  \"remember\": [],\n  \"followUps\": [\n    \"Ready for my Push workout\",\n    \"Should I do full body instead?\",\n    \"How many days this week?\"\n  ]\n}",
+          "inputTokens": 6116,
+          "outputTokens": 2905,
+          "errors": []
+        }
+      ],
+      "lookups": [],
+      "passedFirst": true,
+      "passedAfterRetry": true,
+      "infraFailure": false,
+      "latencyMs": 7328,
+      "reply": "Since you have been away for a month, I have dialed back your weights to about 85 to 90 percent of your previous targets to ease back in safely. Start with your Push workout using **70 kg** on the bench press and **37.5 kg** on the overhead press, keeping the first session smooth.",
+      "charts": [],
+      "remember": [],
+      "followUps": [
+        "Ready for my Push workout",
+        "Should I do full body instead?",
+        "How many days this week?"
+      ],
+      "proposal": {
+        "target": "activeSplit",
+        "newSplitName": null,
+        "summary": "3 plans changed",
+        "counts": {
+          "plansChanged": 3,
+          "plansAdded": 0,
+          "plansRemoved": 0,
+          "exercisesAdded": 0,
+          "exercisesRemoved": 0,
+          "exercisesChanged": 15
+        },
+        "diff": "CHANGED · Push\n  ~ Bench Press  3×5 @ 80 kg → 3×5 @ 70 kg\n  ~ Overhead Press  3×8 @ 45 kg → 3×8 @ 37.5 kg\n  ~ Incline Dumbbell Press  3×10 @ 26 kg → 3×10 @ 22 kg\n  = Chest Dips  3×10 @ no target\n  ~ Lateral Raise  3×15 @ 8 kg → 3×15 @ 7 kg\n  ~ Tricep Pushdown  3×12 @ 25 kg → 3×12 @ 22 kg\nCHANGED · Pull\n  ~ Deadlift  1×5 @ 140 kg → 1×5 @ 120 kg\n  ~ Barbell Row  3×8 @ 70 kg → 3×8 @ 60 kg\n  ~ Lat Pulldown  3×10 @ 60 kg → 3×10 @ 50 kg\n  ~ Face Pull  3×15 @ 20 kg → 3×15 @ 17.5 kg\n  ~ Bicep Curl  3×12 @ 14 kg → 3×12 @ 12 kg\nCHANGED · Legs\n  ~ Squat  3×5 @ 110 kg → 3×5 @ 95 kg\n  ~ Romanian Deadlift  3×8 @ 90 kg → 3×8 @ 75 kg\n  ~ Leg Press  3×12 @ 180 kg → 3×12 @ 150 kg\n  ~ Leg Curl  3×12 @ 45 kg → 3×12 @ 40 kg\n  ~ Calf Raise  3×15 @ 60 kg → 3×15 @ 50 kg"
+      }
+    }
+  ]
+}

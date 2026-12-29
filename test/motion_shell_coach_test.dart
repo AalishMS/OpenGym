@@ -36,7 +36,11 @@ final DateTime _seeded = DateTime(2026, 9, 1);
 
 class _SilentCoach implements CoachClient {
   @override
-  Future<CoachClientResult> send(CoachRequest request) async =>
+  Future<CoachClientResult> send(
+    CoachRequest request, {
+    void Function(String output)? onOutput,
+    Future<void>? abort,
+  }) async =>
       const CoachFailure(CoachFailureKind.unavailable);
 }
 

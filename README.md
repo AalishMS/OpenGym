@@ -175,13 +175,13 @@ account data is shown.
 
 - Light, dark, and system themes with **eight accent colors**.
 - Weight display in kilograms or pounds.
-- Optional **AI Coach**: chat about plans, review proposed changes, and apply only the changes you choose. It runs on your own free Google AI Studio (Gemini) key, kept in your device's secure storage, and needs no account. Your plans and a training summary go straight from your phone to Google under your key and Google's terms. See the [Coach documentation](docs/coach.md) for details.
+- Optional **AI Coach** that has read your training log: ask why a lift has stalled, what to aim for today, or how last month went, with charts drawn from your own numbers. It builds and changes plans down to rep ranges, rest and supersets, and can copy a program from a photo or pasted text. You review every change and apply only what you choose. It runs on your own free Google AI Studio (Gemini) key, kept in your device's secure storage, and needs no account. Your questions, photos, plans and training history go straight from your phone to Google under your key and Google's terms; your chats and what you tell it about yourself stay on the device. See the [Coach documentation](docs/coach.md) for details.
 
 ### Keep your data
 
 - **Offline first:** Hive CE stores training data on the device, and an account is optional. Choose *Continue without account* on the sign-in screen to use OpenGym on one device with no network; the choice is remembered. Everything works without an account: splits, ready-made programs and the AI Coach included.
-- **Account sync:** Supabase email authentication and account-scoped sync, with offline changes queued for reconnect and last-write-wins conflict resolution. Signing in later from Settings moves what is on the device into the account, splits, active split and Coach key included. An account holds at most five splits; one more stays on the device, unsynced, and the app says which until a split is deleted.
-- **Shared devices:** signing out syncs first and then removes the account's data from the device. Changes that could not sync are set aside on the device for that account, never shown to another one, and sync when it signs in there again. The account's Coach key is removed on sign-out.
+- **Account sync:** Supabase email authentication and account-scoped sync, with offline changes queued for reconnect and last-write-wins conflict resolution. Signing in later from Settings moves what is on the device into the account, splits, active split and Coach key included (the Coach's chats and profile come along too, but stay on the device). An account holds at most five splits; one more stays on the device, unsynced, and the app says which until a split is deleted.
+- **Shared devices:** signing out syncs first and then removes the account's data from the device. Changes that could not sync are set aside on the device for that account, never shown to another one, and sync when it signs in there again. The account's Coach key, chats and profile are removed on sign-out.
 - **Backup and restore:** export or import training data and settings.
 - **Android updates:** signed APK releases with in-app update checks.
 - Debug builds offer sample data for exploring the app; loading it replaces workouts in the active split.

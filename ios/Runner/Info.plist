@@ -56,5 +56,7 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>OpenGym sends the photos you pick to the Coach with your question.</string>
 </dict>
 </plist>

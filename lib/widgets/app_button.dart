@@ -64,7 +64,12 @@ class AppButton extends StatelessWidget {
             ? Text(label)
             : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [icon!, const SizedBox(width: 8), Text(label)],
+              children: [
+                icon!,
+                const SizedBox(width: 8),
+                // Wraps when large text leaves it no room on one line.
+                Flexible(child: Text(label)),
+              ],
             ));
 
     // A filled button gives under the finger; a text button answers with

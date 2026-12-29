@@ -24,7 +24,7 @@ Future<bool> confirmSignOut(
           content: const Text(
             'Your changes sync to your account first. Then your plans and '
             'workouts are removed from this device until you sign in again, '
-            'and so is your Coach key.',
+            'and so are your Coach key and chats.',
           ),
           actionLabel: 'Sign out',
           progressLabel: 'Syncing',

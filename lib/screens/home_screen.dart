@@ -362,6 +362,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       PresetBrowserDialog.show(context);
                     },
                   ),
+                  const CoachAskButton(
+                    label: 'Build one with the Coach',
+                    prompt: 'Build me a plan',
+                  ),
                 ],
               ),
             ],

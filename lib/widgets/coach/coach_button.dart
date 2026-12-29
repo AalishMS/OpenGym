@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import '../../providers/coach_provider.dart';
 import '../../screens/coach_screen.dart';
 import '../../services/coach/coach_disclosure.dart';
 import '../../theme/app_theme.dart';
+import '../app_button.dart';
 import 'coach_disclosure_sheet.dart';
 
 /// Lets the app shell show the Coach inside the Home tab, so the navigation
@@ -23,9 +26,11 @@ class CoachHost extends InheritedWidget {
 }
 
 /// Opens the Coach, asking for the first-use disclosure once per account (or
-/// device, without one) and disclosure version.
-Future<void> openCoach(BuildContext context) async {
-  final ownerId = context.read<CoachProvider>().ownerId;
+/// device, without one) and disclosure version. A [prompt] is asked at once,
+/// in a chat of its own.
+Future<void> openCoach(BuildContext context, {String? prompt}) async {
+  final coach = context.read<CoachProvider>();
+  final ownerId = coach.ownerId;
   if (!await CoachDisclosure.isAccepted(ownerId)) {
     if (!context.mounted) return;
     if (!await showCoachDisclosureSheet(context)) return;
@@ -33,10 +38,42 @@ Future<void> openCoach(BuildContext context) async {
   }
   if (!context.mounted) return;
   final host = CoachHost.maybeOf(context);
+  if (prompt != null) unawaited(coach.ask(prompt));
   if (host != null) return host.open();
   await Navigator.of(
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => const CoachScreen()));
+}
+
+/// Whether other screens may offer the Coach: it is on in Settings, and there
+/// is one to ask.
+bool coachAvailable(BuildContext context) =>
+    context.read<CoachProvider?>()?.available ?? false;
+
+/// Asks the Coach about what is on screen. Takes no space while the Coach is
+/// off.
+class CoachAskButton extends StatelessWidget {
+  final String label;
+  final String prompt;
+
+  const CoachAskButton({
+    required this.prompt,
+    this.label = 'Ask the Coach',
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final available = context.select<CoachProvider?, bool>(
+      (coach) => coach?.available ?? false,
+    );
+    if (!available) return const SizedBox.shrink();
+    return AppButton.text(
+      label: label,
+      icon: const Icon(LucideIcons.messageSquareText, size: 18),
+      onPressed: () => openCoach(context, prompt: prompt),
+    );
+  }
 }
 
 /// The Home header's entry point. Hidden while the Coach is off in Settings.

@@ -1,10 +1,11 @@
 /// Kilograms and pounds at the interface edge.
 ///
-/// **Storage is always kilograms**: Hive, sync rows, backups, and the Coach's
-/// request and response all hold kg. The unit a person picks in Settings only
-/// changes what is shown and how typed values are read, so every conversion
-/// lives here and every screen that prints or accepts a weight calls these
-/// instead of repeating the factor.
+/// **Storage is always kilograms**: Hive, sync rows and backups all hold kg.
+/// The unit a person picks in Settings only changes what is shown and how
+/// typed values are read, so every conversion lives here and every screen that
+/// prints or accepts a weight calls these instead of repeating the factor. The
+/// Coach counts as a person here: its requests and answers are in the unit
+/// picked in Settings, and the validator turns its answers back into kg.
 ///
 /// Units travel as the strings `SettingsProvider.weightUnit` stores, `kg` or
 /// `lbs`, which is also what backups carry.

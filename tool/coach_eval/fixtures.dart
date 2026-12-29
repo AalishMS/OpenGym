@@ -51,7 +51,9 @@ WorkoutPlan plan(
   updatedAt: DateTime(2026, 9, 1),
 );
 
-enum Pattern { improving, stalled, declining }
+/// [heavier] is as strong as ever on a heavier weight for fewer reps, as when
+/// a block goes from sets of 8 to sets of 5.
+enum Pattern { improving, heavier, stalled, declining }
 
 /// How one exercise was logged. [lastKg] is the latest working weight, which
 /// can differ from the plan's target; null uses the target.
@@ -64,7 +66,7 @@ class Lift {
 
 double _half(double value) => (value * 2).round() / 2;
 
-/// A completed session on every [weekdays] day of the last [weeks] weeks,
+/// A completed session, up to [until] days ago, on every [weekdays] day of the last [weeks] weeks,
 /// cycling through [plans] in order. Each exercise follows its [Lift]
 /// (improving by default) so the context builder's trend comes out as named.
 List<WorkoutSession> logHistory({
@@ -77,11 +79,12 @@ List<WorkoutSession> logHistory({
   ],
   Map<String, Lift> lifts = const {},
   String splitId = kActiveSplitId,
+  int until = 1,
 }) {
   final today = DateTime(kEvalNow.year, kEvalNow.month, kEvalNow.day);
   final sessions = <WorkoutSession>[];
   var count = 0;
-  for (var daysAgo = weeks * 7; daysAgo >= 1; daysAgo--) {
+  for (var daysAgo = weeks * 7; daysAgo >= until; daysAgo--) {
     final date = DateTime(today.year, today.month, today.day - daysAgo, 18);
     if (!weekdays.contains(date.weekday)) continue;
     final source = plans[count % plans.length];
@@ -153,6 +156,10 @@ gym.Set _loggedSet({
       reps: reps,
       weight: _half(base - step * weeksAgo),
     ),
+    Pattern.heavier =>
+      weeksAgo < 2
+          ? gym.Set(reps: reps, weight: base)
+          : gym.Set(reps: reps + 3, weight: _half(base * 0.92)),
     // Same weight every week; the last set misses a rep now and then.
     Pattern.stalled => gym.Set(reps: missesRep ? reps - 1 : reps, weight: base),
     Pattern.declining => gym.Set(

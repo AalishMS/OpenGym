@@ -105,7 +105,7 @@ class _CoachReviewScreenState extends State<CoachReviewScreen> {
     }
     switch (outcome) {
       case CoachApplied():
-        navigator.popUntil((route) => route.isFirst);
+        navigator.pop();
         messenger.showSnackBar(const SnackBar(content: Text('Plans updated')));
       case CoachApplyStale():
         // The chat's card now offers to ask again with the latest plans.

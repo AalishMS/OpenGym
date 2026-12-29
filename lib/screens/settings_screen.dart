@@ -34,6 +34,7 @@ import '../widgets/account/sign_out_dialogs.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/app_header.dart';
 import '../widgets/coach/coach_key_entry.dart';
+import '../widgets/coach/coach_profile_sheet.dart';
 import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/patient_progress.dart';
 import '../widgets/motion/state_switcher.dart';
@@ -47,9 +48,10 @@ import 'login_screen.dart';
 
 /// The Coach switch's line while on, and while off, where it also has to say
 /// what turning it on adds and where to find it.
-const String kCoachOnDescription = 'Build and change your plans in a chat';
+const String kCoachOnDescription =
+    'Ask about your training, and build or change your plans';
 const String kCoachOffDescription =
-    'An AI assistant for your plans. Turn it on to add a Coach button to Home.';
+    'An AI coach that reads your log. Turn it on to add a Coach button to Home.';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -344,6 +346,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                             // A row, not a gap: the group draws a rule between
                             // rows, so there is none without a Coach to ask.
+                            if (settings.coachEnabled &&
+                                context.read<CoachProvider?>() != null)
+                              const _CoachProfileRow(),
                             if (settings.coachEnabled &&
                                 context.read<CoachProvider?>() != null)
                               const _CoachKeyRow(),
@@ -1128,8 +1133,30 @@ class _ChoiceRow extends StatelessWidget {
   }
 }
 
-/// A row that does something when tapped. Only a row that opens another page
-/// carries a chevron; one that opens a dialog or runs at once does not.
+/// What the Coach knows about the user, to fill in before the first chat.
+class _CoachProfileRow extends StatefulWidget {
+  const _CoachProfileRow();
+
+  @override
+  State<_CoachProfileRow> createState() => _CoachProfileRowState();
+}
+
+class _CoachProfileRowState extends State<_CoachProfileRow> {
+  @override
+  void initState() {
+    super.initState();
+    context.read<CoachProvider?>()?.loadMemory();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ActionRow(
+    title: 'About you',
+    subtitle: 'Your goal, days, equipment and injuries, for the Coach',
+    opensPage: true,
+    onTap: () => showCoachProfileSheet(context),
+  );
+}
+
 /// The Coach's Gemini key: whether one is saved, and the way to replace or
 /// remove it. The key itself is never shown.
 class _CoachKeyRow extends StatefulWidget {
@@ -1165,6 +1192,8 @@ class _CoachKeyRowState extends State<_CoachKeyRow> {
   }
 }
 
+/// A row that does something when tapped. Only a row that opens another page
+/// carries a chevron; one that opens a dialog or runs at once does not.
 class _ActionRow extends StatelessWidget {
   final String title;
   final String? subtitle;

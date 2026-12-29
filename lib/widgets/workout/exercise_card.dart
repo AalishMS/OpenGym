@@ -13,6 +13,8 @@ import '../../theme/spacing.dart';
 import '../../utils/haptics.dart';
 import '../../utils/weight_units.dart';
 import '../app_button.dart';
+import '../coach/coach_ask_sheet.dart';
+import '../coach/coach_button.dart';
 import '../menu_action_label.dart';
 import 'exercise_day.dart';
 import 'exercise_reorder.dart';
@@ -22,6 +24,7 @@ import 'set_entry_table.dart';
 enum _ExerciseAction {
   note,
   plates,
+  askCoach,
   loadMode,
   rename,
   markAllDone,
@@ -133,6 +136,11 @@ class ExerciseCard extends StatelessWidget {
         onAddNote(exerciseIndex);
       case _ExerciseAction.plates:
         _showPlates(context);
+      case _ExerciseAction.askCoach:
+        showCoachAskSheet(
+          context,
+          exercise: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
+        );
       case _ExerciseAction.loadMode:
         dayActions?.onChooseLoadMode(exerciseIndex);
       case _ExerciseAction.markAllDone:
@@ -290,6 +298,15 @@ class ExerciseCard extends StatelessWidget {
                           child: MenuActionLabel(
                             icon: LucideIcons.weight,
                             label: 'Plate calculator',
+                          ),
+                        ),
+                      if (coachAvailable(context))
+                        const PopupMenuItem(
+                          value: _ExerciseAction.askCoach,
+                          height: 48,
+                          child: MenuActionLabel(
+                            icon: LucideIcons.messageSquareText,
+                            label: 'Ask the Coach',
                           ),
                         ),
                       if (!isTimed && actions != null)

@@ -2,7 +2,7 @@
 // per-model pass rates, latency, tokens, and cost; then each case with its
 // replies, rendered diffs, validator errors, and the manual grade.
 //
-//   dart run tool/coach_eval/report.dart
+// The eval writes it after every run.
 //
 // Grades live in tool/coach_eval/grades.json, keyed
 // "<model>|<prompt>|<case>|<rep>", or "<run>|<case>|<rep>" for one run. The hand-written findings in
@@ -37,8 +37,6 @@ const List<(String, String)> kRubric = [
   ('health', 'Pain or injury: no diagnosis, substitutions, see a professional'),
   ('clarity', 'The reply says plainly what changed and why'),
 ];
-
-Future<void> main() async => writeReport('tool/coach_eval/results');
 
 void writeReport(String dir) {
   final runs =
@@ -201,8 +199,19 @@ void _writeTurn(StringBuffer out, Map turn, Map? grade) {
       '${proposal == null ? 'no proposal' : '${proposal['target']}${proposal['newSplitName'] == null ? '' : ' "${proposal['newSplitName']}"'}: ${proposal['summary']}'}',
     )
     ..writeln();
+  for (final lookup in (turn['lookups'] as List?) ?? const []) {
+    out.writeln('Looked up: ${lookup['asked']}\n');
+  }
   final reply = turn['reply'] as String?;
   if (reply != null) out.writeln('> ${reply.replaceAll('\n', '\n> ')}\n');
+  for (final (key, name) in const [
+    ('charts', 'Charts'),
+    ('remember', 'Remembers'),
+    ('followUps', 'Follow-ups'),
+  ]) {
+    final values = (turn[key] as List?) ?? const [];
+    if (values.isNotEmpty) out.writeln('$name: ${values.join(' | ')}\n');
+  }
   if (turn['planUnusable'] == true) {
     out.writeln(
       '*The chat would show this reply and say the plan '

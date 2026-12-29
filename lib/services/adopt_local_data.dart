@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/split_preference.dart';
 import 'account_set_aside.dart';
 import 'coach/coach_key_store.dart';
+import 'coach/coach_memory.dart';
 import 'exercise_catalog.dart';
 import 'exercise_name_adoption.dart';
 import 'hive_service.dart';
@@ -215,7 +216,7 @@ class AdoptLocalData {
     if (adopting) {
       // On a sign-in resumed after the app stopped, too: moving is
       // idempotent.
-      await _moveCoachKey(userId);
+      await _moveCoachData(userId);
       await _dropDeletedLocalSplits();
     }
     await _adoptLocalPreference(userId);
@@ -296,22 +297,34 @@ class AdoptLocalData {
     );
   }
 
-  static Future<void> _deleteCoachKey(String userId) async {
+  /// The Coach's key, and what it kept about [userId]: their profile and
+  /// chats. Each on its own, so one that fails doesn't leave the other.
+  static Future<void> _deleteCoachData(String userId) async {
     try {
       await CoachKeySlots.deleteFor(userId);
     } catch (error) {
       debugPrint('Coach key not removed: ${error.runtimeType}');
     }
+    try {
+      await CoachMemorySlots.deleteFor(userId);
+    } catch (error) {
+      debugPrint('Coach memory not removed: ${error.runtimeType}');
+    }
   }
 
-  /// Signing in from local-only use brings the Coach key along, so it isn't
-  /// pasted again. A key is a convenience, so failing to move it never stops
-  /// the account's data from opening.
-  static Future<void> _moveCoachKey(String userId) async {
+  /// Signing in from local-only use brings the Coach key, profile and chats
+  /// along, so nothing is entered again. They are a convenience, so failing
+  /// to move them never stops the account's data from opening.
+  static Future<void> _moveCoachData(String userId) async {
     try {
       await CoachKeySlots.moveDeviceKeyTo(userId);
     } catch (error) {
       debugPrint('Coach key not moved: ${error.runtimeType}');
+    }
+    try {
+      await CoachMemorySlots.moveDeviceTo(userId);
+    } catch (error) {
+      debugPrint('Coach memory not moved: ${error.runtimeType}');
     }
   }
 
@@ -452,8 +465,8 @@ class AdoptLocalData {
     // The Coach key goes with the account's data, whether that was removed
     // or set aside, on a sign-out or when another account or local-only use
     // takes the device: it is a credential, and pasting it again is the way
-    // back.
-    await _deleteCoachKey(owner);
+    // back. So do the Coach's profile and chats, which are only ever here.
+    await _deleteCoachData(owner);
     // Last, so an interrupted handover runs again at the next preparation.
     await RecoveryLedger.setCacheOwner(null);
     _preparedUserId = null;
@@ -582,7 +595,7 @@ class AdoptLocalData {
       final owner = await RecoveryLedger.cacheOwner() ?? userId;
       if (owner != null) await _handOver(owner, prefs);
       // The session's account, should the cache have been someone else's.
-      if (userId != null && userId != owner) await _deleteCoachKey(userId);
+      if (userId != null && userId != owner) await _deleteCoachData(userId);
     });
   }
 
