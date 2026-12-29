@@ -311,11 +311,14 @@ void main() {
     late SplitProvider splits;
     late TrainingBlockProvider shared;
 
-    /// Pumps until [work], a longer run of storage writes, is done.
+    /// Pumps until [work], a longer run of storage writes, is done. Giving up
+    /// on it early would close the boxes under it and leave its journal to the
+    /// next test, so the limit is far past what a busy machine needs.
     Future<void> finish(WidgetTester tester, Future<void> work) async {
       var done = false;
       unawaited(work.whenComplete(() => done = true));
-      for (var i = 0; i < 100 && !done; i++) {
+      final waited = Stopwatch()..start();
+      while (!done && waited.elapsed < const Duration(seconds: 60)) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 10)),
         );
