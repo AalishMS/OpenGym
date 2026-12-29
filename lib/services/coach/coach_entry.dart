@@ -1,5 +1,6 @@
 import '../../models/coach_proposal.dart';
 import '../../models/statistics.dart';
+import '../../utils/weight_units.dart';
 import 'coach_client.dart';
 import 'proposal_diff.dart';
 import 'proposal_selection.dart';
@@ -84,7 +85,8 @@ class CoachProposalItem {
   };
 
   /// A saved proposal. One still pending for the plans as they are in
-  /// [snapshot] is built again by [rebuild]; otherwise it is out of date.
+  /// [snapshot] is built again by [rebuild]; otherwise it is out of date. So
+  /// is every pending one without a [snapshot] to read it against.
   static CoachProposalItem? fromJson(
     Object? json, {
     required CoachSnapshot? snapshot,
@@ -142,6 +144,10 @@ class CoachEntry {
   /// What the model said, as sent back in later turns. Coach entries only.
   final String? output;
 
+  /// The unit the weights in [output] are in. The user can pick another one
+  /// later, and a figure read in the wrong unit is a different weight.
+  final String? weightUnit;
+
   /// The model suggested a plan that failed validation twice.
   final bool planUnusable;
   final CoachFailureKind? failure;
@@ -174,6 +180,7 @@ class CoachEntry {
     required this.text,
     this.prompt,
     this.output,
+    this.weightUnit,
     this.planUnusable = false,
     this.failure,
     this.proposal,
@@ -192,6 +199,7 @@ class CoachEntry {
     'text': text,
     if (prompt != null) 'prompt': prompt,
     if (output != null) 'output': output,
+    if (weightUnit != null) 'weightUnit': weightUnit,
     if (planUnusable) 'planUnusable': true,
     if (failure != null) 'failure': failure!.name,
     if (proposal != null) 'proposal': proposal!.toJson(),
@@ -215,6 +223,11 @@ class CoachEntry {
     final text = json['text'];
     if (role == null || text is! String) return null;
     final output = json['output'];
+    // Never guessed: a proposal whose unit isn't known is out of date.
+    final unit =
+        kWeightUnits.contains(json['weightUnit'])
+            ? json['weightUnit'] as String
+            : null;
     List<String> strings(String key) => [
       ...(json[key] is List ? json[key] as List : const []).whereType<String>(),
     ];
@@ -223,11 +236,12 @@ class CoachEntry {
       text: text,
       prompt: json['prompt'] is String ? json['prompt'] as String : null,
       output: output is String ? output : null,
+      weightUnit: unit,
       planUnusable: json['planUnusable'] == true,
       failure: CoachFailureKind.values.asNameMap()[json['failure']],
       proposal: CoachProposalItem.fromJson(
         json['proposal'],
-        snapshot: snapshot,
+        snapshot: unit == null ? null : snapshot?.readIn(unit),
         rebuild:
             (snapshot) => output is String ? rebuild(output, snapshot) : null,
       ),

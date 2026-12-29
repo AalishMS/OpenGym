@@ -164,8 +164,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _coachProvider = CoachProvider(
       splitProvider: _splitProvider,
       memory: const DeviceCoachMemory(),
-      enabled: _settingsProvider.coachEnabled,
     );
+    // The settings are already read here, so nothing would announce them.
+    _syncCoachSettings();
     _settingsProvider.addListener(_syncCoachSettings);
   }
 

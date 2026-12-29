@@ -105,8 +105,15 @@ class CoachProvider with ChangeNotifier {
   CoachProfile _profile = CoachProfile.empty;
   List<CoachChat> _chats = const [];
 
+  /// Whether [_profile] starts from the stored one. Until it does, it holds
+  /// only what was added since, and saving it would replace what is stored.
+  bool _profileRead = false;
+
   /// Loads the profile and chats once for each owner and split.
   Future<void>? _loading;
+
+  /// Bumped when a load is given up, so what it still reads is dropped.
+  int _memoryGeneration = 0;
 
   /// The conversation on screen, once it has something to keep.
   String? _chatId;
@@ -203,6 +210,8 @@ class CoachProvider with ChangeNotifier {
   bool get enabled => _enabled;
 
   /// The unit the user lifts in, which the Coach reads and answers in.
+  String get weightUnit => _weightUnit;
+
   set weightUnit(String value) {
     final unit = normalizeWeightUnit(value);
     if (unit == _weightUnit) return;
@@ -246,34 +255,78 @@ class CoachProvider with ChangeNotifier {
   }
 
   /// The profile and chats of this owner and split. A store that can't be
-  /// read leaves the Coach without them rather than unusable.
+  /// read leaves the Coach without them rather than unusable, and is tried
+  /// again the next time they are wanted.
   Future<void> loadMemory() => _loading ??= () async {
+    final generation = _memoryGeneration;
     final owner = ownerId;
     final split = _splits.activeSplitId;
+    bool left() =>
+        _disposed ||
+        generation != _memoryGeneration ||
+        owner != ownerId ||
+        split != _splits.activeSplitId;
     try {
-      final profile = await _memory.profile(owner);
+      if (!_profileRead) {
+        final stored = await _memory.profile(owner);
+        if (left()) return;
+        _profile = _addedTo(stored, _profile);
+        _profileRead = true;
+      }
       final chats =
           split == null
               ? const <CoachChat>[]
               : await _memory.chats(owner, split);
-      if (_disposed || owner != ownerId || split != _splits.activeSplitId) {
-        return;
-      }
-      _profile = profile;
+      if (left()) return;
       _chats = chats;
       notifyListeners();
     } catch (error) {
       debugPrint('Coach memory not read: ${error.runtimeType}');
+      if (generation == _memoryGeneration) _loading = null;
     }
   }();
 
+  /// [stored] with what was filled in before it could be read.
+  static CoachProfile _addedTo(CoachProfile stored, CoachProfile added) =>
+      stored
+          .copyWith(
+            goal: added.goal ?? stored.goal,
+            level: added.level ?? stored.level,
+            days: added.days ?? stored.days,
+            minutes: added.minutes ?? stored.minutes,
+            equipment: added.equipment ?? stored.equipment,
+            limits: added.limits ?? stored.limits,
+          )
+          .remembering(added.notes);
+
+  void _dropMemoryLoad() {
+    _memoryGeneration++;
+    _loading = null;
+  }
+
+  /// Has the profile and chats read again when they are next wanted. Called
+  /// once the owner's data is ready on this device: signing in from local-only
+  /// use brings them along, and anything read before that missed them.
+  void rereadMemory() {
+    _dropMemoryLoad();
+    _profile = CoachProfile.empty;
+    _profileRead = false;
+    _chats = const [];
+  }
+
   /// Saves what the user wrote about themselves. Returns false when it could
-  /// not be stored.
+  /// not be stored, which includes a stored profile that can't be read: it may
+  /// hold more than [profile] does.
   Future<bool> saveProfile(CoachProfile profile) async {
+    final owner = ownerId;
     _profile = profile;
     notifyListeners();
+    if (!_profileRead) {
+      await loadMemory();
+      if (!_profileRead || owner != ownerId) return false;
+    }
     try {
-      await _memory.saveProfile(ownerId, profile);
+      await _memory.saveProfile(owner, _profile);
       return true;
     } catch (error) {
       debugPrint('Coach profile not saved: ${error.runtimeType}');
@@ -284,6 +337,7 @@ class CoachProvider with ChangeNotifier {
   /// Takes back what [entry] added to the profile.
   Future<void> forget(CoachEntry entry) async {
     entry.forgotten = true;
+    await loadMemory();
     await saveProfile(_profile.forgetting(entry.remembered));
     _saveChat();
   }
@@ -503,18 +557,16 @@ class CoachProvider with ChangeNotifier {
 
   /// Clears the conversation. Called when the signed-in account changes.
   /// The key belongs to the account, so the next one starts without it until
-  /// the store says otherwise.
+  /// the store says otherwise. Its profile and chats are read when they are
+  /// next wanted, because signing in may still be moving them.
   void resetForAccount() {
     _ownerId = ownerId;
     _model = null;
     _keyState = CoachKeyState.unknown;
-    _profile = CoachProfile.empty;
-    _chats = const [];
-    _loading = null;
+    rereadMemory();
     _queued = null;
     _reset();
     loadKey();
-    unawaited(loadMemory());
   }
 
   Future<void> checkConnection() async {
@@ -551,12 +603,11 @@ class CoachProvider with ChangeNotifier {
     if (ownerId != _ownerId) resetForAccount();
     if (split.id != _splitId) {
       _splitId = split.id;
-      _loading = null;
+      _dropMemoryLoad();
       _reset();
     }
 
     final generation = _generation;
-    final history = _history();
     _entries.add(
       CoachEntry(role: CoachEntryRole.user, text: text, images: images),
     );
@@ -571,7 +622,9 @@ class CoachProvider with ChangeNotifier {
       await loadMemory();
       if (left()) return;
       final context = _contextSource(split);
-      var request = _fitRequest(context.json, history, text, images);
+      // The unit this answer is written in, whatever is picked meanwhile.
+      final unit = context.snapshot.weightUnit;
+      var request = _fitRequest(context.json, _history(unit), text, images);
       // What the first of two unusable answers said.
       String? rejected;
       while (true) {
@@ -586,7 +639,7 @@ class CoachProvider with ChangeNotifier {
         if (result is! CoachAnswer) {
           return rejected == null
               ? _fail(result as CoachFailure, text)
-              : _unusable(replyText(rejected), text);
+              : _unusable(replyText(rejected), text, unit);
         }
         _model = result.model ?? _model;
 
@@ -604,6 +657,7 @@ class CoachProvider with ChangeNotifier {
             return _unusable(
               replyText(result.output) ?? replyText(rejected),
               text,
+              unit,
             );
           }
           rejected = result.output;
@@ -616,7 +670,7 @@ class CoachProvider with ChangeNotifier {
           continue;
         }
         if (reply.lookups.isEmpty) {
-          return _answer(reply, result.output, text, context.log);
+          return _answer(reply, result.output, text, unit, context.log);
         }
         progress.value = CoachProgress(
           CoachStage.lookingUp,
@@ -827,7 +881,7 @@ class CoachProvider with ChangeNotifier {
     if (active != _splitId) {
       _splitId = active;
       _chats = const [];
-      _loading = null;
+      _dropMemoryLoad();
       _reset();
       unawaited(loadMemory());
       return;
@@ -850,15 +904,18 @@ class CoachProvider with ChangeNotifier {
   }
 
   /// Completed turns, oldest first, as user/assistant pairs. Failed turns
-  /// are left out so the roles keep alternating.
-  List<_Turn> _history() {
+  /// are left out so the roles keep alternating, and so are turns answered in
+  /// another unit than [unit]: beside today's context, their figures would
+  /// read as other weights.
+  List<_Turn> _history(String unit) {
     final turns = <_Turn>[];
     for (var index = 1; index < _entries.length; index++) {
       final answer = _entries[index];
       final question = _entries[index - 1];
       if (answer.role == CoachEntryRole.coach &&
           question.role == CoachEntryRole.user &&
-          answer.output != null) {
+          answer.output != null &&
+          answer.weightUnit == unit) {
         turns.add(
           _Turn(
             question.imageCount == 0
@@ -937,6 +994,7 @@ class CoachProvider with ChangeNotifier {
     CoachReply reply,
     String output,
     String prompt,
+    String unit,
     CoachTrainingLog? log,
   ) {
     _connectionNotice = false;
@@ -954,6 +1012,7 @@ class CoachProvider with ChangeNotifier {
         text: reply.reply,
         prompt: prompt,
         output: compactOutput(output),
+        weightUnit: unit,
         proposal: proposal == null ? null : CoachProposalItem(proposal),
         charts: _chartsFor(reply.charts, log),
         remembered: remembered,
@@ -966,7 +1025,7 @@ class CoachProvider with ChangeNotifier {
 
   /// The second answer failed too: show what the Coach said, without a plan.
   /// Later turns see the reply alone, not the plan that couldn't be used.
-  void _unusable(String? reply, String prompt) {
+  void _unusable(String? reply, String prompt, String unit) {
     _connectionNotice = false;
     final text = reply ?? '';
     _entries.add(
@@ -976,6 +1035,7 @@ class CoachProvider with ChangeNotifier {
         prompt: prompt,
         output:
             text.isEmpty ? null : jsonEncode({'reply': text, 'proposal': null}),
+        weightUnit: unit,
         planUnusable: true,
       ),
     );

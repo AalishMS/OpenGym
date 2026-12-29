@@ -268,6 +268,17 @@ class CoachSnapshot {
        splitNames = List.unmodifiable(splitNames),
        customExercises = List.unmodifiable(customExercises);
 
+  /// The same plans, for an answer whose weights are in [unit].
+  CoachSnapshot readIn(String unit) => CoachSnapshot(
+    splitId: splitId,
+    splitName: splitName,
+    plans: plans,
+    splitNames: splitNames,
+    maxSplits: maxSplits,
+    customExercises: customExercises,
+    weightUnit: unit,
+  );
+
   static String refAt(int index) => 'p${index + 1}';
 
   WorkoutPlan? planForRef(String ref) {

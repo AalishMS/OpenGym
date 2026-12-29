@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/models/coach_chat.dart';
 import 'package:gymapp/models/coach_profile.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -48,6 +49,20 @@ class _Client implements CoachClient {
   }) async {
     requests.add(request);
     return _script.removeAt(0)(onOutput!, abort!);
+  }
+}
+
+/// Storage that can't be read while [failing], and answers late while [held].
+class _PatchyMemory extends SessionCoachMemory {
+  bool failing = false;
+  Completer<void>? held;
+
+  @override
+  Future<CoachProfile> profile(String owner) async {
+    if (failing) throw StateError('storage unavailable');
+    final stored = await super.profile(owner);
+    await held?.future;
+    return stored;
   }
 }
 
@@ -102,6 +117,7 @@ void main() {
   late SplitProvider splits;
   late MemoryCoachKeyStore keys;
   late CoachMemory memory;
+  late String? owner;
   late CoachProvider coach;
   late List<WorkoutSession> history;
 
@@ -111,6 +127,7 @@ void main() {
     plans: HiveService.getPlans(splitId: split.id),
     sessions: history,
     now: DateTime(2026, 10, 9, 18),
+    weightUnit: coach.weightUnit,
     profile: coach.profile,
   );
 
@@ -119,7 +136,7 @@ void main() {
     client: client,
     keyStore: keys,
     memory: memory,
-    userIdProvider: () => _user,
+    userIdProvider: () => owner,
     contextSource: context,
     probeConnection: () async => true,
   );
@@ -159,6 +176,7 @@ void main() {
     splits = SplitProvider(userIdProvider: () => _user);
     keys = MemoryCoachKeyStore(kTestCoachKey);
     memory = SessionCoachMemory();
+    owner = _user;
     coach = create();
   });
 
@@ -536,6 +554,217 @@ void main() {
       expect(coach.chats, isEmpty);
       expect(await memory.chats(_user, kSplitId), isEmpty);
     });
+  });
+
+  group('after the unit is changed', () {
+    /// The app closed and opened again, with [unit] picked.
+    Future<void> restartIn(String unit) async {
+      coach.dispose();
+      coach = create()..weightUnit = unit;
+      await coach.loadMemory();
+    }
+
+    Future<void> proposeInPounds() async {
+      coach.weightUnit = 'lbs';
+      client.answer(_reply('Rows at 135 lbs.', proposal: _rows(135)));
+      await coach.send('Bump my rows');
+    }
+
+    /// The saved chat as another version of the app would have left it.
+    Future<void> rewriteUnit(Object? unit) async {
+      final chat = (await memory.chats(_user, kSplitId)).single;
+      await memory.saveChat(
+        _user,
+        CoachChat(
+          id: chat.id,
+          splitId: chat.splitId,
+          title: chat.title,
+          updatedAt: chat.updatedAt,
+          entries: [
+            for (final entry in chat.entries)
+              {...entry, 'weightUnit': unit}..removeWhere(
+                (key, value) => key == 'weightUnit' && unit == null,
+              ),
+          ],
+        ),
+      );
+    }
+
+    const kilograms = 135 * 0.45359237;
+
+    test('a saved proposal still means the weight it was made with', () async {
+      await proposeInPounds();
+      await restartIn('kg');
+      coach.openChat(coach.chats.single);
+
+      final answer = coach.entries.last;
+      expect(answer.proposal!.status, CoachProposalStatus.pending);
+      final [plan] = answer.proposal!.proposal.plans;
+      expect(plan.exercises.single.sets.single.kg, closeTo(kilograms, 1e-9));
+      expect(await coach.apply(answer), isA<CoachApplied>());
+      expect(
+        HiveService.getPlanById(
+          'b',
+        )!.exercises.single.setTargets!.single.weight,
+        closeTo(kilograms, 1e-9),
+      );
+    });
+
+    test('it survives being saved again in the other unit', () async {
+      await proposeInPounds();
+      await restartIn('kg');
+      coach.openChat(coach.chats.single);
+      client.answer(_reply('Hello.'));
+      await coach.send('Hi');
+      await restartIn('kg');
+      coach.openChat(coach.chats.single);
+      final [plan] = coach.entries[1].proposal!.proposal.plans;
+      expect(plan.exercises.single.sets.single.kg, closeTo(kilograms, 1e-9));
+    });
+
+    for (final unit in [null, 'stone', 1]) {
+      test('a proposal saved with the unit $unit is out of date', () async {
+        await proposeInPounds();
+        await rewriteUnit(unit);
+        await restartIn('lbs');
+        coach.openChat(coach.chats.single);
+        final proposal = coach.entries.last.proposal!;
+        expect(proposal.status, CoachProposalStatus.stale);
+        expect(proposal.reviewable, isFalse);
+
+        // Nor is what it said sent back.
+        client.answer(_reply('Hello.'));
+        await coach.send('Hi');
+        expect(lastMessages().single.content, 'Hi');
+      });
+    }
+
+    test('the model sees only the turns answered in this unit', () async {
+      await proposeInPounds();
+      client
+        ..answer(_reply('Hello.'))
+        ..answer(_reply('Still here.'));
+      coach.weightUnit = 'kg';
+      await coach.send('Hi');
+      expect(client.requests.last.context['weightUnit'], 'kg');
+      expect(lastMessages().single.content, 'Hi');
+
+      coach.weightUnit = 'lbs';
+      await coach.send('And now?');
+      expect(lastMessages(), hasLength(3));
+      expect(lastMessages()[1].content, contains('135'));
+    });
+
+    test('nor do they come back in a chat opened again', () async {
+      await proposeInPounds();
+      await restartIn('kg');
+      coach.openChat(coach.chats.single);
+      client.answer(_reply('Hello.'));
+      await coach.send('Hi');
+      expect(lastMessages().single.content, 'Hi');
+    });
+
+    test('an answer on its way keeps the unit it was asked in', () async {
+      coach.weightUnit = 'lbs';
+      client.add((_, _) {
+        coach.weightUnit = 'kg';
+        return CoachAnswer(
+          output: jsonEncode(_reply('Rows.', proposal: _rows(135))),
+        );
+      });
+      await coach.send('Bump my rows');
+      expect(coach.entries.last.weightUnit, 'lbs');
+    });
+  });
+
+  group('a profile that was not read', () {
+    const stored = CoachProfile(goal: 'Get stronger', limits: 'Bad knee');
+    late _PatchyMemory patchy;
+
+    setUp(() async {
+      memory = patchy = _PatchyMemory();
+      await memory.saveProfile(_user, stored);
+      coach.dispose();
+      coach = create();
+    });
+
+    void answerWithFact(String fact) => client.answer(
+      _reply(
+        'Noted.',
+        extras: {
+          'remember': [fact],
+        },
+      ),
+    );
+
+    test('is read again the next time', () async {
+      patchy.failing = true;
+      await coach.loadMemory();
+      expect(coach.profile.isBlank, isTrue);
+
+      patchy.failing = false;
+      await coach.loadMemory();
+      expect(coach.profile.goal, 'Get stronger');
+    });
+
+    test('is not replaced by a remembered fact', () async {
+      patchy.failing = true;
+      answerWithFact('Trains at home');
+      await coach.send('I train at home');
+      // The Coach goes on without it, and knows the fact for now.
+      expect(coach.entries.last.text, 'Noted.');
+      expect(coach.profile.notes, ['Trains at home']);
+
+      patchy.failing = false;
+      expect((await memory.profile(_user)).toJson(), stored.toJson());
+
+      answerWithFact('Hates lunges');
+      await coach.send('I hate lunges');
+      final kept = await memory.profile(_user);
+      expect(kept.goal, 'Get stronger');
+      expect(kept.limits, 'Bad knee');
+      expect(kept.notes, ['Trains at home', 'Hates lunges']);
+    });
+
+    test('keeps what a save from About you left blank', () async {
+      patchy.failing = true;
+      expect(await coach.saveProfile(const CoachProfile(days: 3)), isFalse);
+      patchy.failing = false;
+      expect(await coach.saveProfile(coach.profile), isTrue);
+      expect((await memory.profile(_user)).toJson(), {
+        ...stored.toJson(),
+        'days': 3,
+      });
+    });
+
+    test('a read from before the data was ready is dropped', () async {
+      final held = patchy.held = Completer<void>();
+      final early = coach.loadMemory();
+      await pumpEventQueue();
+      // Signing in moves the device's profile while that read is on its way.
+      patchy.held = null;
+      await memory.saveProfile(_user, const CoachProfile(goal: 'Moved'));
+      coach.rereadMemory();
+      held.complete();
+      await early;
+      expect(coach.profile.isBlank, isTrue);
+      await coach.loadMemory();
+      expect(coach.profile.goal, 'Moved');
+    });
+  });
+
+  test('a new account is not read until it is wanted', () async {
+    owner = null;
+    await memory.saveProfile('device', const CoachProfile(goal: 'Lose fat'));
+    await coach.loadMemory();
+
+    owner = _user;
+    coach.resetForAccount();
+    await pumpEventQueue();
+    // As signing in moves it, once the auth event has been heard.
+    await memory.saveProfile(_user, await memory.profile('device'));
+    await coach.loadMemory();
+    expect(coach.profile.goal, 'Lose fat');
   });
 
   test('the first screen finds something in the log', () {

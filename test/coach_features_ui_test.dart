@@ -13,6 +13,7 @@ import 'package:gymapp/screens/coach_screen.dart';
 import 'package:gymapp/services/coach/coach_client.dart';
 import 'package:gymapp/services/coach/coach_context_builder.dart';
 import 'package:gymapp/services/coach/coach_disclosure.dart';
+import 'package:gymapp/services/coach/coach_memory.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/coach/coach_ask_sheet.dart';
@@ -59,9 +60,21 @@ class _Client implements CoachClient {
       );
 }
 
+/// A store whose profile takes until [ready] to read.
+class _SlowMemory extends SessionCoachMemory {
+  Future<void> ready = Future.value();
+
+  @override
+  Future<CoachProfile> profile(String owner) async {
+    await ready;
+    return super.profile(owner);
+  }
+}
+
 void main() {
   final harness = HiveTestHarness();
   late _Client client;
+  late _SlowMemory memory;
   late SplitProvider splits;
   late CoachProvider coach;
 
@@ -107,10 +120,12 @@ void main() {
         }),
     ];
     client = _Client();
+    memory = _SlowMemory();
     splits = SplitProvider(userIdProvider: () => _user);
     coach = CoachProvider(
       splitProvider: splits,
       client: client,
+      memory: memory,
       keyStore: MemoryCoachKeyStore(kTestCoachKey),
       userIdProvider: () => _user,
       contextSource:
@@ -371,6 +386,30 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await pumpWithStorage(tester);
       expect(coach.profile.isBlank, isTrue);
+    });
+
+    testWidgets('opened before the stored answers are read, it waits for them '
+        'rather than clear them', (tester) async {
+      const stored = CoachProfile(days: 4, limits: 'Bad knee');
+      await memory.saveProfile(_user, stored);
+      final read = Completer<void>();
+      memory.ready = read.future;
+      await open(tester);
+      await openProfile(tester);
+      final save = find.byKey(const ValueKey('coach-profile-save'));
+      expect(save, findsNothing);
+
+      read.complete();
+      await pumpWithStorage(tester);
+      expect(find.text('Bad knee'), findsOneWidget);
+      await tester.tap(find.text('Build muscle'));
+      await tester.tap(save);
+      await pumpWithStorage(tester);
+      final kept = await memory.profile(_user);
+      expect(
+        (kept.goal, kept.days, kept.limits),
+        ('Build muscle', 4, 'Bad knee'),
+      );
     });
 
     testWidgets('a remembered fact can be removed', (tester) async {

@@ -10,9 +10,13 @@ import '../app_button.dart';
 import '../sheet_kit.dart';
 import 'coach_pill.dart';
 
-/// What the Coach knows about the user, to fill in or correct.
-Future<void> showCoachProfileSheet(BuildContext context) {
+/// What the Coach knows about the user, to fill in or correct. Opens once the
+/// stored answers are read: saving a sheet that never showed them would clear
+/// them.
+Future<void> showCoachProfileSheet(BuildContext context) async {
   final coach = context.read<CoachProvider>();
+  await coach.loadMemory();
+  if (!context.mounted) return;
   return showFormSheet<void>(context, (_) => CoachProfileSheet(coach: coach));
 }
 

@@ -178,6 +178,9 @@ first screen's insights are read from.
   lifts in pounds the context, the lookups and the answer are all in pounds, and
   Dart converts both ways, so the model never does. A weight it sends back
   unchanged keeps the exact kilograms stored, rather than a rounded round trip.
+  Each answer is kept with the unit it was written in (`CoachEntry.weightUnit`)
+  and is only ever read in that one. After the unit is changed in Settings, turns
+  answered in the other unit, or with none recorded, are left out of the history.
 - **Set lines** (`recentWorkouts`, lookups) read weight x reps @ effort:
   `60x8@8`. `BWx10` is bodyweight, `-20x8` has 20 of assistance, `45s` is a
   hold. Lines cost about a third of the tokens of the same sets as objects.
@@ -587,6 +590,8 @@ not at startup, and holds no model with an adapter.
 
 Reopening a chat validates its last proposals again against today's plans. One
 that still fits can be applied; one whose plans changed shows as out of date.
+Its weights are read in the unit the answer was written in, whichever is picked
+now, and a proposal saved without a unit is out of date rather than guessed at.
 Charts are drawn again from the log.
 
 All of it stays on the device: never synced, never in a backup. It belongs to an
@@ -594,7 +599,13 @@ owner, like the key (the user's ID, or `device` without an account). Signing in
 from local-only use moves the chats to the account, and the profile too unless
 the account already has one here (`CoachMemorySlots.moveDeviceTo`). Signing out
 deletes both.
-Storage that can't be read leaves the Coach working without a memory.
+
+The auth event comes before that move, so `CoachProvider.resetForAccount` reads
+nothing, and `AuthenticatedHome` calls `rereadMemory` once the account's data is
+ready. Storage that can't be read leaves the Coach working without a memory, and
+is tried again the next time the memory is wanted. Until the stored profile has
+been read, `saveProfile` doesn't write over it: what was added meanwhile joins it
+once it can be read.
 
 ## Insights
 
