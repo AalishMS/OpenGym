@@ -75,12 +75,21 @@ database. On a real installation and test accounts, check:
 
 ## Training-block compatibility
 
-Training-block SQL and client code are locally verified and remain undeployed
-by this work. The [local verification record](training-blocks/verification.md)
-distinguishes real loopback PostgreSQL/PostgREST + installed-SDK trials from
-mocked/widget checks and explicitly pending Android/browser checks.
+The training-block SQL is covered by the server tests in
+[`supabase/tests/training_blocks/`](../supabase/tests/training_blocks/README.md),
+which run against a local PostgreSQL and PostgREST. The browser's recovery
+storage and Android's timer notification have their own tests, which neither CI
+nor a plain `flutter test` runs. Set `CHROME_EXECUTABLE` if Chrome isn't found;
+the first Android command creates `gradlew`:
 
-For a separately authorized rollout:
+```bash
+flutter test --platform chrome test/training_recovery_web_test.dart
+flutter build apk --config-only
+(cd android && ./gradlew :app:testDebugUnitTest)
+```
+
+The checks below need a live project, real accounts or a device, so they stay
+manual:
 
 - Apply the additive training-block migration through the release workflow.
   Verify the API pre-request guard is configured for every exposed workout and

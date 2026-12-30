@@ -32,6 +32,9 @@ Read the one that covers your change before you start:
   remembers, the eval to run after a prompt change, and Gemini terms
 - `docs/online_support_verification.md` - manual online-support checks that
   can't be automated
+- `docs/releasing.md` - the human release guide: approval, signing setup, CI
+  secrets, and how installed copies update. Keep it in step with *Releasing*
+  below
 
 Git history records completed work. These documents describe the current state;
 they are not changelogs.
