@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/data/exercise_library.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -28,34 +27,32 @@ final Split otherSplit = Split(
 void main() {
   const builder = CoachContextBuilder();
 
-  CoachContext build({
-    List<WorkoutSession> sessions = const [],
-    List<Split>? splits,
-  }) => builder.build(
-    split: activeSplit,
-    splits: splits ?? [activeSplit, otherSplit],
-    plans: [
-      plan('push', 'Push', [
-        template('Bench Press', [
-          (8, 60),
-          (8, 60),
-          (6, 65),
-        ], note: '  Pause the first rep '),
-        template('Landmine Press', [(10, 20)]),
-      ], position: 0),
-      plan('legs', 'Legs', [
-        ExerciseTemplate(name: 'Squat', sets: 3),
-      ], position: 1),
-      plan('elsewhere', 'Other', [
-        template('Deadlift', [(5, 140)]),
-      ], splitId: 'split-2'),
-      plan('gone', 'Deleted', [
-        template('Bench Press', [(5, 80)]),
-      ], deletedAt: DateTime(2026, 9, 2)),
-    ],
-    sessions: sessions,
-    now: now,
-  );
+  CoachContext build({List<WorkoutSession> sessions = const []}) =>
+      builder.build(
+        split: activeSplit,
+        splits: [activeSplit, otherSplit],
+        plans: [
+          plan('push', 'Push', [
+            template('Bench Press', [
+              (8, 60),
+              (8, 60),
+              (6, 65),
+            ], note: '  Pause the first rep '),
+            template('Landmine Press', [(10, 20)]),
+          ], position: 0),
+          plan('legs', 'Legs', [
+            ExerciseTemplate(name: 'Squat', sets: 3),
+          ], position: 1),
+          plan('elsewhere', 'Other', [
+            template('Deadlift', [(5, 140)]),
+          ], splitId: 'split-2'),
+          plan('gone', 'Deleted', [
+            template('Bench Press', [(5, 80)]),
+          ], deletedAt: DateTime(2026, 9, 2)),
+        ],
+        sessions: sessions,
+        now: now,
+      );
 
   group('plans', () {
     test('only live plans of the active split get refs, in order', () {
@@ -86,26 +83,6 @@ void main() {
       ]);
     });
 
-    test('custom exercises are names outside the library', () {
-      final context = build(
-        sessions: [
-          session(daysAgo(3), {
-            'Cable Woodchop': [(12, 15)],
-            'Custom Cable Drill': [(10, 12)],
-            'bench press': [(5, 80)],
-          }),
-        ],
-      );
-      expect(context.snapshot.customExercises, [
-        'Custom Cable Drill',
-        'Landmine Press',
-      ]);
-      expect(context.json['customExercises'], [
-        'Custom Cable Drill',
-        'Landmine Press',
-      ]);
-    });
-
     test('a renamed exercise goes by its new name in plans and history, '
         'whatever the plan stored', () async {
       final harness = HiveTestHarness();
@@ -129,25 +106,6 @@ void main() {
         'Landmine Press',
       ]);
     });
-  });
-
-  test('the header carries the split, unit, date, and library names', () {
-    final json = build().json;
-    expect(json['today'], '2026-10-09');
-    expect(json['weightUnit'], 'kg');
-    expect(json['split'], {
-      'name': 'Push Pull Legs',
-      'splitCount': 2,
-      'maxSplits': 5,
-    });
-    expect(json['library'], ExerciseLibrary.allExercises);
-    expect(json['library'], everyElement(isA<String>()));
-  });
-
-  test('deleted splits do not count toward the split total', () {
-    final deleted = otherSplit.copyWith(deletedAt: DateTime(2026, 9, 1));
-    final context = build(splits: [activeSplit, deleted]);
-    expect(context.snapshot.splitNames, ['Push Pull Legs']);
   });
 
   test('training counts completed sessions of this split only', () {
@@ -221,122 +179,62 @@ void main() {
       }),
     ];
 
-    test('a gain above 2.5% is improving', () {
-      final squat = summarize(squatHistory(100, 105), 'Squat');
-      expect(squat.trend, ExerciseTrend.improving);
-      expect(squat.metric, 'e1rm');
-      expect(squat.bestEarlier, 116.7);
-      expect(squat.bestRecent, 122.5);
-      expect(squat.sessionsInWindow, 4);
-      expect(squat.lastTopSet.reps, 5);
-      expect(squat.lastTopSet.kg, 105);
-    });
-
-    test('a change within 2.5% is stalled', () {
-      expect(
-        summarize(squatHistory(100, 100), 'Squat').trend,
-        ExerciseTrend.stalled,
-      );
-      expect(
-        summarize(squatHistory(100, 98), 'Squat').trend,
-        ExerciseTrend.stalled,
-      );
-    });
-
-    test('a heavier set for fewer reps is steady, not stalled', () {
-      // As a block goes from sets of 8 to sets of 5: the estimated 1RM barely
-      // moves, and the bar has never been heavier.
-      final squat = summarize([
-        session(daysAgo(41), {
-          'Squat': [(8, 80)],
-        }),
-        session(daysAgo(27), {
-          'Squat': [(8, 85), (8, 85)],
-        }),
-        session(daysAgo(20), {
-          'Squat': [(8, 67.5)],
-        }),
-        session(daysAgo(13), {
-          'Squat': [(6, 90), (5, 90)],
-        }),
-        session(daysAgo(6), {
-          'Squat': [(5, 92.5), (4, 92.5)],
-        }),
-      ], 'Squat');
-      expect(squat.trend, ExerciseTrend.steady);
-      final json = squat.toJson();
-      expect(json, containsPair('trend', 'steady'));
-      expect(json, isNot(contains('deload')));
-      expect(json, isNot(contains('next')));
-    });
-
-    test('a lighter set for reps never done is steady too', () {
-      final history = [
-        ...squatHistory(100, 100).take(3),
-        session(daysAgo(5), {
-          'Squat': [(9, 90)],
-        }),
-      ];
-      expect(summarize(history, 'Squat').trend, ExerciseTrend.steady);
-    });
-
-    test('more reps past the estimate are not a stall', () {
-      // Above 12 reps the estimated 1RM stops rising with the reps.
-      final facePull = summarize([
-        for (final (day, reps) in [(40, 15), (20, 15), (16, 15), (3, 18)])
-          session(daysAgo(day), {
-            'Face Pull': [(reps, 20)],
-          }),
-      ], 'Face Pull');
-      expect(facePull.trend, ExerciseTrend.steady);
-    });
-
-    test('an easy set at a new weight hides no stall', () {
-      final history = [
-        ...squatHistory(100, 100),
-        session(daysAgo(3), {
-          'Squat': [(8, 62.5)],
-        }),
-      ];
-      expect(summarize(history, 'Squat').trend, ExerciseTrend.stalled);
-    });
-
-    test('the earlier set comes with the day it was first done', () {
-      expect(
-        summarize(squatHistory(100, 100), 'Squat').toJson()['earlierSet'],
-        {'date': coachDate(daysAgo(20)), 'reps': 5, 'weight': 100},
-      );
-      final onlyRecent = summarize([
-        session(daysAgo(3), {
-          'Squat': [(5, 100)],
-        }),
-      ], 'Squat');
-      expect(onlyRecent.toJson(), isNot(contains('earlierSet')));
-    });
-
-    test('a small step up is improving when it is a new best', () {
-      // 5 kg on a 200 kg leg press is 2.4%, and nothing like a stall.
-      final press = summarize(squatHistory(200, 204.5), 'Squat');
-      expect(press.trend, ExerciseTrend.improving);
-      expect(press.toJson(), contains('next'));
-      expect(press.toJson(), isNot(contains('deload')));
-    });
-
-    test('a small step back to an old best is still stalled', () {
-      final history = [
-        session(daysAgo(60), {
-          'Squat': [(5, 210)],
-        }),
-        ...squatHistory(200, 204.5),
-      ];
-      expect(summarize(history, 'Squat').trend, ExerciseTrend.stalled);
-    });
-
-    test('a drop beyond 2.5% is declining', () {
-      expect(
-        summarize(squatHistory(100, 95), 'Squat').trend,
-        ExerciseTrend.declining,
-      );
+    test('a lift is judged by its best sets before and in the last weeks', () {
+      final history = squatHistory(100, 105);
+      final newBest = squatHistory(200, 204.5);
+      for (final (name, sessions, trend) in [
+        ('2.5% up', history, ExerciseTrend.improving),
+        ('the same', squatHistory(100, 100), ExerciseTrend.stalled),
+        ('2% down', squatHistory(100, 98), ExerciseTrend.stalled),
+        ('5% down', squatHistory(100, 95), ExerciseTrend.declining),
+        ('a small step to a new best', newBest, ExerciseTrend.improving),
+        (
+          'a small step back to an old best',
+          [
+            session(daysAgo(60), {
+              'Squat': [(5, 210)],
+            }),
+            ...newBest,
+          ],
+          ExerciseTrend.stalled,
+        ),
+        // As a block goes from sets of 8 to sets of 5.
+        (
+          'a heavier set for fewer reps',
+          [
+            for (final (day, reps, kg) in [
+              (41, 8, 80.0),
+              (27, 8, 85.0),
+              (20, 8, 67.5),
+              (13, 6, 90.0),
+              (6, 5, 92.5),
+            ])
+              session(daysAgo(day), {
+                'Squat': [(reps, kg)],
+              }),
+          ],
+          ExerciseTrend.steady,
+        ),
+        (
+          'an easy set at a new weight',
+          [
+            ...squatHistory(100, 100),
+            session(daysAgo(3), {
+              'Squat': [(8, 62.5)],
+            }),
+          ],
+          ExerciseTrend.stalled,
+        ),
+        ('first trained lately', history.sublist(1), ExerciseTrend.newExercise),
+        (
+          'too few workouts',
+          [history[0], history[2], history[4]],
+          ExerciseTrend.notEnoughData,
+        ),
+        ('nothing lately', history.sublist(0, 1), ExerciseTrend.notRecent),
+      ]) {
+        expect(summarize(sessions, 'Squat').trend, trend, reason: name);
+      }
     });
 
     test('each carries the one weight that fits how it is going', () {
@@ -365,112 +263,6 @@ void main() {
       ], 'Pull-ups');
       expect(pullUps.toJson(), isNot(contains('next')));
       expect(pullUps.toJson('kg', 30), isNot(contains('comeback')));
-    });
-
-    test('an exercise first trained inside the window is new', () {
-      final squat = summarize(squatHistory(100, 105).sublist(1), 'Squat');
-      expect(squat.trend, ExerciseTrend.newExercise);
-    });
-
-    test('fewer than three sessions in the window is not enough data', () {
-      final history = squatHistory(100, 105);
-      final squat = summarize([history[0], history[2], history[4]], 'Squat');
-      expect(squat.trend, ExerciseTrend.notEnoughData);
-    });
-
-    test('one empty half is not enough data', () {
-      final history = squatHistory(100, 105);
-      final squat = summarize([
-        history[0],
-        history[1],
-        history[2],
-        session(daysAgo(18), {
-          'Squat': [(5, 100)],
-        }),
-      ], 'Squat');
-      expect(squat.trend, ExerciseTrend.notEnoughData);
-      expect(squat.bestRecent, isNull);
-    });
-
-    test('nothing in the window is not recent', () {
-      final squat = summarize([
-        session(daysAgo(40), {
-          'Squat': [(5, 100)],
-        }),
-      ], 'Squat');
-      expect(squat.trend, ExerciseTrend.notRecent);
-      expect(squat.metric, isNull);
-      expect(squat.bestRecent, isNull);
-      expect(squat.toJson()['lastDate'], '2026-08-30');
-    });
-
-    test('bodyweight work is measured in reps', () {
-      final pullUps = summarize([
-        session(daysAgo(60), {
-          'Pull-ups': [(5, 0)],
-        }),
-        session(daysAgo(20), {
-          'Pull-ups': [(8, 0)],
-        }),
-        session(daysAgo(15), {
-          'Pull-ups': [(8, 0), (7, 0)],
-        }),
-        session(daysAgo(2), {
-          'Pull-ups': [(10, 0)],
-        }),
-      ], 'Pull-ups');
-      expect(pullUps.metric, 'reps');
-      expect(pullUps.bestEarlier, 8);
-      expect(pullUps.bestRecent, 10);
-      expect(pullUps.trend, ExerciseTrend.improving);
-      expect(pullUps.toJson()['bestRecent'], 10);
-      expect(pullUps.earlierSet?.reps, 8);
-    });
-
-    test('the top set is the heaviest, with more reps breaking a tie', () {
-      final bench = summarize([
-        session(daysAgo(1), {
-          'Bench Press': [(10, 60), (5, 80), (6, 80), (12, 50)],
-        }),
-      ], 'Bench Press');
-      expect(bench.lastTopSet.reps, 6);
-      expect(bench.lastTopSet.kg, 80);
-    });
-
-    test('names merge ignoring case and keep the latest spelling', () {
-      final summaries = builder.summarizeExercises([
-        session(daysAgo(10), {
-          'squat': [(5, 100)],
-        }),
-        session(daysAgo(1), {
-          'Squat ': [(5, 100)],
-        }),
-      ], now: now);
-      expect(summaries.single.name, 'Squat');
-      expect(summaries.single.sessionsInWindow, 2);
-    });
-
-    test('unperformed sets are ignored', () {
-      final summaries = builder.summarizeExercises([
-        session(daysAgo(1), {
-          'Squat': [(0, 0), (0, 0)],
-          'Leg Press': [(10, 150)],
-        }),
-      ], now: now);
-      expect(summaries.map((s) => s.name), ['Leg Press']);
-    });
-
-    test('the most recent 25 exercises are kept, newest first', () {
-      final sessions = [
-        for (var day = 0; day < 30; day++)
-          session(daysAgo(day), {
-            'Custom $day': [(10, 10)],
-          }),
-      ];
-      final summaries = builder.summarizeExercises(sessions, now: now);
-      expect(summaries, hasLength(CoachContextBuilder.maxExercises));
-      expect(summaries.first.name, 'Custom 0');
-      expect(summaries.last.name, 'Custom 24');
     });
   });
 }

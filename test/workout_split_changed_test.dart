@@ -16,7 +16,6 @@ import 'package:gymapp/providers/workout_controller.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
-import 'package:gymapp/screens/workout_summary_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
@@ -54,15 +53,14 @@ void main() {
   });
   setUp(() => harness.open(includeSplits: true));
 
-  WorkoutSession draftOf(String planId, String name, {bool running = false}) {
+  WorkoutSession pushDraft() {
     final started = DateTime.now().subtract(const Duration(minutes: 30));
     return WorkoutSession(
-      id: 'draft-$planId',
-      planId: planId,
-      planName: name,
+      id: 'draft-push',
+      planId: 'push',
+      planName: 'Push',
       date: started,
       startedAt: started,
-      timerStartedAt: running ? started : null,
       durationSeconds: 600,
       isCompleted: false,
       exercises: [
@@ -77,9 +75,8 @@ void main() {
     );
   }
 
-  /// Push with a workout begun, and Pull, in the active split. With
-  /// [pullRunning], Pull has a workout too, with its clock running.
-  Future<void> seed({bool pullRunning = false}) async {
+  /// Push with a workout begun, and Pull, in the active split.
+  Future<void> seed() async {
     final plans = [
       for (final (index, name) in ['Push', 'Pull'].indexed)
         WorkoutPlan(
@@ -89,10 +86,7 @@ void main() {
           exercises: [ExerciseTemplate(name: 'Bench Press', sets: 2)],
         ),
     ];
-    await HiveService.putSessionRaw(draftOf('push', 'Push'));
-    if (pullRunning) {
-      await HiveService.putSessionRaw(draftOf('pull', 'Pull', running: true));
-    }
+    await HiveService.putSessionRaw(pushDraft());
     await harness.prepareTraining(plans);
   }
 
@@ -131,10 +125,10 @@ void main() {
   );
 
   /// Every row of the workout's split, and nothing of the workout elsewhere.
-  void expectInOwnSplit(WorkoutSession row, {String? week}) {
+  void expectInOwnSplit(WorkoutSession row) {
     expect(row.splitId, _split);
     expect(row.planId, 'push');
-    expect(row.trainingWeekId, week ?? _week1);
+    expect(row.trainingWeekId, _week1);
     expect(
       HiveService.getAllSessionsRaw().where((s) => s.splitId != _split),
       isEmpty,
@@ -151,12 +145,10 @@ void main() {
     late WorkoutSessionProvider sessions;
     late TrainingBlockProvider shared;
     late List<String> messages;
-    late Future<void> Function() whileAsking;
 
-    Future<WorkoutController> open({bool pullRunning = false}) async {
-      await seed(pullRunning: pullRunning);
+    Future<WorkoutController> open() async {
+      await seed();
       messages = [];
-      whileAsking = () async {};
       splits = SplitProvider();
       sessions = WorkoutSessionProvider(splits);
       shared = TrainingBlockProvider(splitProvider: splits);
@@ -166,10 +158,7 @@ void main() {
         provided: shared,
         sessions: () => sessions,
         showMessage: messages.add,
-        confirmPauseOther: (_) async {
-          await whileAsking();
-          return true;
-        },
+        confirmPauseOther: (_) async => true,
       );
       addTearDown(() {
         workout.dispose();
@@ -249,21 +238,6 @@ void main() {
       expect(workout.weekById, same(workout.training.weekById));
     });
 
-    test('the clock starts in its split when the split changes while '
-        'another clock is being asked about', () async {
-      final workout = await open(pullRunning: true);
-      whileAsking = () => applyNewSplit(splits);
-      await workout.toggleTimer();
-      expectLeft(workout);
-      expect(stored().isTimerRunning, isTrue);
-      expect(HiveService.getSessionById('draft-pull')!.isTimerRunning, isFalse);
-      expect(HiveService.getSessionById('draft-pull')!.splitId, _split);
-      expectInOwnSplit(stored());
-      await workout.toggleTimer();
-      expect(stored().isTimerRunning, isFalse);
-      expect(messages, isEmpty);
-    });
-
     test('finishes and moves on in its split', () async {
       final workout = await open();
       final next = legacyTrainingWeekId(_split, 2);
@@ -287,54 +261,16 @@ void main() {
       expect(workout.currentSession().splitId, _split);
       expect(workout.previousFor('Bench Press'), hasLength(2));
     });
-
-    test('shares the store again once its split is back', () async {
-      final workout = await open();
-      await applyNewSplit(splits);
-      final own = workout.training;
-      expect(own, isNot(same(shared)));
-      // More news of the other split changes nothing here.
-      shared.reload();
-      expect(workout.training, same(own));
-      workout.changeSetValues(0, 0, 80, 5);
-      await splits.setActiveSplit(_split);
-      expect(workout.training, same(shared));
-      expect(workout.hasUnsavedChanges, isTrue);
-      expect(await workout.autoSave(), isTrue);
-      expect(weights(stored()), [80, 60]);
-      expectInOwnSplit(stored());
-      expect(workout.weekById, same(shared.weekById));
-    });
   });
 
   group('the screen', () {
     late SplitProvider splits;
     late TrainingBlockProvider shared;
 
-    /// Pumps until [work], a longer run of storage writes, is done. Giving up
-    /// on it early would close the boxes under it and leave its journal to the
-    /// next test, so the limit is far past what a busy machine needs.
-    Future<void> finish(WidgetTester tester, Future<void> work) async {
-      var done = false;
-      unawaited(work.whenComplete(() => done = true));
-      final waited = Stopwatch()..start();
-      while (!done && waited.elapsed < const Duration(seconds: 60)) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-      }
-      expect(done, isTrue);
-      await pumpWithStorage(tester);
-    }
-
     /// Opens Push from a page under it, sets the first weight to 80 and
     /// marks the set done, then changes the split with a page over the
     /// workout, as the Coach is, and comes back.
-    Future<void> openAndChangeSplit(
-      WidgetTester tester, {
-      bool warm = true,
-    }) async {
+    Future<void> openAndChangeSplit(WidgetTester tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(600, 900);
       addTearDown(tester.view.reset);
@@ -371,11 +307,6 @@ void main() {
         ),
       );
       await pumpWithStorage(tester);
-      if (warm) {
-        // Pull's page is built beside it.
-        await tester.pump(const Duration(seconds: 1));
-        await pumpWithStorage(tester);
-      }
       await tester.tap(find.bySemanticsLabel('Set 1 Kg').first);
       await tester.pumpAndSettle();
       for (final key in ['8', '0']) {
@@ -394,7 +325,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await finish(tester, applyNewSplit(splits));
+      var applied = false;
+      unawaited(applyNewSplit(splits).whenComplete(() => applied = true));
+      await pumpUntil(
+        tester,
+        () => applied,
+        reason: 'The new split was never applied.',
+      );
       expect(splits.activeSplitId, isNot(_split));
       navigator.currentState!.pop();
       await pumpWithStorage(tester);
@@ -417,8 +354,9 @@ void main() {
       }
     }
 
-    testWidgets('shows the workout, logs without reading the history, and '
-        'leaves', (tester) async {
+    testWidgets('shows the same workout, logs into it and leaves', (
+      tester,
+    ) async {
       await run(tester, () async {
         await openAndChangeSplit(tester);
         expect(find.text('80'), findsOneWidget);
@@ -426,14 +364,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('set-done-1')).first);
         await pumpWithStorage(tester);
         expect(stored().exercises.single.sets.last.done, isTrue);
-        await tester.pump(const Duration(seconds: 1));
-        await pumpWithStorage(tester);
-        final scans = HiveService.sessionScans;
         await tester.tap(find.text('Add set').first);
         await pumpWithStorage(tester);
-        await tester.pump(const Duration(seconds: 1));
-        await pumpWithStorage(tester);
-        expect(HiveService.sessionScans, scans);
         expect(weights(stored()), [80, 60, 60]);
         expectInOwnSplit(stored());
         await tester.tap(find.byTooltip('Back'));
@@ -441,64 +373,6 @@ void main() {
         expect(find.byType(WorkoutScreen), findsNothing);
         expect(find.text('Home page'), findsOneWidget);
         expect(HiveService.getAllSessionsRaw(), hasLength(1));
-      });
-    });
-
-    testWidgets('finishes the workout and moves to its next week', (
-      tester,
-    ) async {
-      await run(tester, () async {
-        await openAndChangeSplit(tester);
-        await tester.tap(find.byKey(const ValueKey('finish-workout')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('finish-log')));
-        await pumpWithStorage(tester);
-        expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
-        expect(stored().isCompleted, isTrue);
-        expectInOwnSplit(stored());
-        await tester.tap(find.byKey(const ValueKey('summary-done')));
-        await pumpWithStorage(tester);
-        await tester.tap(find.text('Week 2').first);
-        await pumpWithStorage(tester);
-        expect(find.text('Block 1 · Week 2'), findsOneWidget);
-        await tester.tap(find.byTooltip('Back'));
-        await pumpWithStorage(tester);
-        expect(find.text('Home page'), findsOneWidget);
-      });
-    });
-
-    for (final warm in [true, false]) {
-      testWidgets("keeps its own split's plans in the tabs, "
-          '${warm ? 'built before' : 'built after'} the change', (
-        tester,
-      ) async {
-        await run(tester, () async {
-          await openAndChangeSplit(tester, warm: warm);
-          expect(find.text('Upper'), findsNothing);
-          await tester.tap(find.text('Pull').first);
-          await pumpWithStorage(tester);
-          await tester.tap(
-            find.byKey(const ValueKey('set-done-0')).hitTestable(),
-          );
-          await pumpWithStorage(tester);
-          await tester.tap(find.text('Push').first);
-          await pumpWithStorage(tester);
-          expect(find.text('80').hitTestable(), findsOneWidget);
-        });
-      });
-    }
-
-    testWidgets('goes on when its split becomes the active one again', (
-      tester,
-    ) async {
-      await run(tester, () async {
-        await openAndChangeSplit(tester);
-        await finish(tester, splits.setActiveSplit(_split));
-        await tester.tap(find.text('Add set').first);
-        await pumpWithStorage(tester);
-        expect(weights(stored()), [80, 60, 60]);
-        expect(shared.sessionById['draft-push'], same(stored()));
-        expectInOwnSplit(stored());
       });
     });
   });

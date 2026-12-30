@@ -39,8 +39,12 @@ Map<Object, V> finalState<V>(List<FixtureOp<V>> ops) {
 }
 
 // Whole milliseconds only: Hive 2.2.3 stores a DateTime as milliseconds.
-final DateTime kLocalStamp = DateTime(2026, 3, 14, 9, 26, 53, 589);
-final DateTime kLocalStamp2 = DateTime(2025, 12, 31, 23, 59, 59, 999);
+// The boxes were written on a machine set to UTC. Local times, but the same
+// instants wherever the tests run.
+final DateTime kLocalStamp =
+    DateTime.utc(2026, 3, 14, 9, 26, 53, 589).toLocal();
+final DateTime kLocalStamp2 =
+    DateTime.utc(2025, 12, 31, 23, 59, 59, 999).toLocal();
 final DateTime kUtcStamp = DateTime.utc(2026, 7, 1, 0, 0, 0, 1);
 final DateTime kEpochStamp = DateTime.fromMillisecondsSinceEpoch(0);
 final DateTime kPreEpochStamp = DateTime.fromMillisecondsSinceEpoch(
@@ -514,6 +518,22 @@ abstract final class HiveFixtureData {
     ('ex-merged-away', null),
   ];
 
+  /// The intents keep local times as text with no zone, so the boxes hold the
+  /// clock of the UTC machine that wrote them.
+  static Map<String, dynamic> _asWritten(Map<String, dynamic> json) =>
+      json.map((key, value) {
+        final time =
+            value is String && !value.endsWith('Z')
+                ? DateTime.tryParse(value)
+                : null;
+        return MapEntry(
+          key,
+          time == null
+              ? value
+              : time.toUtc().toIso8601String().replaceFirst('Z', ''),
+        );
+      });
+
   /// `training_operations`: the app's pending-intent maps (as it writes them
   /// today) plus one entry per primitive/collection type Hive can hold, and an
   /// int key.
@@ -527,7 +547,7 @@ abstract final class HiveFixtureData {
         {
           'ownerId': 'user-1',
           'previousNumber': 2,
-          'week': week.toJson(),
+          'week': _asWritten(week.toJson()),
           'dirty': true,
         },
       ),
@@ -539,16 +559,16 @@ abstract final class HiveFixtureData {
           'planId': 'plan-full',
           'expectedRevision': 'rev-uuid-1',
           'sourceWeekId': 'week-full',
-          'block': block.toJson(),
-          'weeks': [week.toJson(), week.toJson()],
-          'progress': progress.toJson(),
+          'block': _asWritten(block.toJson()),
+          'weeks': [_asWritten(week.toJson()), _asWritten(week.toJson())],
+          'progress': _asWritten(progress.toJson()),
         },
       ),
       (
         'create',
         {
           'ownerId': null,
-          'block': block.toJson(),
+          'block': _asWritten(block.toJson()),
           'weeks': <Map<String, dynamic>>[],
         },
       ),
@@ -638,9 +658,8 @@ Object? describeValue(Object? v) {
     case int():
       return 'int:$v';
     case double():
-      final bits = (ByteData(
-        8,
-      )..setFloat64(0, v)).getUint64(0).toRadixString(16);
+      final bits = (ByteData(8)
+        ..setFloat64(0, v)).getUint64(0).toRadixString(16);
       return 'double:$v/$bits';
     case String():
       return v;

@@ -18,14 +18,6 @@ import 'hive_test_harness.dart';
 import 'pump_with_storage.dart';
 import 'test_fonts.dart';
 
-/// The two phone sizes the large-text checks run at: a small, older phone and
-/// a common current one.
-const kA11ySizes = [Size(360, 640), Size(393, 852)];
-
-/// Text scales the app is checked at: the common "large" settings and the
-/// platform maximum on Android.
-const kA11yScales = [1.3, 1.6, 2.0];
-
 /// One-time setup shared by the accessibility suites.
 Future<void> a11ySetUpAll() async {
   await loadTestFonts();

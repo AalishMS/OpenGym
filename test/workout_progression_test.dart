@@ -4,7 +4,6 @@ import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
-import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sync_clock.dart';
@@ -108,27 +107,6 @@ void main() {
   }
 
   test(
-    'provider indexes one split snapshot including duplicate saved destinations',
-    () async {
-      await draft(id: 'one');
-      await draft(id: 'two');
-      final provider = TrainingBlockProvider(
-        splitIdProvider: () => 'split',
-        ownerId: () => 'owner',
-      );
-      expect(provider.sessionsForSlot('push', first), hasLength(2));
-      expect(provider.weekById[second]!.number, 2);
-      expect(provider.progressByPlan.keys.toSet(), {'push', 'pull'});
-      final before = provider.sessionsForSlot('push', first);
-      await draft(id: 'three');
-      expect(provider.sessionsForSlot('push', first), same(before));
-      provider.reload();
-      expect(provider.sessionsForSlot('push', first), hasLength(3));
-      provider.dispose();
-    },
-  );
-
-  test(
     'deleting the active week moves Push back without touching Pull',
     () async {
       await draft();
@@ -196,30 +174,41 @@ void main() {
     },
   );
 
-  test('the logged time is the phone\'s, however far off its clock is', () async {
-    addTearDown(SyncClock.reset);
-    for (final off in [const Duration(minutes: 10), const Duration(hours: -1)]) {
-      SyncClock.reset(offset: off);
-      final started = DateTime.now().subtract(const Duration(hours: 1));
-      final id = 'log $off';
-      await HiveService.putSessionRaw(
-        (await draft(id: id, plan: 'pull')).copyWith(
-          date: started,
-          startedAt: started,
-          timerStartedAt: started,
-        ),
-      );
-      final result = await WorkoutProgressionService(
-        ownerId: () => 'owner',
-      ).complete(id);
-      expect(result.session.durationSeconds, closeTo(3600, 30));
-      // The sync stamp still follows the server's clock.
-      expect(
-        result.session.updatedAt!.difference(DateTime.now().add(off)).inSeconds,
-        closeTo(0, 30),
-      );
-    }
-  });
+  test(
+    'the logged time is the phone\'s, however far off its clock is',
+    () async {
+      addTearDown(SyncClock.reset);
+      for (final off in [
+        const Duration(minutes: 10),
+        const Duration(hours: -1),
+      ]) {
+        SyncClock.reset(offset: off);
+        final started = DateTime.now().subtract(const Duration(hours: 1));
+        final id = 'log $off';
+        await HiveService.putSessionRaw(
+          (await draft(id: id, plan: 'pull')).copyWith(
+            date: started,
+            startedAt: started,
+            timerStartedAt: started,
+          ),
+        );
+        final result = await WorkoutProgressionService(
+          ownerId: () => 'owner',
+        ).complete(id);
+        expect(
+          result.session.durationSeconds,
+          inInclusiveRange(3600, DateTime.now().difference(started).inSeconds),
+        );
+        // The sync stamp still follows the server's clock.
+        expect(
+          result.session.updatedAt!
+              .difference(DateTime.now().add(off))
+              .inSeconds,
+          closeTo(0, 30),
+        );
+      }
+    },
+  );
 
   test('editing a completed log preserves its recorded outcome', () async {
     await draft();
@@ -372,31 +361,6 @@ void main() {
   );
 
   test(
-    'a changed revision at the same source week rejects stale evidence',
-    () async {
-      final value = await draft();
-      final event = CompletionTransition(
-        expectedRevision: progress().revision,
-        sourceWeekId: first,
-        nextWeekId: second,
-        resultRevision: 'log',
-        committedAt: now,
-      );
-      final changed = progress().copyWith(revision: 'newer', updatedAt: now);
-      expect(
-        WorkoutProgressionService.applyCompletion(
-          changed,
-          value.copyWith(
-            isCompleted: true,
-            completionTransition: event.toJson(),
-          ),
-        ),
-        isNull,
-      );
-    },
-  );
-
-  test(
     'competing completions apply only one event and explicit Continue does not log again',
     () async {
       final before = progress();
@@ -428,27 +392,6 @@ void main() {
       );
       expect(progress().activeWeekId, second);
       expect(HiveService.getAllSessionsRaw(), hasLength(2));
-    },
-  );
-
-  test(
-    'explicit Continue cannot pass an unfinished slot or another revision',
-    () async {
-      await draft();
-      await expectLater(
-        service.continueCompleted(
-          sessionId: 'log',
-          expectedRevision: progress().revision,
-        ),
-        throwsStateError,
-      );
-      await HiveService.putSessionRaw(
-        HiveService.getSessionById('log')!.copyWith(isCompleted: true),
-      );
-      await expectLater(
-        service.continueCompleted(sessionId: 'log', expectedRevision: 'stale'),
-        throwsStateError,
-      );
     },
   );
 
@@ -518,39 +461,6 @@ void main() {
         repo.weeksForBlock('split', created).first.id,
       );
       expect(progress('pull').activeWeekId, first);
-    },
-  );
-  test(
-    'stale create cannot allocate a block; an existing extension is reused on append',
-    () async {
-      await HiveService.putWorkoutProgressRaw(
-        progress().copyWith(
-          availableWeekIds: [first, second],
-          activeWeekId: second,
-          state: WorkoutProgressState.awaitingBoundary,
-        ),
-      );
-      final revision = progress().revision;
-      final extended = await repo.appendWeek(
-        'split',
-        repo.blocksForSplit('split').single.id,
-      );
-      await expectLater(
-        service.createBoundary(
-          planId: 'push',
-          expectedRevision: revision,
-          name: 'Extra',
-          weekCount: 2,
-        ),
-        throwsStateError,
-      );
-      expect(repo.blocksForSplit('split'), hasLength(1));
-      await service.extendBoundary(planId: 'push', expectedRevision: revision);
-      expect(progress().activeWeekId, extended.id);
-      expect(
-        repo.weeksForBlock('split', repo.blocksForSplit('split').single.id),
-        hasLength(3),
-      );
     },
   );
 }

@@ -5,15 +5,41 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Allows real filesystem futures to finish between frames. Widget tests use
 /// fake time, so pumpAndSettle alone cannot drain Hive's underlying I/O.
+///
+/// A write still on its way to disk schedules no frame, so one quiet round
+/// doesn't mean the screen is done: it has to stay quiet for two. To wait for
+/// something in particular, use [pumpUntil].
 Future<void> pumpWithStorage(WidgetTester tester) async {
+  var quiet = 0;
   for (var attempt = 0; attempt < 100; attempt++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 10)),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-    if (!tester.binding.hasScheduledFrame) return;
+    await _round(tester);
+    quiet = tester.binding.hasScheduledFrame ? 0 : quiet + 1;
+    if (quiet == 2) return;
   }
   fail('The screen did not settle after allowing storage writes to finish.');
+}
+
+/// Pumps frames and real I/O until [done], however slow the machine. The limit
+/// only ends a test that would never finish.
+Future<void> pumpUntil(
+  WidgetTester tester,
+  bool Function() done, {
+  String? reason,
+}) async {
+  final waited = Stopwatch()..start();
+  while (!done()) {
+    if (waited.elapsed > const Duration(seconds: 60)) {
+      fail(reason ?? 'Gave up waiting after ${waited.elapsed.inSeconds}s.');
+    }
+    await _round(tester);
+  }
+}
+
+Future<void> _round(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 10)),
+  );
+  await tester.pump(const Duration(milliseconds: 100));
 }
 
 /// Hive queues retain the widget test zone that initiated a write. Drain and
@@ -34,12 +60,10 @@ Future<void> closeStorageWithFrames(
       },
     ),
   );
-  for (var attempt = 0; attempt < 100 && !closed; attempt++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 10)),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-  }
+  await pumpUntil(
+    tester,
+    () => closed,
+    reason: 'Close storage before leaving the test zone.',
+  );
   if (failure != null) throw failure!;
-  expect(closed, isTrue, reason: 'Close storage before leaving the test zone.');
 }

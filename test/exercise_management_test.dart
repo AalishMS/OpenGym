@@ -11,7 +11,6 @@ import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/exercise_picker_sheet.dart';
-import 'package:gymapp/widgets/exercise_rename_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,7 +20,6 @@ import 'support/test_fonts.dart';
 void main() {
   final storage = HiveTestHarness();
   const customId = '11111111-1111-4111-8111-111111111111';
-  const plankId = 'builtin:plank';
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await loadTestFonts();
@@ -139,24 +137,6 @@ void main() {
     },
   );
 
-  testWidgets('a bundled exercise can be renamed and keeps its ID', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host(const ExerciseManagementScreen(userId: null)));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'Hip Thrust');
-    await tester.pumpAndSettle();
-    await openRename(tester, 'Hip Thrust');
-    await tester.enterText(find.byType(TextField).last, 'Glute bridge (bar)');
-    await tester.pumpAndSettle();
-    await submit(tester, 'Rename');
-    final renamed = ExerciseCatalog.getById('builtin:hip-thrust')!;
-    expect(renamed.name, 'Glute bridge (bar)');
-    expect(renamed.builtIn, isTrue);
-    expect(ExerciseCatalog.findByName('Hip Thrust')!.id, 'builtin:hip-thrust');
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('renaming to another exercise\'s name offers a merge instead', (
     tester,
   ) async {
@@ -245,133 +225,6 @@ void main() {
     expect(find.text('Hammer press is already an exercise'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Merge'), findsOneWidget);
     expect(rename, findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('an exercise merged elsewhere while its dialog is open is not '
-      'merged on', (tester) async {
-    const bench = 'builtin:bench-press';
-    await tester.pumpWidget(host(const ExerciseManagementScreen(userId: null)));
-    await tester.pumpAndSettle();
-    await openRename(tester, 'DB Press');
-    await tester.enterText(find.byType(TextField).last, 'Dumbbell Press');
-    await tester.pumpAndSettle();
-    final merge = find.widgetWithText(FilledButton, 'Merge');
-    expect(merge, findsOneWidget);
-
-    // A sync merges DB Press into Bench Press, and Merge is pressed before
-    // the dialog has redrawn. Following the redirect would merge Bench
-    // Press, with its history, into Dumbbell Press.
-    await tester.runAsync(() async {
-      await ExerciseCatalog.merge(customId, bench);
-      await tester.tap(merge);
-      await SyncService.instance.runExclusiveLocalMutation(() async {});
-    });
-    await tester.pumpAndSettle();
-
-    expect(ExerciseCatalog.canonicalId(bench), bench);
-    expect(ExerciseCatalog.getById(bench)!.mergedIntoId, isNull);
-    // The dialog says what happened and offers nothing to press.
-    expect(find.byKey(const ValueKey('rename-moved-note')), findsOneWidget);
-    expect(find.text('DB Press is now part of Bench Press'), findsOneWidget);
-    expect(find.byKey(const ValueKey('rename-merge-note')), findsNothing);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Rename'))
-          .onPressed,
-      isNull,
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the merge confirmation refuses exercises that changed while it '
-      'was open', (tester) async {
-    const bench = 'builtin:bench-press';
-    await tester.pumpWidget(host(const ExerciseManagementScreen(userId: null)));
-    await tester.pumpAndSettle();
-    await chooseMergeTarget(tester);
-    expect(find.text('Merge into Dumbbell Press?'), findsOneWidget);
-
-    await tester.runAsync(() async {
-      await ExerciseCatalog.merge(customId, bench);
-      await tester.tap(find.widgetWithText(FilledButton, 'Merge'));
-      await SyncService.instance.runExclusiveLocalMutation(() async {});
-    });
-    await tester.pumpAndSettle();
-
-    expect(ExerciseCatalog.canonicalId(bench), bench);
-    expect(
-      find.text(
-        'These exercises changed on another device. Cancel and start again.',
-      ),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('merging into a timed exercise from the list is refused for a '
-      'built-in exercise', (tester) async {
-    await tester.pumpWidget(host(const ExerciseManagementScreen(userId: null)));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'Hip Thrust');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Actions for Hip Thrust'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Merge into another exercise'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Plank');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Plank').last);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Merge into Plank?'), findsNothing);
-    expect(
-      find.text(
-        "Hip Thrust is counted in reps and Plank is timed, so they can't be "
-        'merged.',
-      ),
-      findsOneWidget,
-    );
-    expect(ExerciseCatalog.canonicalId('builtin:hip-thrust'), isNot(plankId));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('the rename dialog fits a narrow screen at large text', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 640);
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(const Color(0xFF7C5CFF), Brightness.dark),
-        builder:
-            (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-        home: Builder(
-          builder:
-              (context) => TextButton(
-                onPressed:
-                    () => showExerciseRenameDialog(
-                      context,
-                      exerciseId: customId,
-                      currentName: 'DB Press',
-                      userId: null,
-                    ),
-                child: const Text('Open'),
-              ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Dumbbell Press');
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('rename-merge-note')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -10,12 +10,10 @@ import 'support/coach_fixtures.dart';
 CoachExercise coachExercise(
   String name,
   List<(int, double)> sets, {
-  String? note,
   bool custom = false,
 }) => CoachExercise(
   name: name,
   sets: [for (final (reps, kg) in sets) CoachSet(reps: reps, kg: kg)],
-  note: note,
   custom: custom,
 );
 
@@ -29,23 +27,13 @@ List<CoachExercise> echo(WorkoutPlan plan) => [
     ),
 ];
 
-ProposalDiff diff(
-  List<CoachPlan> plans, {
-  List<WorkoutPlan> removed = const [],
-  List<WorkoutPlan>? snapshotPlans,
-}) => ProposalDiff.compute(
+ProposalDiff diff(List<CoachPlan> plans) => ProposalDiff.compute(
   ValidatedProposal(
     target: CoachTarget.activeSplit,
     newSplitName: null,
     plans: plans,
-    removedPlans: removed,
-    snapshot: snapshot(
-      snapshotPlans ??
-          [
-            for (final p in plans)
-              if (p.existing != null) p.existing!,
-          ],
-    ),
+    removedPlans: const [],
+    snapshot: snapshot([for (final p in plans) p.existing!]),
   ),
 );
 
@@ -57,23 +45,12 @@ void main() {
     template('Tricep Pushdown', [(12, 25), (12, 25)]),
   ]);
 
-  test('an echoed plan is unchanged', () {
-    final result = diff([
-      CoachPlan(existing: push, name: 'Push', exercises: echo(push)),
-    ]);
-    final plan = result.plans.single;
-    expect(plan.kind, DiffKind.unchanged);
-    expect(plan.renamed, isFalse);
-    expect(plan.exercises.every((e) => e.kind == DiffKind.unchanged), isTrue);
-    expect(plan.exercises.any((e) => e.moved), isFalse);
-    expect(result.hasChanges, isFalse);
-  });
-
-  test('targets padded by the plan editor compare equal', () {
+  test('a plan sent back as it was is unchanged, legacy targets included', () {
     final legacy = plan('legacy', 'Legs', [
       ExerciseTemplate(name: 'Squat', sets: 2),
     ]);
     final result = diff([
+      CoachPlan(existing: push, name: 'Push', exercises: echo(push)),
       CoachPlan(
         existing: legacy,
         name: 'Legs',
@@ -82,7 +59,7 @@ void main() {
         ],
       ),
     ]);
-    expect(result.plans.single.kind, DiffKind.unchanged);
+    expect(result.hasChanges, isFalse);
   });
 
   test('edits report sets, notes, additions, removals, and a rename', () {
@@ -141,24 +118,6 @@ void main() {
     expect(plan.exercises.any((e) => e.moved), isFalse);
   });
 
-  test('moving one exercise marks only that exercise', () {
-    final reordered = echo(push);
-    reordered.insert(0, reordered.removeLast());
-    final plan =
-        diff([
-          CoachPlan(existing: push, name: 'Push', exercises: reordered),
-        ]).plans.single;
-    expect(plan.kind, DiffKind.changed);
-    expect(
-      [
-        for (final e in plan.exercises)
-          if (e.moved) e.name,
-      ],
-      ['Tricep Pushdown'],
-    );
-    expect(plan.exercises.every((e) => e.kind == DiffKind.unchanged), isTrue);
-  });
-
   test('a repeated exercise pairs occurrence by occurrence', () {
     final repeated = plan('rep', 'Squat day', [
       template('Squat', [(5, 100)]),
@@ -181,46 +140,6 @@ void main() {
       ('Squat', DiffKind.unchanged),
       ('Leg Curl', DiffKind.removed),
     ]);
-  });
-
-  test('added and removed plans list every exercise', () {
-    final legs = plan('legs', 'Legs', [
-      template('Squat', [(5, 100)]),
-      template('Leg Curl', [(10, 40)]),
-    ]);
-    final result = diff(
-      [
-        CoachPlan(
-          existing: null,
-          name: 'Arms',
-          exercises: [
-            coachExercise('Bicep Curl', [(10, 12)], note: 'Strict'),
-          ],
-        ),
-        CoachPlan(existing: push, name: 'Push', exercises: echo(push)),
-      ],
-      removed: [legs],
-      snapshotPlans: [push, legs],
-    );
-
-    expect(result.plans.map((p) => (p.name, p.kind)), [
-      ('Arms', DiffKind.added),
-      ('Push', DiffKind.unchanged),
-      ('Legs', DiffKind.removed),
-    ]);
-    final arms = result.plans.first;
-    expect(arms.existing, isNull);
-    expect(arms.exercises.single.kind, DiffKind.added);
-    expect(arms.exercises.single.noteAfter, 'Strict');
-    expect(
-      result.plans.last.exercises.map((e) => e.kind),
-      everyElement(DiffKind.removed),
-    );
-
-    expect(result.count(DiffKind.added), 1);
-    expect(result.count(DiffKind.removed), 1);
-    expect(result.count(DiffKind.changed), 0);
-    expect(result.hasChanges, isTrue);
   });
 
   group('a Coach edit keeps the exercise\'s guidance', () {

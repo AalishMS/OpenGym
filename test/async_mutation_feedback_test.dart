@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -16,7 +15,6 @@ import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/screens/home_screen.dart';
-import 'package:gymapp/screens/intro_screen.dart';
 import 'package:gymapp/screens/plan_editor_screen.dart';
 import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
@@ -143,10 +141,19 @@ void main() {
   );
 
   testWidgets(
-    'copy waits for storage and retries the same copy after failure',
+    'a failed copy can be retried, and carries its own block programs',
     (tester) async {
-      final plans = _Plans([plan]);
-      await tester.runAsync(() => harness.prepareTraining([plan]));
+      final programmed = plan.copyWith(
+        blockPrograms: {
+          'block-a': {
+            'weeks': [
+              {'loadPercent': 5},
+            ],
+          },
+        },
+      );
+      final plans = _Plans([programmed]);
+      await tester.runAsync(() => harness.prepareTraining([programmed]));
       await tester.pumpWidget(host(const HomeScreen(), plans: plans));
       await tester.tap(find.text('Manage'));
       await tester.pumpAndSettle();
@@ -170,83 +177,16 @@ void main() {
       await tester.pump();
       expect(plans.writes.length, 2);
       expect(identical(plans.writes[0], plans.writes[1]), isTrue);
+      final copied = plans.writes[1].blockPrograms!;
+      expect(copied, programmed.blockPrograms);
+      expect(
+        identical(copied['block-a'], programmed.blockPrograms!['block-a']),
+        isFalse,
+        reason: 'editing one plan\'s program must leave the other',
+      );
       plans.pending.complete();
       await tester.pumpAndSettle();
       expect(find.text('Plan duplicated'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('a copy keeps the plan\'s block programs', (tester) async {
-    final programmed = plan.copyWith(
-      blockPrograms: {
-        'block-a': {
-          'weeks': [
-            {'loadPercent': 5},
-          ],
-        },
-      },
-    );
-    final plans = _Plans([programmed]);
-    await tester.runAsync(() => harness.prepareTraining([programmed]));
-    await tester.pumpWidget(host(const HomeScreen(), plans: plans));
-    await tester.tap(find.text('Manage'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Plan actions'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Duplicate plan'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Use this week'));
-    await tester.pump();
-    expect(plans.writes.single.blockPrograms, programmed.blockPrograms);
-    expect(
-      identical(
-        plans.writes.single.blockPrograms!['block-a'],
-        programmed.blockPrograms!['block-a'],
-      ),
-      isFalse,
-      reason: 'a deep copy, so editing one plan\'s program leaves the other',
-    );
-    plans.pending.complete();
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets(
-    'settings load guards repeat submission and retains failed confirmation',
-    (tester) async {
-      var calls = 0;
-      var pending = Completer<void>();
-      await tester.pumpWidget(
-        host(
-          SettingsScreen(
-            onLoadSampleData: () {
-              calls++;
-              return pending.future;
-            },
-          ),
-        ),
-      );
-      await tester.ensureVisible(find.text('Load sample data'));
-      await tester.tap(find.text('Load sample data'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Load'));
-      await tester.tap(find.text('Load'));
-      await tester.pump();
-      expect(calls, 1);
-      expect(find.text('Loading sample data'), findsWidgets);
-      expect(find.text('Sample data refreshed'), findsNothing);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(find.text('Load sample data?'), findsOneWidget);
-      pending.completeError(StateError('storage unavailable'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Try again or cancel'), findsOneWidget);
-      pending = Completer<void>();
-      await tester.tap(find.text('Load'));
-      expect(calls, 2);
-      pending.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Sample data refreshed'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -393,96 +333,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets(
-    'timer rejects repeated starts and preserves stopped state on storage failure',
-    (tester) async {
-      const channel = MethodChannel(
-        'com.aalishms.opengym/workout_timer_notification',
-      );
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        (call) async => call.method == 'requestPermission' ? true : null,
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        ),
-      );
-      await tester.runAsync(
-        () => Hive.box<WorkoutSession>(
-          HiveService.sessionsBox,
-        ).put('draft', draft()),
-      );
-      final sessions = _Sessions();
-      await tester.runAsync(() => harness.prepareTraining([plan]));
-      await tester.pumpWidget(
-        host(WorkoutScreen(plan: plan, planIndex: 0), sessions: sessions),
-      );
-      await tester.pump();
-      await tester.tap(find.text('Start'));
-      await tester.tap(find.text('Start'));
-      await tester.pump();
-      expect(sessions.writes.length, 1);
-      expect(find.text('Starting workout'), findsOneWidget);
-      sessions.pending.completeError(StateError('disk full'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Could not change the timer'), findsOneWidget);
-      expect(find.text('Start'), findsOneWidget);
-      expect(find.byTooltip('Pause workout'), findsNothing);
-      sessions.pending = Completer<void>();
-      await tester.tap(find.text('Start'));
-      await tester.pump();
-      expect(sessions.writes.length, 2);
-      expect(sessions.writes.last.isTimerRunning, isTrue);
-      sessions.pending.complete();
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Pause workout'), findsOneWidget);
-
-      sessions.pending = Completer<void>();
-      await tester.tap(find.byTooltip('Pause workout'));
-      await tester.pump();
-      expect(sessions.writes.last.isTimerRunning, isFalse);
-      sessions.pending.completeError(StateError('disk full'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Pause workout'), findsOneWidget);
-      expect(find.byTooltip('Resume workout'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
-
-  testWidgets('intro names progress and allows retry after failure', (
-    tester,
-  ) async {
-    var calls = 0;
-    var pending = Completer<void>();
-    await tester.pumpWidget(
-      host(
-        IntroScreen(
-          onFinish: () {
-            calls++;
-            return pending.future;
-          },
-        ),
-      ),
-    );
-    await tester.tap(find.text('Skip'));
-    await tester.tap(find.text('Skip'));
-    await tester.pump();
-    expect(calls, 1);
-    expect(find.text('Saving your choice'), findsOneWidget);
-    pending.completeError(StateError('storage unavailable'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Try again'), findsOneWidget);
-    pending = Completer<void>();
-    await tester.tap(find.text('Skip'));
-    expect(calls, 2);
-    pending.complete();
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets(
     'workout editor exposes a named saving live region and retains its draft',

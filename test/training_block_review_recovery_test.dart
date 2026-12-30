@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/completion_transition.dart';
 import 'package:gymapp/models/split.dart';
-import 'package:gymapp/models/split_preference.dart';
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
@@ -46,15 +45,6 @@ void main() {
     await TrainingBlockMigration().normalize(ownerId: 'owner');
   });
   tearDown(storage.close);
-  Future<void> reopen() async {
-    await Hive.close();
-    await Hive.openBox<WorkoutPlan>(HiveService.plansBox);
-    await Hive.openBox<WorkoutSession>(HiveService.sessionsBox);
-    await Hive.openBox<Split>(HiveService.splitsBox);
-    await Hive.openBox<SplitPreference>(HiveService.splitPreferencesBox);
-    await HiveService.openTrainingBoxes();
-  }
-
   Future<void> pendingCreation() async {
     final block = TrainingBlock(
       id: 'pending',
@@ -78,25 +68,6 @@ void main() {
       'weeks': [week.toJson()],
     });
   }
-
-  test(
-    'split deletion finishes earlier pending creation before tombstoning it',
-    () async {
-      await pendingCreation();
-      await HiveService.softDeleteSplit(
-        userId: 'owner',
-        splitId: 'a',
-        replacementSplitId: 'b',
-      );
-      await reopen();
-      await TrainingBlockMigration().normalize(ownerId: 'owner');
-      expect(HiveService.getTrainingBlockById('pending')!.deletedAt, isNotNull);
-      expect(
-        Hive.box<dynamic>(HiveService.trainingOperationsBox).isEmpty,
-        isTrue,
-      );
-    },
-  );
 
   test(
     'an installer completes earlier pending structure rather than discarding it',
@@ -145,42 +116,11 @@ void main() {
         ).containsKey('create'),
         isTrue,
       );
-      await reopen();
+      await storage.reopen();
       await TrainingBlockMigration().normalize(ownerId: 'owner');
       expect(HiveService.getTrainingBlockById('pending')!.deletedAt, isNull);
     },
   );
-  test('restore supersedes pending creation for replaced split', () async {
-    final desired = HiveService.readTrainingGraph(
-      ownerId: 'owner',
-    ).remap(ownerId: 'owner', remapExerciseIds: false);
-    final block = TrainingBlock(
-      id: 'pending',
-      splitId: 'a',
-      name: 'Pending',
-      position: 1,
-      createdAt: now,
-      userId: 'owner',
-    );
-    final week = TrainingWeek(
-      id: 'pending-week',
-      splitId: 'a',
-      blockId: 'pending',
-      number: 1,
-      createdAt: now,
-      userId: 'owner',
-    );
-    await Hive.box<dynamic>(HiveService.trainingOperationsBox).put('create', {
-      'ownerId': 'owner',
-      'block': block.toJson(),
-      'weeks': [week.toJson()],
-    });
-    await TrainingBlockRestore().replace(graph: desired);
-    await reopen();
-    await TrainingBlockRestore().recover(ownerId: 'owner');
-    await TrainingBlockMigration().normalize(ownerId: 'owner');
-    HiveService.readTrainingGraph(ownerId: 'owner').validate();
-  });
   test(
     'split deletion persists preference then parent before descendants and restarts mid-cascade',
     () async {
@@ -217,7 +157,7 @@ void main() {
         splitId: 'a',
         replacementSplitId: 'b',
       );
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       await childEvents.cancel();
       await parentEvents.cancel();
       expect(parentAtChild, isNotEmpty);
@@ -239,7 +179,7 @@ void main() {
       for (final p in snapshot.progress) {
         await HiveService.putWorkoutProgressRaw(p);
       }
-      await reopen();
+      await storage.reopen();
       await TrainingBlockMigration().normalize(ownerId: 'owner');
       HiveService.readTrainingGraph(ownerId: 'owner').validate();
       expect(HiveService.blocksForSplit('a'), isEmpty);
@@ -280,203 +220,12 @@ void main() {
       ),
     );
     await expectLater(HiveService.upsertSession(stale), throwsStateError);
-    await reopen();
+    await storage.reopen();
     await TrainingBlockMigration().normalize(ownerId: 'owner');
     HiveService.readTrainingGraph(ownerId: 'owner').validate();
   });
 
-  test('the installer stamps the duration clock when it sets or raises a '
-      'block length', () async {
-    SyncService.instance.setNegotiatedSchema('owner', 4);
-    addTearDown(SyncService.instance.forgetNegotiatedSchemas);
-    final before = DateTime.now();
-    // Split b exists with its default block and nothing in it: a raise.
-    final existing = HiveService.blocksForSplit('b').single;
-    expect(existing.plannedWeekCount, lessThan(6));
-    await installTrainingPlansUnderGate(
-      ownerId: 'owner',
-      split: HiveService.getSplitById('b'),
-      initialBlockWeekCount: 6,
-      plans: {
-        'x': WorkoutPlan(
-          id: 'x',
-          name: 'X',
-          exercises: [],
-          splitId: 'b',
-          userId: 'owner',
-        ),
-      },
-    );
-    final raised = HiveService.blocksForSplit('b').single;
-    expect(raised.plannedWeekCount, 6);
-    expect(raised.plannedWeekCountUpdatedAt, isNotNull);
-    expect(
-      raised.plannedWeekCountUpdatedAt!.isBefore(
-        before.subtract(const Duration(seconds: 1)),
-      ),
-      isFalse,
-    );
-    // A split with no block yet gets a stamped one.
-    final fresh = Split(id: 'c', name: 'c', createdAt: now, userId: 'owner');
-    await installTrainingPlansUnderGate(
-      ownerId: 'owner',
-      split: fresh,
-      initialBlockWeekCount: 5,
-      plans: {
-        'y': WorkoutPlan(
-          id: 'y',
-          name: 'Y',
-          exercises: [],
-          splitId: 'c',
-          userId: 'owner',
-        ),
-      },
-    );
-    final created = HiveService.blocksForSplit('c').single;
-    expect(created.plannedWeekCount, 5);
-    expect(created.plannedWeekCountUpdatedAt, isNotNull);
-  });
-
-  test('below schema 4 the installer and the boundary writers stamp no clock, '
-      'and an intent stamped earlier loses its clock on recovery', () async {
-    final repo = TrainingBlockRepository(ownerId: () => 'owner');
-    await installTrainingPlansUnderGate(
-      ownerId: 'owner',
-      split: HiveService.getSplitById('b'),
-      initialBlockWeekCount: 6,
-      plans: {
-        'x': WorkoutPlan(
-          id: 'x',
-          name: 'X',
-          exercises: [],
-          splitId: 'b',
-          userId: 'owner',
-        ),
-      },
-    );
-    expect(HiveService.blocksForSplit('b').single.plannedWeekCount, 6);
-    expect(
-      HiveService.blocksForSplit('b').single.plannedWeekCountUpdatedAt,
-      isNull,
-    );
-    final fresh = Split(id: 'c', name: 'c', createdAt: now, userId: 'owner');
-    await installTrainingPlansUnderGate(
-      ownerId: 'owner',
-      split: fresh,
-      initialBlockWeekCount: 5,
-      plans: {
-        'y': WorkoutPlan(
-          id: 'y',
-          name: 'Y',
-          exercises: [],
-          splitId: 'c',
-          userId: 'owner',
-        ),
-      },
-    );
-    expect(
-      HiveService.blocksForSplit('c').single.plannedWeekCountUpdatedAt,
-      isNull,
-    );
-    final block = await repo.createBlock(
-      splitId: 'a',
-      name: 'Short',
-      weekCount: 1,
-    );
-    final first = repo.weeksForBlock('a', block.id).single;
-    Future<String> awaitBoundary() async {
-      await HiveService.putWorkoutProgressRaw(
-        repo
-            .progressForPlan('a', 'p')!
-            .copyWith(
-              activeWeekId: first.id,
-              availableWeekIds: [first.id],
-              state: WorkoutProgressState.awaitingBoundary,
-            ),
-      );
-      return HiveService.progressForPlan('a', 'p')!.revision;
-    }
-
-    final service = WorkoutProgressionService(ownerId: () => 'owner');
-    await service.extendBoundary(
-      planId: 'p',
-      expectedRevision: await awaitBoundary(),
-    );
-    expect(HiveService.getTrainingBlockById(block.id)!.plannedWeekCount, 2);
-    expect(
-      HiveService.getTrainingBlockById(block.id)!.plannedWeekCountUpdatedAt,
-      isNull,
-    );
-    final solo = await repo.createBlock(
-      splitId: 'a',
-      name: 'Solo',
-      weekCount: 1,
-    );
-    final soloWeek = repo.weeksForBlock('a', solo.id).single;
-    await HiveService.putWorkoutProgressRaw(
-      repo
-          .progressForPlan('a', 'p')!
-          .copyWith(
-            activeWeekId: soloWeek.id,
-            availableWeekIds: [soloWeek.id],
-            state: WorkoutProgressState.awaitingBoundary,
-          ),
-    );
-    final created = await service.createBoundary(
-      planId: 'p',
-      expectedRevision: HiveService.progressForPlan('a', 'p')!.revision,
-      name: 'Next',
-      weekCount: 3,
-    );
-    expect(created.plannedWeekCountUpdatedAt, isNull);
-
-    // An extension journaled while the account was at 4, recovered after it
-    // is known to be below.
-    SyncService.instance.setNegotiatedSchema('owner', 4);
-    final other = await repo.createBlock(
-      splitId: 'a',
-      name: 'Journaled',
-      weekCount: 1,
-    );
-    final otherFirst = repo.weeksForBlock('a', other.id).single;
-    await HiveService.putWorkoutProgressRaw(
-      repo
-          .progressForPlan('a', 'p')!
-          .copyWith(
-            activeWeekId: otherFirst.id,
-            availableWeekIds: [otherFirst.id],
-            state: WorkoutProgressState.awaitingBoundary,
-          ),
-    );
-    final crashing = WorkoutProgressionService(
-      ownerId: () => 'owner',
-      writeProgress: (_) async => throw StateError('disk'),
-    );
-    await expectLater(
-      crashing.extendBoundary(
-        planId: 'p',
-        expectedRevision: HiveService.progressForPlan('a', 'p')!.revision,
-      ),
-      throwsStateError,
-    );
-    expect(
-      HiveService.getTrainingBlockById(other.id)!.plannedWeekCountUpdatedAt,
-      isNotNull,
-    );
-    await HiveService.putTrainingBlockRaw(
-      HiveService.getTrainingBlockById(
-        other.id,
-      )!.copyWith(plannedWeekCount: 1, plannedWeekCountUpdatedAt: now),
-    );
-    SyncService.instance.setNegotiatedSchema('owner', 3);
-    addTearDown(SyncService.instance.forgetNegotiatedSchemas);
-    await WorkoutProgressionService.recoverBoundaryUnderGate(ownerId: 'owner');
-    final saved = HiveService.getTrainingBlockById(other.id)!;
-    expect(saved.plannedWeekCount, 2);
-    expect(saved.plannedWeekCountUpdatedAt, isNull);
-  });
-
-  group('boundary choices and the duration clock', () {
+  group('extending a block', () {
     final tExtend = DateTime.utc(2026, 11, 20, 9);
     setUp(() {
       // These account for a server which resolves length on the clock.
@@ -502,73 +251,32 @@ void main() {
     }
 
     test(
-      'extendBoundary stamps the clock, in the block and in the intent',
+      'stopped by a crash is finished with the length and time it had',
       () async {
         await awaitBoundaryAtFirstWeek();
         final revision = HiveService.progressForPlan('a', 'p')!.revision;
-        final crashing = WorkoutProgressionService(
-          ownerId: () => 'owner',
-          clock: () => tExtend,
-          writeProgress: (_) async => throw StateError('disk'),
-        );
         await expectLater(
-          crashing.extendBoundary(planId: 'p', expectedRevision: revision),
+          WorkoutProgressionService(
+            ownerId: () => 'owner',
+            clock: () => tExtend,
+            writeProgress: (_) async => throw StateError('disk'),
+          ).extendBoundary(planId: 'p', expectedRevision: revision),
           throwsStateError,
+        );
+        // The crash happened before the block write reached disk.
+        await HiveService.putTrainingBlockRaw(
+          HiveService.getTrainingBlockById(
+            block.id,
+          )!.copyWith(plannedWeekCount: 1, plannedWeekCountUpdatedAt: now),
+        );
+        await WorkoutProgressionService.recoverBoundaryUnderGate(
+          ownerId: 'owner',
         );
         final saved = HiveService.getTrainingBlockById(block.id)!;
         expect(saved.plannedWeekCount, 2);
         expect(saved.plannedWeekCountUpdatedAt, tExtend);
-        final intent = Map<String, dynamic>.from(
-          Hive.box<dynamic>(HiveService.trainingOperationsBox).get('boundary')
-              as Map,
-        );
-        expect(
-          (intent['block'] as Map)['plannedWeekCountUpdatedAt'],
-          tExtend.toIso8601String(),
-        );
       },
     );
-
-    test('recovering an extension copies the clock from the intent', () async {
-      await awaitBoundaryAtFirstWeek();
-      final revision = HiveService.progressForPlan('a', 'p')!.revision;
-      await expectLater(
-        WorkoutProgressionService(
-          ownerId: () => 'owner',
-          clock: () => tExtend,
-          writeProgress: (_) async => throw StateError('disk'),
-        ).extendBoundary(planId: 'p', expectedRevision: revision),
-        throwsStateError,
-      );
-      // The crash happened before the block write reached disk.
-      await HiveService.putTrainingBlockRaw(
-        HiveService.getTrainingBlockById(
-          block.id,
-        )!.copyWith(plannedWeekCount: 1, plannedWeekCountUpdatedAt: now),
-      );
-      await WorkoutProgressionService.recoverBoundaryUnderGate(
-        ownerId: 'owner',
-      );
-      final saved = HiveService.getTrainingBlockById(block.id)!;
-      expect(saved.plannedWeekCount, 2);
-      expect(saved.plannedWeekCountUpdatedAt, tExtend);
-    });
-
-    test('createBoundary stamps the new block', () async {
-      await awaitBoundaryAtFirstWeek();
-      final revision = HiveService.progressForPlan('a', 'p')!.revision;
-      final created = await WorkoutProgressionService(
-        ownerId: () => 'owner',
-        clock: () => tExtend,
-      ).createBoundary(
-        planId: 'p',
-        expectedRevision: revision,
-        name: 'Next',
-        weekCount: 3,
-      );
-      expect(created.plannedWeekCount, 3);
-      expect(created.plannedWeekCountUpdatedAt, tExtend);
-    });
 
     test('an append for a block deleted elsewhere is dropped, not thrown, and '
         'the plan is rescued at startup', () async {

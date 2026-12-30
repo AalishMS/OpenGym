@@ -179,6 +179,7 @@ void main() {
     await typeEighty(tester);
     expect(firstSet().weight, 60);
     await goTo(tester, leaving);
+    await pumpUntil(tester, () => firstSet().weight != 60);
     expect(firstSet().weight, 80);
     // Still being entered: closing the keypad is what marks it done.
     expect(firstSet().performed, isFalse);
@@ -196,6 +197,7 @@ void main() {
     await openWorkout(tester, completed: true);
     await typeEighty(tester);
     await goTo(tester, leaving);
+    await pumpUntil(tester, () => firstSet().weight != 60);
     expect(firstSet().weight, 80);
     expect(stored().isCompleted, isTrue);
     await goTo(tester, returning);

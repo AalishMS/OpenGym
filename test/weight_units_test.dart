@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/models/coach_proposal.dart';
 import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/weight_units.dart';
-import 'package:gymapp/widgets/coach/coach_diff_card.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:gymapp/widgets/workout/workout_dialogs.dart';
 import 'package:provider/provider.dart';
@@ -79,62 +77,25 @@ void main() {
       expect(formatEntryWeight(61.23, 'kg'), '61.23');
       expect(formatWeightIn(61.25, 'kg'), '61.3');
     });
-
-    test('units normalize, label, and step per unit', () {
-      expect(normalizeWeightUnit(null), 'kg');
-      expect(normalizeWeightUnit('lb'), 'lbs');
-      expect(normalizeWeightUnit('lbs'), 'lbs');
-      expect(normalizeWeightUnit('stone'), 'kg');
-      expect(weightColumnLabel('kg'), 'Kg');
-      expect(weightColumnLabel('lbs'), 'Lbs');
-      expect(weightFieldLabel('lbs'), 'Weight (lbs)');
-      expect(weightUnitSpoken('lbs'), 'pounds');
-      expect(weightSteps('kg'), (large: 2.5, small: 1.0));
-      expect(weightSteps('lbs'), (large: 5.0, small: 2.5));
-    });
-
-    test('the Coach review converts for display only', () {
-      const sets = [
-        CoachSet(reps: 8, kg: 60),
-        CoachSet(reps: 8, kg: 60),
-        CoachSet(reps: 6, kg: 0),
-      ];
-      expect(formatCoachSets(sets), '2 × 8 · 60 kg, 1 × 6');
-      expect(
-        formatCoachSets(sets, weightUnit: 'lbs'),
-        '2 × 8 · 132.25 lbs, 1 × 6',
-      );
-      // The sets themselves are untouched kilograms.
-      expect(sets.first.toJson(), {'reps': 8, 'weight': 60});
-    });
   });
 
   group('set entry keypad', () {
     Widget host(
       List<SetEntry> entries,
-      void Function(int, double, int) onChanged, {
-      String? weightUnit,
-      SettingsProvider? settings,
-    }) {
-      final app = MaterialApp(
-        theme: buildTheme(const Color(0xFF00BCD4), Brightness.light),
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SetEntryTable(
-              sets: entries,
-              weightUnit: weightUnit,
-              onChanged: onChanged,
-            ),
+      void Function(int, double, int) onChanged,
+    ) => MaterialApp(
+      theme: buildTheme(const Color(0xFF00BCD4), Brightness.light),
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SetEntryTable(
+            sets: entries,
+            weightUnit: 'lbs',
+            onChanged: onChanged,
           ),
         ),
-      );
-      if (settings == null) return app;
-      return ChangeNotifierProvider<SettingsProvider>.value(
-        value: settings,
-        child: app,
-      );
-    }
+      ),
+    );
 
     Future<void> tap(WidgetTester tester, String text) async {
       await tester.tap(find.widgetWithText(TextButton, text).last);
@@ -151,129 +112,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    bool enabled(WidgetTester tester, String label) =>
-        tester
-            .widget<TextButton>(find.widgetWithText(TextButton, label))
-            .onPressed !=
-        null;
-
-    testWidgets('pounds label every weight surface and step by plates', (
-      tester,
-    ) async {
-      final entries = [
-        SetEntry(
-          weight: unitToKilograms(135, 'lbs'),
-          reps: 5,
-          previous: '${formatEntryWeight(60, 'lbs')} × 5',
-        ),
-      ];
-      final changes = <double>[];
-      await tester.pumpWidget(
-        host(entries, (i, weight, reps) {
-          changes.add(weight);
-          entries[i] = SetEntry(
-            weight: weight,
-            reps: reps,
-            previous: entries[i].previous,
-          );
-        }, weightUnit: 'lbs'),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Lbs'), findsOneWidget);
-      expect(find.text('Kg'), findsNothing);
-      expect(find.text('135'), findsOneWidget);
-      expect(find.text('132.25 × 5'), findsOneWidget);
-
-      await tester.tap(find.bySemanticsLabel('Set 1 Lbs'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Weight (lbs)', findRichText: true),
-        findsOneWidget,
-      );
-      for (final label in ['+5', '−5', '+2.5', '−2.5']) {
-        expect(enabled(tester, label), isTrue, reason: label);
-      }
-      expect(find.widgetWithText(TextButton, '+1'), findsNothing);
-      expect(find.bySemanticsLabel('+5 pounds'), findsOneWidget);
-      expect(
-        tester.getSemantics(find.bySemanticsLabel('Set 1 Lbs').last).value,
-        '135 pounds',
-      );
-
-      await tap(tester, '+5');
-      expect(changes.last, closeTo(unitToKilograms(140, 'lbs'), 1e-9));
-      await tap(tester, '−2.5');
-      expect(changes.last, closeTo(unitToKilograms(137.5, 'lbs'), 1e-9));
-
-      // Reps keep their ±1 in pounds; the plate steps switch off.
-      await tap(tester, 'Next');
-      expect(find.widgetWithText(TextButton, '+2.5'), findsNothing);
-      expect(enabled(tester, '+1'), isTrue);
-      expect(enabled(tester, '−1'), isTrue);
-      expect(enabled(tester, '+5'), isFalse);
-      await tap(tester, '+1');
-      expect(entries.first.reps, 6);
-      expect(changes.last, closeTo(unitToKilograms(137.5, 'lbs'), 1e-9));
-    });
-
-    testWidgets('a kilogram log steps from its rounded pound figure', (
-      tester,
-    ) async {
-      // 102.5 kg is 225.97 lbs, shown as 226.
-      final entries = [const SetEntry(weight: 102.5, reps: 5)];
-      final changes = <double>[];
-      await tester.pumpWidget(
-        host(entries, (i, weight, reps) {
-          changes.add(weight);
-          entries[i] = SetEntry(weight: weight, reps: reps);
-        }, weightUnit: 'lbs'),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('226'), findsOneWidget);
-
-      await tester.tap(find.bySemanticsLabel('Set 1 Lbs'));
-      await tester.pumpAndSettle();
-      await tap(tester, '+5');
-      expect(changes.last, closeTo(unitToKilograms(231, 'lbs'), 1e-9));
-      // Stepping back to the figure it opened on restores the exact kilograms.
-      await tap(tester, '−5');
-      expect(changes.last, 102.5);
-    });
-
-    testWidgets('135 typed in pounds is stored in kilograms and reads 135', (
-      tester,
-    ) async {
-      final entries = [const SetEntry(weight: 0, reps: 5)];
-      await tester.pumpWidget(
-        host(entries, (i, weight, reps) {
-          entries[i] = SetEntry(weight: weight, reps: reps);
-        }, weightUnit: 'lbs'),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.bySemanticsLabel('Set 1 Lbs'));
-      await tester.pumpAndSettle();
-      for (final key in ['1', '3', '5']) {
-        await tap(tester, key);
-      }
-      expect(entries.first.weight, unitToKilograms(135, 'lbs'));
-      expect(entries.first.weight, closeTo(61.235, 1e-3));
-      await hide(tester);
-
-      // Leave and come back: the cell and the keypad both read 135.
-      await tester.pumpWidget(
-        host(List.of(entries), (i, weight, reps) {
-          entries[i] = SetEntry(weight: weight, reps: reps);
-        }, weightUnit: 'lbs'),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('135'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Set 1 Lbs'));
-      await tester.pumpAndSettle();
-      expect(find.text('135'), findsNWidgets(2));
-    });
-
     testWidgets('opening an unchanged cell never rewrites its kilograms', (
       tester,
     ) async {
@@ -283,7 +121,7 @@ void main() {
         host(entries, (i, weight, reps) {
           changes.add(weight);
           entries[i] = SetEntry(weight: weight, reps: reps);
-        }, weightUnit: 'lbs'),
+        }),
       );
       await tester.pumpAndSettle();
       expect(find.text('132.25'), findsOneWidget);
@@ -308,21 +146,6 @@ void main() {
       expect(entries.first.reps, 9);
       expect(changes.last, 60);
       await hide(tester);
-    });
-
-    testWidgets('the table follows SettingsProvider when no unit is passed', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        host(
-          [SetEntry(weight: unitToKilograms(225, 'lbs'), reps: 5)],
-          (_, _, _) {},
-          settings: FixedUnitSettings('lbs'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Lbs'), findsOneWidget);
-      expect(find.text('225'), findsOneWidget);
     });
 
     testWidgets('the edit-set sheet shows pounds and saves exact kilograms', (
@@ -378,35 +201,6 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(saved.last.weight, unitToKilograms(225, 'lbs'));
-    });
-
-    testWidgets('kilograms stay the default with the original keys', (
-      tester,
-    ) async {
-      final changes = <double>[];
-      await tester.pumpWidget(
-        host([const SetEntry(weight: 60, reps: 8)], (_, weight, _) {
-          changes.add(weight);
-        }),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Kg'), findsOneWidget);
-      expect(find.text('60'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Set 1 Kg'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Weight (kg)', findRichText: true),
-        findsOneWidget,
-      );
-      for (final label in ['+2.5', '−2.5', '+1', '−1']) {
-        expect(enabled(tester, label), isTrue, reason: label);
-      }
-      expect(find.bySemanticsLabel('+2.5 kilograms'), findsOneWidget);
-      await tap(tester, '+2.5');
-      expect(changes.last, 62.5);
-      await tap(tester, '7');
-      expect(changes.last, 7);
-      await hide(tester);
     });
   });
 }

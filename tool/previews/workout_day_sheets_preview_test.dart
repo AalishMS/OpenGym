@@ -1,3 +1,6 @@
+// Runs under flutter_test, but lives outside test/ so CI does not run it.
+// ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/services/load_mode.dart';
@@ -6,7 +9,7 @@ import 'package:gymapp/widgets/plan_exercise_options.dart';
 import 'package:gymapp/widgets/workout/workout_day_actions.dart';
 import 'package:gymapp/widgets/workout/workout_dialogs.dart';
 
-import '../support/sheet_preview.dart';
+import 'sheet_preview.dart';
 
 /// Renders the exercise options and the workout's day sheets. Run with
 /// `--dart-define=SHEETS_PREVIEW=true` to write PNGs to build/previews/sheets.

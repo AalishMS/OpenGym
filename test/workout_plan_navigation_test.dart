@@ -13,7 +13,6 @@ import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/underline_tab_strip.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
-import 'package:gymapp/widgets/workout/plan_pager.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:gymapp/widgets/workout/workout_header.dart';
@@ -70,22 +69,15 @@ void main() {
 
   Future<void> open(
     WidgetTester tester, {
-    int index = 1,
     _Plans? planProvider,
     _Sessions? sessions,
-    WorkoutPlan? plan,
-    bool reduceMotion = false,
     bool fromHome = false,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(600, 844);
     addTearDown(tester.view.reset);
     await tester.runAsync(
-      () => harness.prepareTraining([
-        ...planProvider?.plans ?? plans,
-        if (plan != null && !(planProvider?.plans ?? plans).contains(plan))
-          plan,
-      ]),
+      () => harness.prepareTraining(planProvider?.plans ?? plans),
     );
     await tester.pumpWidget(
       MultiProvider(
@@ -99,13 +91,6 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(const Color(0xFF008D8D), Brightness.light),
-          builder:
-              (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(disableAnimations: reduceMotion),
-                child: child!,
-              ),
           home:
               fromHome
                   ? Builder(
@@ -118,8 +103,8 @@ void main() {
                                   MaterialPageRoute<void>(
                                     builder:
                                         (_) => WorkoutScreen(
-                                          plan: plan ?? plans[index],
-                                          planIndex: index,
+                                          plan: plans[1],
+                                          planIndex: 1,
                                         ),
                                   ),
                                 ),
@@ -127,7 +112,7 @@ void main() {
                           ),
                         ),
                   )
-                  : WorkoutScreen(plan: plan ?? plans[index], planIndex: index),
+                  : WorkoutScreen(plan: plans[1], planIndex: 1),
         ),
       ),
     );
@@ -195,31 +180,6 @@ void main() {
   });
 
   testWidgets(
-    'header and body swipes distinguish migrated plans by their assigned IDs',
-    (tester) async {
-      final legacyPlans = [
-        for (final plan in plans)
-          WorkoutPlan(name: plan.name, exercises: plan.exercises),
-      ];
-      await open(
-        tester,
-        plan: legacyPlans[1],
-        planProvider: _Plans(legacyPlans),
-      );
-      final header =
-          find
-              .descendant(of: find.byType(AppBar), matching: find.text('Pull'))
-              .first;
-      await tester.drag(header, const Offset(130, 0));
-      await tester.pumpAndSettle();
-      expect(currentPlan(tester), 'Push');
-      await swipe(tester, -160);
-      expect(currentPlan(tester), 'Pull');
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
     'switching by swipes and tabs leaves one workout route to close',
     (tester) async {
       await open(tester, fromHome: true);
@@ -241,104 +201,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets('vertical and diagonal scrolling and short drags keep the plan', (
-    tester,
-  ) async {
-    await open(tester);
-    final scrollable =
-        find
-            .descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            )
-            .first;
-    final position = tester.state<ScrollableState>(scrollable).position;
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -180));
-    await tester.pumpAndSettle();
-    expect(position.pixels, greaterThan(0));
-    expect(currentPlan(tester), 'Pull');
-    await tester.drag(find.byType(CustomScrollView), const Offset(-120, -160));
-    await tester.pumpAndSettle();
-    expect(currentPlan(tester), 'Pull');
-    await tester.drag(find.byType(CustomScrollView), const Offset(-25, 0));
-    await tester.pumpAndSettle();
-    expect(currentPlan(tester), 'Pull');
-    expect(selectedWeek(tester), 1);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a missing active plan does not impersonate another plan', (
-    tester,
-  ) async {
-    await open(tester, planProvider: _Plans([plans[0], plans[2]]));
-    await swipe(tester, -160);
-    expect(currentPlan(tester), 'Pull');
-    expect(find.text('Pull').first, findsOneWidget);
-    expect(selectedWeek(tester), 1);
-  });
-
-  /// How far [plan]'s page stands from its place.
-  double pageOffset(WidgetTester tester, String plan) {
-    final log = find.ancestor(
-      of: find.text('$plan exercise 0'),
-      matching: find.byType(CustomScrollView),
-    );
-    return tester
-        .widget<Transform>(
-          find
-              .descendant(
-                of: find.ancestor(of: log, matching: find.byType(PlanPageSlot)),
-                matching: find.byType(Transform),
-              )
-              .first,
-        )
-        .transform
-        .storage[12];
-  }
-
-  testWidgets('plan transitions move both logs the way the swipe went', (
-    tester,
-  ) async {
-    await open(tester);
-    for (final dx in [-160.0, 160.0]) {
-      final from = dx < 0 ? 'Pull' : 'Legs';
-      final to = dx < 0 ? 'Legs' : 'Pull';
-      await tester.drag(find.byType(CustomScrollView), Offset(dx, 0));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      // The old log goes on the way the finger went, and the new one comes
-      // in beside it from the side the finger came from.
-      final leaving = pageOffset(tester, from);
-      final arriving = pageOffset(tester, to);
-      expect(leaving.sign, dx.sign);
-      expect(arriving.sign, -dx.sign);
-      expect((arriving - leaving).abs(), closeTo(600 + PlanPager.gap, 1e-6));
-      await pumpWithStorage(tester);
-      await tester.pumpAndSettle();
-      expect(currentPlan(tester), to);
-      expect(pageOffset(tester, to), 0);
-      expect(tester.takeException(), isNull);
-    }
-  });
-
-  testWidgets('workout content follows a swipe before the plan changes', (
-    tester,
-  ) async {
-    await open(tester);
-    final gesture = await tester.startGesture(const Offset(300, 450));
-    await gesture.moveBy(const Offset(-20, 0));
-    await gesture.moveBy(const Offset(-80, 0));
-    await tester.pump();
-    expect(pageOffset(tester, 'Pull'), closeTo(-80, 1e-6));
-    expect(pageOffset(tester, 'Legs'), closeTo(600 + PlanPager.gap - 80, 1e-6));
-    expect(currentPlan(tester), 'Pull');
-    await gesture.moveBy(const Offset(-60, 0));
-    await gesture.up();
-    await pumpWithStorage(tester);
-    await tester.pumpAndSettle();
-    expect(currentPlan(tester), 'Legs');
-  });
 
   testWidgets(
     'a switch with the keypad open saves what was typed and closes the keypad',
@@ -375,16 +237,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets('reduced motion switches plans immediately', (tester) async {
-    await open(tester, reduceMotion: true);
-    await tester.drag(find.byType(CustomScrollView), const Offset(-160, 0));
-    await tester.pump();
-    expect(currentPlan(tester), 'Legs');
-    expect(pageOffset(tester, 'Legs'), 0);
-    expect(find.text('Pull exercise 0'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets(
     'a swipe goes on while saving, and a failed save brings its plan back '

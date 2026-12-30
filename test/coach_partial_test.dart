@@ -6,44 +6,23 @@ import 'package:gymapp/services/coach/coach_partial.dart';
 void main() {
   CoachPartial read(String output) => CoachPartial.parse(output);
 
-  test('nothing yet reads as thinking', () {
-    for (final output in [
-      '',
-      '  ',
-      '{',
-      '{"loo',
-      '{"lookups":',
-      '{"lookups":[',
+  test('the stage and the reply follow what is written so far', () {
+    for (final (output, stage, reply) in [
+      ('', CoachStage.thinking, ''),
+      ('{"lookups":[', CoachStage.thinking, ''),
+      ('{"lookups": [{"type":', CoachStage.lookingUp, ''),
+      ('{"lookups":[],"reply":"Your ben', CoachStage.replying, 'Your ben'),
+      (
+        '{"reply":"Done.","proposal":null,"remember":[',
+        CoachStage.replying,
+        'Done.',
+      ),
+      ('{"reply":"Done.","proposal":{"tar', CoachStage.planning, 'Done.'),
+      (r'{"reply":"Tr\u00e', CoachStage.replying, 'Tr'),
     ]) {
-      expect(read(output).stage, CoachStage.thinking, reason: output);
-      expect(read(output).reply, isEmpty);
+      final partial = read(output);
+      expect((partial.stage, partial.reply), (stage, reply), reason: output);
     }
-  });
-
-  test('a lookup is known from its first entry', () {
-    expect(read('{"lookups": [{"type":').stage, CoachStage.lookingUp);
-    expect(
-      read('{"lookups":[{"type":"records"}],"reply":""').stage,
-      CoachStage.lookingUp,
-    );
-  });
-
-  test('the reply is read as far as it is written', () {
-    final partial = read('{"lookups":[],"reply":"Your bench has sta');
-    expect(partial.stage, CoachStage.replying);
-    expect(partial.reply, 'Your bench has sta');
-  });
-
-  test('a plan being written comes after the whole reply', () {
-    final partial = read(
-      '{"lookups":[],"reply":"Done.","charts":[],"proposal":{"target":"act',
-    );
-    expect(partial.stage, CoachStage.planning);
-    expect(partial.reply, 'Done.');
-    expect(
-      read('{"reply":"Done.","proposal":null,"remember":[').stage,
-      CoachStage.replying,
-    );
   });
 
   test('every prefix of a real answer is readable and only grows', () {
@@ -69,12 +48,6 @@ void main() {
     }
     expect(last, 'Line "one"\n- Très bien 💪 \\ done');
     expect(read(output).stage, CoachStage.planning);
-  });
-
-  test('an escape cut in half waits for the rest', () {
-    expect(read(r'{"reply":"Tr\u00e').reply, 'Tr');
-    expect(read(r'{"reply":"Tr\u00e8s').reply, 'Très');
-    expect(read('{"reply":"a\\').reply, 'a');
   });
 
   test('text that is no answer never throws', () {

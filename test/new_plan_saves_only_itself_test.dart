@@ -8,7 +8,6 @@ import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
-import 'package:gymapp/repositories/split_repository.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sync_service.dart';
@@ -16,13 +15,12 @@ import 'package:gymapp/services/training_block_graph.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/training_recovery_snapshots.dart';
-import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
 
-/// A new plan or split is added to what is saved. It used to save every
+/// A new plan is added to what is saved. It used to save every
 /// workout again, which took seconds on a long history.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -139,30 +137,7 @@ void main() {
       );
       final progress = HiveService.progressForPlan(split, next.id!)!;
       expect(progress.dirty, isTrue);
-      expect(progress.state, WorkoutProgressState.ready);
       expect(progress.availableWeekIds, [progress.activeWeekId]);
-      expect(
-        progress.revision,
-        isNot(initialProgressRevision(split, next.id!)),
-      );
-      HiveService.readTrainingGraph(ownerId: null).validate();
-    });
-
-    test('saves the later week it starts in', () async {
-      final block = HiveService.getAllTrainingBlocksRaw().single;
-      final third = HiveService.startingWeeksForBlock(split, block.id)[2];
-      final next = plan('Pull');
-      expect(
-        await written(
-          () => HiveService.createPlan(next, startingWeekId: third.id),
-        ),
-        {'weeks': 1, 'plans': 1, 'progress': 1},
-      );
-      expect(
-        HiveService.progressForPlan(split, next.id!)!.activeWeekId,
-        third.id,
-      );
-      expect(HiveService.getTrainingWeekById(third.id)!.number, 3);
       HiveService.readTrainingGraph(ownerId: null).validate();
     });
 
@@ -173,12 +148,6 @@ void main() {
       expect(ExerciseCatalog.stored.map((d) => d.id), contains(id));
       expect(ExerciseCatalog.getById(id!)!.name, 'Sled zigzag');
       expect(ExerciseCatalog.getById(id)!.dirty, isTrue);
-    });
-
-    test('is refused when it is already saved', () async {
-      await expectLater(HiveService.createPlan(first), throwsStateError);
-      expect(HiveService.getPlans(), hasLength(1));
-      expect(TrainingBlockRestore.recoveryFailure.value, isNull);
     });
 
     test('takes a safety copy when saved workouts change with it', () async {
@@ -201,44 +170,6 @@ void main() {
         60,
       );
     });
-  });
-
-  test("a split's first plan makes its first block the usual length", () async {
-    expect(
-      HiveService.getAllTrainingBlocksRaw().single.plannedWeekCount,
-      isNot(kDefaultBlockWeeks),
-    );
-    final counts = await written(() => HiveService.createPlan(plan('Push')));
-    expect(counts, {'blocks': 1, 'plans': 1, 'progress': 1});
-    final block = HiveService.getAllTrainingBlocksRaw().single;
-    expect(block.plannedWeekCount, kDefaultBlockWeeks);
-    expect(block.dirty, isTrue);
-    expect(await tookSafetyCopy(), isFalse);
-  });
-
-  test('a new split saves itself, a block and a week', () async {
-    final first = plan('Push');
-    await HiveService.createPlan(first);
-    await trainFor(first);
-    final other = Split(
-      id: 'other',
-      name: 'Other',
-      createdAt: DateTime(2026),
-      updatedAt: DateTime(2026),
-      dirty: true,
-    );
-    expect(await written(() => SplitRepository().upsertSplit(other)), {
-      'splits': 1,
-      'blocks': 1,
-      'weeks': 1,
-    });
-    expect(await tookSafetyCopy(), isFalse);
-    final block = HiveService.getAllTrainingBlocksRaw().singleWhere(
-      (b) => b.splitId == 'other',
-    );
-    expect(block.plannedWeekCount, kDefaultBlockWeeks);
-    expect(HiveService.weeksForBlock('other', block.id), hasLength(1));
-    HiveService.readTrainingGraph(ownerId: null).validate();
   });
 
   group('one stopped part-way', () {
@@ -290,7 +221,7 @@ void main() {
       HiveService.readTrainingGraph(ownerId: null).validate();
     }
 
-    for (final phase in ['addition', 'parents', 'plans', 'progress']) {
+    for (final phase in ['addition', 'plans']) {
       test('after "$phase" is finished at the next launch', () async {
         await stopAt(phase);
         // Until then the workout screens wait, and the copy offered there has

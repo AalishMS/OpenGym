@@ -24,13 +24,10 @@ class WorkoutSessionProvider with ChangeNotifier {
   /// The [ExerciseCatalog.revision] that [_sessions] was loaded under.
   int? _loadedCatalog;
 
-  /// Reads of the whole history, and one-row updates, since this provider was
-  /// created. A test counts them to prove a set costs the same however long
-  /// the history is.
+  /// Reads of the whole history since this provider was created. A test counts
+  /// them to prove a set costs the same however long the history is.
   @visibleForTesting
   int fullReloads = 0;
-  @visibleForTesting
-  int rowUpdates = 0;
 
   List<WorkoutSession> get sessions => _sessions;
 
@@ -80,7 +77,6 @@ class WorkoutSessionProvider with ChangeNotifier {
   /// that are not shown (a draft, a tombstone, another split's) leave the list
   /// untouched.
   void _applyRow(String id) {
-    rowUpdates++;
     final row = HiveService.getSessionById(id);
     final next = row != null && _isShown(row) ? row : null;
     final at = _sessions.indexWhere((s) => s.id == id);

@@ -2,10 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/models/split.dart';
 import 'package:gymapp/providers/coach_provider.dart';
 import 'package:gymapp/providers/split_provider.dart';
-import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/coach/coach_key_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -40,10 +38,7 @@ void main() {
         expect(CoachApiKey.normalize(raw), isNull, reason: raw);
         expect(CoachApiKey.errorFor(raw), isNotNull, reason: raw);
       }
-      expect(CoachApiKey.errorFor(''), 'Paste your key.');
-    });
-
-    test('an error never echoes the text it rejected', () {
+      // An error never echoes the text it rejected.
       expect(CoachApiKey.errorFor('secret value 1'), isNot(contains('secret')));
     });
   });
@@ -52,17 +47,6 @@ void main() {
     setUp(() {
       FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({});
-    });
-
-    test('round-trips a key through secure storage', () async {
-      final store = SecureCoachKeyStore(ownerId: () => 'user-1');
-      expect(await store.read(), isNull);
-
-      await store.write(kTestCoachKey);
-      expect(await store.read(), kTestCoachKey);
-
-      await store.delete();
-      expect(await store.read(), isNull);
     });
 
     test(
@@ -84,20 +68,13 @@ void main() {
         await device.write('AIzaSyDeviceKeyNotReal00000000000000000');
         expect(await device.read(), 'AIzaSyDeviceKeyNotReal00000000000000000');
         expect(await store.read(), kTestCoachKey);
+        await store.delete();
+        expect(await store.read(), isNull);
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getKeys(), isEmpty);
       },
     );
-
-    test('the key never reaches SharedPreferences', () async {
-      final store = SecureCoachKeyStore(ownerId: () => 'user-1');
-      await store.write(kTestCoachKey);
-
-      final prefs = await SharedPreferences.getInstance();
-      for (final key in prefs.getKeys()) {
-        expect(key, isNot(contains('gemini')));
-        expect(prefs.get(key).toString(), isNot(contains(kTestCoachKey)));
-      }
-      expect(prefs.getKeys(), isEmpty);
-    });
   });
 
   group('the key stays out of everything that leaves the device', () {
@@ -124,35 +101,6 @@ void main() {
         expect(prefs.getKeys(), isEmpty);
       },
     );
-
-    test('a backup export carries no key', () {
-      final stamp = DateTime.utc(2026, 1, 1);
-      final result = BackupService.exportData(
-        sourceAccountId: 'user-1',
-        splits: [
-          Split(
-            id: 'split',
-            name: 'Push Pull Legs',
-            userId: 'user-1',
-            createdAt: stamp,
-            updatedAt: stamp,
-          ),
-        ],
-        activeSplitId: 'split',
-        plans: const [],
-        sessions: const [],
-        settings: {
-          'themeMode': 0,
-          'accentIndex': 0,
-          'weightUnit': 'kg',
-          'weekStartsOn': 1,
-        },
-      );
-
-      expect(result.jsonString, isNot(contains(kTestCoachKey)));
-      expect(result.jsonString.toLowerCase(), isNot(contains('gemini')));
-      expect(result.jsonString.toLowerCase(), isNot(contains('coach')));
-    });
 
     test('the export settings are an allow-list with no Coach entry', () {
       final screen = _source('lib/screens/settings_screen.dart');

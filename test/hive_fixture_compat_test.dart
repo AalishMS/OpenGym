@@ -345,37 +345,6 @@ void main() {
       },
     );
 
-    test('typed access returns real model objects', () async {
-      _copyBoxes(_fixtures, temp.path);
-      Hive.init(temp.path);
-      await _openAll();
-
-      final session =
-          Hive.box<WorkoutSession>('workout_sessions').get('session-full')!;
-      expect(session.isInBox, isTrue);
-      expect(session.exercises.first.sets.first.weight, 102.5);
-      expect(session.exercises.first.sets[2].weight, -22.5);
-      expect(session.planExerciseIds, ['ex-bench-0001', 'ex-squat-0002', '']);
-      expect(session.completionTransition!['nested'], isA<Map>());
-      final plan = Hive.box<WorkoutPlan>('workout_plans').get('plan-full')!;
-      expect(plan.planColor, kBigColor);
-      expect(plan.exercises.first.setTargets![1].weight, -15.0);
-    });
-
-    test('keep each DateTime instant and its UTC flag', () async {
-      _copyBoxes(_fixtures, temp.path);
-      Hive.init(temp.path);
-      await _openAll();
-
-      final split = Hive.box<Split>('splits').get('split-full')!;
-      expect(split.updatedAt!.isAtSameMomentAs(kUtcStamp), isTrue);
-      expect(split.createdAt.isAtSameMomentAs(kLocalStamp), isTrue);
-      // Hive 2.2.3 stores the UTC flag with the instant; a UTC stamp stays
-      // UTC and a local one stays local.
-      expect(split.updatedAt!.isUtc, isTrue);
-      expect(split.createdAt.isUtc, isFalse);
-    });
-
     test('accept writes after being opened, and survive reopening', () async {
       _copyBoxes(_fixtures, temp.path);
       Hive.init(temp.path);

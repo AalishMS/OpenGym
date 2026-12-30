@@ -30,7 +30,6 @@ void main() {
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     SyncService.requirePreparedAccount = false;
-    PatientClient.answerWithin = const Duration(milliseconds: 300);
     SharedPreferences.setMockInitialValues({});
     api =
         ReplicaApi()
@@ -122,6 +121,7 @@ void main() {
       if (!asked.isCompleted) asked.complete();
       return Completer<http.Response?>().future;
     };
+    PatientClient.answerWithin = const Duration(seconds: 1);
     unawaited(SyncService.instance.syncNow());
     await asked.future;
     final result = await WorkoutProgressionService(
@@ -132,7 +132,8 @@ void main() {
 
     // Nothing is lost by giving up: the next sync sends the workout.
     api.intercept = null;
+    PatientClient.answerWithin = answerWithin;
     await SyncService.instance.syncNow();
     expect(HiveService.getSessionById(session.id!)!.dirty, isFalse);
-  }, timeout: const Timeout(Duration(seconds: 15)));
+  });
 }

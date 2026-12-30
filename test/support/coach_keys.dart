@@ -7,13 +7,11 @@ const String kTestCoachKey = 'AIzaSyTestKeyNotReal0000000000000000000';
 class MemoryCoachKeyStore implements CoachKeyStore {
   String? value;
   bool failing = false;
-  int reads = 0;
 
   MemoryCoachKeyStore([this.value]);
 
   @override
   Future<String?> read() async {
-    reads++;
     if (failing) throw StateError('storage unavailable');
     return value;
   }

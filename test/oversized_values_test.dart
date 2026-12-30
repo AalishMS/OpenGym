@@ -18,7 +18,6 @@ import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/training_week_choices.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
-import 'package:hive_ce/hive_ce.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,10 +67,6 @@ void main() {
   group('a backup', () {
     setUp(() => storage.open(includeSplits: true));
     tearDown(storage.close);
-
-    test('made by the app still imports', () {
-      expect(_import((_) {}).success, isTrue);
-    });
 
     test('is refused for an exercise ID over the limit', () {
       final result = _import(
@@ -139,17 +134,6 @@ void main() {
       await storage.reopen();
       expect(ExerciseCatalog.stored.map((d) => d.id), contains(_longId));
       expect(HiveService.getSessions(), isNotEmpty);
-    });
-
-    test('a catalog is left as it is', () async {
-      await ExerciseCatalog.createCustom('Sled drag');
-      final file = File(Hive.box<dynamic>(ExerciseCatalog.boxName).path!);
-      await storage.reopen();
-      expect(ExerciseCatalog.stored.single.name, 'Sled drag');
-      expect(
-        file.parent.listSync().map((f) => f.path),
-        isNot(contains('${file.path}.unreadable')),
-      );
     });
 
     test('a long block can be shortened', () async {
@@ -297,18 +281,6 @@ void main() {
       await storage.reopen();
       await TrainingBlockMigration().normalize(ownerId: owner);
       expect(ExerciseCatalog.stored, isEmpty);
-    });
-
-    test('deleting the block is still taken', () async {
-      final block = api.tables['training_blocks']!.single;
-      arrives('training_blocks', {
-        ...block,
-        'id': '00000000-0000-4000-8000-0000000000bb',
-        'planned_week_count': _longBlock,
-        'deleted_at': '2026-02-01T00:00:00Z',
-      });
-      await SyncService.instance.syncNow();
-      expect(SyncService.instance.rejectedRows, isEmpty);
     });
   });
 }

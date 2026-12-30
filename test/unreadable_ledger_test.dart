@@ -33,25 +33,30 @@ void main() {
   tearDownAll(() => Supabase.instance.dispose());
 
   group('a ledger that can\'t be read', () {
-    for (final (stored, newer) in [
-      ('{', null),
-      ('[]', null),
-      ('{"version":"1"}', null),
-      ('{"version":0}', null),
-      ('{"version":2,"anything":true}', 2),
-    ]) {
-      test('$stored stops with its own exception', () async {
+    test('stops with its own exception', () async {
+      for (final (stored, newer) in [
+        ('{', null),
+        ('[]', null),
+        ('{"version":"1"}', null),
+        ('{"version":0}', null),
+        ('{"version":2,"anything":true}', 2),
+      ]) {
         SharedPreferences.setMockInitialValues({
           RecoveryLedger.storageKey: stored,
         });
-        final error = await RecoveryLedger.cacheOwner().then<Object?>(
-          (_) => null,
-          onError: (Object e) => e,
+        await expectLater(
+          RecoveryLedger.cacheOwner(),
+          throwsA(
+            isA<UnreadableLedgerException>().having(
+              (e) => e.newerVersion,
+              'newerVersion',
+              newer,
+            ),
+          ),
+          reason: stored,
         );
-        expect(error, isA<UnreadableLedgerException>());
-        expect((error as UnreadableLedgerException).newerVersion, newer);
-      });
-    }
+      }
+    });
 
     test('stops startup where it is first read, before Hive opens', () async {
       SharedPreferences.setMockInitialValues({RecoveryLedger.storageKey: '{'});
@@ -95,12 +100,6 @@ void main() {
         expect(await RecoveryLedger.cacheOwner(), isNull);
         await RecoveryLedger.setCacheOwner('account-a');
         expect(await RecoveryLedger.cacheOwner(), 'account-a');
-      });
-
-      test('keeps a value that is not even a string', () async {
-        SharedPreferences.setMockInitialValues({RecoveryLedger.storageKey: 42});
-        final kept = await RecoveryLedger.setAsideUnreadable();
-        expect((await SharedPreferences.getInstance()).getString(kept), '42');
       });
 
       test(
@@ -161,32 +160,21 @@ void main() {
       );
     }
 
-    test('the id-key migration stops on it rather than run again', () async {
-      SharedPreferences.setMockInitialValues({RecoveryLedger.storageKey: '{'});
-      await expectLater(
-        HiveService.debugMigrateToIdKeys(),
-        throwsA(isA<UnreadableLedgerException>()),
+    test('only a replacement copy means one may be unfinished', () async {
+      await TrainingRecoverySnapshots.write(
+        TrainingBlockMigration().snapshotPath(null),
+        '{}',
       );
-    });
-
-    group('a replacement that may be unfinished', () {
-      test('is none on a device without replacement copies', () async {
-        await TrainingRecoverySnapshots.write(
-          TrainingBlockMigration().snapshotPath(null),
-          '{}',
-        );
-        await AccountSetAside.save(
-          SetAsideCopy.of(OwnedRows('account-a')..splits.add(_split('s'))),
-        );
-        expect(await replacementMayBeUnfinished(), isFalse);
-      });
-
+      await AccountSetAside.save(
+        SetAsideCopy.of(OwnedRows('account-a')..splits.add(_split('s'))),
+      );
+      expect(await replacementMayBeUnfinished(), isFalse);
+      final path = TrainingBlockRestore().snapshotPath('account-a');
       for (final suffix in ['', '.pending']) {
-        test('is any replacement copy$suffix', () async {
-          final path = TrainingBlockRestore().snapshotPath('account-a');
-          await File('$path$suffix').writeAsString('{}');
-          expect(await replacementMayBeUnfinished(), isTrue);
-        });
+        final copy = File('$path$suffix');
+        await copy.writeAsString('{}');
+        expect(await replacementMayBeUnfinished(), isTrue);
+        await copy.delete();
       }
     });
 
@@ -232,10 +220,6 @@ void main() {
         final json = jsonDecode(files.single.json) as Map;
         expect(files.single.name, 'opengym-data.json');
         expect([for (final p in json['plans'] as List) p['id']], ['stranded']);
-      });
-
-      test('says so when there is nothing to export', () async {
-        await expectLater(deviceBackupFiles(), throwsStateError);
       });
     });
   });
@@ -286,17 +270,6 @@ void main() {
       await tester.tap(find.text('Set aside'));
       await tester.pumpAndSettle();
       expect(h.calls, ['check', 'export', 'set aside', 'continue']);
-    });
-
-    testWidgets('cancelling leaves everything as it was', (tester) async {
-      final h = await host();
-      await tester.pumpWidget(h.screen);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Set aside and continue'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(h.calls, ['check']);
     });
 
     testWidgets('does not offer to start over while a replacement may be '

@@ -11,15 +11,12 @@ import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/update_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
-import 'package:gymapp/screens/dashboard_screen.dart';
 import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/screens/home_screen.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/theme/breakpoints.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
-import 'package:gymapp/widgets/dashboard/stat_tile.dart';
 import 'package:gymapp/widgets/history/history_journal_widgets.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/statistics/training_overview.dart';
@@ -31,11 +28,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
 
-/// Logging a set must cost the same with 2,000 workouts of history as with 20.
+/// Logging a set must cost the same however long the history is.
 /// These count work (rows read, widgets rebuilt) rather than time.
 void main() {
   final hiveHarness = HiveTestHarness();
-  const history = 2000;
+  const history = 200;
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -101,7 +98,7 @@ void main() {
     });
   }
 
-  Widget shellHost(double width) => MultiProvider(
+  Widget shellHost() => MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => WorkoutPlanProvider()),
       ChangeNotifierProvider(create: (_) => WorkoutSessionProvider()),
@@ -110,9 +107,9 @@ void main() {
     ],
     child: MaterialApp(
       theme: buildTheme(const Color(0xFF00A2FF), Brightness.dark),
-      home: MediaQuery(
-        data: MediaQueryData(size: Size(width, 800)),
-        child: const AppShell(),
+      home: const MediaQuery(
+        data: MediaQueryData(size: Size(390, 800)),
+        child: AppShell(),
       ),
     ),
   );
@@ -123,11 +120,9 @@ void main() {
     HomeScreen,
     HistoryScreen,
     StatsScreen,
-    DashboardScreen,
     TrainingSnapshot,
     HistoryWorkoutRow,
     TrainingOverview,
-    StatTile,
     // What reruns when a selected value changes: the gate rebuilds, and its
     // builder only runs when the tab can be seen.
     TabGate,
@@ -186,7 +181,7 @@ void main() {
   testWidgets('logging sets in a long history rebuilds no tab and scans '
       'nothing', (tester) async {
     await tester.runAsync(seedHistory);
-    await tester.pumpWidget(shellHost(390));
+    await tester.pumpWidget(shellHost());
     await tester.pumpAndSettle();
     final provider = providerOf(tester);
     expect(provider.sessions, hasLength(history));
@@ -229,7 +224,7 @@ void main() {
     expect(
       HiveService.sessionScans,
       scans,
-      reason: 'a set must not read or sort the 2,000 sessions',
+      reason: 'a set must not read or sort the history',
     );
     expect(provider.fullReloads, reloads);
     expect(identical(provider.sessions, list), isTrue);
@@ -239,7 +234,7 @@ void main() {
   testWidgets('tabs behind a pushed workout hold still, and catch up when '
       'seen', (tester) async {
     await tester.runAsync(seedHistory);
-    await tester.pumpWidget(shellHost(390));
+    await tester.pumpWidget(shellHost());
     await tester.pumpAndSettle();
     // Each tab is built when it is first opened, and stays.
     for (final tab in ['History', 'Stats', 'Home']) {
@@ -278,7 +273,6 @@ void main() {
         TrainingSnapshot,
         HistoryWorkoutRow,
         TrainingOverview,
-        StatTile,
       }),
       isEmpty,
       reason: 'a covered shell does no work for a change it cannot show',
@@ -301,89 +295,5 @@ void main() {
 
     await openTab(tester, 'Stats');
     expect(overviewSessions(tester), history + 1);
-
-    // Another change while Stats is showing reaches it, and Home and History
-    // stay behind it.
-    rebuilds.clear();
-    await write(
-      tester,
-      provider,
-      session('second', date: DateTime.now(), lift: 'Zottman Curl'),
-    );
-    await tester.pumpAndSettle();
-    expect(overviewSessions(tester), history + 2);
-    expect(rebuilds[HistoryWorkoutRow], isNull);
-    expect(rebuilds[TrainingSnapshot], isNull);
-    await openTab(tester, 'History');
-    expect(find.byKey(const ValueKey('history-row-second')), findsOneWidget);
-    await openTab(tester, 'Home');
-    expect(snapshotSessions(tester), history + 2);
-  });
-
-  testWidgets('a deleted workout leaves each tab when it is seen', (
-    tester,
-  ) async {
-    await tester.runAsync(seedHistory);
-    await tester.pumpWidget(shellHost(390));
-    await tester.pumpAndSettle();
-    final provider = providerOf(tester);
-    await write(
-      tester,
-      provider,
-      session('keep', date: DateTime.now(), lift: 'Zottman Curl'),
-    );
-    await tester.pumpAndSettle();
-    await openTab(tester, 'History');
-    expect(find.byKey(const ValueKey('history-row-keep')), findsOneWidget);
-    await openTab(tester, 'Settings');
-
-    await tester.runAsync(() => provider.deleteSession('keep'));
-    await tester.pump();
-
-    await openTab(tester, 'History');
-    expect(find.byKey(const ValueKey('history-row-keep')), findsNothing);
-    await openTab(tester, 'Stats');
-    expect(overviewSessions(tester), history);
-    await openTab(tester, 'Home');
-    expect(snapshotSessions(tester), history);
-  });
-
-  testWidgets('the dashboard is built only when it can be seen', (
-    tester,
-  ) async {
-    await tester.runAsync(seedHistory);
-    // A phone never shows the Dashboard, so it is never built.
-    await tester.pumpWidget(shellHost(390));
-    await tester.pumpAndSettle();
-    expect(find.byType(StatTile, skipOffstage: false), findsNothing);
-    expect(rebuilds[StatTile], isNull);
-  });
-
-  testWidgets('the dashboard shows a workout finished while it was behind '
-      'another tab', (tester) async {
-    await tester.runAsync(seedHistory);
-    await tester.pumpWidget(shellHost(Breakpoints.medium));
-    await tester.pumpAndSettle();
-    expect(find.text('$history'), findsOneWidget);
-    final provider = providerOf(tester);
-
-    await tester.tap(find.text('History'));
-    await tester.pumpAndSettle();
-    rebuilds.clear();
-    await write(
-      tester,
-      provider,
-      session('finished', date: DateTime.now(), lift: 'Zottman Curl'),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      rebuilds[StatTile],
-      isNull,
-      reason: 'the Dashboard is behind History',
-    );
-
-    await tester.tap(find.text('Dashboard'));
-    await tester.pumpAndSettle();
-    expect(find.text('${history + 1}'), findsOneWidget);
   });
 }

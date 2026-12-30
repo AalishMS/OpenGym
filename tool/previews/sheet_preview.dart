@@ -1,3 +1,6 @@
+// Runs under flutter_test, but lives outside test/ so CI does not run it.
+// ignore_for_file: use_build_context_synchronously
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -7,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/theme/app_theme.dart';
 
-import 'test_fonts.dart';
+import '../../test/support/test_fonts.dart';
 
 /// Renders a sheet, dialog or screen at phone size and, with
 /// `--dart-define=SHEETS_PREVIEW=true`, writes it as a PNG to

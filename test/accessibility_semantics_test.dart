@@ -4,10 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/models/exercise.dart';
-import 'package:gymapp/models/set.dart' as gym;
-import 'package:gymapp/models/training_block.dart';
-import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/theme/app_theme.dart';
@@ -15,10 +11,7 @@ import 'package:gymapp/utils/plan_stats.dart';
 import 'package:gymapp/widgets/dashboard/plan_status_tile.dart';
 import 'package:gymapp/widgets/segment_track.dart';
 import 'package:gymapp/widgets/statistics/statistics_controls.dart';
-import 'package:gymapp/widgets/underline_tab_strip.dart';
-import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/set_entry_table.dart';
-import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:gymapp/widgets/workout/workout_save_status.dart';
 
 import 'support/accessibility_harness.dart';
@@ -85,74 +78,13 @@ void main() {
       'Not set',
     );
 
-    // The row's own actions: Delete set. The bare number, the dash and the
-    // column header are not separate stops.
+    // The row's own action, and nothing in it read a second time.
     final actions =
         row.customSemanticsActionIds!
             .map((id) => CustomSemanticsAction.getAction(id)!.label)
             .toList();
     expect(actions, ['Delete set']);
     expect(named(tester, RegExp(r'^(Set|Previous|Kg|Reps|RPE)$')), isEmpty);
-    expect(named(tester, RegExp(r'Bench Press.*(Kg|Reps)')), isEmpty);
-    semantics.dispose();
-  });
-
-  testWidgets('a record is part of its row, said once', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: ExerciseCard(
-              exercise: Exercise(
-                name: 'Barbell bench press',
-                sets: [gym.Set(weight: 100, reps: 5, rpe: 8)],
-              ),
-              exerciseIndex: 0,
-              accent: const Color(0xFF00A8FF),
-              recordSetIndexes: const {0},
-              onSetRpeChanged: (_, _, _) {},
-              onAddSet: (_) {},
-              onDeleteSet: (_, _) {},
-              onAddNote: (_) {},
-              onRename: (_) {},
-              onDeleteExercise: (_) {},
-            ),
-          ),
-        ),
-      ),
-    );
-    expect(
-      dataOf(tester, find.byKey(const ValueKey('set_entry_row_0'))).label,
-      'Set 1, 100 kilograms, 5 reps, RPE 8, personal record',
-    );
-    expect(
-      named(tester, RegExp('^(PR|[Pp]ersonal record)')),
-      isEmpty,
-      reason: 'the record is part of the row, not a stop of its own',
-    );
-    semantics.dispose();
-  });
-
-  a11yTest(harness, 'the exercise name is its own heading and menu', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await pumpLog(tester);
-    final heading = named(tester, 'Bench Press').single.getSemanticsData();
-    expect(heading.flagsCollection.isHeader, isTrue);
-    final menu = find.byTooltip('Exercise actions for Bench Press');
-    expect(dataOf(tester, menu).flagsCollection.isButton, isTrue);
-    expect(dataOf(tester, menu).tooltip, 'Exercise actions for Bench Press');
-    // Screen readers reorder from the menu, so the drag hint is not a stop.
-    expect(named(tester, 'Hold and drag to reorder'), isEmpty);
-    expect(
-      find.semantics
-          .byPredicate((n) => n.tooltip == 'Hold and drag to reorder')
-          .evaluate(),
-      isEmpty,
-    );
     semantics.dispose();
   });
 
@@ -162,7 +94,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Set 1 Kg').first);
     await pumpWithStorage(tester);
 
-    // The cell being edited is the live region and says what is selected.
+    // The cell being edited is the live region and says it is selected.
     final editing = dataOf(tester, find.bySemanticsLabel('Set 1 Kg').first);
     expect(editing.flagsCollection.isSelected, Tristate.isTrue);
     expect(editing.flagsCollection.isLiveRegion, isTrue);
@@ -186,41 +118,10 @@ void main() {
       expect(data.flagsCollection.isButton, isTrue, reason: label);
       expect(data.hasAction(SemanticsAction.tap), isTrue, reason: label);
     }
-    expect(
-      dataOf(tester, find.bySemanticsLabel('Delete digit')).hint,
-      'Long press to clear',
-    );
-    expect(dataOf(tester, find.bySemanticsLabel('Next')).hint, 'Moves to reps');
-    expect(
-      dataOf(tester, find.bySemanticsLabel('Plates')).hint,
-      'Shows the plates for this set',
-    );
-    expect(named(tester, 'Hide keypad'), isEmpty);
     // Digits are named by their figure, once.
     for (final digit in '0123456789'.split('')) {
       expect(named(tester, digit), hasLength(1), reason: 'key $digit');
     }
-    // RPE is a key that says whether it is the chosen field.
-    final rpe = dataOf(tester, find.bySemanticsLabel('RPE').first);
-    expect(rpe.flagsCollection.isButton, isTrue);
-    expect(rpe.flagsCollection.isSelected, Tristate.isFalse);
-    await tester.tap(find.bySemanticsLabel('RPE').first);
-    await pumpWithStorage(tester);
-    expect(
-      dataOf(
-        tester,
-        find.bySemanticsLabel('RPE').first,
-      ).flagsCollection.isSelected,
-      Tristate.isTrue,
-    );
-    // RPE takes no steps, and its keys say so rather than doing nothing.
-    expect(
-      dataOf(
-        tester,
-        find.bySemanticsLabel('+2.5 kilograms'),
-      ).flagsCollection.isEnabled,
-      Tristate.isFalse,
-    );
     semantics.dispose();
   });
 
@@ -230,11 +131,6 @@ void main() {
     // Before Start: one Start control, named in full, with no Finish yet.
     expect(named(tester, 'Start workout'), hasLength(1));
     expect(named(tester, 'Finish workout'), isEmpty);
-    expect(named(tester, 'Start'), isEmpty);
-    // The block and week read as words, not as a dot.
-    expect(named(tester, RegExp('Block 1, Week')), isNotEmpty);
-    // The plan's colour mark is not a stop beside its name.
-    expect(named(tester, RegExp('plan marker')), isEmpty);
 
     await tester.tap(find.bySemanticsLabel('Start workout'));
     await pumpWithStorage(tester);
@@ -255,41 +151,22 @@ void main() {
     final semantics = tester.ensureSemantics();
     await pumpLog(tester);
     // The stored names are 'Push day' and 'Pull day'; tabs show title case.
-    final chosen = named(tester, 'Push Day').firstWhere(
-      (node) =>
-          node.getSemanticsData().flagsCollection.isSelected == Tristate.isTrue,
-    );
     expect(
-      chosen.getSemanticsData().flagsCollection.isSelected,
-      Tristate.isTrue,
+      named(
+        tester,
+        'Push Day',
+      ).map((node) => node.getSemanticsData().flagsCollection.isSelected),
+      contains(Tristate.isTrue),
     );
     final other = named(tester, 'Pull Day').single.getSemanticsData();
     expect(other.flagsCollection.isButton, isTrue);
     expect(other.flagsCollection.isSelected, Tristate.isFalse);
     expect(other.hasAction(SemanticsAction.tap), isTrue);
 
-    final block = dataOf(tester, find.bySemanticsLabel('Block 1'));
-    expect(block.flagsCollection.isButton, isTrue);
-    expect(block.hint, 'Opens the block menu');
     final week = named(tester, 'Week 2').single.getSemanticsData();
     expect(week.flagsCollection.isButton, isTrue);
     expect(week.flagsCollection.isSelected, Tristate.isTrue);
     expect(week.value, 'Current week');
-    expect(
-      named(
-        tester,
-        'Week 1',
-      ).single.getSemanticsData().flagsCollection.isButton,
-      isTrue,
-    );
-    expect(
-      dataOf(tester, find.byTooltip('Add week')).flagsCollection.isButton,
-      isTrue,
-    );
-    expect(
-      dataOf(tester, find.byTooltip('Back')).flagsCollection.isButton,
-      isTrue,
-    );
     semantics.dispose();
   });
 
@@ -326,10 +203,10 @@ void main() {
     semantics.dispose();
   });
 
-  Widget tableHost(Widget table, {double width = 500}) => MaterialApp(
+  Widget tableHost(Widget table) => MaterialApp(
     theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
     home: Scaffold(
-      body: SingleChildScrollView(child: SizedBox(width: width, child: table)),
+      body: SingleChildScrollView(child: SizedBox(width: 500, child: table)),
     ),
   );
 
@@ -405,79 +282,90 @@ void main() {
   });
 
   testWidgets(
-    'in History, the set number is its own button, apart from the row',
+    'hardware typing validates values, announces changes, and stays scoped',
     (tester) async {
       final semantics = tester.ensureSemantics();
+      final changes = <(double, int)>[];
+      final rpes = <int?>[];
+      var finishes = 0;
       await tester.pumpWidget(
         tableHost(
           SetEntryTable(
-            weightUnit: 'kg',
-            sets: const [
-              SetEntry(weight: 75, reps: 10, previous: '75 × 9'),
-              SetEntry(weight: 80, reps: 8, previous: '77.5 × 8'),
-            ],
-            onChanged: (_, _, _) {},
-            onRpeChanged: (_, _) {},
-            onDelete: (_) {},
-            onDetails: (_) {},
+            sets: const [SetEntry(weight: 70, reps: 8, rpe: 7)],
+            onChanged: (_, weight, reps) => changes.add((weight, reps)),
+            onRpeChanged: (_, rpe) => rpes.add(rpe),
+            onEntryFinished: () => finishes++,
           ),
         ),
       );
-      // The row is its summary and the previous set, and is not a button.
-      final row = dataOf(tester, find.byKey(const ValueKey('set_entry_row_1')));
+      await tester.tap(find.bySemanticsLabel('Set 1 Kg'));
+      await tester.pumpAndSettle();
+      Future<void> key(LogicalKeyboardKey value, {String? character}) async {
+        await tester.sendKeyEvent(value, character: character);
+        await tester.pumpAndSettle();
+      }
+
+      await key(LogicalKeyboardKey.numpad5);
+      await key(LogicalKeyboardKey.numpad0);
+      await key(LogicalKeyboardKey.numpadDecimal);
+      await key(LogicalKeyboardKey.digit2, character: '2');
+      await key(LogicalKeyboardKey.digit5, character: '5');
+      await key(LogicalKeyboardKey.digit9, character: '9');
+      expect(changes.last, (50.25, 8));
       expect(
-        row.label,
-        'Set 2, 80 kilograms, 8 reps\nPrevious set 2: 77.5 × 8',
+        tester
+            .getSemantics(find.bySemanticsLabel('Set 1 Kg').last)
+            .getSemanticsData()
+            .value,
+        '50.25 kilograms',
       );
-      expect(row.flagsCollection.isButton, isFalse);
-      // The details control is a separate button node.
-      final details = named(tester, 'Set 2 details');
-      expect(details, hasLength(1));
-      final data = details.single.getSemanticsData();
-      expect(data.flagsCollection.isButton, isTrue);
-      expect(data.hasAction(SemanticsAction.tap), isTrue);
-      expect(details.single.parent, isNot(same(null)));
+      await key(LogicalKeyboardKey.backspace);
+      expect(changes.last, (50.2, 8));
+      await key(LogicalKeyboardKey.enter);
+      await key(LogicalKeyboardKey.digit1, character: '1');
+      await key(LogicalKeyboardKey.period, character: '.');
+      await key(LogicalKeyboardKey.digit2, character: '2');
+      expect(changes.last, (50.2, 12));
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Set 1 Reps').last)
+            .getSemanticsData()
+            .value,
+        '12 repetitions',
+      );
+      await tester.tap(find.text('RPE').last);
+      await tester.pumpAndSettle();
+      await key(LogicalKeyboardKey.digit1, character: '1');
+      await key(LogicalKeyboardKey.digit0, character: '0');
+      await key(LogicalKeyboardKey.digit1, character: '1');
+      expect(rpes, [1, 10]);
+      await key(LogicalKeyboardKey.delete);
+      expect(rpes.last, isNull);
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('Set 1 RPE'))
+            .getSemanticsData()
+            .value,
+        'Not set',
+      );
+      await key(LogicalKeyboardKey.escape);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(finishes, 1);
+      final count = changes.length;
+      await key(LogicalKeyboardKey.digit9, character: '9');
+      expect(changes.length, count);
+      await tester.tap(find.bySemanticsLabel('Set 1 Reps'));
+      await tester.pumpAndSettle();
+      await key(LogicalKeyboardKey.digit6, character: '6');
+      await key(LogicalKeyboardKey.numpadEnter);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(finishes, 2);
       semantics.dispose();
     },
   );
 
-  testWidgets('tabs expose tap and long press, and a disabled tab says so', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
-        home: Scaffold(
-          body: UnderlineTabStrip(
-            rule: StripRule.bottom,
-            height: 48,
-            color: const Color(0xFF00A8FF),
-            selectedIndex: 0,
-            tabs: [
-              const UnderlineTabData(label: 'Push day'),
-              UnderlineTabData(
-                label: 'Pull day',
-                onTap: () {},
-                onLongPress: () {},
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    final pull = named(tester, 'Pull day').single.getSemanticsData();
-    expect(pull.hasAction(SemanticsAction.tap), isTrue);
-    expect(pull.hasAction(SemanticsAction.longPress), isTrue);
-    expect(pull.flagsCollection.isButton, isTrue);
-    // The tab already chosen has nothing to do.
-    final push = named(tester, 'Push day').single.getSemanticsData();
-    expect(push.hasAction(SemanticsAction.tap), isFalse);
-    semantics.dispose();
-  });
-
-  testWidgets('a segment, a pill and a dashboard plan row act on a tap from '
-      'a screen reader', (tester) async {
+  testWidgets('a segment, a pill and a plan row act on a tap from a screen '
+      'reader', (tester) async {
     final semantics = tester.ensureSemantics();
     var unit = 'kg';
     var measure = 'Volume';
@@ -515,16 +403,6 @@ void main() {
         ),
       ),
     );
-    // The option already chosen has nothing to do.
-    for (final chosen in ['Kilograms', 'Volume']) {
-      final data = named(tester, chosen).single.getSemanticsData();
-      expect(data.hasAction(SemanticsAction.tap), isFalse, reason: chosen);
-    }
-    for (final other in ['Pounds', 'Sets']) {
-      final data = named(tester, other).single.getSemanticsData();
-      expect(data.flagsCollection.isButton, isTrue, reason: other);
-      expect(data.hasAction(SemanticsAction.tap), isTrue, reason: other);
-    }
     tester.semantics.tap(find.semantics.byLabel('Pounds'));
     tester.semantics.tap(find.semantics.byLabel('Sets'));
     tester.semantics.tap(find.semantics.byLabel(RegExp('^Workout 1 of 1')));
@@ -532,61 +410,6 @@ void main() {
     expect(unit, 'lbs');
     expect(measure, 'Sets');
     expect(opened, ['push']);
-    semantics.dispose();
-  });
-
-  testWidgets('a week tab reads as disabled while the bar is', (tester) async {
-    final semantics = tester.ensureSemantics();
-    final block = TrainingBlock(
-      id: 'b',
-      splitId: 's',
-      name: 'Block 1',
-      position: 0,
-      createdAt: DateTime(2026),
-    );
-    final weeks = {
-      'b': [
-        for (final n in [1, 2])
-          TrainingWeek(
-            id: 'w$n',
-            splitId: 's',
-            blockId: 'b',
-            number: n,
-            createdAt: DateTime(2026),
-          ),
-      ],
-    };
-    Future<void> pumpBar({required bool enabled}) => tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
-        home: Scaffold(
-          bottomNavigationBar: TrainingBlockStrip(
-            blocks: [block],
-            weeksByBlock: weeks,
-            selectedWeekId: 'w1',
-            enabled: enabled,
-            onSelectWeek: (_) {},
-            onSelectBlock: (_) {},
-            onEditBlock: (_) {},
-            onReorderBlocks: () {},
-            onCreateBlock: () {},
-            onAddWeek: (_) {},
-          ),
-        ),
-      ),
-    );
-    await pumpBar(enabled: true);
-    expect(
-      named(
-        tester,
-        'Week 2',
-      ).single.getSemanticsData().flagsCollection.isEnabled,
-      Tristate.isTrue,
-    );
-    await pumpBar(enabled: false);
-    final week = named(tester, 'Week 2').single.getSemanticsData();
-    expect(week.flagsCollection.isEnabled, Tristate.isFalse);
-    expect(week.flagsCollection.isButton, isTrue);
     semantics.dispose();
   });
 

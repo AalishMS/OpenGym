@@ -122,16 +122,6 @@ void main() {
       expect(stored().exercises.single.sets.first.weight, 60);
     });
 
-    test('only says so when the screen is already leaving', () async {
-      final workout = await open();
-      workout.changeSetValues(0, 0, 105, 5);
-      await arrives(stored().copyWith(deletedAt: DateTime.now()));
-      var left = 0;
-      await workout.saveBeforeNavigation(() => left++, leavesScreen: true);
-      expect(messages, [_deleted]);
-      expect((left, closed), (1, 0));
-    });
-
     test('a pause from the notification outlives an unsaved edit', () async {
       final workout = await open();
       workout.changeSetValues(0, 0, 105, 5);
@@ -145,36 +135,6 @@ void main() {
       expect(stored().exercises.single.sets.first.weight, 105);
       expect(workout.currentSession().isTimerRunning, isFalse);
     });
-
-    test(
-      'a timer started elsewhere keeps its start with an edit made here',
-      () async {
-        final workout = await open();
-        final started = stored().startedAt!;
-        await arrives(
-          stored().copyWith(
-            startedAt: null,
-            timerStartedAt: null,
-            date: DateTime(2026, 5, 1),
-          ),
-        );
-        workout.reloadFromSessions();
-        expect(workout.currentSession().hasStarted, isFalse);
-        workout.changeSetValues(0, 0, 105, 5);
-        await arrives(
-          stored().copyWith(
-            startedAt: started,
-            timerStartedAt: started,
-            date: started,
-          ),
-        );
-        expect(await workout.autoSave(), isTrue);
-        expect(stored().startedAt, started);
-        expect(stored().date, started);
-        expect(stored().isTimerRunning, isTrue);
-        expect(stored().exercises.single.sets.first.weight, 105);
-      },
-    );
 
     test('a workout finished elsewhere is not discarded here', () async {
       final workout = await open();

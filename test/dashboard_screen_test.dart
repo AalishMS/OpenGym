@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/exercise_template.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/split.dart' as gym;
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
@@ -8,14 +10,12 @@ import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/dashboard_screen.dart';
+import 'package:gymapp/screens/history_screen.dart';
+import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sample_data_seeder.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/app_button.dart';
-import 'package:gymapp/widgets/dashboard/dashboard_panel.dart';
-import 'package:gymapp/widgets/dashboard/stat_tile.dart';
-import 'package:gymapp/widgets/home/plan_marker.dart';
-import 'package:gymapp/widgets/statistics/workout_heatmap.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -24,13 +24,10 @@ import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
-/// The desktop Dashboard drawn in the app's current language: sentence-case
-/// copy, readable sizes, Stats' calendar and figures in primary ink.
 void main() {
-  const splitId = 'main';
-  final storage = HiveTestHarness();
-  late List<WorkoutPlan> plans;
-  late List<WorkoutSession> sessions;
+  final harness = HiveTestHarness();
+  late List<WorkoutPlan> samplePlans;
+  late List<WorkoutSession> sampleSessions;
 
   setUpAll(() async {
     await loadTestFonts();
@@ -39,20 +36,26 @@ void main() {
       url: 'https://example.supabase.co',
       publishableKey: 'test-key',
     );
-    await storage.open(includeSplits: true);
+    await harness.open(includeSplits: true);
     await HiveService.putSplitRaw(
-      gym.Split(id: splitId, name: 'Main', createdAt: DateTime(2026)),
+      gym.Split(id: 'main', name: 'Main', createdAt: DateTime(2026)),
     );
-    await SampleDataSeeder.seedSampleData(splitId: splitId);
-    plans = HiveService.getPlans(splitId: splitId);
-    sessions = HiveService.getSessions(splitId: splitId);
+    await SampleDataSeeder.seedSampleData(splitId: 'main');
+    samplePlans = HiveService.getPlans(splitId: 'main');
+    sampleSessions = HiveService.getSessions(splitId: 'main');
   });
-
-  tearDownAll(storage.close);
+  setUp(() async {
+    await Hive.box<WorkoutPlan>(HiveService.plansBox).clear();
+    await Hive.box<WorkoutSession>(HiveService.sessionsBox).clear();
+    await Hive.box<gym.Split>(HiveService.splitsBox).clear();
+    await HiveService.clearTrainingData();
+  });
+  tearDownAll(harness.close);
 
   Future<void> pumpDashboard(
     WidgetTester tester, {
-    Brightness brightness = Brightness.light,
+    required List<WorkoutPlan> plans,
+    required List<WorkoutSession> sessions,
     double textScale = 1,
   }) async {
     tester.view.physicalSize = const Size(1280, 800);
@@ -72,148 +75,80 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: buildTheme(const Color(0xFF00A2FF), brightness),
-          home: MediaQuery(
-            data: MediaQueryData(
-              size: const Size(1280, 800),
-              textScaler: TextScaler.linear(textScale),
-            ),
-            child: const DashboardScreen(),
-          ),
+          theme: buildTheme(const Color(0xFF00A2FF), Brightness.light),
+          builder:
+              (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
+              ),
+          home: const DashboardScreen(),
         ),
       ),
     );
     await pumpWithStorage(tester);
   }
 
-  /// Every paragraph's text with the smallest font size any of its spans
-  /// paints at, before text scaling.
-  List<(String, double)> paintedText(WidgetTester tester) =>
-      [
-        for (final paragraph in tester.renderObjectList<RenderParagraph>(
-          find.byType(RichText, skipOffstage: false),
-        ))
-          (paragraph.text.toPlainText(), _smallestSize(paragraph.text)),
-      ].where((entry) => entry.$2.isFinite).toList();
-
-  testWidgets('seeded dashboard at 1280x800 has no all-caps or tiny text', (
+  testWidgets('a full dashboard does not overflow at large text', (
     tester,
   ) async {
-    expect(sessions, isNotEmpty);
-    await pumpDashboard(tester);
-
-    final texts = paintedText(tester);
-    expect(texts, isNotEmpty);
-    final capitals = RegExp(r'^[^a-z]*[A-Z][^a-z]*[A-Z][^a-z]*$');
-    for (final (text, size) in texts) {
-      expect(
-        capitals.hasMatch(text.trim()),
-        isFalse,
-        reason: '"$text" is set in capitals',
-      );
-      expect(size, greaterThanOrEqualTo(11), reason: '"$text" is ${size}px');
-    }
+    expect(sampleSessions, isNotEmpty);
+    await pumpDashboard(
+      tester,
+      plans: samplePlans,
+      sessions: sampleSessions,
+      textScale: 2,
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('panels carry sentence-case titles and the shared pieces', (
-    tester,
-  ) async {
-    await pumpDashboard(tester);
+  for (final planDeleted in [false, true]) {
+    testWidgets('Resume opens the draft on show, not another for the same week '
+        '(${planDeleted ? 'plan deleted' : 'plan kept'})', (tester) async {
+      WorkoutSession draft(String id, int day, String exercise) =>
+          WorkoutSession(
+            id: id,
+            planId: 'plan-1',
+            planName: 'Push day',
+            weekNumber: 7,
+            date: DateTime(2026, 10, day),
+            isCompleted: false,
+            exercises: [
+              Exercise(name: exercise, sets: [gym.Set(weight: 80, reps: 8)]),
+            ],
+          );
+      final selected = draft('selected', 1, 'Selected exercise');
+      final plans = [
+        if (!planDeleted)
+          WorkoutPlan(
+            id: 'plan-1',
+            name: 'Push day',
+            exercises: [ExerciseTemplate(name: 'Bench press', sets: 1)],
+          ),
+      ];
+      await tester.runAsync(() async {
+        final box = Hive.box<WorkoutSession>(HiveService.sessionsBox);
+        await box.put(selected.id, selected);
+        await box.put('competing', draft('competing', 2, 'Wrong exercise'));
+        await harness.prepareTraining(plans);
+      });
+      await pumpDashboard(tester, plans: plans, sessions: [selected]);
 
-    for (final title in [
-      'Last workout',
-      'Activity',
-      'Recent records',
-      'Your plans',
-      'Progression',
-    ]) {
-      expect(
-        find.descendant(
-          of: find.byType(DashboardPanel),
-          matching: find.text(title),
-        ),
-        findsOneWidget,
-        reason: title,
-      );
-    }
-    for (final label in [
-      'Total workouts',
-      'Workouts this week',
-      'Personal records',
-      'Plans',
-    ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
-    }
-    // Stats' calendar, not a second heatmap, and Home's plan markers.
-    expect(find.byType(WorkoutHeatmap), findsOneWidget);
-    expect(find.byType(PlanMarker), findsNWidgets(plans.length));
-    // The one action keeps the app's secondary button.
-    expect(
-      find.descendant(
-        of: find.widgetWithText(DashboardPanel, 'Last workout'),
-        matching: find.byType(AppButton),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('totals are figures in primary ink, not accent', (tester) async {
-    await pumpDashboard(tester);
-    final context = tester.element(find.byType(StatTile).first);
-    final figure = tester.renderObject<RenderParagraph>(
-      find
-          .descendant(
-            of: find.byType(StatTile).first,
-            matching: find.text('${sessions.length}'),
-          )
-          .first,
-    );
-    final style = figure.text.style!;
-    expect(style.color, textPrimaryColor(context));
-    // A tile's total is read on its own, so its digits are proportional.
-    expect(
-      style.fontFeatures,
-      contains(const FontFeature.proportionalFigures()),
-    );
-    expect(style.fontFamily, isNot(contains('JetBrains')));
-  });
-
-  testWidgets('rows read their visible words, with commas for the dots', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await pumpDashboard(tester);
-    final row = tester.getSemantics(
-      find.bySemanticsLabel(RegExp(r'^Workout 1 of \d+, ')),
-    );
-    expect(row.label, isNot(contains('·')));
-    expect(row.label, contains(', '));
-    expect(row.getSemanticsData().flagsCollection.isButton, isTrue);
-    semantics.dispose();
-  });
-
-  testWidgets('large text does not overflow', (tester) async {
-    for (final brightness in Brightness.values) {
-      await pumpDashboard(tester, brightness: brightness, textScale: 2);
-      expect(tester.takeException(), isNull, reason: '$brightness');
-    }
-  });
-}
-
-/// The smallest font size any non-blank run of [span] paints at; a span
-/// without a size of its own inherits its parent's.
-double _smallestSize(InlineSpan span, [double inherited = 14]) {
-  final size = span.style?.fontSize ?? inherited;
-  var smallest = double.infinity;
-  if (span is TextSpan) {
-    if (span.text?.trim().isNotEmpty ?? false) smallest = size;
-    for (final child in span.children ?? const <InlineSpan>[]) {
-      final childSize = _smallestSize(child, size);
-      if (childSize < smallest) smallest = childSize;
-    }
+      await tester.tap(find.text('Resume'));
+      await pumpWithStorage(tester);
+      expect(find.text('Selected exercise'), findsOneWidget);
+      expect(find.text('Wrong exercise'), findsNothing);
+      if (planDeleted) {
+        expect(find.byType(EditSessionScreen), findsOneWidget);
+      } else {
+        final workout = tester.widget<WorkoutScreen>(
+          find.byType(WorkoutScreen),
+        );
+        expect(workout.destination?.sessionId, 'selected');
+      }
+    });
   }
-  return smallest;
 }
 
 class _Plans extends WorkoutPlanProvider {

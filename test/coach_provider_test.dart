@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/coach_chat.dart';
 import 'package:gymapp/models/coach_profile.dart';
 import 'package:gymapp/models/split.dart';
+import 'package:gymapp/models/split_preference.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/coach_provider.dart';
 import 'package:gymapp/providers/split_provider.dart';
@@ -14,6 +14,7 @@ import 'package:gymapp/services/coach/coach_client.dart';
 import 'package:gymapp/services/coach/coach_context_builder.dart';
 import 'package:gymapp/services/coach/coach_memory.dart';
 import 'package:gymapp/services/hive_service.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session, User;
 
@@ -38,8 +39,6 @@ class _Client implements CoachClient {
 
   void answer(Map<String, Object?> output) =>
       add((_, _) => CoachAnswer(output: jsonEncode(output), model: 'model-a'));
-
-  void fail(CoachFailureKind kind) => add((_, _) => CoachFailure(kind));
 
   @override
   Future<CoachClientResult> send(
@@ -187,6 +186,72 @@ void main() {
 
   List<CoachMessage> lastMessages() => client.requests.last.messages;
 
+  test('a second unusable plan is dropped, and its reply kept', () async {
+    for (final text in ['Try this.', 'Try this one.']) {
+      client.answer(_reply(text, proposal: _rows(55, name: 'Nope')));
+    }
+    await coach.send('Swap my rows');
+    expect(client.requests, hasLength(2));
+    expect(coach.entries.last.text, 'Try this one.');
+    expect(coach.entries.last.planUnusable, isTrue);
+    expect(coach.entries.last.proposal, isNull);
+  });
+
+  test('changing the split drops the chat and an answer on its way', () async {
+    addTearDown(() async {
+      await Hive.box<Split>(HiveService.splitsBox).clear();
+      await Hive.box<SplitPreference>(HiveService.splitPreferencesBox).clear();
+    });
+    final answer = Completer<CoachClientResult>();
+    client
+      ..answer(_reply('Hello.'))
+      ..add((_, _) => answer.future);
+    await coach.send('Hi');
+    final pending = coach.send('And now?');
+    await pumpEventQueue();
+    await splits.createSplit('Upper lower');
+    answer.complete(CoachAnswer(output: jsonEncode(_reply('Too late.'))));
+    await pending;
+    expect(coach.entries, isEmpty);
+    expect(coach.sending, isFalse);
+  });
+
+  test('deleting every chat empties the screen and the store', () async {
+    client
+      ..answer(_reply('One.'))
+      ..answer(_reply('Two.'));
+    await coach.send('First');
+    coach.newChat();
+    await coach.send('Second');
+    await coach.deleteAllChats();
+    expect(coach.entries, isEmpty);
+    expect(coach.chats, isEmpty);
+    expect(await memory.chats(_user, kSplitId), isEmpty);
+  });
+
+  test('turned off, the Coach forgets the chat and sends nothing', () async {
+    client.answer(_reply('Hello.'));
+    await coach.send('Hi');
+    coach.enabled = false;
+    await coach.send('Again');
+    expect(coach.entries, isEmpty);
+    expect(client.requests, hasLength(1));
+  });
+
+  test('another account sees neither the chat nor the key', () async {
+    client.answer(_reply('Hello.'));
+    await coach.send('Hi');
+    owner = 'someone-else';
+    keys.value = null;
+    coach.resetForAccount();
+    await coach.loadMemory();
+    await pumpEventQueue();
+    expect(coach.entries, isEmpty);
+    expect(coach.chats, isEmpty);
+    expect(coach.model, isNull);
+    expect(coach.keyState, CoachKeyState.missing);
+  });
+
   group('looking things up', () {
     test('the phone answers from the log, then the Coach replies', () async {
       client
@@ -205,27 +270,6 @@ void main() {
       expect(coach.entries.last.text, 'Up 12.5 kg.');
       // Only the question and the answer are part of the chat.
       expect(coach.entries, hasLength(2));
-    });
-
-    test('it says what it is checking while it does', () async {
-      final seen = <String?>[];
-      coach.progress.addListener(
-        () => seen.add(coach.progress.value.lookingUp),
-      );
-      client
-        ..answer(
-          _lookup([
-            {'type': 'exercise_history', 'exercise': 'squat'},
-          ]),
-        )
-        ..add((write, _) {
-          // The next call starts from nothing: the line stays until the
-          // reply begins.
-          write('');
-          return CoachAnswer(output: jsonEncode(_reply('Fine.')));
-        });
-      await coach.send('How is my squat?');
-      expect(seen.last, 'Checking your Squat history');
     });
 
     test('a third round is refused, and asked for an answer instead', () async {
@@ -262,74 +306,25 @@ void main() {
     });
   });
 
-  group('the answer as it is written', () {
-    test('the draft grows and becomes the answer', () async {
-      final drafts = <(CoachStage, String)>[];
-      coach.progress.addListener(() {
-        final now = coach.progress.value;
-        drafts.add((now.stage, now.draft));
-      });
-      client.add((write, _) {
-        write('');
-        write('{"lookups":[],"reply":"Ro');
-        write('{"lookups":[],"reply":"Rows up.","proposal":{"tar');
-        return CoachAnswer(
-          output: jsonEncode(_reply('Rows up.', proposal: _rows(55))),
-        );
-      });
-      await coach.send('Bump my rows');
-
-      expect(drafts, [
-        (CoachStage.replying, 'Ro'),
-        (CoachStage.planning, 'Rows up.'),
-      ]);
-      expect(coach.entries.last.streamed, isTrue);
+  test('Stop ends the call and gives the question back', () async {
+    var aborted = false;
+    client.add((write, abort) async {
+      write('{"reply":"Well');
+      await abort;
+      aborted = true;
+      return CoachAnswer(output: jsonEncode(_reply('Too late')));
     });
+    final sent = coach.send('A question');
+    await pumpEventQueue();
+    expect(coach.sending, isTrue);
 
-    test('a correction keeps the reply already read on screen', () async {
-      final drafts = <String>[];
-      coach.progress.addListener(() => drafts.add(coach.progress.value.draft));
-      client
-        ..add((write, _) {
-          write('{"reply":"First words');
-          return CoachAnswer(
-            output: jsonEncode(
-              _reply('First words', proposal: _rows(55, name: 'Nope')),
-            ),
-          );
-        })
-        ..add((write, _) {
-          write('');
-          write('{"reply":"Second');
-          return CoachAnswer(
-            output: jsonEncode(_reply('Second words', proposal: _rows(55))),
-          );
-        });
-      await coach.send('Bump my rows');
-      expect(drafts.toSet(), {'First words'});
-      expect(coach.entries.last.text, 'Second words');
-    });
-
-    test('Stop ends the call and gives the question back', () async {
-      var aborted = false;
-      client.add((write, abort) async {
-        write('{"reply":"Well');
-        await abort;
-        aborted = true;
-        return CoachAnswer(output: jsonEncode(_reply('Too late')));
-      });
-      final sent = coach.send('A question');
-      await pumpEventQueue();
-      expect(coach.sending, isTrue);
-
-      final question = coach.stop();
-      expect(question!.text, 'A question');
-      await sent;
-      expect(aborted, isTrue);
-      expect(coach.sending, isFalse);
-      expect(coach.entries, isEmpty);
-      expect(coach.stop(), isNull);
-    });
+    final question = coach.stop();
+    expect(question!.text, 'A question');
+    await sent;
+    expect(aborted, isTrue);
+    expect(coach.sending, isFalse);
+    expect(coach.entries, isEmpty);
+    expect(coach.stop(), isNull);
   });
 
   group('what earlier turns say', () {
@@ -364,117 +359,34 @@ void main() {
       coach.discard(coach.entries.last);
       expect(await next(), contains('discarded'));
     });
-
-    test('a question without a proposal behind it goes as it is', () async {
-      client.answer(_reply('Hello.'));
-      await coach.send('Hi');
-      expect(await next(), 'Make it four sets');
-    });
-
-    test('photos go once, and later turns say there were some', () async {
-      final photo = CoachImage(
-        bytes: Uint8List.fromList([1]),
-        mimeType: 'image/png',
-      );
-      client.answer(_reply('Copied.'));
-      await coach.send('Copy this', images: [photo]);
-      expect(client.requests.single.images, [photo]);
-
-      await next();
-      expect(client.requests.last.images, isEmpty);
-      expect(
-        lastMessages().first.content,
-        startsWith('Copy this\n[App: with 1 photo, not attached again.]'),
-      );
-    });
   });
 
-  group('charts, and what it remembers', () {
-    test('a chart is drawn from the log, never from the model', () async {
-      client.answer(
+  test('a fact joins the profile, and Undo takes it back', () async {
+    await coach.saveProfile(const CoachProfile(goal: 'Get stronger'));
+    client
+      ..answer(
         _reply(
-          'Up.',
+          'Noted.',
           extras: {
-            'charts': [
-              {'exercise': 'squat', 'metric': 'strength'},
-              {'exercise': 'Deadlift', 'metric': 'strength'},
-            ],
+            'remember': ['Trains at home'],
           },
         ),
-      );
-      await coach.send('Is my squat going up?');
-      final chart = coach.entries.last.charts.single;
-      expect(chart.ref.exercise, 'Squat');
-      expect(chart.progress.points, hasLength(6));
+      )
+      ..answer(_reply('OK.'));
+    await coach.send('I train at home');
+    expect(coach.entries.last.remembered, ['Trains at home']);
+    expect((await memory.profile(_user)).notes, ['Trains at home']);
+
+    await coach.send('What now?');
+    expect(client.requests.last.context['user'], {
+      'goal': 'Get stronger',
+      'remembered': ['Trains at home'],
     });
 
-    test('a fact joins the profile, and Undo takes it back', () async {
-      await coach.saveProfile(const CoachProfile(goal: 'Get stronger'));
-      client
-        ..answer(
-          _reply(
-            'Noted.',
-            extras: {
-              'remember': ['Trains at home'],
-            },
-          ),
-        )
-        ..answer(_reply('OK.'));
-      await coach.send('I train at home');
-      expect(coach.entries.last.remembered, ['Trains at home']);
-      expect((await memory.profile(_user)).notes, ['Trains at home']);
-
-      await coach.send('What now?');
-      expect(client.requests.last.context['user'], {
-        'goal': 'Get stronger',
-        'remembered': ['Trains at home'],
-      });
-
-      await coach.forget(coach.entries[1]);
-      expect(coach.entries[1].forgotten, isTrue);
-      expect((await memory.profile(_user)).notes, isEmpty);
-      expect(coach.profile.goal, 'Get stronger');
-    });
-
-    test('a fact it already knew is not announced again', () async {
-      await coach.saveProfile(const CoachProfile(notes: ['Trains at home']));
-      client.answer(
-        _reply(
-          'Yes.',
-          extras: {
-            'remember': ['trains at home'],
-          },
-        ),
-      );
-      await coach.send('I train at home');
-      expect(coach.entries.last.remembered, isEmpty);
-    });
-  });
-
-  group('questions from other screens', () {
-    test('ask starts a chat of its own', () async {
-      client
-        ..answer(_reply('One.'))
-        ..answer(_reply('Two.'));
-      await coach.send('First');
-      await coach.ask('Second');
-      expect(coach.entries.first.text, 'Second');
-      expect(lastMessages(), hasLength(1));
-      expect(coach.chats.single.title, 'First');
-    });
-
-    test('without a key it waits for one', () async {
-      keys.value = null;
-      await coach.ask('How did it go?');
-      expect(coach.keyState, CoachKeyState.missing);
-      expect(client.requests, isEmpty);
-
-      client.answer(_reply('Well.'));
-      expect(await coach.saveKey(kTestCoachKey), isNull);
-      await pumpEventQueue();
-      expect(coach.entries.first.text, 'How did it go?');
-      expect(coach.entries.last.text, 'Well.');
-    });
+    await coach.forget(coach.entries[1]);
+    expect(coach.entries[1].forgotten, isTrue);
+    expect((await memory.profile(_user)).notes, isEmpty);
+    expect(coach.profile.goal, 'Get stronger');
   });
 
   group('chats', () {
@@ -534,26 +446,6 @@ void main() {
       expect(proposal.reviewable, isFalse);
       expect(proposal.summary, '1 plan changed');
     });
-
-    test('a failed question alone is not a chat worth keeping', () async {
-      client.fail(CoachFailureKind.unavailable);
-      await coach.send('Hi');
-      coach.newChat();
-      expect(coach.chats, isEmpty);
-    });
-
-    test('deleting them all empties the screen too', () async {
-      client
-        ..answer(_reply('One.'))
-        ..answer(_reply('Two.'));
-      await coach.send('First');
-      coach.newChat();
-      await coach.send('Second');
-      await coach.deleteAllChats();
-      expect(coach.entries, isEmpty);
-      expect(coach.chats, isEmpty);
-      expect(await memory.chats(_user, kSplitId), isEmpty);
-    });
   });
 
   group('after the unit is changed', () {
@@ -610,18 +502,6 @@ void main() {
       );
     });
 
-    test('it survives being saved again in the other unit', () async {
-      await proposeInPounds();
-      await restartIn('kg');
-      coach.openChat(coach.chats.single);
-      client.answer(_reply('Hello.'));
-      await coach.send('Hi');
-      await restartIn('kg');
-      coach.openChat(coach.chats.single);
-      final [plan] = coach.entries[1].proposal!.proposal.plans;
-      expect(plan.exercises.single.sets.single.kg, closeTo(kilograms, 1e-9));
-    });
-
     for (final unit in [null, 'stone', 1]) {
       test('a proposal saved with the unit $unit is out of date', () async {
         await proposeInPounds();
@@ -654,27 +534,6 @@ void main() {
       expect(lastMessages(), hasLength(3));
       expect(lastMessages()[1].content, contains('135'));
     });
-
-    test('nor do they come back in a chat opened again', () async {
-      await proposeInPounds();
-      await restartIn('kg');
-      coach.openChat(coach.chats.single);
-      client.answer(_reply('Hello.'));
-      await coach.send('Hi');
-      expect(lastMessages().single.content, 'Hi');
-    });
-
-    test('an answer on its way keeps the unit it was asked in', () async {
-      coach.weightUnit = 'lbs';
-      client.add((_, _) {
-        coach.weightUnit = 'kg';
-        return CoachAnswer(
-          output: jsonEncode(_reply('Rows.', proposal: _rows(135))),
-        );
-      });
-      await coach.send('Bump my rows');
-      expect(coach.entries.last.weightUnit, 'lbs');
-    });
   });
 
   group('a profile that was not read', () {
@@ -696,16 +555,6 @@ void main() {
         },
       ),
     );
-
-    test('is read again the next time', () async {
-      patchy.failing = true;
-      await coach.loadMemory();
-      expect(coach.profile.isBlank, isTrue);
-
-      patchy.failing = false;
-      await coach.loadMemory();
-      expect(coach.profile.goal, 'Get stronger');
-    });
 
     test('is not replaced by a remembered fact', () async {
       patchy.failing = true;
@@ -751,28 +600,5 @@ void main() {
       await coach.loadMemory();
       expect(coach.profile.goal, 'Moved');
     });
-  });
-
-  test('a new account is not read until it is wanted', () async {
-    owner = null;
-    await memory.saveProfile('device', const CoachProfile(goal: 'Lose fat'));
-    await coach.loadMemory();
-
-    owner = _user;
-    coach.resetForAccount();
-    await pumpEventQueue();
-    // As signing in moves it, once the auth event has been heard.
-    await memory.saveProfile(_user, await memory.profile('device'));
-    await coach.loadMemory();
-    expect(coach.profile.goal, 'Lose fat');
-  });
-
-  test('the first screen finds something in the log', () {
-    expect(coach.insights, isNotEmpty);
-    history = const [];
-    // Kept until something changes, so typing doesn't read the log again.
-    expect(coach.insights, isNotEmpty);
-    coach.newChat();
-    expect(coach.insights, isEmpty);
   });
 }

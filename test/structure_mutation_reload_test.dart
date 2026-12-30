@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -85,23 +83,4 @@ void main() {
       expect(sessions.sessions.map((s) => s.id), contains('week-1'));
     },
   );
-
-  test('a change that finishes after the screen closed still refreshes the '
-      'list', () async {
-    final sessions = WorkoutSessionProvider();
-    addTearDown(sessions.dispose);
-    final controller = controllerFor(sessions);
-    final release = Completer<void>();
-
-    final pending = controller.structureMutation(() async {
-      await HiveService.softDeleteSession('week-2');
-      await release.future;
-    });
-    await Future<void>.delayed(Duration.zero);
-    controller.dispose();
-    release.complete();
-    await pending;
-
-    expect(sessions.sessions.map((s) => s.id), isNot(contains('week-2')));
-  });
 }

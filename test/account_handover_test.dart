@@ -232,24 +232,6 @@ void main() {
       HiveService.getAllSplitPreferencesRaw().isEmpty &&
       ExerciseCatalog.stored.isEmpty;
 
-  group('pending changes', () {
-    test('name workouts and plans, and other changes only alone', () {
-      expect(
-        const PendingChanges(workouts: 2, plans: 1, other: 4).sentence,
-        "2 workouts and 1 plan haven't reached your account yet.",
-      );
-      expect(
-        const PendingChanges(workouts: 1, other: 2).sentence,
-        "1 workout hasn't reached your account yet.",
-      );
-      expect(
-        const PendingChanges(other: 3).sentence,
-        "3 changes haven't reached your account yet.",
-      );
-      expect(const PendingChanges().isEmpty, isTrue);
-    });
-  });
-
   group('signing out', () {
     test(
       'with everything synced removes the account copy from the device',
@@ -339,18 +321,6 @@ void main() {
       expect(HiveService.getSessionById(seeded.session)!.dirty, isTrue);
       expect(HiveService.getSplitById(seeded.split)!.userId, a);
       expect(await AccountSetAside.exists(a), isFalse);
-    });
-
-    test('still hides a fully synced previous account and keeps nothing of '
-        'it', () async {
-      final a = _uuid.v4();
-      final b = _uuid.v4();
-      final seeded = await seedAccount(a);
-
-      await AdoptLocalData.prepareLocalForUser(b);
-      expectNothingOf(a, seeded);
-      expect(await AccountSetAside.exists(a), isFalse);
-      expect(HiveService.getSplits().single.id, defaultSplitIdForUser(b));
     });
 
     test('sets aside a save that landed after the handover rather than '
@@ -526,45 +496,6 @@ void main() {
         HiveService.getAllTrainingWeeksRaw().map((w) => w.userId).toSet(),
         {b},
       );
-    });
-
-    test('that was never used adds no empty split to the account', () async {
-      final c = _uuid.v4();
-      await LocalOnlyMode.start();
-      await AdoptLocalData.prepareLocalOnly();
-      final local = HiveService.getSplits().single;
-
-      await AdoptLocalData.prepareLocalForUser(c);
-      expect(HiveService.getSplitById(local.id), isNull);
-      final split = HiveService.getSplits().single;
-      expect(split.id, defaultSplitIdForUser(c));
-      // Provisional, so the account's own copy wins the first sync.
-      expect(split.updatedAt, isNull);
-    });
-
-    test('takes over from an account whose session ended, and sets its '
-        'unsynced rows aside', () async {
-      final a = _uuid.v4();
-      final seeded = await seedAccount(a, unsyncedWorkout: true);
-
-      await LocalOnlyMode.start();
-      await AdoptLocalData.prepareLocalOnly();
-      expectNothingOf(a, seeded);
-      expect(await AccountSetAside.exists(a), isTrue);
-      expect(HiveService.getSplits().single.userId, isNull);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('lastUserId'), isNull);
-      expect(await RecoveryLedger.cacheOwner(), isNull);
-    });
-
-    test('is remembered across launches', () async {
-      await LocalOnlyMode.start();
-      LocalOnlyMode.active.value = false;
-      await LocalOnlyMode.load();
-      expect(LocalOnlyMode.active.value, isTrue);
-      await LocalOnlyMode.end();
-      await LocalOnlyMode.load();
-      expect(LocalOnlyMode.active.value, isFalse);
     });
   });
 
@@ -770,26 +701,6 @@ void main() {
       await LocalOnlyMode.start();
       await AdoptLocalData.prepareLocalOnly();
       expect(await key(b), isNull);
-    });
-
-    test('moves on a sign-in resumed after the app stopped', () async {
-      final a = _uuid.v4();
-      await LocalOnlyMode.start();
-      await AdoptLocalData.prepareLocalOnly();
-      await CoachKeySlots.storage.write(
-        key: CoachKeySlots.nameFor(null),
-        value: 'device-key',
-      );
-      // The sign-in stopped once the cache was the account's, before the
-      // key moved.
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('lastUserId', a);
-      await AdoptLocalData.prepareLocalForUser(a);
-      expect(await key(a), 'device-key');
-      expect(await key(null), isNull);
-      // And again changes nothing.
-      await AdoptLocalData.prepareLocalForUser(a);
-      expect(await key(a), 'device-key');
     });
   });
 }

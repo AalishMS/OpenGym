@@ -137,6 +137,12 @@ and on `main`. A release build runs `flutter test` again.
   to give fixtures blocks and weeks.
 - Widget tests run on fake time, so `pumpAndSettle` can't finish real Hive I/O.
   Use `pumpWithStorage(tester)`, and `closeStorageWithFrames` to close the boxes.
+- Wait for the result, never for a time: `pumpUntil(tester, () => condition)`.
+  A fixed delay passes here and fails on a slow CI runner. For the same reason,
+  don't assert elapsed time or build fixtures from local wall-clock times.
+- Add a test when a failure would hurt a user (lost or wrong training data, a
+  wrong figure, a broken main path) and no other test would catch it. Don't test
+  animation, pixel layout, wording, or the same rule at a second level.
 - Fonts come from `test/support/test_fonts.dart`. `loadTestFonts()` draws every
   letter as a square, for widget tests that count on that; `loadBundledFonts()`
   loads the real Manrope and JetBrains Mono, for tests of what fits or clips.
@@ -145,5 +151,7 @@ and on `main`. A release build runs `flutter test` again.
   assertions.
 - `theme_contrast_test`, `theme_typography_test` and `motion_test` scan the source
   for broken UI rules. Fix the code, not the scan.
+- `tool/previews/` renders screens to PNGs for a person to look at. It runs only
+  when named: `flutter test --dart-define=SHEETS_PREVIEW=true tool/previews/<file>`.
 - `test/integration/` is skipped unless `OPENGYM_LOCAL_API_TESTS=true` is defined
   and the local SQL stack is running.

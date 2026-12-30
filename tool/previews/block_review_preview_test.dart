@@ -9,7 +9,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
 import 'package:gymapp/widgets/workout/block_review_sheet.dart';
 
-import '../support/sheet_preview.dart';
+import 'sheet_preview.dart';
 
 /// Renders the block program and review sheets with realistic data. Run with
 /// `--dart-define=SHEETS_PREVIEW=true` to write PNGs to build/previews/sheets.

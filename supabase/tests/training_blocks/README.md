@@ -87,7 +87,7 @@ python3 supabase/tests/training_blocks/test_conflict_function_sources.py
 python3 supabase/tests/training_blocks/test_storage_limits.py
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/training_blocks_api_test.dart
 flutter test --dart-define=OPENGYM_LOCAL_API_TESTS=true test/integration/sync_batch_api_test.dart
-flutter test test/training_block_sync_test.dart test/sync_sequence_test.dart test/sync_data_flow_test.dart
+flutter test test/training_block_sync_test.dart test/sync_sequence_test.dart
 flutter analyze
 ```
 

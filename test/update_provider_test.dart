@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -52,17 +51,12 @@ void main() {
     await tester.pump();
   }
 
-  UpdateDownloadSnapshot running(int downloaded, {int reason = 0}) =>
-      UpdateDownloadSnapshot(
-        state:
-            reason == 0
-                ? UpdateDownloadState.running
-                : UpdateDownloadState.paused,
-        tag: release.tagName,
-        downloadedBytes: downloaded,
-        totalBytes: 100,
-        reason: reason,
-      );
+  UpdateDownloadSnapshot running(int downloaded) => UpdateDownloadSnapshot(
+    state: UpdateDownloadState.running,
+    tag: release.tagName,
+    downloadedBytes: downloaded,
+    totalBytes: 100,
+  );
 
   final finished = UpdateDownloadSnapshot(
     state: UpdateDownloadState.successful,
@@ -80,6 +74,32 @@ void main() {
     await updates.checkOnStartup();
     expect(updates.status, UpdateStatus.available);
     return (updates, downloader);
+  }
+
+  /// "Update now" tapped and the download finished in front, so the
+  /// installer is open.
+  Future<(UpdateProvider, _FakeDownloader)> installing(
+    WidgetTester tester,
+  ) async {
+    final (updates, downloader) = await offered(tester);
+    await updates.startUpdate();
+    downloader.snapshot = finished;
+    await tester.pump(UpdateProvider.pollInterval);
+    await tester.pump();
+    expect(downloader.installs, 1);
+    expect(updates.status, UpdateStatus.installing);
+    return (updates, downloader);
+  }
+
+  /// The startup check with [downloader] holding what the system has.
+  Future<UpdateProvider> started(
+    WidgetTester tester,
+    _FakeDownloader downloader,
+  ) async {
+    await lifecycle(tester, AppLifecycleState.resumed);
+    final updates = UpdateProvider(downloader: downloader);
+    await updates.checkOnStartup();
+    return updates;
   }
 
   testWidgets('a download of the release\'s other build is not installed', (
@@ -127,51 +147,10 @@ void main() {
     updates.dispose();
   });
 
-  testWidgets('a download finished in front opens the installer at once', (
-    tester,
-  ) async {
-    final (updates, downloader) = await offered(tester);
-
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-
-    expect(downloader.installs, 1);
-    expect(updates.status, UpdateStatus.installing);
-    updates.dispose();
-  });
-
-  testWidgets('progress follows the system download, including network waits', (
-    tester,
-  ) async {
-    final (updates, downloader) = await offered(tester);
-
-    await updates.startUpdate();
-    downloader.snapshot = running(50);
-    await tester.pump(UpdateProvider.pollInterval);
-    expect(updates.progress, 0.5);
-    expect(updates.isWaitingForNetwork, isFalse);
-
-    // PAUSED_WAITING_FOR_NETWORK
-    downloader.snapshot = running(60, reason: 2);
-    await tester.pump(UpdateProvider.pollInterval);
-    expect(updates.progress, 0.6);
-    expect(updates.isWaitingForNetwork, isTrue);
-    expect(updates.status, UpdateStatus.downloading);
-    updates.dispose();
-  });
-
   testWidgets(
     'backing out of the installer offers it again without a refetch',
     (tester) async {
-      final (updates, downloader) = await offered(tester);
-      await updates.startUpdate();
-      downloader.snapshot = finished;
-      await tester.pump(UpdateProvider.pollInterval);
-      await tester.pump();
-      expect(updates.status, UpdateStatus.installing);
-
+      final (updates, downloader) = await installing(tester);
       downloader.onEvent!(
         const InstallResultEvent(InstallResult(InstallOutcome.confirming)),
       );
@@ -188,48 +167,6 @@ void main() {
       updates.dispose();
     },
   );
-
-  testWidgets('an installer that closes without an answer does not hang', (
-    tester,
-  ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-    downloader.onEvent!(
-      const InstallResultEvent(InstallResult(InstallOutcome.confirming)),
-    );
-
-    await lifecycle(tester, AppLifecycleState.paused);
-    await lifecycle(tester, AppLifecycleState.resumed);
-    // The answer may trail the resume, so it is given a moment first.
-    expect(updates.status, UpdateStatus.installing);
-    await tester.pump(UpdateProvider.installResultGrace);
-    await tester.pump();
-    expect(updates.status, UpdateStatus.downloaded);
-    updates.dispose();
-  });
-
-  testWidgets('a signing mismatch is explained instead of retried blindly', (
-    tester,
-  ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-
-    downloader.onEvent!(
-      const InstallResultEvent(InstallResult(InstallOutcome.confirming)),
-    );
-    downloader.installResult = const InstallResult(InstallOutcome.failed, -7);
-    await lifecycle(tester, AppLifecycleState.paused);
-    await lifecycle(tester, AppLifecycleState.resumed);
-    expect(updates.status, UpdateStatus.failed);
-    expect(updates.error, contains('signed differently'));
-    updates.dispose();
-  });
 
   testWidgets('a failed download says why and frees the space', (tester) async {
     final (updates, downloader) = await offered(tester);
@@ -266,11 +203,8 @@ void main() {
 
   testWidgets('a restart picks up a finished download', (tester) async {
     seed();
-    await lifecycle(tester, AppLifecycleState.resumed);
     final downloader = _FakeDownloader()..snapshot = finished;
-    final updates = UpdateProvider(downloader: downloader);
-
-    await updates.checkOnStartup();
+    final updates = await started(tester, downloader);
     expect(updates.status, UpdateStatus.downloaded);
     expect(updates.release?.tagName, release.tagName);
     expect(downloader.installs, 0, reason: 'the user decides after a restart');
@@ -281,11 +215,8 @@ void main() {
     tester,
   ) async {
     seed();
-    await lifecycle(tester, AppLifecycleState.resumed);
     final downloader = _FakeDownloader()..snapshot = running(30);
-    final updates = UpdateProvider(downloader: downloader);
-
-    await updates.checkOnStartup();
+    final updates = await started(tester, downloader);
     expect(updates.status, UpdateStatus.downloading);
     expect(updates.progress, 0.3);
 
@@ -300,11 +231,8 @@ void main() {
     tester,
   ) async {
     seed(build: '2');
-    await lifecycle(tester, AppLifecycleState.resumed);
     final downloader = _FakeDownloader()..snapshot = finished;
-    final updates = UpdateProvider(downloader: downloader);
-
-    await updates.checkOnStartup();
+    final updates = await started(tester, downloader);
     expect(downloader.cancels, 1);
     expect(updates.status, UpdateStatus.idle);
     updates.dispose();
@@ -341,53 +269,49 @@ void main() {
   );
 
   group('background downloads', () {
-    testWidgets('an offer starts a Wi-Fi-only download when enabled', (
-      tester,
-    ) async {
+    testWidgets('an offer starts a Wi-Fi-only download, a failed one is '
+        'retried, and turning it off stops it', (tester) async {
       seed(autoDownload: true);
-      await lifecycle(tester, AppLifecycleState.resumed);
       final downloader = _FakeDownloader();
-      final updates = UpdateProvider(downloader: downloader);
-
-      await updates.checkOnStartup();
+      final updates = await started(tester, downloader);
       expect(updates.status, UpdateStatus.available);
       expect(downloader.starts, 1);
       expect(downloader.lastStartBackground, isTrue);
-      updates.dispose();
-    });
 
-    testWidgets('nothing downloads by itself when turned off', (tester) async {
-      final (updates, downloader) = await offered(tester);
-      expect(downloader.starts, 0);
-      updates.dispose();
-    });
+      downloader.snapshot = background(UpdateDownloadState.failed);
+      await updates.checkOnResume();
+      expect(downloader.starts, 2);
 
-    testWidgets('turning it off stops an unfinished background download', (
-      tester,
-    ) async {
-      seed(autoDownload: true);
-      await lifecycle(tester, AppLifecycleState.resumed);
-      final downloader = _FakeDownloader();
-      final updates = UpdateProvider(downloader: downloader);
-      await updates.checkOnStartup();
-
+      final cancelsBefore = downloader.cancels;
       await updates.setAutoDownload(false);
-      expect(downloader.cancels, 1);
+      expect(downloader.cancels, cancelsBefore + 1);
       expect(updates.autoDownload, isFalse);
       updates.dispose();
+    });
+
+    testWidgets('nothing downloads by itself when turned off, or after the '
+        'release arrived damaged', (tester) async {
+      for (final (autoDownload, extra) in [
+        (false, <String, Object>{}),
+        (true, <String, Object>{'update_corrupt_tag': 'v1.0.1+2'}),
+      ]) {
+        seed(autoDownload: autoDownload, extra: extra);
+        final downloader = _FakeDownloader();
+        final updates = await started(tester, downloader);
+        expect(updates.status, UpdateStatus.available);
+        expect(downloader.starts, 0, reason: 'enabled: $autoDownload');
+        updates.dispose();
+      }
     });
 
     testWidgets('a finished background download installs without refetching', (
       tester,
     ) async {
       seed(autoDownload: true);
-      await lifecycle(tester, AppLifecycleState.resumed);
       final downloader =
           _FakeDownloader()
             ..snapshot = background(UpdateDownloadState.successful);
-      final updates = UpdateProvider(downloader: downloader);
-
-      await updates.checkOnStartup();
+      final updates = await started(tester, downloader);
       expect(updates.status, UpdateStatus.downloaded);
       expect(downloader.installs, 0, reason: 'the user has not asked yet');
 
@@ -398,32 +322,14 @@ void main() {
       updates.dispose();
     });
 
-    testWidgets('a resume notices a background download that finished', (
-      tester,
-    ) async {
-      seed(autoDownload: true);
-      await lifecycle(tester, AppLifecycleState.resumed);
-      final downloader = _FakeDownloader();
-      final updates = UpdateProvider(downloader: downloader);
-      await updates.checkOnStartup();
-      expect(updates.status, UpdateStatus.available);
-
-      downloader.snapshot = background(UpdateDownloadState.successful);
-      await updates.checkOnResume();
-      expect(updates.status, UpdateStatus.downloaded);
-      updates.dispose();
-    });
-
     testWidgets('Update now restarts a download held back for Wi-Fi', (
       tester,
     ) async {
       seed(autoDownload: true);
-      await lifecycle(tester, AppLifecycleState.resumed);
       final downloader =
           _FakeDownloader()
             ..snapshot = background(UpdateDownloadState.paused, reason: 3);
-      final updates = UpdateProvider(downloader: downloader);
-      await updates.checkOnStartup();
+      final updates = await started(tester, downloader);
       expect(downloader.starts, 0, reason: 'the queued download is kept');
 
       await updates.startUpdate();
@@ -456,64 +362,19 @@ void main() {
       updates.dispose();
     });
 
-    testWidgets('Later keeps the offer for the Settings badge', (tester) async {
-      final (updates, _) = await offered(tester);
-      updates.dismiss();
-      await tester.pump(); // Lets the snooze record land.
-      expect(updates.status, UpdateStatus.available);
-      expect(updates.hasPendingUpdate, isTrue);
-      expect(await updates.shouldPromptAutomatically(), isFalse);
-      updates.dispose();
-    });
-
     testWidgets('a download the user started asks until put off', (
       tester,
     ) async {
       seed();
-      await lifecycle(tester, AppLifecycleState.resumed);
       final downloader = _FakeDownloader()..snapshot = finished;
-      final updates = UpdateProvider(downloader: downloader);
-      await updates.checkOnStartup();
+      final updates = await started(tester, downloader);
       await updates.markPrompted();
 
       expect(await updates.shouldPromptAutomatically(), isTrue);
       updates.dismiss();
-      await tester.pump();
-      expect(downloader.backgroundMarks, [true]);
+      await tester.pump(); // Lets the snooze record land.
       expect(await updates.shouldPromptAutomatically(), isFalse);
-      updates.dispose();
-    });
-
-    testWidgets('the "Update ready" notification overrides the snooze', (
-      tester,
-    ) async {
-      seed(
-        extra: {
-          'update_prompted_tag': release.tagName,
-          'update_prompted_at': DateTime.now().millisecondsSinceEpoch,
-        },
-      );
-      await lifecycle(tester, AppLifecycleState.resumed);
-      final downloader = _FakeDownloader()..openRequest = true;
-      final updates = UpdateProvider(downloader: downloader);
-      await updates.checkOnStartup();
-
-      expect(await updates.shouldPromptAutomatically(), isTrue);
-      expect(await updates.shouldPromptAutomatically(), isFalse);
-      updates.dispose();
-    });
-
-    testWidgets('the notification while running asks the shell to open it', (
-      tester,
-    ) async {
-      final (updates, downloader) = await offered(tester);
-      var opened = 0;
-      final sub = updates.openRequests.listen((_) => opened++);
-
-      downloader.onEvent!(const OpenUpdateEvent());
-      await tester.pump();
-      expect(opened, 1);
-      unawaited(sub.cancel());
+      expect(updates.hasPendingUpdate, isTrue);
       updates.dispose();
     });
   });
@@ -537,60 +398,32 @@ void main() {
     updates.dispose();
   });
 
-  testWidgets('a pushed install answer is handled without a resume', (
+  testWidgets('a refused file is never installed, and says why', (
     tester,
   ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-    expect(updates.status, UpdateStatus.installing);
-
-    downloader.onEvent!(
-      const InstallResultEvent(InstallResult(InstallOutcome.canceled)),
-    );
-    expect(updates.status, UpdateStatus.downloaded);
-    updates.dispose();
-  });
-
-  testWidgets('a damaged download is discarded and explained', (tester) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-
-    downloader.onEvent!(
-      const InstallResultEvent(InstallResult(InstallOutcome.corrupt)),
-    );
-    await tester.pump();
-    expect(updates.status, UpdateStatus.failed);
-    expect(updates.error, kCorruptDownloadMessage);
-    expect(downloader.cancels, 1);
-
-    await updates.startUpdate();
-    expect(downloader.starts, 2, reason: 'Try again downloads it afresh');
-    updates.dispose();
-  });
-
-  testWidgets('an update signed by another key is discarded and refused', (
-    tester,
-  ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-
-    downloader.onEvent!(
-      const InstallResultEvent(InstallResult(InstallOutcome.untrusted)),
-    );
-    await tester.pump();
-    expect(updates.status, UpdateStatus.failed);
-    expect(updates.error, kWrongSignerMessage);
-    expect(downloader.cancels, 1);
-    updates.dispose();
+    for (final (result, message) in [
+      (const InstallResult(InstallOutcome.corrupt), kCorruptDownloadMessage),
+      (const InstallResult(InstallOutcome.untrusted), kWrongSignerMessage),
+      (const InstallResult(InstallOutcome.unverified), kMissingChecksumMessage),
+      (
+        const InstallResult(InstallOutcome.failed, -7),
+        installFailureMessage(-7),
+      ),
+    ]) {
+      final (updates, downloader) = await installing(tester);
+      downloader.onEvent!(InstallResultEvent(result));
+      await tester.pump();
+      expect(updates.status, UpdateStatus.failed, reason: '${result.outcome}');
+      expect(updates.error, message);
+      if (result.outcome != InstallOutcome.failed) {
+        expect(downloader.cancels, 1, reason: 'the bad file is deleted');
+      }
+      if (result.outcome == InstallOutcome.corrupt) {
+        await updates.startUpdate();
+        expect(downloader.starts, 2, reason: 'Try again downloads it afresh');
+      }
+      updates.dispose();
+    }
   });
 
   testWidgets('a release with no checksum is refused with a clear message', (
@@ -606,33 +439,10 @@ void main() {
     updates.dispose();
   });
 
-  testWidgets('a checksum the platform reports missing is refused too', (
-    tester,
-  ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-
-    downloader.onEvent!(
-      const InstallResultEvent(InstallResult(InstallOutcome.unverified)),
-    );
-    await tester.pump();
-    expect(updates.status, UpdateStatus.failed);
-    expect(updates.error, kMissingChecksumMessage);
-    updates.dispose();
-  });
-
   testWidgets('the confirm screen is waited on, and a shade pull is ignored', (
     tester,
   ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-    expect(updates.status, UpdateStatus.installing);
+    final (updates, downloader) = await installing(tester);
 
     // Still staging: a notification shade pull is not the installer.
     await lifecycle(tester, AppLifecycleState.inactive);
@@ -647,84 +457,43 @@ void main() {
     await tester.pump(UpdateProvider.installTimeout * 2);
     expect(updates.status, UpdateStatus.installing);
 
-    // Backing out of it without an answer hands the button back.
+    // Backing out of it without an answer hands the button back, after a
+    // moment for an answer that trails the resume.
     await lifecycle(tester, AppLifecycleState.paused);
     await lifecycle(tester, AppLifecycleState.resumed);
+    expect(updates.status, UpdateStatus.installing);
     await tester.pump(UpdateProvider.installResultGrace);
     await tester.pump();
     expect(updates.status, UpdateStatus.downloaded);
     updates.dispose();
   });
 
-  testWidgets('a damaged release is not fetched in the background again', (
-    tester,
-  ) async {
-    seed(autoDownload: true, extra: {'update_corrupt_tag': 'v1.0.1+2'});
-    await lifecycle(tester, AppLifecycleState.resumed);
-    final downloader = _FakeDownloader();
-    final updates = UpdateProvider(downloader: downloader);
-    await updates.checkOnStartup();
-    expect(updates.status, UpdateStatus.available);
-    expect(downloader.starts, 0);
-    updates.dispose();
-  });
-
-  testWidgets('a failed background download is retried', (tester) async {
-    seed(autoDownload: true);
-    await lifecycle(tester, AppLifecycleState.resumed);
-    final downloader = _FakeDownloader();
-    final updates = UpdateProvider(downloader: downloader);
-    await updates.checkOnStartup();
-    expect(downloader.starts, 1);
-
-    downloader.snapshot = background(UpdateDownloadState.failed);
-    await updates.checkOnResume();
-    expect(downloader.starts, 2);
-    updates.dispose();
-  });
-
   testWidgets('an install that never answers hands the button back', (
     tester,
   ) async {
-    final (updates, downloader) = await offered(tester);
-    await updates.startUpdate();
-    downloader.snapshot = finished;
-    await tester.pump(UpdateProvider.pollInterval);
-    await tester.pump();
-    expect(updates.status, UpdateStatus.installing);
-
+    final (updates, _) = await installing(tester);
     await tester.pump(UpdateProvider.installTimeout);
     expect(updates.status, UpdateStatus.downloaded);
     updates.dispose();
   });
+  testWidgets("what's new shows once, on the first launch of a new build", (
+    tester,
+  ) async {
+    seed(build: '2', extra: {'update_last_seen_build': 1});
+    final updates = await started(tester, _FakeDownloader());
+    expect(updates.takeWhatsNew()?.tagName, release.tagName);
+    expect(updates.takeWhatsNew(), isNull);
+    updates.dispose();
 
-  group("what's new", () {
-    testWidgets('shows once on the first launch of a new build', (
-      tester,
-    ) async {
-      seed(build: '2', extra: {'update_last_seen_build': 1});
-      await lifecycle(tester, AppLifecycleState.resumed);
-      final updates = UpdateProvider(downloader: _FakeDownloader());
-      await updates.checkOnStartup();
+    final relaunched = await started(tester, _FakeDownloader());
+    expect(relaunched.takeWhatsNew(), isNull);
+    relaunched.dispose();
 
-      expect(updates.takeWhatsNew()?.tagName, release.tagName);
-      expect(updates.takeWhatsNew(), isNull);
-      updates.dispose();
-
-      final relaunched = UpdateProvider(downloader: _FakeDownloader());
-      await relaunched.checkOnStartup();
-      expect(relaunched.takeWhatsNew(), isNull);
-      relaunched.dispose();
-    });
-
-    testWidgets('stays quiet on a fresh install', (tester) async {
-      seed(build: '2');
-      await lifecycle(tester, AppLifecycleState.resumed);
-      final updates = UpdateProvider(downloader: _FakeDownloader());
-      await updates.checkOnStartup();
-      expect(updates.takeWhatsNew(), isNull);
-      updates.dispose();
-    });
+    // A fresh install has nothing new to show.
+    seed(build: '2');
+    final fresh = await started(tester, _FakeDownloader());
+    expect(fresh.takeWhatsNew(), isNull);
+    fresh.dispose();
   });
 }
 
@@ -732,7 +501,6 @@ class _FakeDownloader extends UpdateDownloader {
   UpdateDownloadSnapshot snapshot = UpdateDownloadSnapshot.none;
   InstallResult? installResult;
   bool permission = true;
-  bool openRequest = false;
   int starts = 0;
   int installs = 0;
   int cancels = 0;
@@ -793,11 +561,7 @@ class _FakeDownloader extends UpdateDownloader {
   Future<bool> canUpdateSilently() async => false;
 
   @override
-  Future<bool> takeOpenUpdateRequest() async {
-    final requested = openRequest;
-    openRequest = false;
-    return requested;
-  }
+  Future<bool> takeOpenUpdateRequest() async => false;
 
   @override
   void listen(void Function(UpdatePlatformEvent event) onEvent) {

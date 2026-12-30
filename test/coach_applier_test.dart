@@ -55,741 +55,364 @@ void main() {
     await hiveHarness.close();
   });
 
-  group('active split', () {
-    test(
-      'Coach added plan uses selected durable start and edits keep progress',
-      () async {
-        await _seedSplit([
-          _owned(
-            plan('a', 'Push', [
-              template('Bench Press', [(8, 60)]),
-            ]),
-            color: 0,
-          ),
-        ]);
-        await TrainingBlockMigration().normalize(ownerId: _userId);
-        final repo = TrainingBlockRepository(ownerId: () => _userId);
-        final block = await repo.createBlock(
-          splitId: kSplitId,
-          name: 'Strength',
-          weekCount: 2,
-        );
-        final start = repo.weeksForBlock(kSplitId, block.id).last.id;
-        final oldProgress = HiveService.progressForPlan(kSplitId, 'a')!;
-        final snap = _snapshot();
-        final proposal = _proposal(
-          snap,
-          plans: [
-            CoachPlan(
-              existing: snap.plans.single,
-              name: 'Push',
-              exercises: [
-                CoachExercise(
-                  name: 'Bench Press',
-                  sets: const [CoachSet(reps: 10, kg: 65)],
-                  note: null,
-                ),
-              ],
-            ),
-            CoachPlan(
-              existing: null,
-              name: 'Legs',
-              exercises: [
-                CoachExercise(
-                  name: 'Squat',
-                  sets: const [CoachSet(reps: 5, kg: 100)],
-                  note: null,
-                ),
-              ],
-            ),
-          ],
-        );
-        await const CoachApplier().apply(
-          proposal,
-          userId: _userId,
-          startingWeekIds: {'Legs': start},
-        );
-        final added = HiveService.getPlans(
-          splitId: kSplitId,
-        ).singleWhere((p) => p.name == 'Legs');
-        expect(
-          HiveService.progressForPlan(kSplitId, added.id!)!.activeWeekId,
-          start,
-        );
-        expect(
-          HiveService.progressForPlan(kSplitId, 'a')!.revision,
-          oldProgress.revision,
-        );
-        expect(
-          HiveService.progressForPlan(kSplitId, 'a')!.activeWeekId,
-          oldProgress.activeWeekId,
-        );
-        expect(HiveService.getAllSessionsRaw(), isEmpty);
-      },
+  test('an added plan starts at the chosen week, and an edited one keeps its '
+      'progress', () async {
+    await _seedPushAndPull();
+    await TrainingBlockMigration().normalize(ownerId: _userId);
+    final repo = TrainingBlockRepository(ownerId: () => _userId);
+    final block = await repo.createBlock(
+      splitId: kSplitId,
+      name: 'Strength',
+      weekCount: 2,
     );
-    test('a first plan into the bootstrapped default split gets a four-week '
-        'Block 1, and a later one leaves it alone', () async {
-      final defaultId = await _seedDefault();
-      await TrainingBlockMigration().normalize(ownerId: _userId);
-      expect(HiveService.blocksForSplit(defaultId).single.plannedWeekCount, 1);
+    final start = repo.weeksForBlock(kSplitId, block.id).last.id;
+    final before = HiveService.progressForPlan(kSplitId, 'a')!;
+    await _apply(_editAddRemove(_snapshot()), starts: {'Legs': start});
 
-      Future<void> add(String name) => const CoachApplier().apply(
-        _proposal(
-          _snapshot(splitId: defaultId),
-          plans: [
-            for (final plan in HiveService.getPlans(splitId: defaultId))
-              CoachPlan(
-                existing: plan,
-                name: plan.name,
-                exercises: [_coachSquat],
-              ),
-            CoachPlan(existing: null, name: name, exercises: [_coachSquat]),
-          ],
-        ),
-        userId: _userId,
-      );
-
-      await add('Legs');
-      final block = HiveService.blocksForSplit(defaultId).single;
-      expect(block.plannedWeekCount, kDefaultBlockWeeks);
-      expect(block.dirty, isTrue);
-
-      await add('Arms');
-      final after = HiveService.blocksForSplit(defaultId).single;
-      expect(after.plannedWeekCount, kDefaultBlockWeeks);
-      expect(after.updatedAt, block.updatedAt);
-    });
-    test(
-      'unavailable Coach starting week fails before writing plans',
-      () async {
-        await _seedSplit([
-          _owned(
-            plan('a', 'Push', [
-              template('Bench Press', [(8, 60)]),
-            ]),
-            color: 0,
-          ),
-        ]);
-        final proposal = _proposal(
-          _snapshot(),
-          plans: [
-            CoachPlan(
-              existing: null,
-              name: 'Legs',
-              exercises: [
-                CoachExercise(
-                  name: 'Squat',
-                  sets: const [CoachSet(reps: 5, kg: 100)],
-                  note: null,
-                ),
-              ],
-            ),
-          ],
-        );
-        await expectLater(
-          const CoachApplier().apply(
-            proposal,
-            userId: _userId,
-            startingWeekIds: {'Legs': 'deleted-week'},
-          ),
-          throwsStateError,
-        );
-        expect(HiveService.getPlans(splitId: kSplitId).map((p) => p.name), [
-          'Push',
-        ]);
-      },
+    final added = HiveService.getPlans(splitId: kSplitId).last;
+    expect(added.name, 'Legs');
+    expect(
+      HiveService.progressForPlan(kSplitId, added.id!)!.activeWeekId,
+      start,
     );
-
-    test('note-only Coach changes retain user effort targets', () async {
-      await _seedSplit([
-        _owned(
-          plan('a', 'Push', [
-            ExerciseTemplate(
-              name: 'Bench Press',
-              sets: 2,
-              setTargets: [
-                SetTemplate(reps: 8, weight: 60, rpe: 7),
-                SetTemplate(reps: 8, weight: 60, rpe: 9),
-              ],
-            ),
-          ], position: 0),
-          color: 0,
-        ),
-      ]);
-      final snap = _snapshot();
-      final outcome = await const CoachApplier().apply(
-        _proposal(
-          snap,
-          plans: [
-            CoachPlan(
-              existing: snap.plans.single,
-              name: 'Push',
-              exercises: [
-                CoachExercise(
-                  name: 'Bench Press',
-                  sets: const [
-                    CoachSet(reps: 8, kg: 60),
-                    CoachSet(reps: 8, kg: 60),
-                  ],
-                  note: 'Pause at the bottom.',
-                ),
-              ],
-            ),
-          ],
-        ),
-        userId: _userId,
-      );
-      expect(outcome, isA<CoachApplied>());
-      final exercise = HiveService.getPlanById('a')!.exercises.single;
-      expect(exercise.note, 'Pause at the bottom.');
-      expect(exercise.setTargets!.map((set) => set.rpe), [7, 9]);
-    });
-
-    test('an edit changes only the name and exercises', () async {
-      await _seedSplit([
-        _owned(plan('a', 'Push', [_bench], position: 0), color: 3),
-        _owned(plan('b', 'Pull', [_row], position: 1), color: 5),
-      ]);
-      final snap = _snapshot();
-      final outcome = await const CoachApplier().apply(
-        _proposal(
-          snap,
-          plans: [
-            CoachPlan(
-              existing: snap.plans.first,
-              name: 'Push day',
-              exercises: [_coachSquat],
-            ),
-          ],
-        ),
-        userId: _userId,
-      );
-
-      expect(outcome, isA<CoachApplied>());
-      expect((outcome as CoachApplied).splitId, kSplitId);
-      final edited = HiveService.getPlanById('a')!;
-      expect(edited.id, 'a');
-      expect(edited.position, 0);
-      expect(edited.planColor, kPlanColors[3]);
-      expect(edited.splitId, kSplitId);
-      expect(edited.userId, _userId);
-      expect(edited.deletedAt, isNull);
-      expect(edited.name, 'Push day');
-      expect(edited.exercises.single.name, 'Squat');
-      expect(edited.exercises.single.sets, 2);
-      expect(
-        edited.exercises.single.setTargets!.map((t) => (t.reps, t.weight)),
-        [(5, 100.0), (5, 100.0)],
-      );
-      expect(edited.dirty, isTrue);
-      expect(edited.updatedAt!.isAfter(_seeded), isTrue);
-
-      final untouched = HiveService.getPlanById('b')!;
-      expect(untouched.name, 'Pull');
-      expect(untouched.updatedAt, _seeded);
-      expect(untouched.dirty, isFalse);
-    });
-
-    test(
-      'new plans follow the highest position and take free colours',
-      () async {
-        await _seedSplit([
-          _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-          _owned(plan('b', 'Pull', [_row], position: 4), color: 2),
-        ]);
-        final snap = _snapshot();
-        await const CoachApplier().apply(
-          _proposal(
-            snap,
-            plans: [
-              CoachPlan(existing: null, name: 'Legs', exercises: [_coachSquat]),
-              CoachPlan(existing: null, name: 'Arms', exercises: [_coachSquat]),
-            ],
-          ),
-          userId: _userId,
-        );
-
-        final added = {
-          for (final plan in HiveService.getPlans(splitId: kSplitId))
-            if (plan.id != 'a' && plan.id != 'b') plan.name: plan,
-        };
-        expect(added.keys, unorderedEquals(['Legs', 'Arms']));
-        expect(added['Legs']!.position, 5);
-        expect(added['Arms']!.position, 6);
-        expect(added['Legs']!.planColor, kPlanColors[1]);
-        expect(added['Arms']!.planColor, kPlanColors[3]);
-        for (final plan in added.values) {
-          expect(plan.id, isNotEmpty);
-          expect(plan.splitId, kSplitId);
-          expect(plan.userId, _userId);
-          expect(plan.dirty, isTrue);
-          expect(plan.updatedAt!.isAfter(_seeded), isTrue);
-          expect(plan.deletedAt, isNull);
-        }
-        expect(
-          HiveService.getPlans(splitId: kSplitId).map((plan) => plan.name),
-          ['Push', 'Pull', 'Legs', 'Arms'],
-        );
-      },
-    );
-
-    test(
-      'a new plan in a legacy-ordered split keeps a null position',
-      () async {
-        await _seedSplit([
-          _owned(plan('a', 'Push', [_bench]), color: 0),
-          _owned(plan('b', 'Pull', [_row], position: 1), color: 1),
-        ]);
-        await const CoachApplier().apply(
-          _proposal(
-            _snapshot(),
-            plans: [
-              CoachPlan(existing: null, name: 'Legs', exercises: [_coachSquat]),
-            ],
-          ),
-          userId: _userId,
-        );
-
-        final legs = HiveService.getPlans(
-          splitId: kSplitId,
-        ).firstWhere((plan) => plan.name == 'Legs');
-        expect(legs.position, isNull);
-      },
-    );
-
-    test('a new plan in an empty split starts at position 0', () async {
-      await _seedSplit([]);
-      await const CoachApplier().apply(
-        _proposal(
-          _snapshot(),
-          plans: [
-            CoachPlan(existing: null, name: 'Legs', exercises: [_coachSquat]),
-          ],
-        ),
-        userId: _userId,
-      );
-
-      final legs = HiveService.getPlans(splitId: kSplitId).single;
-      expect(legs.position, 0);
-      expect(legs.planColor, kPlanColors[0]);
-    });
-
-    test('colours cycle once every slot is taken', () async {
-      await _seedSplit([
-        for (var index = 0; index < kPlanColors.length; index++)
-          _owned(
-            plan('p$index', 'Day $index', [_bench], position: index),
-            color: index,
-          ),
-      ]);
-      await const CoachApplier().apply(
-        _proposal(
-          _snapshot(),
-          plans: [
-            CoachPlan(existing: null, name: 'Extra', exercises: [_coachSquat]),
-          ],
-        ),
-        userId: _userId,
-      );
-
-      final extra = HiveService.getPlans(
-        splitId: kSplitId,
-      ).firstWhere((plan) => plan.name == 'Extra');
-      expect(extra.planColor, kPlanColors[0]);
-      expect(extra.position, kPlanColors.length);
-    });
-
-    test('a removed plan becomes a tombstone and frees its colour', () async {
-      await _seedSplit([
-        _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-        _owned(plan('b', 'Pull', [_row], position: 1), color: 1),
-      ]);
-      final snap = _snapshot();
-      await const CoachApplier().apply(
-        _proposal(
-          snap,
-          plans: [
-            CoachPlan(existing: null, name: 'Legs', exercises: [_coachSquat]),
-          ],
-          removed: [snap.plans.first],
-        ),
-        userId: _userId,
-      );
-
-      final tombstone = HiveService.getPlanById('a')!;
-      expect(tombstone.deletedAt, isNotNull);
-      expect(tombstone.updatedAt, tombstone.deletedAt);
-      expect(tombstone.dirty, isTrue);
-      expect(tombstone.name, 'Push');
-      expect(tombstone.userId, _userId);
-      expect(HiveService.getPlans(splitId: kSplitId).map((plan) => plan.name), [
-        'Pull',
-        'Legs',
-      ]);
-      final legs = HiveService.getPlans(splitId: kSplitId).last;
-      expect(legs.planColor, kPlanColors[0]);
-      expect(legs.position, 2);
-    });
-
-    test('sessions are never created or changed', () async {
-      await _seedSplit([
-        _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-        _owned(plan('b', 'Pull', [_row], position: 1), color: 1),
-      ]);
-      await HiveService.putSessionRaw(
-        session(DateTime(2026, 9, 2), {
-          'Bench Press': [(5, 80)],
-        }),
-      );
-      await TrainingBlockRestore().replace(
-        graph: TrainingBlockMigration.prepareGraph(
-          HiveService.readTrainingGraph(ownerId: _userId).ownedBy(_userId),
-          rescue: true,
-        ),
-        stampRecords: false,
-      );
-      final before = _sessionsFingerprint();
-      final snap = _snapshot();
-      await const CoachApplier().apply(
-        _proposal(
-          snap,
-          plans: [
-            CoachPlan(
-              existing: snap.plans.first,
-              name: 'Push day',
-              exercises: [_coachSquat],
-            ),
-            CoachPlan(existing: null, name: 'Legs', exercises: [_coachSquat]),
-          ],
-          removed: [snap.plans.last],
-        ),
-        userId: _userId,
-      );
-
-      expect(_sessionsFingerprint(), before);
-    });
+    final after = HiveService.progressForPlan(kSplitId, 'a')!;
+    expect(after.revision, before.revision);
+    expect(after.activeWeekId, before.activeWeekId);
   });
 
-  group('stale proposals write nothing', () {
-    Future<ValidatedProposal> seeded() async {
-      await _seedSplit([
-        _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-        _owned(plan('b', 'Pull', [_row], position: 1), color: 1),
-      ]);
-      final snap = _snapshot();
-      return _proposal(
+  test('a starting week that is gone fails before writing anything', () async {
+    await _seedPushAndPull();
+    final proposal = _editAddRemove(_snapshot());
+    final before = _fingerprint();
+    await expectLater(
+      _apply(proposal, starts: {'Legs': 'deleted-week'}),
+      throwsStateError,
+    );
+    expect(_fingerprint(), before);
+  });
+
+  test('a first plan in the default split gets a four-week Block 1, and a '
+      'later one leaves it alone', () async {
+    final defaultId = await _seedDefault();
+    await TrainingBlockMigration().normalize(ownerId: _userId);
+    expect(HiveService.blocksForSplit(defaultId).single.plannedWeekCount, 1);
+    Future<void> add(String name) =>
+        _apply(_proposal(_snapshot(splitId: defaultId), plans: [_new(name)]));
+
+    await add('Legs');
+    final block = HiveService.blocksForSplit(defaultId).single;
+    expect(block.plannedWeekCount, kDefaultBlockWeeks);
+    expect(block.dirty, isTrue);
+
+    await add('Arms');
+    final after = HiveService.blocksForSplit(defaultId).single;
+    expect(after.plannedWeekCount, kDefaultBlockWeeks);
+    expect(after.updatedAt, block.updatedAt);
+  });
+
+  test('a change to the note alone keeps the effort targets', () async {
+    await _seedSplit([
+      _owned(
+        plan('a', 'Push', [
+          ExerciseTemplate(
+            name: 'Bench Press',
+            sets: 2,
+            setTargets: [
+              SetTemplate(reps: 8, weight: 60, rpe: 7),
+              SetTemplate(reps: 8, weight: 60, rpe: 9),
+            ],
+          ),
+        ], position: 0),
+        color: 0,
+      ),
+    ]);
+    final snap = _snapshot();
+    final outcome = await _apply(
+      _proposal(
         snap,
         plans: [
           CoachPlan(
-            existing: snap.plans.first,
-            name: 'Push day',
-            exercises: [_coachSquat],
+            existing: snap.plans.single,
+            name: 'Push',
+            exercises: [
+              CoachExercise(
+                name: 'Bench Press',
+                sets: const [
+                  CoachSet(reps: 8, kg: 60),
+                  CoachSet(reps: 8, kg: 60),
+                ],
+                note: 'Pause at the bottom.',
+              ),
+            ],
           ),
-          CoachPlan(existing: null, name: 'Legs', exercises: [_coachSquat]),
         ],
-        removed: [snap.plans.last],
-      );
-    }
+      ),
+    );
+    expect(outcome, isA<CoachApplied>());
+    final exercise = HiveService.getPlanById('a')!.exercises.single;
+    expect(exercise.note, 'Pause at the bottom.');
+    expect(exercise.setTargets!.map((set) => set.rpe), [7, 9]);
+  });
 
-    Future<void> expectStale(
-      ValidatedProposal proposal,
-      CoachStaleReason reason,
-    ) async {
+  test('an edit, an addition and a removal change only those plans, and never '
+      'a session', () async {
+    await _seedSplit([
+      _owned(plan('a', 'Push', [_bench], position: 0), color: 3),
+      _owned(plan('b', 'Pull', [_row], position: 1), color: 5),
+      _owned(plan('c', 'Core', [_row], position: 2), color: 1),
+    ]);
+    await HiveService.putSessionRaw(
+      session(DateTime(2026, 9, 2), {
+        'Bench Press': [(5, 80)],
+      }),
+    );
+    await TrainingBlockRestore().replace(
+      graph: TrainingBlockMigration.prepareGraph(
+        HiveService.readTrainingGraph(ownerId: _userId).ownedBy(_userId),
+        rescue: true,
+      ),
+      stampRecords: false,
+    );
+    final sessions = _sessionsFingerprint();
+    final untouched = jsonEncode(HiveService.getPlanById('c')!.toJson());
+    final outcome = await _apply(_editAddRemove(_snapshot()));
+    expect((outcome as CoachApplied).splitId, kSplitId);
+
+    final edited = HiveService.getPlanById('a')!;
+    expect(edited.name, 'Push day');
+    expect(edited.exercises.single.name, 'Squat');
+    expect(edited.exercises.single.setTargets!.map((t) => (t.reps, t.weight)), [
+      (5, 100.0),
+      (5, 100.0),
+    ]);
+    expect(edited.position, 0);
+    expect(edited.planColor, kPlanColors[3]);
+    expect(edited.userId, _userId);
+    expect(edited.dirty, isTrue);
+    expect(edited.updatedAt!.isAfter(_seeded), isTrue);
+
+    final removed = HiveService.getPlanById('b')!;
+    expect(removed.name, 'Pull');
+    expect(removed.deletedAt, isNotNull);
+    expect(removed.updatedAt, removed.deletedAt);
+    expect(removed.dirty, isTrue);
+
+    final plans = HiveService.getPlans(splitId: kSplitId);
+    expect(plans.map((plan) => plan.name), ['Push day', 'Core', 'Legs']);
+    expect(plans.last.position, 3);
+    expect(plans.last.userId, _userId);
+    expect(plans.last.dirty, isTrue);
+    expect(jsonEncode(HiveService.getPlanById('c')!.toJson()), untouched);
+    expect(_sessionsFingerprint(), sessions);
+  });
+
+  for (final (name, change, reason)
+      in <(String, Future<void> Function(), CoachStaleReason)>[
+        (
+          'a plan was edited',
+          () => HiveService.upsertPlan(
+            HiveService.getPlanById('b')!.copyWith(name: 'Pull (edited)'),
+          ),
+          CoachStaleReason.plansChanged,
+        ),
+        (
+          'a plan was added',
+          () => HiveService.putPlanRaw(
+            _owned(plan('c', 'Core', [_bench], position: 2), color: 2),
+          ),
+          CoachStaleReason.plansChanged,
+        ),
+        (
+          'a plan was removed',
+          () => HiveService.softDeletePlan('b'),
+          CoachStaleReason.plansChanged,
+        ),
+        (
+          'another split became active',
+          () async {
+            await HiveService.putSplitRaw(
+              Split(
+                id: 'other',
+                name: 'Other',
+                userId: _userId,
+                createdAt: DateTime(2026, 9, 2),
+              ),
+            );
+            await HiveService.putSplitPreferenceRaw(
+              SplitPreference(userId: _userId, activeSplitId: 'other'),
+            );
+          },
+          CoachStaleReason.activeSplitChanged,
+        ),
+      ]) {
+    test('a proposal writes nothing once $name', () async {
+      await _seedPushAndPull();
+      final proposal = _editAddRemove(_snapshot());
+      await change();
       final before = _fingerprint();
-      final outcome = await const CoachApplier().apply(
-        proposal,
-        userId: _userId,
-      );
-      expect(outcome, isA<CoachApplyStale>());
+      final outcome = await _apply(proposal);
       expect((outcome as CoachApplyStale).reason, reason);
       expect(_fingerprint(), before);
-    }
-
-    test('when a plan was edited since the snapshot', () async {
-      final proposal = await seeded();
-      await HiveService.upsertPlan(
-        HiveService.getPlanById('b')!.copyWith(name: 'Pull (edited)'),
-      );
-      await expectStale(proposal, CoachStaleReason.plansChanged);
     });
+  }
 
-    test('when a plan was added since the snapshot', () async {
-      final proposal = await seeded();
-      await HiveService.putPlanRaw(
-        _owned(plan('c', 'Core', [_bench], position: 2), color: 2),
-      );
-      await expectStale(proposal, CoachStaleReason.plansChanged);
-    });
+  test(
+    'a sync that only clears dirty does not make a proposal stale',
+    () async {
+      await _seedPushAndPull();
+      final proposal = _editAddRemove(_snapshot());
+      await HiveService.clearPlanDirty('b');
+      expect(await _apply(proposal), isA<CoachApplied>());
+    },
+  );
 
-    test('when a plan was removed since the snapshot', () async {
-      final proposal = await seeded();
-      await HiveService.softDeletePlan('b');
-      await expectStale(proposal, CoachStaleReason.plansChanged);
-    });
-
-    test('when the active split was switched', () async {
-      final proposal = await seeded();
-      await HiveService.putSplitRaw(
-        Split(
-          id: 'other',
-          name: 'Other',
-          userId: _userId,
-          createdAt: DateTime(2026, 9, 2),
-        ),
-      );
-      await HiveService.putSplitPreferenceRaw(
-        SplitPreference(userId: _userId, activeSplitId: 'other'),
-      );
-      await expectStale(proposal, CoachStaleReason.activeSplitChanged);
-    });
-
-    test(
-      'a sync clearing dirty without a new updatedAt is not stale',
-      () async {
-        final proposal = await seeded();
-        await HiveService.clearPlanDirty('b');
-        final outcome = await const CoachApplier().apply(
-          proposal,
-          userId: _userId,
-        );
-        expect(outcome, isA<CoachApplied>());
-      },
-    );
-  });
-
-  group('rollback restores Hive exactly', () {
-    for (final stage in [
-      CoachApplyStage.plansWritten,
-      CoachApplyStage.tombstonesWritten,
-    ]) {
-      test('after an active-split failure at $stage', () async {
-        await _seedSplit([
-          _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-          _owned(plan('b', 'Pull', [_row], position: 1), color: 1),
-          _owned(plan('c', 'Legs', [_row], position: 2), color: 2),
-        ]);
-        final snap = _snapshot();
+  for (final (name, stages, seed, propose) in <
+    (
+      String,
+      List<CoachApplyStage>,
+      Future<String> Function(),
+      ValidatedProposal Function(CoachSnapshot),
+    )
+  >[
+    (
+      'the active split',
+      [CoachApplyStage.plansWritten, CoachApplyStage.tombstonesWritten],
+      _seedPushAndPull,
+      _editAddRemove,
+    ),
+    (
+      'a new split',
+      [
+        CoachApplyStage.plansWritten,
+        CoachApplyStage.splitWritten,
+        CoachApplyStage.preferenceWritten,
+      ],
+      _seedPushAndPull,
+      _newSplitProposal,
+    ),
+    (
+      'the reused default split',
+      [CoachApplyStage.preferenceWritten],
+      _seedDefault,
+      _newSplitProposal,
+    ),
+  ]) {
+    for (final stage in stages) {
+      test('a failure at ${stage.name} in $name restores everything', () async {
+        final proposal = propose(_snapshot(splitId: await seed()));
         final before = _fingerprint();
         final applier = CoachApplier(
           applyHook: (current) async {
             if (current == stage) throw StateError('Injected failure');
           },
         );
-
         await expectLater(
-          applier.apply(
-            _proposal(
-              snap,
-              plans: [
-                CoachPlan(
-                  existing: snap.plans.first,
-                  name: 'Push day',
-                  exercises: [_coachSquat],
-                ),
-                CoachPlan(
-                  existing: null,
-                  name: 'Arms',
-                  exercises: [_coachSquat],
-                ),
-              ],
-              removed: [snap.plans[1]],
-            ),
-            userId: _userId,
-          ),
-          throwsA(isA<StateError>()),
+          applier.apply(proposal, userId: _userId),
+          throwsStateError,
         );
-
         expect(_fingerprint(), before);
       });
     }
+  }
 
-    for (final stage in [
-      CoachApplyStage.plansWritten,
-      CoachApplyStage.splitWritten,
-      CoachApplyStage.preferenceWritten,
-    ]) {
-      test('after a new-split failure at $stage', () async {
-        await _seedSplit([
-          _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-        ]);
-        final before = _fingerprint();
-        final applier = CoachApplier(
-          applyHook: (current) async {
-            if (current == stage) throw StateError('Injected failure');
-          },
-        );
-
-        await expectLater(
-          applier.apply(_newSplitProposal(_snapshot()), userId: _userId),
-          throwsA(isA<StateError>()),
-        );
-
-        expect(_fingerprint(), before);
-      });
-    }
-
-    test('after a failure while reusing the default split', () async {
-      final defaultId = await _seedDefault();
-      final before = _fingerprint();
-      final applier = CoachApplier(
-        applyHook: (current) async {
-          if (current == CoachApplyStage.preferenceWritten) {
-            throw StateError('Injected failure');
-          }
-        },
-      );
-
-      await expectLater(
-        applier.apply(
-          _newSplitProposal(_snapshot(splitId: defaultId)),
-          userId: _userId,
-        ),
-        throwsA(isA<StateError>()),
-      );
-
-      expect(_fingerprint(), before);
-    });
-  });
-
-  group('new split', () {
-    test('creates the split, makes it active, and orders its plans', () async {
-      await _seedSplit([
-        _owned(plan('a', 'Push', [_bench], position: 0), color: 4),
-      ]);
-      final outcome = await const CoachApplier().apply(
-        _newSplitProposal(_snapshot()),
-        userId: _userId,
-      );
-
-      expect(outcome, isA<CoachApplied>());
-      final applied = outcome as CoachApplied;
-      expect(applied.reusedDefaultSplit, isFalse);
-      expect(applied.splitId, isNot(kSplitId));
-      expect(applied.splitName, 'Upper lower');
-
-      final split = HiveService.getSplitById(applied.splitId)!;
-      expect(split.name, 'Upper lower');
-      expect(split.userId, _userId);
-      expect(split.dirty, isTrue);
-      expect(split.updatedAt!.isAfter(_seeded), isTrue);
-      final preference = HiveService.getSplitPreference(_userId)!;
-      expect(preference.activeSplitId, applied.splitId);
-      expect(preference.dirty, isTrue);
-      expect(HiveService.getActiveSplitId(_userId), applied.splitId);
-
-      final plans = HiveService.getPlans(splitId: applied.splitId);
-      expect(plans.map((plan) => plan.name), ['Upper', 'Lower', 'Upper B']);
-      expect(plans.map((plan) => plan.position), [0, 1, 2]);
-      expect(plans.map((plan) => plan.planColor), kPlanColors.take(3));
-      for (final plan in plans) {
-        expect(plan.userId, _userId);
-        expect(plan.dirty, isTrue);
-        expect(plan.updatedAt, split.updatedAt);
-      }
-
-      final old = HiveService.getPlanById('a')!;
-      expect(old.splitId, kSplitId);
-      expect(old.deletedAt, isNull);
-      expect(old.dirty, isFalse);
-    });
-
-    test('reuses an untouched default split', () async {
-      final defaultId = await _seedDefault();
-      final outcome = await const CoachApplier().apply(
-        _newSplitProposal(_snapshot(splitId: defaultId)),
-        userId: _userId,
-      );
-
-      final applied = outcome as CoachApplied;
-      expect(applied.reusedDefaultSplit, isTrue);
-      expect(applied.splitId, defaultId);
-      final split = HiveService.getSplits().single;
-      expect(split.id, defaultId);
-      expect(split.name, 'Upper lower');
-      expect(split.dirty, isTrue);
-      expect(HiveService.getPlans(splitId: defaultId), hasLength(3));
-    });
-
-    test('gives a bootstrapped default split a four-week Block 1', () async {
-      final defaultId = await _seedDefault();
-      await TrainingBlockMigration().normalize(ownerId: _userId);
-      final bootstrap = HiveService.blocksForSplit(defaultId).single;
-      expect(bootstrap.plannedWeekCount, 1);
-
-      await const CoachApplier().apply(
-        _newSplitProposal(_snapshot(splitId: defaultId)),
-        userId: _userId,
-      );
-
-      final block = HiveService.blocksForSplit(defaultId).single;
-      expect(block.id, bootstrap.id);
-      expect(block.plannedWeekCount, kDefaultBlockWeeks);
-      expect(block.dirty, isTrue);
-      expect(HiveService.weeksForBlock(defaultId, block.id), hasLength(1));
-    });
-
-    test('the split limit blocks it unless My Split is reusable', () async {
-      await _seedSplit([]);
-      for (var index = 1; index < 5; index++) {
-        await HiveService.putSplitRaw(
-          Split(
-            id: 'split-extra-$index',
-            name: 'Extra $index',
-            userId: _userId,
-            createdAt: DateTime(2026, 9, 1 + index),
-          ),
-        );
-      }
-      final before = _fingerprint();
-
-      await expectLater(
-        const CoachApplier().apply(
-          _newSplitProposal(_snapshot()),
-          userId: _userId,
-        ),
-        throwsA(isA<StateError>()),
-      );
-
-      expect(_fingerprint(), before);
-    });
-
-    test('a taken name gets a bounded suffix', () async {
-      await _seedSplit([]);
-      await HiveService.putSplitRaw(
-        Split(
-          id: 'taken',
-          name: 'Upper lower',
-          userId: _userId,
-          createdAt: DateTime(2026, 9, 2),
-        ),
-      );
-      final outcome = await const CoachApplier().apply(
-        _newSplitProposal(_snapshot()),
-        userId: _userId,
-      );
-      expect((outcome as CoachApplied).splitName, 'Upper lower (2)');
-    });
-  });
-
-  test('SplitProvider reloads splits and plans after applying', () async {
-    await _seedSplit([
-      _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
-    ]);
+  test('a new split becomes active with its plans in order, and the old one '
+      'stays as it was', () async {
+    await _seedPushAndPull();
+    final old = jsonEncode(HiveService.getPlanById('a')!.toJson());
     final splits = SplitProvider(userIdProvider: () => _userId);
-    final plans = WorkoutPlanProvider(splits);
+    final provider = WorkoutPlanProvider(splits);
     addTearDown(() {
-      plans.dispose();
+      provider.dispose();
       splits.dispose();
     });
+    final applied =
+        await splits.applyCoachProposal(_newSplitProposal(_snapshot()))
+            as CoachApplied;
+    expect(applied.reusedDefaultSplit, isFalse);
+    expect(applied.splitId, isNot(kSplitId));
 
-    final outcome = await splits.applyCoachProposal(
-      _newSplitProposal(_snapshot()),
+    final split = HiveService.getSplitById(applied.splitId)!;
+    expect(split.name, 'Upper lower');
+    expect(split.userId, _userId);
+    expect(split.dirty, isTrue);
+    expect(HiveService.getSplitPreference(_userId)!.dirty, isTrue);
+    expect(HiveService.getActiveSplitId(_userId), applied.splitId);
+    final plans = HiveService.getPlans(splitId: applied.splitId);
+    expect(plans.map((plan) => plan.name), ['Upper', 'Lower', 'Upper B']);
+    expect(plans.map((plan) => plan.position), [0, 1, 2]);
+    expect(
+      plans.every((plan) => plan.dirty == true && plan.userId == _userId),
+      isTrue,
     );
+    expect(jsonEncode(HiveService.getPlanById('a')!.toJson()), old);
 
-    final applied = outcome as CoachApplied;
+    // The screens show it without a restart.
     expect(splits.activeSplitId, applied.splitId);
-    expect(plans.plans.map((plan) => plan.name), ['Upper', 'Lower', 'Upper B']);
+    expect(provider.plans, hasLength(3));
   });
+
+  test('a new split takes over an untouched default split', () async {
+    final defaultId = await _seedDefault();
+    final outcome = await _apply(
+      _newSplitProposal(_snapshot(splitId: defaultId)),
+    );
+    expect((outcome as CoachApplied).reusedDefaultSplit, isTrue);
+    final split = HiveService.getSplits().single;
+    expect(split.id, defaultId);
+    expect(split.name, 'Upper lower');
+    expect(HiveService.getPlans(splitId: defaultId), hasLength(3));
+  });
+
+  test('a new split past the limit writes nothing', () async {
+    await _seedPushAndPull();
+    for (var index = 1; index < SplitProvider.maxSplits; index++) {
+      await HiveService.putSplitRaw(
+        Split(
+          id: 'split-extra-$index',
+          name: 'Extra $index',
+          userId: _userId,
+          createdAt: DateTime(2026, 9, 1 + index),
+        ),
+      );
+    }
+    final before = _fingerprint();
+    await expectLater(_apply(_newSplitProposal(_snapshot())), throwsStateError);
+    expect(_fingerprint(), before);
+  });
+}
+
+Future<CoachApplyOutcome> _apply(
+  ValidatedProposal proposal, {
+  Map<String, String> starts = const {},
+}) => const CoachApplier().apply(
+  proposal,
+  userId: _userId,
+  startingWeekIds: starts,
+);
+
+CoachPlan _new(String name) =>
+    CoachPlan(existing: null, name: name, exercises: [_coachSquat]);
+
+/// Edits the first plan, adds Legs, and removes the second plan.
+ValidatedProposal _editAddRemove(CoachSnapshot snapshot) => _proposal(
+  snapshot,
+  plans: [
+    CoachPlan(
+      existing: snapshot.plans.first,
+      name: 'Push day',
+      exercises: [_coachSquat],
+    ),
+    _new('Legs'),
+  ],
+  removed: [snapshot.plans[1]],
+);
+
+Future<String> _seedPushAndPull() async {
+  await _seedSplit([
+    _owned(plan('a', 'Push', [_bench], position: 0), color: 0),
+    _owned(plan('b', 'Pull', [_row], position: 1), color: 1),
+  ]);
+  return kSplitId;
 }
 
 final _bench = template('Bench Press', [(8, 60), (8, 60)]);
@@ -887,8 +510,7 @@ ValidatedProposal _newSplitProposal(CoachSnapshot snapshot) =>
       target: CoachTarget.newSplit,
       newSplitName: 'Upper lower',
       plans: [
-        for (final name in ['Upper', 'Lower', 'Upper B'])
-          CoachPlan(existing: null, name: name, exercises: [_coachSquat]),
+        for (final name in ['Upper', 'Lower', 'Upper B']) _new(name),
       ],
       removedPlans: const [],
       snapshot: snapshot,

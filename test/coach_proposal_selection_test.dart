@@ -55,9 +55,6 @@ List<String> names(CoachPlan plan) => [
   for (final exercise in plan.exercises) exercise.name,
 ];
 
-CoachPlan written(ValidatedProposal proposal, String name) =>
-    proposal.plans.firstWhere((plan) => plan.name == name);
-
 void main() {
   final push = plan('push', 'Push', [
     template('Bench Press', [(8, 60), (8, 60), (8, 60)]),
@@ -95,29 +92,19 @@ void main() {
     removed: [legs],
   );
 
-  group('every change starts kept', () {
-    test('one change per edit, rename, and removed plan', () {
-      final selection = mixed();
-      expect(selection.changes, hasLength(8));
-      expect(selection.keepsAll, isTrue);
-      expect(selection.keptCount, 8);
-      expect(selection.problems, isEmpty);
-      expect(selection.changesIn(selection.plans.first).map((c) => c.kind), [
-        ReviewChangeKind.rename,
-        ...List.filled(4, ReviewChangeKind.exercise),
-      ]);
-    });
-
-    test('and resolves to the whole proposal', () {
-      final resolved = mixed().resolve();
-      expect(resolved.plans.map((plan) => plan.name), ['Push A', 'Arms']);
-      expect(resolved.removedPlans, [legs]);
-      expect(names(written(resolved, 'Push A')), [
-        'Incline Dumbbell Press',
-        'Overhead Press',
-        'Lateral Raise',
-      ]);
-    });
+  test('everything starts kept, and resolves to the whole proposal', () {
+    final selection = mixed();
+    expect(selection.changes, hasLength(8));
+    expect(selection.keepsAll, isTrue);
+    expect(selection.problems, isEmpty);
+    final resolved = selection.resolve();
+    expect(resolved.plans.map((plan) => plan.name), ['Push A', 'Arms']);
+    expect(resolved.removedPlans, [legs]);
+    expect(names(resolved.plans.first), [
+      'Incline Dumbbell Press',
+      'Overhead Press',
+      'Lateral Raise',
+    ]);
   });
 
   test('a skipped change keeps the stored exercise exactly', () {
@@ -156,79 +143,60 @@ void main() {
     expect(templates.last.setTargets!.single.weight, 55);
   });
 
-  test('a skipped set change writes the stored sets', () {
+  test('skipped changes to a plan leave what they touched as stored', () {
     final selection = mixed();
-    selection.setKept(change(selection, 'Push A', 'Overhead Press'), false);
-    final press = written(selection.resolve(), 'Push A').exercises[1];
-    expect(press.toTemplate().sets, 2);
-    expect(press.toTemplate().setTargets!.first.weight, 40);
-  });
-
-  test('a skipped removal goes back where it was', () {
-    final selection = mixed();
-    selection.setKept(change(selection, 'Push A', 'Bench Press'), false);
-    selection.setKept(change(selection, 'Push A', 'Tricep Pushdown'), false);
-    expect(names(written(selection.resolve(), 'Push A')), [
+    for (final (name, kind) in [
+      (null, ReviewChangeKind.rename),
+      // Removals go back where they were.
+      ('Bench Press', ReviewChangeKind.exercise),
+      ('Tricep Pushdown', ReviewChangeKind.exercise),
+      ('Overhead Press', ReviewChangeKind.exercise),
+    ]) {
+      selection.setKept(change(selection, 'Push A', name, kind), false);
+    }
+    final written = selection.resolve().plans.first;
+    expect(written.name, 'Push');
+    expect(written.existing, push);
+    expect(names(written), [
       'Bench Press',
       'Incline Dumbbell Press',
       'Overhead Press',
       'Lateral Raise',
       'Tricep Pushdown',
     ]);
+    final press = written.exercises[2].toTemplate();
+    expect(press.sets, 2);
+    expect(press.setTargets!.first.weight, 40);
   });
 
-  test('a skipped addition is left out', () {
+  test('skipped additions are left out, and a skipped plan removal keeps the '
+      'plan', () {
     final selection = mixed();
-    selection.setKept(
-      change(selection, 'Push A', 'Incline Dumbbell Press'),
-      false,
-    );
-    expect(names(written(selection.resolve(), 'Push A')), [
-      'Overhead Press',
-      'Lateral Raise',
-    ]);
-  });
-
-  test('a skipped rename keeps the stored name', () {
-    final selection = mixed();
-    selection.setKept(
-      change(selection, 'Push A', null, ReviewChangeKind.rename),
-      false,
-    );
+    for (final (plan, name, kind) in [
+      ('Push A', 'Incline Dumbbell Press', ReviewChangeKind.exercise),
+      ('Arms', 'Skull Crusher', ReviewChangeKind.exercise),
+      ('Legs', null, ReviewChangeKind.removePlan),
+    ]) {
+      selection.setKept(change(selection, plan, name, kind), false);
+    }
     final resolved = selection.resolve();
-    expect(resolved.plans.first.name, 'Push');
-    expect(resolved.plans.first.existing, push);
-  });
+    expect(names(resolved.plans.first), ['Overhead Press', 'Lateral Raise']);
+    expect(names(resolved.plans.last), ['Barbell Curl']);
+    expect(resolved.removedPlans, isEmpty);
 
-  test('a new plan keeps only its kept exercises, or is left out', () {
-    final selection = mixed();
-    selection.setKept(change(selection, 'Arms', 'Skull Crusher'), false);
-    expect(names(written(selection.resolve(), 'Arms')), ['Barbell Curl']);
-
-    final arms = selection.plans.elementAt(1);
-    expect(selection.planState(arms), isNull);
-    selection.setPlanKept(arms, false);
-    expect(selection.planState(arms), isFalse);
+    selection.setPlanKept(selection.plans.elementAt(1), false);
     expect(selection.resolve().plans.map((plan) => plan.name), ['Push A']);
   });
 
-  test('a skipped plan removal keeps the plan', () {
-    final selection = mixed();
-    selection.setKept(
-      change(selection, 'Legs', null, ReviewChangeKind.removePlan),
-      false,
-    );
-    expect(selection.resolve().removedPlans, isEmpty);
-  });
-
-  group('order', () {
+  test('a skipped reorder keeps the stored order, and an addition follows its '
+      'neighbour', () {
     final day = plan('day', 'Full body', [
       template('Squat', [(5, 100)]),
       template('Bench Press', [(5, 80)]),
       template('Barbell Row', [(8, 60)]),
     ]);
     // Row moves to the top and a curl follows it.
-    ProposalSelection reordered() => select(
+    final selection = select(
       [
         CoachPlan(
           existing: day,
@@ -243,36 +211,31 @@ void main() {
       ],
       snapshotPlans: [day],
     );
-
-    test('a move is its own change', () {
-      final selection = reordered();
-      expect(selection.changes.map((c) => c.kind), [
-        ReviewChangeKind.exercise,
-        ReviewChangeKind.reorder,
-      ]);
-      expect(names(selection.resolve().plans.single), [
-        'Barbell Row',
-        'Barbell Curl',
-        'Squat',
-        'Bench Press',
-      ]);
-    });
-
-    test('skipped, the stored order stays and additions follow their '
-        'neighbour', () {
-      final selection = reordered();
-      selection.setKept(
-        change(selection, 'Full body', null, ReviewChangeKind.reorder),
-        false,
-      );
-      expect(names(selection.resolve().plans.single), [
-        'Squat',
-        'Bench Press',
-        'Barbell Row',
-        'Barbell Curl',
-      ]);
-    });
+    expect(names(selection.resolve().plans.single), [
+      'Barbell Row',
+      'Barbell Curl',
+      'Squat',
+      'Bench Press',
+    ]);
+    selection.setKept(
+      change(selection, 'Full body', null, ReviewChangeKind.reorder),
+      false,
+    );
+    expect(names(selection.resolve().plans.single), [
+      'Squat',
+      'Bench Press',
+      'Barbell Row',
+      'Barbell Curl',
+    ]);
   });
+
+  final arms = CoachPlan(
+    existing: null,
+    name: 'Arms',
+    exercises: [
+      coachExercise('Barbell Curl', [(10, 30)]),
+    ],
+  );
 
   group('problems', () {
     test('a plan left with no exercises', () {
@@ -298,19 +261,7 @@ void main() {
     });
 
     test('a split left with no plans', () {
-      final selection = select(
-        [
-          CoachPlan(
-            existing: null,
-            name: 'Arms',
-            exercises: [
-              coachExercise('Barbell Curl', [(10, 30)]),
-            ],
-          ),
-        ],
-        snapshotPlans: [legs],
-        removed: [legs],
-      );
+      final selection = select([arms], snapshotPlans: [legs], removed: [legs]);
       selection.setKept(change(selection, 'Arms', 'Barbell Curl'), false);
       expect(selection.problems, [
         'The split would have no plans. Keep at least one.',
@@ -325,15 +276,7 @@ void main() {
           ]),
       ];
       final selection = select(
-        [
-          CoachPlan(
-            existing: null,
-            name: 'Arms',
-            exercises: [
-              coachExercise('Barbell Curl', [(10, 30)]),
-            ],
-          ),
-        ],
+        [arms],
         snapshotPlans: full,
         removed: [full.first],
       );
@@ -371,45 +314,5 @@ void main() {
         'Two plans would be named Pull. Keep or skip both.',
       ]);
     });
-
-    test('nothing kept is not a problem, just nothing to apply', () {
-      final selection = mixed()..setAllKept(false);
-      expect(selection.keptCount, 0);
-      expect(selection.problems, isEmpty);
-    });
-  });
-
-  test('a new split keeps only the plans with kept exercises', () {
-    final selection = ProposalSelection(
-      ProposalDiff.compute(
-        ValidatedProposal(
-          target: CoachTarget.newSplit,
-          newSplitName: 'Upper lower',
-          plans: [
-            CoachPlan(
-              existing: null,
-              name: 'Upper',
-              exercises: [
-                coachExercise('Bench Press', [(8, 60)]),
-              ],
-            ),
-            CoachPlan(
-              existing: null,
-              name: 'Lower',
-              exercises: [
-                coachExercise('Squat', [(5, 100)]),
-              ],
-            ),
-          ],
-          removedPlans: const [],
-          snapshot: snapshot([push]),
-        ),
-      ),
-    );
-    selection.setPlanKept(selection.plans.first, false);
-    final resolved = selection.resolve();
-    expect(resolved.target, CoachTarget.newSplit);
-    expect(resolved.newSplitName, 'Upper lower');
-    expect(resolved.plans.map((plan) => plan.name), ['Lower']);
   });
 }

@@ -145,13 +145,7 @@ void main() {
         copy = source.remap(
           ownerId: 'other',
           remapExerciseIds: remapExerciseIds,
-        );
-      });
-
-      test('the copy is whole and shares no row identity', () {
-        copy.validate();
-        expect(copy.blocks.map((b) => b.id), isNot(contains('block-1')));
-        expect(copy.blocks.map((b) => b.id), isNot(contains('block-2')));
+        )..validate();
       });
 
       test('block programs follow their blocks, repeatOf included', () {

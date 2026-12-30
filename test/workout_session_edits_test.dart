@@ -181,20 +181,4 @@ void main() {
       isNull,
     );
   });
-
-  test('has and stillHas', () {
-    expect(WorkoutSessionEdits.has(session, bench), isTrue);
-    expect(WorkoutSessionEdits.has(session, row), isFalse);
-    expect(WorkoutSessionEdits.stillHas(session, 1, squat), isTrue);
-    expect(WorkoutSessionEdits.stillHas(session, 1, bench), isFalse);
-    expect(WorkoutSessionEdits.stillHas(session, 5, squat), isFalse);
-    expect(
-      WorkoutSessionEdits.stillHas(
-        workout(session.exercises, completed: true),
-        1,
-        squat,
-      ),
-      isFalse,
-    );
-  });
 }

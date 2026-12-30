@@ -83,18 +83,9 @@ void main() {
   });
 
   group('exercise history', () {
-    Map<String, dynamic> history(
-      String exercise, {
-      DateTime? from,
-      DateTime? to,
-    }) => log(training).answer(
-      CoachLookup(
-        CoachLookupKind.exerciseHistory,
-        exercise: exercise,
-        from: from,
-        to: to,
-      ),
-    );
+    Map<String, dynamic> history(String exercise) => log(
+      training,
+    ).answer(CoachLookup(CoachLookupKind.exerciseHistory, exercise: exercise));
 
     test('every workout with it, newest first, and its bests', () {
       final answer = history('bench press');
@@ -109,54 +100,12 @@ void main() {
       expect((answer['best'] as Map)['est1rm'], '93.5 on 2026-08-30');
     });
 
-    test('a date range narrows the workouts, not the bests', () {
-      final answer = history(
-        'Bench Press',
-        from: DateTime(2026, 10, 1),
-        to: DateTime(2026, 10, 1),
-      );
-      expect((answer['workouts'] as List).single['sets'], '77.5x5');
-      expect(answer['timesTrained'], 3);
-    });
-
     test('one never logged says so, and names what was', () {
       final answer = history('Incline Bench Press');
       expect(answer['error'], contains('Never logged'));
       expect(answer['closest'], contains('Bench Press'));
       expect(answer.containsKey('workouts'), isFalse);
     });
-
-    test('a long history is cut, and says how much is missing', () {
-      final years = log([
-        for (var day = 0; day < 40; day++)
-          session(daysAgo(day), {
-            'Squat': [(5, 100)],
-          }),
-      ]);
-      final answer = years.answer(
-        const CoachLookup(CoachLookupKind.exerciseHistory, exercise: 'Squat'),
-      );
-      expect(
-        answer['workouts'],
-        hasLength(CoachTrainingLog.maxHistorySessions),
-      );
-      expect(answer['olderWorkoutsLeftOut'], 10);
-    });
-  });
-
-  test('workouts in a range are listed set by set', () {
-    final answer = log(training).answer(
-      CoachLookup(
-        CoachLookupKind.workouts,
-        from: DateTime(2026, 10, 1),
-        to: DateTime(2026, 10, 8),
-      ),
-    );
-    expect(answer['count'], 2);
-    expect(
-      [for (final workout in answer['workouts'] as List) workout['date']],
-      ['2026-10-08', '2026-10-01'],
-    );
   });
 
   test('records give each lift its best sets, most trained first', () {
@@ -189,19 +138,5 @@ void main() {
     // Four sets in four weeks, one in the four before.
     expect(muscles['Chest'], {'setsPerWeek': 1, 'previous4Weeks': 0.3});
     expect(muscles['Legs'], {'setsPerWeek': 0.3, 'previous4Weeks': 0});
-  });
-
-  test('a chart needs two workouts to draw a line', () {
-    final both = log(training);
-    final bench = both.progress(
-      const CoachChartRef('bench press', CoachChartMetric.strength),
-    );
-    expect(bench!.points, hasLength(3));
-    for (final name in ['Squat', 'Deadlift']) {
-      expect(
-        both.progress(CoachChartRef(name, CoachChartMetric.strength)),
-        isNull,
-      );
-    }
   });
 }

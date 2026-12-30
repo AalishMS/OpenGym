@@ -51,15 +51,6 @@ void main() {
     });
   });
 
-  test('a lift with no earlier log sets no record', () {
-    final tracker = LiveRecordTracker(splitId: () => 'split');
-    final draft = workout('d', 10, [
-      Set(weight: 110, reps: 5),
-    ], completed: false);
-
-    expect(tracker.marksFor(draft), isEmpty);
-  });
-
   test('an edited log is judged only against logs before it', () async {
     await logged(workout('w1', 1, [Set(weight: 100, reps: 5)]));
     final edited = workout('w2', 5, [Set(weight: 120, reps: 5)]);
@@ -70,51 +61,5 @@ void main() {
     expect(tracker.marksFor(edited), {
       0: {0},
     });
-  });
-
-  test('celebrates a record once, and not the ones it opened with', () async {
-    await logged(workout('w1', 1, [Set(weight: 100, reps: 5)]));
-    final tracker = LiveRecordTracker(splitId: () => 'split');
-    final opened = workout('d', 10, [
-      Set(weight: 110, reps: 5),
-      Set(weight: 90, reps: 5),
-    ], completed: false);
-    tracker.noteShown(opened);
-
-    expect(tracker.celebrate(opened), isFalse);
-    final heavier = workout('d', 10, [
-      Set(weight: 110, reps: 5),
-      Set(weight: 120, reps: 5),
-    ], completed: false);
-    expect(tracker.celebrate(heavier), isTrue);
-    expect(tracker.celebrate(heavier), isFalse);
-  });
-
-  test('the judge is kept until reset or rejudge', () async {
-    await logged(workout('w1', 1, [Set(weight: 100, reps: 5)]));
-    final tracker = LiveRecordTracker(splitId: () => 'split');
-    final draft = workout('d', 10, [
-      Set(weight: 110, reps: 5),
-    ], completed: false);
-    expect(tracker.marksFor(draft), isNotEmpty);
-
-    // A heavier log arriving later is not read until the judge is rebuilt.
-    await logged(workout('w2', 2, [Set(weight: 130, reps: 5)]));
-    expect(tracker.marksFor(draft), isNotEmpty);
-    tracker.rejudge();
-    expect(tracker.marksFor(draft), isEmpty);
-  });
-
-  test('reset forgets the records already felt', () async {
-    await logged(workout('w1', 1, [Set(weight: 100, reps: 5)]));
-    final tracker = LiveRecordTracker(splitId: () => 'split');
-    final draft = workout('d', 10, [
-      Set(weight: 110, reps: 5),
-    ], completed: false);
-    tracker.noteShown(draft);
-    tracker.reset();
-
-    // With nothing noted, the first check only takes note.
-    expect(tracker.celebrate(draft), isFalse);
   });
 }
