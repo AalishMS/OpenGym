@@ -45,7 +45,7 @@ and you get to the rest by swiping and scrolling.
     </td>
     <td width="50%" valign="top">
       <img src="screenshots/coach.gif" width="300" alt="Asking the Coach how the bench press is going, getting an answer with a chart, then tapping a suggested question about the squat"><br>
-      <strong>Ask the Coach.</strong> An unedited answer from Gemini about the sample log. The app draws the chart from the logged numbers.
+      <strong>Ask the Coach.</strong> A real answer from Gemini about the sample log, with the waiting cut short. The app draws the chart from the logged numbers.
     </td>
   </tr>
 </table>
