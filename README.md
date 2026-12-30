@@ -1,94 +1,59 @@
-<h1 align="center">OpenGym</h1>
+# > OpenGym
 
-<p align="center">
-  <em>A free, open-source workout tracker for Android that works without a signal or an account.</em>
-</p>
+**Make every set count.** A free, open-source workout tracker for Android, made
+by someone who lifts.
 
-<p align="center">
-  <a href="https://github.com/AalishMS/OpenGym/releases/latest"><img src="https://img.shields.io/github/v/release/AalishMS/OpenGym?label=Android%20APK" alt="Latest release"></a>
-  <a href="https://github.com/AalishMS/OpenGym/actions/workflows/ci.yml"><img src="https://github.com/AalishMS/OpenGym/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
-</p>
+[**Download for Android**](https://github.com/AalishMS/OpenGym/releases/latest) ·
+[Website](https://opengymapp.vercel.app/) ·
+[Watch the film (32 seconds)](https://opengymapp.vercel.app/#film)
 
-<p align="center">
-  <a href="#download">Download</a> •
-  <a href="#features">Features</a> •
-  <a href="#architecture">Architecture</a> •
-  <a href="#development">Development</a> •
-  <a href="https://opengymapp.vercel.app/">Website</a>
-</p>
+No paywall. No trial, no premium tier, no ads.<br>
+No account. Your log is on your phone, and works without a signal.<br>
+No rest timer. Nobody opens their phone 50 times in a workout.
 
-<p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/home_dark.png"><img src="screenshots/home.png" width="240" alt="Home, with the next workout and the plans in the split"></picture>
-  &nbsp;
-  <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/workout_dark.png"><img src="screenshots/workout.png" width="240" alt="A workout in progress, with last time's sets beside the current ones"></picture>
-  &nbsp;
-  <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics_dark.png"><img src="screenshots/statistics.png" width="240" alt="Statistics, with weekly weight lifted and training rhythm"></picture>
-</p>
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/home_dark.png"><img src="screenshots/home.png" width="260" alt="Home, with the next workout and the plans in the split"></picture><br>
+      <strong>Plan your week.</strong> Build your own split or start from a ready-made one. In a training block each week has its own load, sets and target RPE, deload included.
+    </td>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/workout_dark.png"><img src="screenshots/workout.png" width="260" alt="A workout in progress, with last time's sets beside the current ones"></picture><br>
+      <strong>Whole workout, one screen.</strong> Swipe between plans, scroll through the exercises. Last time's numbers are already in, so if you hit them again, one tap logs the set.
+    </td>
+    <td width="33%" valign="top">
+      <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics_dark.png"><img src="screenshots/statistics.png" width="260" alt="Statistics, with weekly weight lifted and training rhythm"></picture><br>
+      <strong>See if it's working.</strong> Weight lifted each week, every lift over time, and all your PRs. Compare a training block with the one before it.
+    </td>
+  </tr>
+</table>
 
-Plan your training, log sets without breaking your flow, and see how your lifts
-develop. Your log lives on your phone. Sign in only if you want it on more than
-one device.
+## Why I built it
 
-## Download
+I lift, and the trackers I tried had the same problems: too much bloat,
+paywalls, and features made by people who don't lift. So I built the one I
+wanted. I use it every day, and so do a couple of friends.
 
-**Android 7 or later:** download the `.apk` file from the
-[latest release](https://github.com/AalishMS/OpenGym/releases/latest) and open
-it on your phone. You may need to allow installs from your browser or file
-manager the first time. Skip the `.update` file beside it: the app downloads
-that one itself.
+The part I like most is the workout screen. Almost everything is on one screen,
+and you get to the rest by swiping and scrolling.
 
-After that, OpenGym checks for new releases and offers to install them, keeping
-your data. Uninstalling the app deletes what is on the phone, so use
-**Settings → Export data** first if you don't have an account.
+## What else is in it
 
-With an account, you can also open your training
-[in a browser](https://opengymapp.vercel.app/app/).
+- A plate calculator, supersets, and a suggested next weight or reps for each
+  exercise
+- Swap, skip or postpone an exercise for today without changing the plan
+- 100 built-in exercises and 11 ready-made splits, plus your own
+- Personal records, and a summary of each workout that you can share as an image
+- Sync between devices, and your training
+  [in a browser](https://opengymapp.vercel.app/app/), if you sign in
+- Export and import of everything as a file
+- Light and dark themes, eight accent colors, kilograms or pounds
 
-## Features
-
-**Plan**
-
-- **Splits** keep separate programs, each with its own plans, history and
-  records. Start from one of 11 ready-made splits or build your own.
-- **Training blocks** set the load, sets and target RPE of each week, deloads
-  included. Repeat a block heavier, or compare it with the one before.
-- **100 built-in exercises**, plus your own. Renaming one keeps its history.
-
-**Train**
-
-- **Fast logging** of weight, reps, optional RPE and notes, with last time's
-  numbers beside each set and a plate calculator.
-- **Supersets and progression** per exercise. OpenGym can suggest the next
-  weight or reps, and nothing changes until you apply it.
-- **Changes for today**: swap, skip or postpone an exercise without touching
-  the plan.
-- **Workout timer** with pause and resume, also from the Android notification.
-
-**Review**
-
-- **Statistics** for weekly volume, single lifts and whole training blocks.
-- **Personal records**, and a summary of each workout that you can share as an
-  image.
-- **History** by month. Any workout can be reopened and corrected.
-
-**AI Coach (optional)**
-
-- Ask why a lift has stalled or what to aim for today. It answers from your own
-  log, with charts.
-- It can build and change plans, or copy a program from a photo or pasted text.
-  You review every change and apply only what you choose.
-- It runs on your own Google AI Studio (Gemini) key. Your questions, photos,
-  plans and training history go straight from your phone to Google under
-  Google's terms. Chats are kept only on your device.
-  [How the Coach works](docs/coach.md)
-
-**Your data**
-
-- Everything except sync and the Coach works offline, and only sync needs an
-  account.
-- Export and import your training as a file at any time.
-- Light, dark and system themes, eight accent colors, and kilograms or pounds.
+There is also an optional AI Coach. It answers questions from your own log, and
+it can build or change plans, which you review before anything is saved. It runs
+on your own Google Gemini key, so your questions, photos, plans and training
+history go from your phone to Google under Google's terms. It stays off until
+you turn it on. [How the Coach works](docs/coach.md)
 
 <details>
 <summary><strong>More screenshots</strong></summary>
@@ -113,7 +78,24 @@ With an account, you can also open your training
 
 Screenshots use the app's built-in sample data.
 
-## Architecture
+## Install
+
+[![Latest release](https://img.shields.io/github/v/release/AalishMS/OpenGym?label=latest%20release)](https://github.com/AalishMS/OpenGym/releases/latest)
+
+You need Android 7 or later. Download the `.apk` file from the
+[latest release](https://github.com/AalishMS/OpenGym/releases/latest) and open
+it on your phone. You may need to allow installs from your browser or file
+manager the first time. Skip the `.update` file beside it: the app downloads
+that one itself.
+
+OpenGym isn't on the Play Store, so updates are built into the app. It checks
+for a new release, downloads it on Wi-Fi, and installs it in place with your
+data kept.
+
+Uninstalling the app deletes what is on the phone. If you don't have an account,
+use **Settings → Export data** first.
+
+## How it's built
 
 ```mermaid
 flowchart LR
@@ -142,24 +124,36 @@ flowchart LR
     updater -->|update checks| releases
 ```
 
-- **The phone is the source of truth.** Every change is saved to Hive CE first,
-  and the UI never waits for the network. Without an account, the sync part
-  simply doesn't run.
-- **Sync** sends whole rows to Supabase and pulls what other devices changed.
-  The newest edit wins, judged on the server's clock, and deletes travel as
-  markers so they reach every device. Row Level Security keeps each account to
-  its own rows.
-- **The Coach has no server of ours.** The app calls Gemini directly, and the
-  key stays in the phone's secure storage.
-- **Updates** come from GitHub Releases. The app refuses a download that fails
-  its checksum or is signed with a different key.
+The phone is the source of truth. Every change is saved on the device first, in
+Hive CE, and no screen waits for the network. If you sign in, the sync service
+sends whole rows to Supabase and pulls what your other devices changed. The
+newest edit wins, judged on the server's clock, and Row Level Security keeps
+each account to its own rows. The Coach has no server: the app calls Gemini
+directly with your key.
 
-[DESIGN.md](DESIGN.md) covers all of this in depth.
+What keeps it from breaking:
 
-## Development
+[![CI](https://github.com/AalishMS/OpenGym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AalishMS/OpenGym/actions/workflows/ci.yml)
 
-You need [Flutter](https://docs.flutter.dev/get-started/install) 3.47 or later,
-which includes Dart 3.13.
+- More than 2,700 tests run on every pull request, and again before a release is
+  built.
+- The rules for sync conflicts are tested twice from one list of cases: in the
+  app, and in SQL against a real Postgres.
+- Storage files written by early versions are kept in the repository. A test
+  opens them on every change, so an update that can't read an old log fails
+  before it ships.
+- A release is built only after the tests pass and I approve it. The app then
+  checks the checksum and the signing key of every update before installing it.
+
+There have been more than 30 releases since August 2026.
+
+I build OpenGym with AI coding tools. The rules they work under are in
+[AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md), and the decisions behind the
+app are written down in [DESIGN.md](DESIGN.md).
+
+## Build it yourself
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.47 or later.
 
 ```bash
 git clone https://github.com/AalishMS/OpenGym.git
@@ -168,59 +162,8 @@ flutter pub get
 flutter run
 ```
 
-The checked-in Supabase settings point at the live project and use a publishable
-key. Pass `--dart-define=SUPABASE_URL=` to build an offline-only copy with no
-sign-in. Debug builds can load sample data from Settings; it replaces the
-workouts in the active split.
-
-| Task | Command |
-| --- | --- |
-| Check the code | `flutter analyze` |
-| Run all tests | `flutter test` |
-| Run one file | `flutter test test/statistics_analytics_test.dart` |
-| Test the server's SQL (needs Docker) | `supabase/tests/run_sql_tests.sh` |
-| Regenerate adapters after changing a Hive model | `dart run build_runner build` |
-| Build an APK | `flutter build apk --release` |
-
-CI runs the analyzer and both test suites on every pull request. An APK you
-build yourself is signed with your debug key, so it can't update an official
-install or be updated by one. Releases are Android only. The iOS and desktop
-targets aren't published or tested.
-
-### Project layout
-
-```text
-lib/
-├── main.dart        Startup
-├── app_shell.dart   Tabs: Home, History, Stats, Settings
-├── auth/            Sign-in, recovery, account switching
-├── models/          Hive models and generated adapters
-├── navigation/      Opening workouts, tab swipes
-├── providers/       App state (ChangeNotifier)
-├── repositories/    Splits and training blocks
-├── services/        Storage, sync, backup, statistics, Coach, updates
-├── screens/         Pages
-├── widgets/         Reusable UI, grouped by screen
-├── theme/           Color, type, spacing, motion
-├── data/            Exercise library and ready-made splits
-└── utils/           Formatting and helpers
-supabase/            Migrations and SQL tests
-test/                Unit and widget tests
-tool/                Coach evaluation and preview targets
-```
-
-### Documentation
-
-| Document | Covers |
-| --- | --- |
-| [DESIGN.md](DESIGN.md) | Product, architecture, data lifecycle, visual direction |
-| [AGENTS.md](AGENTS.md) | Code style and workflow. Read it before contributing |
-| [Splits](docs/splits.md) | How splits scope plans and history |
-| [Exercises](docs/exercises.md) | Exercise identity, renames and merges |
-| [Statistics](docs/statistics-design.md) | The Stats screen |
-| [AI Coach](docs/coach.md) | What is sent, how answers are checked |
-| [UI rules](docs/ui-rules.md) | Type, color, motion and wording |
-| [Releasing](docs/releasing.md) | Versioning, signing and self-updates |
+[CONTRIBUTING.md](CONTRIBUTING.md) has the commands, the project layout and the
+rest of the documentation.
 
 ## License
 
