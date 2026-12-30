@@ -45,13 +45,14 @@ behind these rules.
   `textPrimaryColor`, tooltip *Back*. Pass `onPressed` for a custom leave flow
   (unsaved changes, an in-sheet step back) and `enabled: false` while saving.
   Implied back buttons get the same arrow from `backButtonIconBuilder`
-- A plan's colour dresses its own day. Push the workout and its summary
-  inside `PlanTheme` (`lib/widgets/plan_theme.dart`), which rebuilds the
-  theme from the plan's hue; inside it `accentColor(context)` and the other
-  accent helpers already return the plan's colour, so screens and dialogs
-  under it need no plan-specific code. With *Plan colors in workouts* off in
-  Settings it keeps the app's accent, so never paint a plan's colour in a
-  workout past it. Wrap the route, never a screen's own
+- A plan's colour dresses its own day once *Plan colors in workouts* is on
+  in Settings. It is off by default, and a workout then keeps the app's
+  accent. Push the workout and its summary inside `PlanTheme`
+  (`lib/widgets/plan_theme.dart`), which rebuilds the theme from the plan's
+  hue when the setting is on; inside it `accentColor(context)` and the other
+  accent helpers already return the right colour either way, so screens and
+  dialogs under it need no plan-specific code. Never paint a plan's colour
+  in a workout past it. Wrap the route, never a screen's own
   body. Something that moves between two plans with the finger (the accented
   parts of the workout pager's header) wears `CarriedPlanTheme`, which
   blends their themes; wrap a button or a mark in it, never a screen, since

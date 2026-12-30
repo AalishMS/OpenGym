@@ -9,6 +9,7 @@ import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/training_block_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
@@ -31,6 +32,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/plan_color_settings.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
@@ -91,6 +93,7 @@ void main() {
     TargetPlatform? platform,
     List<WorkoutPlan>? of,
     void Function(TrainingBlockProvider training)? sharedTraining,
+    bool planColors = false,
   }) async {
     final plans = of ?? allPlans;
     tester.view.devicePixelRatio = 1;
@@ -115,6 +118,11 @@ void main() {
             value: _Plans(plans),
           ),
           ChangeNotifierProvider<WorkoutSessionProvider>.value(value: sessions),
+          // Off by default: a workout then keeps the app's accent.
+          if (planColors)
+            ChangeNotifierProvider<SettingsProvider>(
+              create: (_) => PlanColorSettings(),
+            ),
           if (training != null)
             ChangeNotifierProvider<TrainingBlockProvider>.value(
               value: training,
@@ -526,6 +534,7 @@ void main() {
         await open(
           tester,
           index: index,
+          planColors: true,
           of: [
             plans[0],
             plans[1],
