@@ -37,6 +37,19 @@ wanted. I use it every day, and so do a couple of friends.
 The part I like most is the workout screen. Almost everything is on one screen,
 and you get to the rest by swiping and scrolling.
 
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="screenshots/logging.gif" width="300" alt="Starting a workout, ticking off two sets with one tap each, then raising the third set to 77.5 kg for a personal record"><br>
+      <strong>One tap logs a set.</strong> Change the weight and the set ticks off when you close the keypad.
+    </td>
+    <td width="50%" valign="top">
+      <img src="screenshots/coach.gif" width="300" alt="Asking the Coach how the bench press is going, getting an answer with a chart, then tapping a suggested question about the squat"><br>
+      <strong>Ask the Coach.</strong> An unedited answer from Gemini about the sample log. The app draws the chart from the logged numbers.
+    </td>
+  </tr>
+</table>
+
 ## What else is in it
 
 - A plate calculator, supersets, and a suggested next weight or reps for each
