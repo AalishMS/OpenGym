@@ -15,6 +15,7 @@ import 'package:gymapp/widgets/plan_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/plan_color_settings.dart';
 import 'support/test_fonts.dart';
 
 // A plan's colour dresses its own day (`PlanTheme`), and a button gives under
@@ -98,6 +99,9 @@ class _ScriptLocalizations extends DefaultMaterialLocalizations {
 
 void main() {
   setUpAll(loadTestFonts);
+  // Plan colours are off by default, so each group but the last pumps under
+  // settings that have them on (`pumpWearingPlanColors`).
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('PlanTheme', () {
     Future<(BuildContext, BuildContext)> pump(
@@ -108,7 +112,8 @@ void main() {
     }) async {
       late BuildContext outer;
       late BuildContext inner;
-      await tester.pumpWidget(
+      await pumpWearingPlanColors(
+        tester,
         MaterialApp(
           theme: buildTheme(seed, brightness),
           home: Builder(
@@ -222,12 +227,31 @@ void main() {
       expect(accentMutedColor(inner), accentMutedColor(outer));
     });
 
-    testWidgets('with plan colours off every plan keeps the accent', (
+    testWidgets('with no settings in scope a plan keeps the accent', (
       tester,
     ) async {
-      SharedPreferences.setMockInitialValues({
-        'plan_colors_in_workouts': false,
-      });
+      late BuildContext worn;
+      final app = buildTheme(const Color(0xFF41B9B9), Brightness.dark);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: app,
+          home: PlanTheme(
+            planColor: kPlanColors[0],
+            child: Builder(
+              builder: (context) {
+                worn = context;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      );
+      expect(accentColor(worn), app.colorScheme.primary);
+    });
+
+    testWidgets('plan colours are off until turned on: every plan keeps the '
+        'accent', (tester) async {
+      // A new install, which has stored nothing.
       await SettingsProvider.preload();
       final settings = SettingsProvider();
       addTearDown(settings.dispose);
@@ -315,7 +339,8 @@ void main() {
         Brightness.dark,
         Brightness.light,
       ]) {
-        await tester.pumpWidget(
+        await pumpWearingPlanColors(
+          tester,
           MaterialApp(
             theme: buildTheme(const Color(0xFF41B9B9), brightness),
             home: home,
@@ -369,7 +394,8 @@ void main() {
               return const SizedBox();
             },
           );
-          await tester.pumpWidget(
+          await pumpWearingPlanColors(
+            tester,
             MaterialApp(
               key: ValueKey(brightness),
               theme: buildTheme(const Color(0xFF41B9B9), brightness),
@@ -459,7 +485,8 @@ void main() {
         },
       );
       const brightness = Brightness.dark;
-      await tester.pumpWidget(
+      await pumpWearingPlanColors(
+        tester,
         MaterialApp(
           theme: buildTheme(const Color(0xFF41B9B9), brightness),
           home: CarriedPlanTheme(
@@ -526,7 +553,8 @@ void main() {
               ),
             );
             final header = Column(children: [part(), part()]);
-            await tester.pumpWidget(
+            await pumpWearingPlanColors(
+              tester,
               MaterialApp(
                 key: UniqueKey(),
                 theme: buildTheme(const Color(0xFF41B9B9), brightness),
@@ -589,7 +617,8 @@ void main() {
         (ScriptCategory.englishLike, TextBaseline.alphabetic),
         (ScriptCategory.dense, TextBaseline.ideographic),
       ]) {
-        await tester.pumpWidget(
+        await pumpWearingPlanColors(
+          tester,
           MaterialApp(
             theme: buildTheme(const Color(0xFF41B9B9), Brightness.dark),
             localizationsDelegates: [_ScriptDelegate(script)],

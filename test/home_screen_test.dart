@@ -39,6 +39,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/plan_color_settings.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
@@ -448,60 +449,72 @@ void main() {
     expect(number.style?.color, color);
   });
 
-  testWidgets('plan color is limited to identity markers', (tester) async {
-    final plan = populatedPlan();
-    await pumpHome(tester, plans: [plan]);
-    await tester.tap(find.text('Manage'));
-    await tester.pumpAndSettle();
+  // *Plan colors in workouts* is off by default: the workout's mark is then
+  // the accent, and Home's markers keep the plan's colour either way.
+  for (final wearsPlanColors in [false, true]) {
+    testWidgets('plan color is limited to identity markers, with plan colors '
+        'in workouts ${wearsPlanColors ? 'on' : 'off'}', (tester) async {
+      final plan = populatedPlan();
+      final settings = wearsPlanColors ? PlanColorSettings() : null;
+      if (settings != null) addTearDown(settings.dispose);
+      await pumpHome(tester, plans: [plan], settings: settings);
+      await tester.tap(find.text('Manage'));
+      await tester.pumpAndSettle();
 
-    final homeContext = tester.element(find.byType(HomeScreen));
-    final expectedHomeColor = planColorOf(plan.planColor, homeContext);
-    final homeMarker = find.byType(PlanMarker);
-    expect(homeMarker, findsOneWidget);
-    // The plan colour is in the number, on the control fill.
-    final tile = tester.widget<PlanNumberTile>(find.byType(PlanNumberTile));
-    expect(tile.color, expectedHomeColor);
-    final container = tester.widget<Container>(
-      find.descendant(of: homeMarker, matching: find.byType(Container)),
-    );
-    expect(
-      (container.decoration! as BoxDecoration).color,
-      controlFillColor(homeContext),
-    );
+      final homeContext = tester.element(find.byType(HomeScreen));
+      final expectedHomeColor = planColorOf(plan.planColor, homeContext);
+      final homeMarker = find.byType(PlanMarker);
+      expect(homeMarker, findsOneWidget);
+      // The plan colour is in the number, on the control fill.
+      final tile = tester.widget<PlanNumberTile>(find.byType(PlanNumberTile));
+      expect(tile.color, expectedHomeColor);
+      final container = tester.widget<Container>(
+        find.descendant(of: homeMarker, matching: find.byType(Container)),
+      );
+      expect(
+        (container.decoration! as BoxDecoration).color,
+        controlFillColor(homeContext),
+      );
 
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    // The row keeps the colour without a tile. The launcher is neutral.
-    expect(find.byType(PlanNumberTile), findsNothing);
-    expect(find.byType(PlanMarker), findsOneWidget);
-    final number = tester.widget<Text>(
-      find.descendant(of: find.byType(PlanMarker), matching: find.byType(Text)),
-    );
-    expect(number.style?.color, expectedHomeColor);
-    await tester.ensureVisible(find.text('Push Day').last);
-    await tester.tap(find.text('Push Day').last);
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      // The row keeps the colour without a tile. The launcher is neutral.
+      expect(find.byType(PlanNumberTile), findsNothing);
+      expect(find.byType(PlanMarker), findsOneWidget);
+      final number = tester.widget<Text>(
+        find.descendant(
+          of: find.byType(PlanMarker),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(number.style?.color, expectedHomeColor);
+      await tester.ensureVisible(find.text('Push Day').last);
+      await tester.tap(find.text('Push Day').last);
+      await tester.pumpAndSettle();
 
-    final title = tester.widget<Text>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Text &&
-            widget.data == 'Push Day' &&
-            widget.style?.fontSize == 18,
-      ),
-    );
-    final context = tester.element(find.byType(WorkoutScreen));
-    expect(title.style?.color, textPrimaryColor(context));
+      final title = tester.widget<Text>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              widget.data == 'Push Day' &&
+              widget.style?.fontSize == 18,
+        ),
+      );
+      final context = tester.element(find.byType(WorkoutScreen));
+      expect(title.style?.color, textPrimaryColor(context));
 
-    // A colour mark beside the plan's name, so screen readers skip it.
-    final workoutMarker = find.byKey(const ValueKey('workout-plan-marker'));
-    expect(workoutMarker, findsOneWidget);
-    final workoutMarkerContainer = tester.widget<Container>(workoutMarker);
-    expect(
-      (workoutMarkerContainer.decoration! as BoxDecoration).color,
-      planColorOf(plan.planColor, context),
-    );
-  });
+      // A colour mark beside the plan's name, so screen readers skip it.
+      final appAccent = planColorOf(null, homeContext);
+      expect(expectedHomeColor, isNot(appAccent));
+      final workoutMarker = find.byKey(const ValueKey('workout-plan-marker'));
+      expect(workoutMarker, findsOneWidget);
+      final workoutMarkerContainer = tester.widget<Container>(workoutMarker);
+      expect(
+        (workoutMarkerContainer.decoration! as BoxDecoration).color,
+        wearsPlanColors ? planColorOf(plan.planColor, context) : appAccent,
+      );
+    });
+  }
 
   testWidgets('workout add exercise is a quiet action with a 48 pixel target', (
     tester,

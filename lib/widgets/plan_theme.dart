@@ -5,10 +5,11 @@ import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 
-/// Dresses [child] in a plan's own colour.
+/// Dresses [child] in a plan's own colour, when *Plan colors in workouts* is
+/// on in Settings (`SettingsProvider.planColorsInWorkouts`; off by default).
 ///
-/// A plan's colour is the colour of its day. Inside this widget every accent
-/// role (`accentColor`, `accentFillColor`, the washes, `onAccentColor`) is
+/// A plan's colour is then the colour of its day. Inside this widget every
+/// accent role (`accentColor`, `accentFillColor`, the washes, `onAccentColor`) is
 /// solved from the plan's hue the same way the app's accent is solved from
 /// its seed (`buildTheme`), so buttons, the active cell, tabs and the keypad
 /// all take the plan's colour and keep their contrast. The neutrals do not
@@ -19,8 +20,7 @@ import '../theme/motion.dart';
 /// the theme from that context.
 ///
 /// A plan with no colour ([planColor] null) keeps the app's accent, and so
-/// does every plan while *Plan colors in workouts* is off in Settings
-/// (`SettingsProvider.planColorsInWorkouts`). When the
+/// does every plan while the setting is off. When the
 /// plan's colour changes, the theme eases to the new one, unless [eases] is
 /// false: easing rebuilds everything under it that reads the theme on every
 /// frame, which a whole screen can't afford while something else moves.

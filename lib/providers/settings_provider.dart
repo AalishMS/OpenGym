@@ -36,6 +36,15 @@ class SettingsProvider with ChangeNotifier {
 
   static const int defaultAccentIndex = 4;
 
+  /// What a new installation starts on: every workout in the app's accent,
+  /// until the user turns *Plan colors in workouts* on.
+  static const bool defaultPlanColorsInWorkouts = false;
+
+  /// What an installation from before [defaultPlanColorsInWorkouts] became
+  /// false keeps when its user never touched the switch. Its workouts have
+  /// always worn their plans' colours, so an update must not recolour them.
+  static const bool legacyPlanColorsInWorkouts = true;
+
   static const String _themeKey = 'theme_mode';
   static const String _accentColorKey = 'accent_color';
   static const String _weightUnitKey = 'weight_unit';
@@ -78,7 +87,7 @@ class SettingsProvider with ChangeNotifier {
   String _weightUnit = kWeightUnitKg;
   bool _coachEnabled = false;
   int _weekStartsOn = DateTime.monday;
-  bool _planColorsInWorkouts = true;
+  bool _planColorsInWorkouts = defaultPlanColorsInWorkouts;
 
   ThemeMode get themeMode => _themeMode;
   int get accentIndex => _accentIndex;
@@ -95,7 +104,8 @@ class SettingsProvider with ChangeNotifier {
   int get weekStartsOn => _weekStartsOn;
 
   /// Whether a workout and its summary wear their plan's colour (`PlanTheme`)
-  /// or keep the app's accent whichever plan is open.
+  /// or keep the app's accent whichever plan is open. Off unless the user
+  /// turns it on ([defaultPlanColorsInWorkouts]).
   bool get planColorsInWorkouts => _planColorsInWorkouts;
 
   /// The active accent's seed — the *only* accent value that leaves this
@@ -125,12 +135,14 @@ class SettingsProvider with ChangeNotifier {
 
   static SharedPreferences? _preloaded;
 
-  /// Settles the theme ([resolveStoredThemeMode]) and keeps the stored
-  /// settings for the next provider made. `main` calls it before the first
-  /// frame: loading them after it built the app twice, once in the default
-  /// theme and once more, easing between the two, in the user's own.
+  /// Settles the theme ([resolveStoredThemeMode]) and plan colours
+  /// ([resolveStoredPlanColors]), and keeps the stored settings for the next
+  /// provider made. `main` calls it before the first frame: loading them
+  /// after it built the app twice, once in the default theme and once more,
+  /// easing between the two, in the user's own.
   static Future<void> preload() async {
     await resolveStoredThemeMode();
+    await resolveStoredPlanColors();
     _preloaded = await SharedPreferences.getInstance();
   }
 
@@ -148,12 +160,14 @@ class SettingsProvider with ChangeNotifier {
       Provider.of<SettingsProvider?>(context, listen: listen)?.weekStartsOn ??
       DateTime.monday;
 
-  /// Whether workouts wear their plan's colour, for [context], or true where
-  /// no provider is in scope (isolated widget tests, previews). Call it from
-  /// a `build`: it rebuilds [context] only when this setting changes.
+  /// Whether workouts wear their plan's colour, for [context], or the
+  /// default (off) where no provider is in scope (isolated widget tests,
+  /// previews). Call it from a `build`: it rebuilds [context] only when this
+  /// setting changes.
   static bool planColorsOf(BuildContext context) =>
       context.select<SettingsProvider?, bool>(
-        (settings) => settings?.planColorsInWorkouts ?? true,
+        (settings) =>
+            settings?.planColorsInWorkouts ?? defaultPlanColorsInWorkouts,
       );
 
   /// Whether [value] is a weekday a week can start on, for stored and
@@ -180,7 +194,28 @@ class SettingsProvider with ChangeNotifier {
     return mode;
   }
 
-  /// Whether this installation was in use before the theme default changed.
+  /// Settle *Plan colors in workouts* for an installation that has never
+  /// stored it, and persist the answer, as [resolveStoredThemeMode] does for
+  /// the theme: once the intro is finished a new installation looks like an
+  /// old one, so the answer has to be recorded at the first launch.
+  ///
+  /// A stored choice always wins. Without one, an installation that was in
+  /// use before the default became off keeps its plan colours
+  /// ([legacyPlanColorsInWorkouts]); a new one starts on the default.
+  static Future<bool> resolveStoredPlanColors() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getBool(_planColorsKey);
+    if (stored != null) return stored;
+    final wears =
+        await _usedBefore(prefs)
+            ? legacyPlanColorsInWorkouts
+            : defaultPlanColorsInWorkouts;
+    await prefs.setBool(_planColorsKey, wears);
+    return wears;
+  }
+
+  /// Whether this installation was in use before a default changed (the
+  /// theme's, then plan colours in workouts).
   ///
   /// The first-run intro flag is the signal: `main` records it before any
   /// other startup work, `false` once the intro is finished or for an install
@@ -197,13 +232,14 @@ class SettingsProvider with ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
 
     await resolveStoredThemeMode();
+    await resolveStoredPlanColors();
     _read(prefs);
     notifyListeners();
   }
 
-  /// Takes every setting from [prefs], whose theme has been settled. The
-  /// fallbacks apply only when a preference has never been written, so
-  /// existing users keep their chosen theme and accent.
+  /// Takes every setting from [prefs], whose theme and plan colours have
+  /// been settled. The fallbacks apply only when a preference has never been
+  /// written, so existing users keep their chosen theme and accent.
   void _read(SharedPreferences prefs) {
     final mode = prefs.getInt(_themeKey);
     if (mode != null && mode >= 0 && mode < ThemeMode.values.length) {
@@ -220,7 +256,8 @@ class SettingsProvider with ChangeNotifier {
     _coachEnabled = prefs.getBool(_coachEnabledKey) ?? false;
     final weekStart = prefs.getInt(_weekStartKey);
     _weekStartsOn = isWeekday(weekStart) ? weekStart! : DateTime.monday;
-    _planColorsInWorkouts = prefs.getBool(_planColorsKey) ?? true;
+    _planColorsInWorkouts =
+        prefs.getBool(_planColorsKey) ?? defaultPlanColorsInWorkouts;
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

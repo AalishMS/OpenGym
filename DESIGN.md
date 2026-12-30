@@ -23,9 +23,10 @@ recognizable details rather than a theme that users need to understand. The
 - Data ownership stays local first, with explicit export/import support.
 - A new user should understand the main actions without learning a visual motif.
 - Training information leads. Colour is spent where it means something: each
-  plan has a colour, and that colour dresses the plan's workout and its
-  summary, so a training day looks like itself. On Home, only the number
-  beside each plan takes its colour. Home
+  plan has a colour, and on Home only the number beside each plan takes it.
+  A workout keeps the app's accent unless *Plan colors in workouts* is turned
+  on in Settings; then the plan's colour dresses its workout and its summary,
+  so a training day looks like itself. Home
   leads with the next workout and one loud control, *Start workout*;
   everything below it is a glance, not a report.
 - The app answers the hand. A button gives under the finger, a step key moves
@@ -1483,7 +1484,7 @@ handle state only builds since then make.
 
 | Path | Runs when | Protects against | Progress kept in | From a release |
 | --- | --- | --- | --- | --- |
-| Id-key migration (`HiveService._migrateToIdKeys`) | `HiveService.init`, until done | Rows from before 1.0.1 keyed by position, without IDs or sync metadata. A JSON copy (`idkey_backup_*`) is taken first | Ledger `idKeysMigrated`. Also the marker the intro and the theme default use to tell an old install | Every release runs it at first launch, so an update finds it done unless that run failed and is retrying |
+| Id-key migration (`HiveService._migrateToIdKeys`) | `HiveService.init`, until done | Rows from before 1.0.1 keyed by position, without IDs or sync metadata. A JSON copy (`idkey_backup_*`) is taken first | Ledger `idKeysMigrated`. Also the marker the intro, the theme default and the plan colours default use to tell an old install | Every release runs it at first launch, so an update finds it done unless that run failed and is retrying |
 | Split migration (`HiveService.ensureSplitWorkspace`) | Every account preparation and every sync | Plans and workouts from before splits (1.0.4 and older) without a split; an account without a workspace or active split | Runs every time (idempotent). Ledger `splitScopeBackedUp` per account records its one safety copy (`split_scope_backup_*_<id>`, removed at handover) | Yes: data from 1.0.1 to 1.0.4 |
 | Unowned workspace (`HiveService.ensureOfflineSplitWorkspace`) | Preparing an unowned cache (offline-only build, local-only use) | Unowned plans and workouts with no split, or no split at all | None: idempotent | Yes |
 | Training normalization (`TrainingBlockMigration`) | Every preparation, once per sync and again when its last pull changed a row, every import | Workouts without weeks (before 1.0.14); missing blocks, weeks, progress, lengths and available weeks; duplicate week labels; parent tombstones; live work in a block deleted elsewhere (rescue) | Ledger journal `normalization` per owner (path, last phase). Its safety copy `training-safety-<owner>` is taken when missing, and again after a completed run when late legacy rows arrive | Yes: data from 1.0.1 to 1.0.13, and late legacy rows |
@@ -1498,7 +1499,7 @@ handle state only builds since then make.
 | Kept exercise names (`ExerciseNameAdoption`) | Every preparation, until done; waits until the owner has a plan or a workout | Renames of bundled movements made before catalog names (1.0.25 and older) seeming to undo themselves | Ledger `exerciseNamesKept` per owner | Yes, since 1.0.26 |
 | Sync's own recovery (`SyncService`) | Every sync | A pulled row that cannot apply (`sync_pull_rejected_<id>`, retried each sync); splits the server never had (`_settleLocalOnlySplits`); duration clocks on a server below schema 4 | `SyncService`'s own SharedPreferences keys: sync state, owned and cleared there, not in the ledger | Partly unreleased |
 | Exercise catalog repair (`removeUnreadableExercises`) | `ExerciseCatalog.open`, only when the catalog's box won't open | A damaged entry in the catalog's file. Its movement keeps its name in every plan and workout. The original file stays beside the new one as `.unreadable` | None: a file that opens is left alone | Yes |
-| Theme default and first run (`SettingsProvider.resolveStoredThemeMode`, `TutorialPreferences.loadIntroPending`) | Startup, before Hive opens | An old install switching to the new theme default, or being shown the intro | Their own settings keys. Both read `RecoveryLedger.idKeysMigrated` to tell an old install | Yes |
+| Theme default, plan colours default and first run (`SettingsProvider.resolveStoredThemeMode`, `SettingsProvider.resolveStoredPlanColors`, `TutorialPreferences.loadIntroPending`) | Startup, before Hive opens | An old install switching to the new theme default or losing its plan colours in workouts, or being shown the intro | Their own settings keys. All three read `RecoveryLedger.idKeysMigrated` to tell an old install | Yes |
 
 No path has been removed: each can still be reached from a released version,
 or handles state that current builds make. The id-key migration comes
@@ -1867,11 +1868,12 @@ signature:
 - Back is always the same neutral arrow (`AppBackButton`) with a *Back*
   tooltip, including the steps back inside the exercise picker and preset
   browser.
-- A plan's colour is the colour of its day. The workout screen and the
+- With *Plan colors in workouts* on (Settings → Appearance; off by default),
+  a plan's colour is the colour of its day. The workout screen and the
   summary that follows it are wrapped in `PlanTheme`
-  (`lib/widgets/plan_theme.dart`), which builds a whole theme from the plan's
-  hue with `buildTheme`, the way the app's theme is built from the accent
-  seed. Inside it every accent role is the plan's: Start and Finish, the
+  (`lib/widgets/plan_theme.dart`), which then builds a whole theme from the
+  plan's hue with `buildTheme`, the way the app's theme is built from the
+  accent seed. Inside it every accent role is the plan's: Start and Finish, the
   plan tabs' underline, the active cell's wash, Add set, the keypad's *Next*
   key and step keys, the week bar. Each is solved for contrast by the same
   solver, so nothing is hand-matched, and the neutrals don't change. Dialogs
@@ -1881,14 +1883,14 @@ signature:
   `build` returns. The workout's header belongs to whichever plan is on
   show; its accented parts wear `CarriedPlanTheme`: the same themes,
   blended as the pager moves between two plans. A plan with no colour keeps the
-  app's accent. Settings → Appearance → *Plan colors in workouts* (on by
-  default) turns all of this off: `PlanTheme` and `CarriedPlanTheme` then keep
-  the app's accent for every plan, and so does the mark beside the workout's
-  title, while the plan markers on Home, the running-workout bar, History and
-  the plan editor stay as they are. It is
+  app's accent. With the setting off, as a new installation has it,
+  `PlanTheme` and `CarriedPlanTheme` keep the app's accent for every plan, and
+  so does the mark beside the workout's title, while the plan markers on Home,
+  the running-workout bar, History and the plan editor stay as they are. It is
   `SettingsProvider.planColorsInWorkouts`, stored as
   `plan_colors_in_workouts` and backed up as `planColorsInWorkouts`, optional
-  so older backups still import. The app's
+  so older backups still import. An installation from before the default
+  became off keeps its plan colours (see the Settings notes below). The app's
   own accent (Settings) colours everything that belongs to no plan: the
   wordmark, the main tabs, Stats, Settings, links on Home. The plan editor
   keeps the accent, since the plan's colour can change while it is open.
@@ -1971,8 +1973,8 @@ signature:
 - Finish in the workout header is labelled, not a bare check; large text on a
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
-  a summary in the plan's colour (`PlanTheme`). It opens with a block
-  painted in the plan's fill: the date and weekly
+  a summary in the workout's colour (`PlanTheme`: the plan's with plan colours
+  on, or else the accent). It opens with a block painted in that fill: the date and weekly
   workout count, the plan name at display size, its block and week, then one
   line saying what the workout took: duration, sets and reps, each figure
   followed by its unit, spread across the width and wrapping for large text.
@@ -2009,8 +2011,8 @@ signature:
   exception is changing plan, which is swiping between pages and should feel
   like it. During a swipe the log follows the finger one to one with the
   next plan's log beside it, and the header goes with them without moving:
-  the title gives way to the next plan's in place and the plan's colour
-  blends toward the next plan's. At the first and last plan, with nothing
+  the title gives way to the next plan's in place and, with plan colours on,
+  the plan's colour blends toward the next plan's. At the first and last plan, with nothing
   to go to, the log gives a little and then resists, and the title and
   colour stay, so the edge reads as an edge. Let go short of a switch, the
   pages spring back, carrying the flick, without overshoot. A switch, by
@@ -2183,7 +2185,7 @@ signature:
   exercise's other set weights as chips; *Lighter* and *Heavier* step to the
   next weight the plates can make. One end of the bar is drawn with the
   heaviest plate against the collar, each plate labelled and as tall as it is
-  heavy, in the accent (the plan's colour in a workout), over the same plates
+  heavy, in the accent (the plan's colour in a workout that wears it), over the same plates
   in words, which is what a screen reader gets. A weight the plates cannot
   make shows the closest lighter load and says so; a weight under the bar
   says that. It only reads the workout: nothing it does changes a set. The
@@ -2210,6 +2212,13 @@ signature:
   update never changes how the app looks. `main` settles this before the first
   frame (`SettingsProvider.resolveStoredThemeMode`), using the first-run intro
   flag as the sign of an earlier install, and stores the answer.
+- *Plan colors in workouts* is off on a new installation: every workout uses
+  the accent. An installation from before that default whose user never
+  touched the switch keeps it on, because its workouts have always worn their
+  plans' colours; a stored choice, on or off, is always kept. It is settled
+  and stored with the theme (`SettingsProvider.resolveStoredPlanColors`). A
+  backup carries the setting as it stood, so restoring one made with plan
+  colours on turns them on.
   The sample is six weeks of a four-day upper/lower week (Upper A, Lower A,
   Upper B, Lower B): a finished four-week Hypertrophy block ending in a
   deload, then two weeks of a five-week Strength block. Today is the start of
