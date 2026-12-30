@@ -148,7 +148,7 @@ What keeps it from breaking:
 
 [![CI](https://github.com/AalishMS/OpenGym/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AalishMS/OpenGym/actions/workflows/ci.yml)
 
-- More than 2,700 tests run on every pull request, and again before a release is
+- More than 1,100 tests run on every pull request, and again before a release is
   built.
 - The rules for sync conflicts are tested twice from one list of cases: in the
   app, and in SQL against a real Postgres.
