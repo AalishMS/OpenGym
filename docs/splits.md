@@ -109,6 +109,6 @@ includes every completed live session by date across blocks, even when its
 original plan no longer exists. Exact-session resume keeps duplicate logs and
 nonactive started drafts distinct. See [DESIGN.md](../DESIGN.md) for inheritance,
 completion recovery, backup ownership and the irreversible account compatibility
-boundary. Local API verification is recorded in
-[training-blocks/verification.md](training-blocks/verification.md); deployment
-and native-device checks remain separate.
+boundary. The server API is covered by `supabase/tests/training_blocks/`;
+live-project and device checks are listed in
+[online support verification](online_support_verification.md).

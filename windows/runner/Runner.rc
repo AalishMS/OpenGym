@@ -90,10 +90,10 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "gymapp" "\0"
+            VALUE "FileDescription", "OpenGym" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "gymapp" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 OpenGym contributors" "\0"
             VALUE "OriginalFilename", "gymapp.exe" "\0"
             VALUE "ProductName", "gymapp" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

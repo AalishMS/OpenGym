@@ -123,7 +123,7 @@ void main() {
       await export(tester, answer: 'com.example.files/.Save');
       expect(
         File(shared.single).uri.pathSegments.last,
-        matches(RegExp(r'^gymapp_backup_\d{4}-\d{2}-\d{2}.*\.json$')),
+        matches(RegExp(r'^opengym_backup_\d{4}-\d{2}-\d{2}.*\.json$')),
       );
     } finally {
       await closeStorageWithFrames(tester, harness.close);

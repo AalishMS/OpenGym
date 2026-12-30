@@ -133,7 +133,7 @@ class BackupService {
             graph.exerciseDefinitions.map((d) => d.toJson()).toList(),
         'settings': settings,
       }),
-      fileName: 'gymapp_backup_$date.json',
+      fileName: 'opengym_backup_$date.json',
     );
   }
 
