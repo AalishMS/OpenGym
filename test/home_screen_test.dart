@@ -445,7 +445,7 @@ void main() {
     });
   });
 
-  testWidgets('the in-progress row opens the live workout, as Resume does', (
+  testWidgets("the live plan's row opens its workout, as Resume does", (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -486,12 +486,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(await openedWorkout(), contains('live-pull'));
 
-    final row = find.byWidgetPredicate(
-      (widget) =>
-          widget is HomePlanRow && widget.status == HomePlanStatus.inProgress,
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HomePlanRow),
+        matching: find.text('Pull Day'),
+      ),
     );
-    expect(tester.widget<HomePlanRow>(row).plan.id, plans[1].id);
-    await tester.tap(find.descendant(of: row, matching: find.text('Pull Day')));
     await tester.pumpAndSettle();
     expect(await openedWorkout(), contains('live-pull'));
   });

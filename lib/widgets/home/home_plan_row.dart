@@ -10,29 +10,19 @@ import '../phrase_line.dart';
 import '../raised_card.dart';
 import 'plan_marker.dart';
 
-/// Where a plan stands this week, shown beside its name and counts.
-enum HomePlanStatus {
-  none,
-
-  /// Trained since the start of this week.
-  done,
-
-  /// Its workout is under way; the Up next card offers to resume it.
-  inProgress,
-}
-
 /// A plan on Home: a quiet row on the page, one of a ruled list.
 ///
 /// The whole row opens the workout. Only the trailing menu is a separate
 /// action, leaving the play icon for the launcher. A check marks a plan
-/// trained this week, the next one included, and *In progress* a live
-/// workout. Being next is not marked, since the launcher above names that
-/// plan.
+/// trained this week, the next one included. Being next or under way is not
+/// marked, since the launcher above names that plan.
 class HomePlanRow extends StatelessWidget {
   final WorkoutPlan plan;
   final int workoutNumber;
   final int workoutCount;
-  final HomePlanStatus status;
+
+  /// Trained since the start of this week.
+  final bool done;
   final VoidCallback onOpen;
   final VoidCallback onShowActions;
 
@@ -48,7 +38,7 @@ class HomePlanRow extends StatelessWidget {
     required this.workoutCount,
     required this.onOpen,
     required this.onShowActions,
-    this.status = HomePlanStatus.none,
+    this.done = false,
     super.key,
   });
 
@@ -109,15 +99,13 @@ class HomePlanRow extends StatelessWidget {
                         ], style: detailStyle),
                       ],
                     ),
-                    if (status == HomePlanStatus.done)
+                    if (done)
                       Icon(
                         LucideIcons.check,
                         size: 16,
                         color: secondary,
                         semanticLabel: 'Done this week',
-                      )
-                    else if (status == HomePlanStatus.inProgress)
-                      Text('In progress', style: textTheme.labelMedium),
+                      ),
                   ],
                 ),
               ),

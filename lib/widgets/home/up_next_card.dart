@@ -12,6 +12,7 @@ import '../../utils/haptics.dart';
 import '../app_button.dart';
 import '../plan_title_hero.dart';
 import '../raised_card.dart';
+import 'live_workout_status.dart';
 
 /// A workout launcher; weekly activity lives outside this card.
 ///
@@ -32,7 +33,7 @@ class UpNextCard extends StatelessWidget {
   final VoidCallback onStart;
 
   /// This plan's workout is already under way, so the card offers to resume
-  /// it instead of starting the next one.
+  /// it instead of starting the next one, with its clock over the name.
   final bool inProgress;
 
   const UpNextCard({
@@ -81,28 +82,31 @@ class UpNextCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              children: [
-                Text(
-                  inProgress ? 'In progress' : 'Next up',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: textSecondaryColor(context),
-                  ),
-                ),
-                if (workoutCount > 1)
+            if (inProgress)
+              const LiveWorkoutStatus()
+            else
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
                   Text(
-                    'Workout $day of $workoutCount',
-                    style: AppTypography.figures(
-                      fontSize: AppFontSize.labelMedium,
+                    'Next up',
+                    style: textTheme.labelLarge?.copyWith(
                       color: textSecondaryColor(context),
                     ),
                   ),
-              ],
-            ),
+                  if (workoutCount > 1)
+                    Text(
+                      'Workout $day of $workoutCount',
+                      style: AppTypography.figures(
+                        fontSize: AppFontSize.labelMedium,
+                        color: textSecondaryColor(context),
+                      ),
+                    ),
+                ],
+              ),
             const SizedBox(height: AppSpacing.xs),
             PlanTitleHero(
               tag: heroTagFor(plan),

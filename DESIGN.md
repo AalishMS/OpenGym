@@ -1685,16 +1685,18 @@ navigation (below the content beside the desktop rail). It shows the plan's
 colour, the plan name, and the live session clock, and opens that workout in
 one tap, switching split if needed. It shows the running timer, or else a paused
 workout started within the last 12 hours (`LiveSessions.live`), or longer ago
-when its plan has been deleted, which opens in History's editor instead. It
-follows
-the live-session index, which follows the sessions box, so finishing, deleting,
-or a sync pull removes it. Pushed routes such as the workout screen cover it. When it appears
-or goes while the shell is in view, it folds open or closed above the
-navigation (`Collapsible`), and a strip on its way out takes no taps or
-semantics; a change
-made while a route covers the shell or the app is in the background lands at
-rest, so returning never replays it. Inside the strip, running and paused
-change together at once, and the clock ticks without animating.
+when its plan has been deleted, which opens in History's editor instead. Home
+leaves it out while its launcher offers the same workout with the same clock;
+one from another split, or of a deleted plan, still gets the strip there.
+
+The strip follows the live-session index, which follows the sessions box, so
+finishing, deleting, or a sync pull removes it. Pushed routes such as the
+workout screen cover it. When it appears or goes while the shell is in view, it
+folds open or closed above the navigation (`Collapsible`), and a strip on its
+way out takes no taps or semantics. A change made while a route covers the shell
+or the app is in the background lands at rest, so returning never replays it,
+and so does a change of tab. Inside the strip, running and paused change
+together at once, and the clock ticks without animating.
 
 | Tab | Screen |
 | --- | --- |
@@ -2382,9 +2384,11 @@ signature:
   week being trained now. The seven days are always drawn, one line high,
   so the plans stay on the first screen.
 - Home's launcher is the one raised card on the page. The workout name is
-  the largest type, with *Next up* or *In progress* above it. In a split
-  with several plans, *Workout N of M* gives the position in the rotation
-  alongside the status. Both labels use secondary ink and wrap independently.
+  the largest type, with *Next up* above it and, in a split with several
+  plans, *Workout N of M* for the position in the rotation. Under way, the
+  line reads *In progress* or *Paused* and ends in the session clock, as the
+  workout's own header draws it; a workout begun without the timer has no
+  clock. Both labels use secondary ink and wrap independently.
   The card once also carried the plan's marker and a rotation bar of every
   plan's colour; all three said "this is next" in a different way, and
   together they outweighed the name. The line below the name lists muscle
@@ -2402,14 +2406,13 @@ signature:
   name once. Exercise and set counts line up under the names. Each count
   stays with its unit, with `PhraseLine` wrapping between counts.
 - A neutral check marks a plan trained since the start of the chosen week;
-  screen readers hear “Done this week”. *In progress* takes precedence over
-  a check. A plan can be both next and trained, and keeps its check. Being next
-  is not marked: the launcher above names that plan. *Done* was once success
-  green on every trained row, a column of green ticks louder than the plan
-  names. The status sits before the actions menu and wraps below the counts
-  when space is tight. Tapping the row opens that workout. The *In progress* row
-  resumes the same live session as the launcher, even if it belongs to an
-  earlier week.
+  screen readers hear “Done this week”. A plan can be both next and trained,
+  and keeps its check. Being next or in progress is not marked: the launcher
+  above names that plan. *Done* was once success green on every trained row, a
+  column of green ticks louder than the plan names. The check sits before the
+  actions menu and wraps below the counts when space is tight. Tapping the row
+  opens that workout. The row of a plan under way resumes the same live session
+  as the launcher, even if it belongs to an earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
   edge of *Your plans*, the launcher and the rules, and on the right the *…*
   icon, the *Manage* label and the week's chevron all end where the launcher

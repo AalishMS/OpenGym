@@ -24,7 +24,6 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/theme/breakpoints.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:gymapp/widgets/app_nav_rail.dart';
-import 'package:gymapp/widgets/home/home_plan_row.dart';
 import 'package:gymapp/widgets/home/training_snapshot.dart';
 import 'package:gymapp/widgets/home/up_next_card.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -313,8 +312,8 @@ void main() {
       await tester.pumpWidget(shellHost(390));
       await tester.pump();
 
-      // The card offers to resume it, and the list marks the same plan:
-      // no other plan claims to be next while it is under way.
+      // The card offers to resume it, with its clock, so the strip has
+      // nothing to add on Home. The other tabs still get it.
       expect(
         find.descendant(
           of: find.byType(UpNextCard),
@@ -324,14 +323,21 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(HomePlanRow),
-          matching: find.text('In progress'),
+          of: find.byType(UpNextCard),
+          matching: find.byKey(const ValueKey('workout_elapsed_time')),
         ),
         findsOneWidget,
       );
-      expect(find.text('Next'), findsNothing);
       expect(find.text('Resume workout'), findsOneWidget);
       expect(find.text('Next up'), findsNothing);
+      expect(strip, findsNothing);
+
+      await tester.tap(find.text('Stats'));
+      await tester.pump();
+      expect(strip, findsOneWidget);
+      await tester.tap(find.text('Home'));
+      await tester.pump();
+      expect(strip, findsNothing);
 
       await tester.runAsync(() async {
         final box = Hive.box<WorkoutSession>(HiveService.sessionsBox);

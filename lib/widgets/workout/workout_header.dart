@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/workout_plan.dart';
 import '../../models/workout_session.dart';
@@ -11,6 +10,7 @@ import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 import '../plan_title_hero.dart';
 import '../underline_tab_strip.dart';
+import 'session_clock.dart';
 
 /// The workout header's two lines while the plan tabs under it name the plan:
 /// what the lifter is on, then what that belongs to. The first is the log's
@@ -208,7 +208,7 @@ class WorkoutSessionMeta extends StatelessWidget {
   }
 }
 
-/// [_SessionClock] at [now], which ticks while the clock runs.
+/// [SessionClock] at [now], which ticks while the clock runs.
 class _TickingClock extends StatelessWidget {
   final WorkoutSession session;
   final ValueListenable<DateTime> now;
@@ -224,74 +224,12 @@ class _TickingClock extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<DateTime>(
     valueListenable: now,
     builder:
-        (context, now, _) => _SessionClock(
+        (context, now, _) => SessionClock(
           elapsed: formatDuration(session.elapsedSeconds(now)),
           session: session,
           style: style,
         ),
   );
-}
-
-/// The session clock. It is read-only, so it gets no ground: a running clock
-/// leads with an accent dot in primary ink, a paused one with the pause glyph
-/// and a finished log with a timer, both in secondary ink.
-class _SessionClock extends StatelessWidget {
-  final String elapsed;
-  final WorkoutSession session;
-  final TextStyle style;
-
-  const _SessionClock({
-    required this.elapsed,
-    required this.session,
-    required this.style,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final running = session.isTimerRunning;
-    final accent = accentColor(context);
-    final ink =
-        running ? textPrimaryColor(context) : textSecondaryColor(context);
-    final glyphSize = MediaQuery.textScalerOf(context).scale(style.fontSize!);
-    final Widget glyph =
-        running
-            ? Container(
-              width: glyphSize * .45,
-              height: glyphSize * .45,
-              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-            )
-            : Icon(
-              session.isCompleted ? LucideIcons.timer : LucideIcons.pause,
-              size: glyphSize,
-              color: ink,
-            );
-    return Semantics(
-      label:
-          session.isCompleted
-              ? 'Recorded duration $elapsed'
-              : running
-              ? 'Elapsed time $elapsed'
-              : 'Paused at $elapsed',
-      // One text run, so the time sits on the subtitle's baseline.
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text.rich(
-          TextSpan(
-            children: [
-              WidgetSpan(alignment: PlaceholderAlignment.middle, child: glyph),
-              const WidgetSpan(
-                child: SizedBox(width: AppSpacing.xs + AppSpacing.xxs),
-              ),
-              TextSpan(text: elapsed),
-            ],
-          ),
-          key: const ValueKey('workout_elapsed_time'),
-          maxLines: 1,
-          style: style.copyWith(color: ink),
-        ),
-      ),
-    );
-  }
 }
 
 /// The plan tabs' underline in the accent where it is built.

@@ -400,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final today = DateTime.now();
     final firstDayOfWeek = SettingsProvider.weekStartOf(context);
     final weekStart = startOfWeek(today, firstDay: firstDayOfWeek);
-    final trainedDays = {
+    final trainedPlans = {
       for (final stat in stats)
         if (stat.lastTrained != null &&
             !stat.lastTrained!.isBefore(weekStart) &&
@@ -437,10 +437,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Which workout is live comes from the live-session index, the one place
     // that follows every session write (finishing a workout, sync) without
-    // rescanning them. The card and the plan list read it together: the plan
-    // the card offers to resume is the one the list marks, and no other plan
-    // claims to be next. It rebuilds when the live workout changes, not for
-    // each set logged in it.
+    // rescanning them. The card and the plan list read it together, so the
+    // plan the card offers to resume opens the same workout from its row. It
+    // rebuilds when the live workout changes, not for each set logged in it.
     final index = HiveService.liveSessionIndex();
     return ValueListenableBuilder<LiveRef?>(
       valueListenable: index.ref,
@@ -457,20 +456,13 @@ class _HomeScreenState extends State<HomeScreen> {
         final upNext = inProgress ? liveIndex : nextIndex;
         // The live session itself, not the plan's current week: a paused
         // workout can sit in an earlier week than the one the plan would open
-        // now. Resume and the row marked *In progress* both open it.
+        // now. Resume and the plan's own row both open it.
         void resume() => openWorkoutDestination(
           context,
           WorkoutDestination.session(live!.id!),
           requireIncomplete: true,
           heroTag: UpNextCard.heroTagFor(plans[liveIndex]),
         );
-
-        HomePlanStatus statusOf(int index) {
-          if (index == liveIndex) return HomePlanStatus.inProgress;
-          return trainedDays.contains(index)
-              ? HomePlanStatus.done
-              : HomePlanStatus.none;
-        }
 
         return _CappedWidth(
           child: ListView(
@@ -598,7 +590,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 plan: plans[index],
                                 workoutNumber: index + 1,
                                 workoutCount: plans.length,
-                                status: statusOf(index),
+                                done: trainedPlans.contains(index),
                                 onOpen:
                                     index == liveIndex
                                         ? resume
