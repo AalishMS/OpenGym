@@ -23,6 +23,7 @@ import 'package:gymapp/screens/plan_editor_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/home/home_plan_row.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,6 +84,12 @@ void main() {
     await HiveService.putPlanRaw(plan);
     await HiveService.putSessionRaw(session);
   });
+
+  /// Home's row for the plan, which opens its workout without starting it.
+  Finder planRow() => find.descendant(
+    of: find.byType(HomePlanRow),
+    matching: find.text('Push'),
+  );
 
   void workoutTest(String name, Future<void> Function(WidgetTester) body) =>
       testWidgets(name, (tester) async {
@@ -254,7 +261,7 @@ void main() {
     await tester.runAsync(() => HiveService.putSessionRaw(session));
     final sessions = _PendingSessions();
     await openShell(tester, sessions: sessions);
-    await tester.tap(find.text('Start workout'));
+    await tester.tap(planRow());
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Add set'));
     await tester.pump();
@@ -285,7 +292,7 @@ void main() {
     'notification respects an editor discard prompt above the workout',
     (tester) async {
       await openShell(tester);
-      await tester.tap(find.text('Start workout'));
+      await tester.tap(planRow());
       await tester.pumpAndSettle();
       final context = tester.element(find.byType(WorkoutScreen));
       Navigator.of(context).push(
@@ -352,7 +359,7 @@ void main() {
     final other = session.copyWith(id: 'other-draft', date: DateTime(2026, 2));
     await tester.runAsync(() => HiveService.putSessionRaw(other));
     await openShell(tester);
-    await tester.tap(find.text('Start workout'));
+    await tester.tap(planRow());
     await tester.pumpAndSettle();
     await notify(tester, 1);
     // Same plan/week is not the same session: leave the other draft safely and
