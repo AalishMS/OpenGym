@@ -2877,8 +2877,9 @@ device's clock is behind; against a server that judges edit times the bump
 stops at now plus two seconds, so one wrong-clock stamp cannot push every
 restored row years ahead.
 
-*Export* says *No backup was saved* when the share sheet is closed without a
-choice, so nobody relies on a file that doesn't exist. An import takes every
+*Export data* opens the share sheet at once, since a backup changes nothing, and
+says *No backup was saved* when the sheet is closed without a choice, so nobody
+relies on a file that doesn't exist. An import takes every
 split a backup holds, even more than the five the app lets anyone create.
 
 Deleting a plan tombstones progress and retains history. Split deletion cascades

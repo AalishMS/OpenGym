@@ -115,7 +115,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String progressLabel,
     required String successMessage,
     required Future<void> Function() persist,
-    String? Function()? resultMessage,
     bool destructive = false,
   }) async {
     if (_busyAction != null || _confirmingMutation) return;
@@ -147,9 +146,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
       );
       if (saved == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(resultMessage?.call() ?? successMessage)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(successMessage)));
       }
     } finally {
       if (mounted) {
@@ -250,6 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     BuildContext context,
     Future<void> Function() action, {
     String progressLabel = 'Saving settings',
+    String failureMessage = 'Could not complete this action. Try again.',
   }) async {
     if (_busyAction != null || _confirmingMutation) return;
     setState(() => _busyAction = progressLabel);
@@ -258,7 +258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (!context.mounted) return;
       debugPrint('$progressLabel failed: $e');
-      _showError(context, 'Could not complete this action. Try again.');
+      _showError(context, failureMessage);
     } finally {
       if (mounted) setState(() => _busyAction = null);
     }
@@ -862,20 +862,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _exportData(BuildContext context) {
+  /// Straight to the share sheet: a backup changes nothing, so there is
+  /// nothing to confirm, and closing the sheet backs out.
+  Future<void> _exportData(BuildContext context) {
     final settings = context.read<SettingsProvider>();
     final splits = context.read<SplitProvider>();
-    // The share sheet can be closed without choosing where the file goes.
-    var dismissed = false;
-    _confirmMutation(
-      title: 'Export data?',
-      message:
-          'Create a backup containing all your plans, sessions, and settings.',
-      actionLabel: 'Export',
-      progressLabel: 'Exporting backup',
-      successMessage: 'Backup exported successfully',
-      resultMessage: () => dismissed ? 'No backup was saved' : null,
-      persist: () async {
+    return _runSettingsAction(
+      context,
+      () async {
         final activeSplitId = splits.activeSplitId;
         if (activeSplitId == null) {
           throw StateError('No active split available.');
@@ -912,8 +906,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             text: 'OpenGym Backup',
           ),
         );
-        dismissed = shared.status == ShareResultStatus.dismissed;
+        if (!context.mounted) return;
+        // The sheet can be closed without choosing where the file goes.
+        final saved = shared.status != ShareResultStatus.dismissed;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              saved ? 'Backup exported successfully' : 'No backup was saved',
+            ),
+          ),
+        );
       },
+      progressLabel: 'Exporting backup',
+      failureMessage: 'Could not export the backup. Try again.',
     );
   }
 
