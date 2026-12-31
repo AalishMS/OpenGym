@@ -78,7 +78,8 @@ enum RecordType {
   heaviestWeight,
   repBest,
 
-  /// The most reps in one bodyweight set (weight 0).
+  /// The most reps in one set: at bodyweight, or with weight or assistance at
+  /// no easier a load than the longest set before it.
   mostReps,
 
   /// The longest hold of a timed exercise, in seconds.
@@ -150,9 +151,10 @@ class RecordAchievement {
   final int? reps;
 
   /// The best this record beat, in the same unit as [value]: the heaviest
-  /// weight, estimated 1RM, most bodyweight reps or longest hold before this
-  /// workout, or for a rep best the heaviest weight lifted for [reps] or more
-  /// reps. Null when the producer did not supply one.
+  /// weight, estimated 1RM, most reps or longest hold before this workout, or
+  /// for a rep best the heaviest weight lifted for [reps] or more reps. Most
+  /// reps compares with sets of its own kind: bodyweight, weighted or
+  /// assisted. Null when the producer did not supply one.
   final double? previousValue;
 
   /// Where the set that broke the record sits in its workout: the index into
@@ -182,7 +184,8 @@ class RecordEvent {
   final WorkoutSession session;
 
   /// Every best the lift beat, the most recognisable first: heaviest weight,
-  /// most reps, longest hold, estimated 1RM, then its rep bests.
+  /// most reps at bodyweight, longest hold, estimated 1RM, most reps with
+  /// weight or assistance, then its rep bests.
   final List<RecordAchievement> achievements;
 
   const RecordEvent({

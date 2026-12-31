@@ -94,30 +94,29 @@ class StatisticsAnalyticsService {
   /// Epley formula, exactly as it has always been.
   static const int kEpleyMaxReps = 12;
 
-  /// The longest set that still gives a strength estimate. Epley (and every
-  /// formula like it) overestimates as reps climb, because a long set is
-  /// limited by endurance as much as by strength. From 13 to this many reps a
-  /// set is read as if it were [kEpleyMaxReps] reps: the estimate stops rising
-  /// instead of inflating. Past it the set counts for volume only.
+  /// The longest set that still gives a **trend** a strength estimate. Epley
+  /// (and every formula like it) overestimates as reps climb, because a long
+  /// set is limited by endurance as much as by strength. From 13 to this many
+  /// reps a set is read as if it were [kEpleyMaxReps] reps: the estimate stops
+  /// rising instead of inflating. Past it a trend counts the set for volume
+  /// only. Records have no such limit ([recordOneRepMax]).
   static const int kEstimateMaxReps = 20;
 
   /// The estimated 1RM a set gives a **trend**: Epley for 1–12 reps, capped at
   /// the 12-rep estimate for 13–20 reps, and none for longer sets. Needs added
   /// load: bodyweight and assisted sets (weight 0 or below) have none.
-  static double estimatedOneRepMax(gym.Set set) {
-    if (set.weight <= 0 || set.reps < 1 || set.reps > kEstimateMaxReps) {
-      return 0;
-    }
-    return set.weight * (1 + math.min(set.reps, kEpleyMaxReps) / 30);
-  }
+  static double estimatedOneRepMax(gym.Set set) =>
+      set.reps > kEstimateMaxReps ? 0 : recordOneRepMax(set);
 
-  /// The estimated 1RM a set gives a **record**: the trend estimate, but only
-  /// for 1–12 reps. A set of 13 or more reps never sets or raises an
-  /// estimated-1RM record. Records stay exactly as they were before long
-  /// sets counted toward trends, so a high-rep set in old history can't
-  /// become a new record, or raise the bar for the workouts after it.
+  /// The estimated 1RM a set gives a **record**: Epley for 1–12 reps, and a
+  /// longer set counts as its first 12 reps, at any length. Whoever lifted a
+  /// weight 25 times also lifted it 12 times, so one more rep never loses a
+  /// record. It counts the same for the set judged and for the bar it leaves,
+  /// or a long set would be a record again every time it was repeated.
   static double recordOneRepMax(gym.Set set) =>
-      set.reps > kEpleyMaxReps ? 0 : estimatedOneRepMax(set);
+      set.weight <= 0 || set.reps < 1
+          ? 0
+          : set.weight * (1 + math.min(set.reps, kEpleyMaxReps) / 30);
 
   /// A performed set with no added load and no help. Decided by the data, for
   /// library and custom exercises alike.
@@ -236,25 +235,28 @@ class StatisticsAnalyticsService {
   ///   - heaviest weight and estimated 1RM go to the workout's best weighted
   ///     set when it beats the previous best. The estimated 1RM needs an
   ///     earlier weighted set (weight above 0), so the first loaded set after
-  ///     bodyweight-only workouts sets its baseline. It uses sets of 1–12
-  ///     reps only ([recordOneRepMax]), and needs an earlier one to beat, so
-  ///     a lift trained only above 12 reps has none. Trends estimate from
-  ///     longer sets too; records never do, so they can't change when the
-  ///     trend rules do.
+  ///     bodyweight-only workouts sets its baseline. A set of more than 12
+  ///     reps counts as its first 12 ([recordOneRepMax]).
   ///     Heaviest weight also accepts earlier bodyweight sets as a baseline
   ///     of 0, so the first added load after them is a record;
   ///   - a weighted set of N reps at weight W is a rep best when W beats the
   ///     heaviest weight previously lifted for N or more reps, and no other
   ///     weighted set in the workout matched it with at least as many reps
   ///     and as much weight. With no earlier weighted set of N or more reps
-  ///     there is nothing to beat;
+  ///     there is nothing to beat, and most reps judges the set instead;
   ///   - most reps goes to the workout's best bodyweight set (weight 0) when
-  ///     it beats the most reps in an earlier bodyweight set;
+  ///     it beats the most reps in an earlier bodyweight set. Among weighted
+  ///     sets it goes to the longest one with more reps than any earlier
+  ///     weighted set, at no less than the heaviest weight lifted for that
+  ///     earlier rep count, so an easy long set is not one;
   ///   - an assisted set (a negative weight, the assistance in kg) is a rep
   ///     best, valued as the signed weight, when it used less assistance than
   ///     any earlier assisted set of its reps or more. Bodyweight sets join
   ///     once the lift has assisted history, since no help is the least help.
-  ///     Assisted sets never earn the loaded records above.
+  ///     Most reps goes to the longest of these sets with more reps than any
+  ///     before it and no more help than that one had, unless the workout
+  ///     already earned it at bodyweight. Assisted sets never earn heaviest
+  ///     weight or estimated 1RM.
   /// - A timed lift (`ExerciseCatalog.isTimed`) stores seconds in `reps`. It
   ///   only earns *longest hold*, against its earlier longest hold, and never
   ///   a weight, rep or estimated-1RM record.
@@ -765,7 +767,7 @@ class _PerformedSet {
   double get weight => set.weight;
   int get reps => set.reps;
 
-  /// The record estimate: 1–12 reps only. See
+  /// The record estimate, at any number of reps. See
   /// [StatisticsAnalyticsService.recordOneRepMax].
   double get estimatedOneRepMax =>
       StatisticsAnalyticsService.recordOneRepMax(set);
@@ -801,21 +803,23 @@ class _RecordState {
   /// From weighted sets only (weight above 0).
   double? heaviestWeight;
 
-  /// Null until a set of 1–12 reps with weight gives an estimate. Longer sets
-  /// never count here, whatever they estimate for a trend.
+  /// From weighted sets only, longer ones counted as 12 reps. See
+  /// [StatisticsAnalyticsService.recordOneRepMax].
   double? estimatedOneRepMax;
 
   /// The heaviest weight lifted for exactly each rep count, from weighted
-  /// sets only.
+  /// sets only. Its highest count is the most reps a weighted set has to beat.
   final Map<int, double> repBests = {};
 
   /// The least assisted weight (a negative weight, or 0 for no help) lifted
   /// for exactly each rep count. Filled from assisted sets and, once the lift
   /// has assisted history, from every unassisted set it ever had, so going
-  /// unassisted beats any assistance the first time only.
+  /// unassisted beats any assistance the first time only. Its highest count is
+  /// the most reps an assisted set has to beat.
   final Map<int, double> assistedRepBests = {};
 
-  /// The most reps in one bodyweight set (weight 0).
+  /// The most reps in one bodyweight set (weight 0). The bests above hold the
+  /// most reps of weighted and assisted sets.
   int? mostReps;
 
   /// The longest hold in seconds, for a timed lift.
@@ -867,11 +871,42 @@ class _RecordState {
     return result;
   }
 
-  /// The first set wins a tie, so a repeated best set is reported once.
+  /// The set with the highest [measure]. On a tie the one with more reps did
+  /// more, 70 kg × 13 beside 70 kg × 12 for one; then the first wins, so a
+  /// repeated best set is reported once.
   static _PerformedSet _top(
     List<_PerformedSet> sets,
     num Function(_PerformedSet set) measure,
-  ) => sets.reduce((a, b) => measure(b) > measure(a) ? b : a);
+  ) => sets.reduce((a, b) {
+    final gain = measure(b).compareTo(measure(a));
+    return gain > 0 || (gain == 0 && b.reps > a.reps) ? b : a;
+  });
+
+  /// The *most reps* record among [sets] against [bests], the best weight for
+  /// each rep count: the longest set with more reps than any in [bests] at no
+  /// less than the weight of the longest there. Shorter sets that qualify
+  /// count, so a longer, lighter set can't hide one. On equal reps the heavier
+  /// set wins, then the first. Weights compare as stored, as in [_repBestSets].
+  static RecordAchievement? _mostReps(
+    List<_PerformedSet> sets,
+    Map<int, double> bests,
+  ) {
+    if (bests.isEmpty) return null;
+    final longest = bests.keys.reduce(math.max);
+    final longer = sets.where(
+      (set) => set.reps > longest && !_beats(bests[longest]!, set.weight),
+    );
+    if (longer.isEmpty) return null;
+    final most = longer.reduce(
+      (a, b) =>
+          b.reps > a.reps || (b.reps == a.reps && b.weight > a.weight) ? b : a,
+    );
+    return most.achievement(
+      RecordType.mostReps,
+      most.reps.toDouble(),
+      longest.toDouble(),
+    );
+  }
 
   /// What [lift] beat, against the bests before it, in the order
   /// [RecordEvent.achievements] promises. Does not update them.
@@ -905,17 +940,17 @@ class _RecordState {
     }
 
     final bodyweight = lift.bodyweight;
+    RecordAchievement? mostAtBodyweight;
     if (bodyweight.isNotEmpty) {
       final most = _top(bodyweight, (set) => set.reps);
       final previous = mostReps;
       if (previous != null && most.reps > previous) {
-        result.add(
-          most.achievement(
-            RecordType.mostReps,
-            most.reps.toDouble(),
-            previous.toDouble(),
-          ),
+        mostAtBodyweight = most.achievement(
+          RecordType.mostReps,
+          most.reps.toDouble(),
+          previous.toDouble(),
         );
+        result.add(mostAtBodyweight);
       }
     }
 
@@ -932,26 +967,31 @@ class _RecordState {
           ),
         );
       }
-
-      for (final set in _repBestSets(sets, bestForAtLeast)) {
-        result.add(
-          set.achievement(
-            RecordType.repBest,
-            set.weight,
-            bestForAtLeast(set.reps)!,
-            reps: set.reps,
-          ),
-        );
-      }
     }
 
-    // Assisted lifts: less help for the same reps is a rep best, valued as the
-    // signed weight (-10 beats -20, and no help at all beats both). Needs an
-    // earlier assisted set to beat.
+    // No help is the least help, so bodyweight sets join the assisted ones
+    // once there is assisted history to beat.
     final assistedSets = [
       ...lift.assisted,
       if (assistedRepBests.isNotEmpty) ...bodyweight,
     ];
+    result.addAll([
+      ?_mostReps(sets, repBests),
+      if (mostAtBodyweight == null) ?_mostReps(assistedSets, assistedRepBests),
+    ]);
+
+    for (final set in _repBestSets(sets, bestForAtLeast)) {
+      result.add(
+        set.achievement(
+          RecordType.repBest,
+          set.weight,
+          bestForAtLeast(set.reps)!,
+          reps: set.reps,
+        ),
+      );
+    }
+    // Less help for the same reps is a rep best, valued as the signed weight
+    // (-10 beats -20, and no help at all beats both).
     for (final set in _repBestSets(assistedSets, assistedBestForAtLeast)) {
       result.add(
         set.achievement(

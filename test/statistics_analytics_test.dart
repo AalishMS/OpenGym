@@ -312,20 +312,35 @@ void main() {
     test('an estimated 1RM needs an earlier one to beat', () {
       final events = analytics.recordEvents([
         session(
-          id: 'high-reps',
+          id: 'bodyweight',
           date: DateTime(2026, 8, 1),
+          sets: [Set(weight: 0, reps: 15)],
+        ),
+        // The first estimate, from a long set.
+        session(
+          id: 'high-reps',
+          date: DateTime(2026, 8, 8),
           sets: [Set(weight: 40, reps: 15)],
         ),
         session(
-          id: 'first-estimate',
-          date: DateTime(2026, 8, 8),
+          id: 'better-estimate',
+          date: DateTime(2026, 8, 15),
           sets: [Set(weight: 45, reps: 10)],
         ),
       ]);
+      expect(events.map((event) => event.session.id), [
+        'better-estimate',
+        'high-reps',
+      ]);
       expect(
-        events.single.achievements.map((item) => item.type),
+        events.last.achievements.map((item) => item.type),
         isNot(contains(RecordType.estimatedOneRepMax)),
       );
+      final better = events.first.achievements.singleWhere(
+        (item) => item.type == RecordType.estimatedOneRepMax,
+      );
+      expect(better.previousValue, closeTo(56, 0.01));
+      expect(better.value, closeTo(60, 0.01));
     });
 
     test('session records match the full feed for that workout', () {

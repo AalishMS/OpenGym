@@ -4,6 +4,7 @@ import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
+import 'package:gymapp/utils/statistics_format.dart';
 import 'package:gymapp/utils/weight_units.dart';
 
 /// Live marks, logged-workout editing, the summary after Finish, History,
@@ -148,7 +149,7 @@ void main() {
           [Set(weight: 100, reps: 5)],
           [Set(weight: 100, reps: 6)],
         ]).map((r) => r.$1),
-        [RecordType.estimatedOneRepMax],
+        [RecordType.estimatedOneRepMax, RecordType.mostReps],
       );
     });
 
@@ -195,6 +196,188 @@ void main() {
         ]).map((r) => (r.$1, r.$2, r.$3)),
         contains((RecordType.repBest, 0, -20)),
       );
+    });
+  });
+
+  group('more reps or more weight', () {
+    /// What [sets] in one workout beat after [history], a set per workout.
+    List<RecordAchievement> beaten(
+      List<(double, int)> history,
+      List<(double, int)> sets,
+    ) => [
+      for (final event in analytics
+          .recordJudge([
+            for (final (i, (weight, reps)) in history.indexed)
+              workout('w$i', i + 1, [
+                lift('Bench Press', bench, [Set(weight: weight, reps: reps)]),
+              ]),
+          ])
+          .recordsFor(
+            workout('c', 28, [
+              lift('Bench Press', bench, [
+                for (final (weight, reps) in sets)
+                  Set(weight: weight, reps: reps),
+              ]),
+            ]),
+          ))
+        ...event.achievements,
+    ];
+
+    test('what is a record, and what is not', () {
+      const cases = <(List<(double, int)>, (double, int), bool)>[
+        ([(70, 8)], (70, 12), true),
+        ([(70, 8)], (70, 13), true),
+        ([(70, 8)], (70, 25), true),
+        ([(70, 12)], (70, 13), true),
+        ([(72.5, 5)], (70, 12), true),
+        ([(72.5, 5)], (70, 13), true),
+        ([(100, 5), (60, 15)], (65, 15), true),
+        ([(100, 5), (60, 15)], (65, 16), true),
+        ([(100, 5), (70, 10)], (70, 12), true),
+        // The easier set of the two.
+        ([(100, 5)], (70, 8), false),
+        ([(70, 13), (40, 10)], (40, 14), false),
+        // Matched before.
+        ([(70, 8), (70, 13)], (70, 13), false),
+        ([(60, 5), (70, 20)], (70, 12), false),
+        // Assisted.
+        ([(-20, 8)], (-20, 9), true),
+        ([(-20, 8)], (-15, 9), true),
+        ([(-20, 8)], (0, 9), true),
+        ([(-20, 8)], (-25, 10), false),
+      ];
+      for (final (history, set, record) in cases) {
+        expect(
+          beaten(history, [set]),
+          record ? isNotEmpty : isEmpty,
+          reason: '$set after $history',
+        );
+      }
+    });
+
+    test('most reps names what it beat, behind the estimated max', () {
+      final longer = beaten([(70, 12)], [(70, 13)]).single;
+      expect(longer.type, RecordType.mostReps);
+      expect((longer.value, longer.previousValue), (13, 12));
+      expect(
+        formatRecord(longer, 'kg'),
+        'Most reps · 70 kg × 13, up from 12 reps',
+      );
+      expect(formatRecordGain(longer, 'kg'), 'Up from 12 reps');
+
+      expect(beaten([(72.5, 5)], [(70, 13)]).map((a) => a.type), [
+        RecordType.estimatedOneRepMax,
+      ]);
+      expect(beaten([(70, 8)], [(70, 13), (72, 5)]).map((a) => a.type), [
+        RecordType.heaviestWeight,
+        RecordType.estimatedOneRepMax,
+        RecordType.mostReps,
+        RecordType.repBest,
+      ]);
+
+      // Assisted and bodyweight sets read as reps alone.
+      for (final weight in [-20.0, 0.0]) {
+        final reps = beaten([(-20, 8)], [(weight, 9)]).single;
+        expect(formatRecord(reps, 'kg'), 'Most reps · 9 reps, up from 8 reps');
+      }
+    });
+
+    test('most reps goes to the longest set that qualifies', () {
+      // 60 × 20 is longer, but lighter than the 70 × 12 to beat.
+      final best = beaten([(70, 12)], [(60, 20), (70, 13)]).single;
+      expect((best.type, best.setIndex), (RecordType.mostReps, 1));
+      // On equal reps the heavier set, then the first.
+      expect(
+        beaten(
+          [(70, 12)],
+          [(70, 13), (72, 13), (72, 13)],
+        ).singleWhere((a) => a.type == RecordType.mostReps).setIndex,
+        1,
+      );
+    });
+
+    test('of two sets that tie, the one with more reps has the mark', () {
+      for (final (history, sets, type) in [
+        // A long set's estimate stops at its first 12 reps.
+        ((70.0, 8), [(70.0, 12), (70.0, 13)], RecordType.estimatedOneRepMax),
+        ((80.0, 5), [(85.0, 3), (85.0, 5)], RecordType.heaviestWeight),
+      ]) {
+        final best = beaten([history], sets).first;
+        expect((best.type, best.setIndex), (type, 1));
+      }
+    });
+
+    test('the same weight typed and worked out can gain reps', () {
+      final typed = unitToKilograms(225, 'lbs');
+      final suggested = unitToKilograms(220, 'lbs') + unitToKilograms(5, 'lbs');
+      for (final (before, now) in [(typed, suggested), (suggested, typed)]) {
+        expect(beaten([(before, 12)], [(now, 13)]).map((a) => a.type), [
+          RecordType.mostReps,
+        ]);
+      }
+    });
+
+    test('a workout lists bodyweight reps once on an assisted lift', () {
+      expect(beaten([(-20, 8), (0, 5)], [(0, 9)]).map((a) => a.type), [
+        RecordType.mostReps,
+      ]);
+    });
+
+    test('a better set never loses a record, a matched one never is one', () {
+      void check(List<double> weights, List<int> counts) {
+        final sets = [
+          for (final weight in weights)
+            for (final reps in counts) (weight, reps),
+        ];
+        final histories = [
+          for (final a in sets) ...[
+            [a],
+            for (final b in sets) ...[
+              [a, b],
+              for (final c in sets) [a, b, c],
+            ],
+          ],
+        ];
+        for (final history in histories) {
+          final judge = analytics.recordJudge([
+            for (final (i, (weight, reps)) in history.indexed)
+              workout('w$i', i + 1, [
+                lift('Bench Press', bench, [Set(weight: weight, reps: reps)]),
+              ]),
+          ]);
+          final records = {
+            for (final (weight, reps) in sets)
+              if (judge
+                  .recordsFor(
+                    workout('c', 28, [
+                      lift('Bench Press', bench, [
+                        Set(weight: weight, reps: reps),
+                      ]),
+                    ]),
+                  )
+                  .isNotEmpty)
+                (weight, reps),
+          };
+          for (final (weight, reps) in sets) {
+            final record = records.contains((weight, reps));
+            if (record &&
+                history.any((set) => set.$1 >= weight && set.$2 >= reps)) {
+              fail('$weight × $reps was matched in $history');
+            }
+            if (!record) continue;
+            for (final better in sets) {
+              if (better.$1 >= weight &&
+                  better.$2 >= reps &&
+                  !records.contains(better)) {
+                fail('$weight × $reps is a record after $history, not $better');
+              }
+            }
+          }
+        }
+      }
+
+      check([60, 70, 72.5], [5, 12, 13, 21]);
+      check([-30, -20, 0], [5, 8, 12, 13]);
     });
   });
 }

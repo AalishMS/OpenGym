@@ -402,29 +402,34 @@ Records figure) and the Dashboard all read it, so they cannot disagree.
   and its relatives overestimate as reps climb, since a long set is limited by
   endurance as much as strength, so a trend reads a set of 13–20 reps as if it
   were 12 reps (the estimate stops rising rather than inflating), and a set of
-  more than 20 reps counts for volume only (`kEpleyMaxReps`,
+  more than 20 reps counts for volume only there (`kEpleyMaxReps`,
   `kEstimateMaxReps`). Trends, block gains and the Coach's estimates
   use this (`estimatedOneRepMax`). Stats shows an estimate, and a change in
   one, to one decimal at most in either unit (`formatEstimatedWeight`), since
   it is a calculation rather than a load on the bar; a weight that was lifted
-  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds). **Records never use sets above 12 reps**
-  (`recordOneRepMax`): before long sets counted, they had no estimate, and a
-  record judged over history must not change when a trend rule does. Otherwise
-  a 15-rep set in an old workout would become a new estimated-1RM record
-  and raise the bar for every workout after it. Long sets still earn rep
-  bests, which never ignored them.
+  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds).
+  **A record counts a set of more than 12 reps as its first 12, at any length**
+  (`recordOneRepMax`): whoever lifts 70 kg 25 times has also lifted it 12 times,
+  so one more rep never loses a record. The long set raises the bar for later
+  workouts just the same, or repeating it would be a record every time.
 - A set of N reps at weight W is an *N-rep best* when W beats the heaviest
   weight previously lifted for N or more reps, and no other set in the workout
   matched it with as many reps and as much weight. 70 kg × 5 after 70 kg × 8 is
   not a record; 75 kg × 5 is. With no earlier set of N or more reps there is
-  nothing to beat.
+  no such best to beat, and *most reps* judges the set instead.
+- A weighted set is a *most reps* record when it has more reps than the lift's
+  longest earlier weighted set, at no less than the heaviest weight lifted for
+  that rep count. 70 kg × 13 after 70 kg × 12 is one; 40 kg × 14 after
+  70 kg × 13 is not, being the easier set. The longest set that qualifies
+  takes it (then the heavier, then the first logged), so 60 kg × 20 in the same
+  workout doesn't hide the 70 kg × 13.
 - Rep bests and estimated 1RM come only from weighted sets (weight above 0),
   so the first loaded set after bodyweight-only workouts sets their baseline.
   Heaviest weight treats earlier performed bodyweight sets as a
   baseline of 0, so the first added load after them is a record, as the live
   mark has always shown. A set at weight 0 with reps is a bodyweight set
-  (decided by the data, for library and custom lifts alike); its best is *most
-  reps*, against the most reps in an earlier bodyweight set.
+  (decided by the data, for library and custom lifts alike); its best is also
+  *most reps*, against the most reps in an earlier bodyweight set.
 - **Assisted lifts.** Assistance (an assisted pull-up on a counterweight) is a
   negative weight in kg. Choose *Assisted* under *Load type* and enter a
   positive amount of help. For example, 20 kg of help is stored as -20 kg. Less assistance at the same reps is
@@ -439,8 +444,12 @@ Records figure) and the Dashboard all read it, so they cannot disagree.
   - Records: an assisted set is an N-rep best when its weight (-10 beats -20)
     beats the best for N or more reps. Once the lift has assisted history,
     every earlier unassisted set counts too, bodyweight or weighted, so going
-    back to assistance never breaks a record. Assisted sets never earn heaviest
-    weight or estimated 1RM, and stay out of *most reps*.
+    back to assistance never breaks a record. By then a set with more reps
+    than any of those, and no more help than the longest of them, is a *most
+    reps* record: -20 kg × 9 after -20 kg × 8, but not -25 kg × 10. A workout
+    that already earned *most reps* at bodyweight doesn't list it again.
+    Assisted sets never earn heaviest weight or estimated 1RM, and never count
+    towards the bodyweight *most reps*.
   - Volume treats assistance as no load: it adds 0, never a negative amount.
   - Display: assistance is never shown as a minus sign: `20 kg assist`
     (`formatAssistance`). Storage stays kg and conversion stays in
@@ -452,10 +461,12 @@ Records figure) and the Dashboard all read it, so they cannot disagree.
   sets add 0.
 - Each best carries the value it beat and the exercise and set index of the set
   that beat it. A record is known by the one most people recognise first
-  (`RecordEvent.leading`): heaviest weight, then most reps, longest hold,
-  estimated 1RM and rep best. That set wears the trophy in the log and stands
-  for the record in Stats, on the Dashboard and at the head of the summary. A
-  set note that says "PR" is only a note.
+  (`RecordEvent.leading`): heaviest weight, then most reps at bodyweight,
+  longest hold, estimated 1RM, most reps with weight or assistance, and rep
+  best. That set wears the trophy in the log and stands for the record in Stats,
+  on the Dashboard and at the head of the summary. When two sets of a workout
+  tie, 70 kg × 12 and × 13 for their estimated 1RM, it is the one with more
+  reps, then the first. A set note that says "PR" is only a note.
 - The trophies in a log and in the Edit workout screen (`LiveRecordTracker`)
   are judged with `StatisticsAnalyticsService.recordJudge` against the split's
   other logs; a logged workout being edited compares only with earlier ones.

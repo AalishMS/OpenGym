@@ -6,7 +6,7 @@ import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/utils/statistics_format.dart';
 
-/// High-rep sets in strength trends, records that stay put, and assisted
+/// High-rep sets in strength trends and in records, and assisted
 /// lifts (assistance stored as a negative weight in kg).
 void main() {
   const analytics = StatisticsAnalyticsService();
@@ -73,21 +73,36 @@ void main() {
     });
   });
 
-  group('records do not move for high-rep sets', () {
-    test('a 15-rep set in old history is not a new estimated 1RM', () {
+  group('a record counts a long set as its first 12 reps', () {
+    test('a 15-rep set is a new estimated 1RM and raises the bar', () {
       final w1 = workout('w1', 1, bench, [Set(weight: 60, reps: 10)]); // 80
       final w2 = workout('w2', 8, bench, [Set(weight: 60, reps: 15)]);
       final w3 = workout('w3', 15, bench, [Set(weight: 65, reps: 10)]); // 86.7
       final all = [w1, w2, w3];
 
-      expect(types(w2, all), isNot(contains(RecordType.estimatedOneRepMax)));
-      // The bar for w3 is w1's 80, not a 15-rep estimate from w2.
+      final long = analytics
+          .sessionRecords(all, w2)
+          .expand((e) => e.achievements)
+          .singleWhere((a) => a.type == RecordType.estimatedOneRepMax);
+      expect(long.previousValue, closeTo(80, 0.01));
+      // 60 × 12, where plain Epley would have claimed 90.
+      expect(long.value, closeTo(84, 0.01));
+      // So the bar for w3 is w2's 84, neither w1's 80 nor that 90.
       final w3Events = analytics.sessionRecords(all, w3);
       final e1rm = w3Events
           .expand((e) => e.achievements)
           .singleWhere((a) => a.type == RecordType.estimatedOneRepMax);
-      expect(e1rm.previousValue, closeTo(80, 0.01));
+      expect(e1rm.previousValue, closeTo(84, 0.01));
       expect(e1rm.value, closeTo(86.67, 0.01));
+    });
+
+    test('past 20 reps too, where a trend has no estimate', () {
+      final set = Set(weight: 100, reps: 25);
+      expect(
+        StatisticsAnalyticsService.recordOneRepMax(set),
+        closeTo(140, 0.01),
+      );
+      expect(StatisticsAnalyticsService.estimatedOneRepMax(set), 0);
     });
   });
 

@@ -87,13 +87,16 @@ List<SummaryAchievement> summaryAchievements(
       if (a.type == RecordType.heaviestWeight) withHeaviest.add(key);
       found.add(
         SummaryAchievement(
-          id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}',
+          // With the weight, since a lift can earn most reps both at
+          // bodyweight and with weight.
+          id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}:${a.setWeight}',
           title: a.type.label(a.reps),
           detail:
               '$name · ${_together(formatSetSummary(a.setWeight, a.setReps, unit, timed: a.type == RecordType.longestHold))}',
           rank: switch (a.type) {
             RecordType.heaviestWeight => 90,
             RecordType.estimatedOneRepMax => 80,
+            RecordType.mostReps when a.setWeight != 0 => 75,
             RecordType.repBest => 70,
             RecordType.mostReps || RecordType.longestHold => 65,
           },

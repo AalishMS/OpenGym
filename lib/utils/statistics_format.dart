@@ -243,11 +243,23 @@ String? formatRecordPreviousValue(
       : _recordAmount(achievement.type, previous, weightUnit);
 }
 
-/// A record in full: `Heaviest weight · 100 kg, up from 95 kg`.
+/// A record in full: `Heaviest weight · 100 kg, up from 95 kg`. Most reps with
+/// weight names its set, `Most reps · 70 kg × 13, up from 12 reps`, since the
+/// record it is listed under can show another.
 String formatRecord(RecordAchievement achievement, String weightUnit) {
   final previous = formatRecordPreviousValue(achievement, weightUnit);
-  return '${formatRecordTitle(achievement)} · '
-      '${formatRecordValue(achievement, weightUnit)}'
+  final loadedReps =
+      achievement.type == RecordType.mostReps && achievement.setWeight > 0;
+  final best =
+      loadedReps
+          ? formatSetSummary(
+            achievement.setWeight,
+            achievement.setReps,
+            weightUnit,
+            timed: false,
+          )
+          : formatRecordValue(achievement, weightUnit);
+  return '${formatRecordTitle(achievement)} · $best'
       '${previous == null ? '' : ', up from $previous'}';
 }
 
