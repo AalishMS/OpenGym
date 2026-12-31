@@ -105,6 +105,54 @@ void main() {
       expect(states(back, 0), [true, false, true, false, false]);
     });
 
+    group('a set with no weight yet', () {
+      Exercise lift(String name, List<gym.Set> sets, {String? loadMode}) =>
+          Exercise(name: name, sets: sets, loadMode: loadMode);
+      Set<int> missing(Exercise e, [List<gym.Set> previous = const []]) =>
+          WorkoutToday.missingWeights(e, previous: previous);
+
+      test('is found in weighted exercises only', () {
+        final rows = [pending(0, 8), pending(60, 8), pending(0, 8)];
+        expect(missing(lift('Bench Press', rows)), {0, 2});
+        expect(missing(lift('My own lift', rows)), {0, 2});
+        // 0 already reads as bodyweight in these.
+        expect(missing(lift('Pull-ups', rows)), isEmpty);
+        expect(missing(lift('My own lift', rows, loadMode: 'added')), isEmpty);
+        expect(
+          missing(lift('My own lift', rows, loadMode: 'assisted')),
+          isEmpty,
+        );
+        expect(missing(lift('Plank', rows)), isEmpty);
+      });
+
+      test('is not one for a lifter who logs the exercise at 0', () {
+        final rows = [pending(0, 8), pending(0, 8)];
+        final own = lift('My own lift', rows);
+        expect(missing(own, [gym.Set(weight: 0, reps: 12)]), isEmpty);
+        // A row left empty last time is not a log at 0.
+        expect(missing(own, [gym.Set(weight: 0, reps: 0)]), {0, 1});
+        expect(missing(lift('My own lift', [done(0, 8), ...rows])), isEmpty);
+      });
+
+      test('stays waiting when the sets around it are marked done', () {
+        final session = draft([
+          lift('Bench Press', [pending(0, 8), pending(50, 8), pending(60, 8)]),
+        ]);
+        List<bool> performed(WorkoutSession s) => [
+          for (final set in s.exercises.single.sets) set.performed,
+        ];
+        expect(
+          performed(WorkoutSessionEdits.withSetDone(session, 0, 2, true)),
+          [false, true, true],
+        );
+        expect(performed(WorkoutSessionEdits.confirmExercise(session, 0)), [
+          false,
+          true,
+          true,
+        ]);
+      });
+    });
+
     test('the next week keeps the intended set count after an omission', () {
       final logged = WorkoutToday.finalize(
         draft([

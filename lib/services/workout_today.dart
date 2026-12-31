@@ -3,6 +3,8 @@ import 'dart:convert';
 import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/workout_session.dart';
+import 'exercise_catalog.dart';
+import 'load_mode.dart';
 
 /// The keys of `Exercise.adjustments`: changes made for one workout only.
 /// The next workout is built from this one with all of them undone
@@ -94,6 +96,51 @@ abstract final class WorkoutToday {
   /// that was only opened is not begun.
   static bool isBegun(WorkoutSession session) =>
       session.hasStarted || session.exercises.any(hasPerformed);
+
+  /// The waiting rows of [e] with no weight yet, by index: those at 0 in a
+  /// weighted exercise. They are not logged without asking, since 0 kg is
+  /// rarely what was lifted.
+  ///
+  /// A set done at 0 in this workout, or in [previous] (the exercise's last
+  /// log), says 0 is how the lifter logs it, as for a bodyweight exercise of
+  /// their own. Added load, assistance and holds read 0 as bodyweight.
+  static Set<int> missingWeights(
+    Exercise e, {
+    Iterable<gym.Set> previous = const [],
+  }) {
+    final rows = {
+      for (final (index, set) in e.sets.indexed)
+        if (!set.performed && set.weight == 0) index,
+    };
+    if (rows.isEmpty ||
+        ExerciseCatalog.isTimed(e.name, e.exerciseId) ||
+        e.sets.followedBy(previous).any((s) => counts(s) && s.weight == 0) ||
+        LoadMode.resolve(
+              name: e.name,
+              exerciseId: e.exerciseId,
+              stored: e.loadMode,
+              weights: e.sets.map((s) => s.weight),
+            ) !=
+            LoadMode.weight) {
+      return const {};
+    }
+    return rows;
+  }
+
+  /// The first row Finish would log with no weight, [missing] being each
+  /// exercise's [missingWeights]. Null when there is none.
+  static SetPointer? firstMissingWeight(
+    WorkoutSession session,
+    Set<int> Function(int exercise) missing,
+  ) {
+    for (final (index, e) in session.exercises.indexed) {
+      if (isSkipped(e)) continue;
+      for (final row in missing(index)) {
+        if (e.sets[row].reps > 0) return (exercise: index, set: row);
+      }
+    }
+    return null;
+  }
 
   /// The superset group the exercise belongs to today, if it still has one.
   static String? groupOf(Exercise e) =>

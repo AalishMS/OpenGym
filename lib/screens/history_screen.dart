@@ -514,6 +514,14 @@ class _EditSessionScreenState extends State<EditSessionScreen>
       );
       return;
     }
+    final missing = WorkoutToday.firstMissingWeight(
+      _session,
+      (index) => _missingWeights(_session.exercises[index]),
+    );
+    if (missing != null && counts.performed == 0) {
+      _askWeight(missing);
+      return;
+    }
     final choice = await showFinishDialog(
       context,
       duration: formatDuration(_session.elapsedSeconds()),
@@ -522,6 +530,10 @@ class _EditSessionScreenState extends State<EditSessionScreen>
       mixed: counts.performed > 0 && counts.populatedPending > 0,
     );
     if (choice == null || !mounted) return;
+    if (missing != null && choice == FinishChoice.confirmAll) {
+      _askWeight(missing);
+      return;
+    }
     final sessions = context.read<WorkoutSessionProvider>();
     setState(() => _isSaving = true);
     _session = _session.copyWith(planName: name);
@@ -549,6 +561,15 @@ class _EditSessionScreenState extends State<EditSessionScreen>
         ),
       );
     }
+  }
+
+  /// Says which exercise can't be logged yet: [set] has no weight.
+  void _askWeight(SetPointer set) {
+    final exercise = _session.exercises[set.exercise];
+    final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Enter a weight for $name first. It can be 0.')),
+    );
   }
 
   static const _changedElsewhere =
@@ -701,12 +722,24 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                         _session.exercises[entry.$1].sets,
                       );
                       final old = sets[setIndex];
-                      sets[setIndex] = gym.Set(
-                        weight: weight,
+                      final waiting = gym.Set(
+                        weight: weight ?? 0,
                         reps: reps,
                         rpe: old.rpe,
                         note: old.note,
+                        done: false,
                       );
+                      sets[setIndex] = waiting;
+                      // Entering a set's figures is doing it, once it has a
+                      // weight. A typed 0 is one.
+                      final missing =
+                          weight == null &&
+                          _missingWeights(
+                            entry.$2.copyWith(sets: sets),
+                          ).contains(setIndex);
+                      if (!missing) {
+                        sets[setIndex] = waiting.copyWith(done: null);
+                      }
                       _replaceSets(entry.$1, sets);
                     },
                     onRpeChanged: (setIndex, rpe) {
@@ -744,21 +777,35 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     );
   }
 
+  /// The sets logged for [exercise] in this plan before this workout.
+  List<gym.Set> _previousOf(Exercise exercise) => previousExerciseSets(
+    context.read<WorkoutSessionProvider>().sessions.where(
+      (session) => session.date.isBefore(_session.date),
+    ),
+    ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
+    splitId: _session.splitId,
+    planId: _session.planId,
+    planName: _session.planName,
+  );
+
+  /// The rows of [exercise] an unfinished workout can't log yet, as on the
+  /// workout screen.
+  Set<int> _missingWeights(Exercise exercise) =>
+      _isUnfinished
+          ? WorkoutToday.missingWeights(
+            exercise,
+            previous: _previousOf(exercise),
+          )
+          : const {};
+
   List<SetEntry> _entriesFor(Exercise exercise) {
     final weightUnit = SettingsProvider.unitOf(context);
-    final previous = previousExerciseSets(
-      context.read<WorkoutSessionProvider>().sessions.where(
-        (session) => session.date.isBefore(_session.date),
-      ),
-      ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
-      splitId: _session.splitId,
-      planId: _session.planId,
-      planName: _session.planName,
-    );
+    final previous = _previousOf(exercise);
+    final missing = _missingWeights(exercise);
     return [
       for (var index = 0; index < exercise.sets.length; index++)
         SetEntry(
-          weight: exercise.sets[index].weight,
+          weight: missing.contains(index) ? null : exercise.sets[index].weight,
           reps: exercise.sets[index].reps,
           previous:
               index < previous.length && previous[index].reps > 0
@@ -784,11 +831,21 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     setState(() => _session = _session.copyWith(exercises: exercises));
   }
 
+  /// Whether a set added to [exercise] at 0 would be one with no weight.
+  bool _wouldMissWeight(Exercise exercise) =>
+      WorkoutToday.missingWeights(
+        exercise.copyWith(
+          sets: [...exercise.sets, gym.Set(weight: 0, reps: 1, done: false)],
+        ),
+        previous: _previousOf(exercise),
+      ).isNotEmpty;
+
   void _showAddSetDialog(int exerciseIndex) {
     WorkoutDialogs.showAddSetDialog(
       context,
       exerciseName: _session.exercises[exerciseIndex].name,
       exerciseId: _session.exercises[exerciseIndex].exerciseId,
+      needsWeight: _wouldMissWeight(_session.exercises[exerciseIndex]),
       onAdd: (set) {
         // A set left for next time that is logged late leaves next time.
         final exercises = List<Exercise>.of(_session.exercises);
@@ -806,6 +863,9 @@ class _EditSessionScreenState extends State<EditSessionScreen>
       context,
       exerciseName: _session.exercises[exerciseIndex].name,
       exerciseId: _session.exercises[exerciseIndex].exerciseId,
+      needsWeight: _missingWeights(
+        _session.exercises[exerciseIndex],
+      ).contains(setIndex),
       set: set,
       onSave: (updated) {
         final sets = List<gym.Set>.of(_session.exercises[exerciseIndex].sets);
@@ -823,7 +883,7 @@ class _EditableExerciseCard extends StatelessWidget {
   final bool enabled;
   final VoidCallback onRemove;
   final ValueChanged<int> onDeleteSet;
-  final void Function(int index, double weight, int reps) onChanged;
+  final void Function(int index, double? weight, int reps) onChanged;
   final void Function(int index, int? rpe) onRpeChanged;
   final ValueChanged<int> onDetails;
   final VoidCallback onAddSet;

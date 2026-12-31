@@ -45,6 +45,10 @@ class ExerciseDay {
   /// `WorkoutToday.alignPrevious`). Those rows have no Previous.
   final List<int> previousOmitted;
 
+  /// The waiting rows with no weight yet: they show a dash, and marking one
+  /// done asks for its weight.
+  final Set<int> missingWeights;
+
   const ExerciseDay({
     this.guidance,
     this.supersetLabel,
@@ -59,11 +63,14 @@ class ExerciseDay {
     this.unlinked = false,
     this.inPlanSuperset = false,
     this.previousOmitted = const [],
+    this.missingWeights = const {},
   });
 }
 
 /// The workout's handlers for [ExerciseDay], by exercise index.
 class ExerciseDayActions {
+  /// Marks a set done or takes it back. A set with no weight yet opens the
+  /// keypad on it instead.
   final void Function(int exercise, int set, bool done) onToggleDone;
 
   /// The set's figures were changed and the keypad has left it: marks it

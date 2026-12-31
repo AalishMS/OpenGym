@@ -648,6 +648,20 @@ changes. Rows with `done == null` are logs from before this existed and count
 as performed. Live record marks judge `WorkoutToday.performedView`, where
 pending rows weigh nothing.
 
+A row filled in at 0 in a weighted exercise has no weight yet
+(`WorkoutToday.missingWeights`): a new exercise starts that way, and logging it
+unread would store 0 kg. Its weight cell shows a quiet "–", and it is never
+logged without asking. Its number, *Set 3 done*, *Mark all sets done* and a
+Finish that would log it all open the keypad on its weight instead; entering
+other figures, or marking a later set done, leaves it waiting. A typed 0 is a
+weight. Once a set of the exercise is done at 0, in this workout or in the log
+Previous comes from, 0 is how this lifter logs it and no set is asked about, so
+a bodyweight exercise of their own, which the app takes for a weighted one, is
+asked about once. Added load, assistance and holds never are: 0 is bodyweight
+there. An unfinished workout in History's editor follows the same rule, and
+its Finish names the exercise instead of opening the keypad. Nothing about
+this is stored.
+
 The timer is optional. Finish waits for Start or for the first set marked
 done (`WorkoutToday.isBegun`), and a workout whose timer never ran is logged
 with no duration rather than an invented one: the confirm, the summary and

@@ -82,7 +82,7 @@ void main() {
   group('set entry keypad', () {
     Widget host(
       List<SetEntry> entries,
-      void Function(int, double, int) onChanged,
+      void Function(int, double?, int) onChanged,
     ) => MaterialApp(
       theme: buildTheme(const Color(0xFF00BCD4), Brightness.light),
       home: Scaffold(
@@ -115,7 +115,7 @@ void main() {
     testWidgets('opening an unchanged cell never rewrites its kilograms', (
       tester,
     ) async {
-      final changes = <double>[];
+      final changes = <double?>[];
       final entries = [const SetEntry(weight: 60, reps: 8)];
       await tester.pumpWidget(
         host(entries, (i, weight, reps) {

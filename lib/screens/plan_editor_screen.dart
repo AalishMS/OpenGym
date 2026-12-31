@@ -1799,7 +1799,7 @@ class _ExerciseEditorSection extends StatelessWidget {
                         (index, weight, reps) => onSetChanged(
                           index,
                           reps,
-                          exercise.mode.toStored(weight),
+                          exercise.mode.toStored(weight ?? 0),
                         ),
                     onRpeChanged: onRpeChanged,
                     onDelete: onSetDeleted,
