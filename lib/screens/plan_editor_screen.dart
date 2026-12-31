@@ -1787,6 +1787,8 @@ class _ExerciseEditorSection extends StatelessWidget {
                     scrollWideTable: true,
                     hostReservesSpace: true,
                     showPrevious: false,
+                    stepKg:
+                        ProgressionRule.fromMap(exercise.progression).stepKg,
                     sets: [
                       for (final set in exercise.sets)
                         SetEntry(

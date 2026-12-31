@@ -95,6 +95,7 @@ String weightFieldLabel(String unit) => 'Weight (${weightUnitLabel(unit)})';
 String weightUnitSpoken(String unit) => isPounds(unit) ? 'pounds' : 'kilograms';
 
 /// The keypad's quick-adjust steps for weight, larger first. Kilograms keep
-/// 2.5 and 1; pounds step by the smallest common plate pair, 5 and 2.5.
+/// 2.5 and 1; pounds step by the smallest common plate pair, 5 and 2.5. An
+/// exercise with its own progression step leads with that instead.
 ({double large, double small}) weightSteps(String unit) =>
     isPounds(unit) ? (large: 5.0, small: 2.5) : (large: 2.5, small: 1.0);

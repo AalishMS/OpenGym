@@ -26,6 +26,10 @@ class ExerciseDay {
   final int? nextSet;
 
   final ProgressionSuggestion? suggestion;
+
+  /// The step the plan progresses this exercise by, in kilograms, for the
+  /// keypad. Null without a rule.
+  final double? stepKg;
   final LoadMode loadMode;
 
   /// Rows can be confirmed: a draft that can be logged now, not a log or a
@@ -55,6 +59,7 @@ class ExerciseDay {
     this.restAfterRound = false,
     this.nextSet,
     this.suggestion,
+    this.stepKg,
     this.loadMode = LoadMode.weight,
     this.live = false,
     this.skipped = false,

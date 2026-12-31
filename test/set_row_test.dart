@@ -261,18 +261,15 @@ void main() {
     await tap(tester, '0');
     expect(changes, [1, 10]);
     await tap(tester, '9');
-    expect(changes, [1, 10]);
+    expect(changes, [1, 10, 9]);
     expect(entries[0].weight, 70);
     expect(entries[0].reps, 8);
     await tester.tap(find.bySemanticsLabel('Delete digit'));
     await tester.pumpAndSettle();
-    expect(changes, [1, 10, 1]);
-    await tester.tap(find.bySemanticsLabel('Delete digit'));
-    await tester.pumpAndSettle();
-    expect(changes, [1, 10, 1, null]);
+    expect(changes, [1, 10, 9, null]);
     expect(find.bySemanticsLabel('Set 1 RPE'), findsOneWidget);
     await tap(tester, '0');
-    expect(changes, [1, 10, 1, null]);
+    expect(changes, [1, 10, 9, null]);
     await tap(tester, 'Next');
     expect(
       tester
@@ -283,5 +280,67 @@ void main() {
     );
     expect(entries[1].weight, 72.5);
     expect(entries[1].reps, 6);
+  });
+
+  testWidgets("the keys step by the exercise's own increment, and Next stops "
+      'at RPE for someone who rates', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 800);
+    addTearDown(tester.view.reset);
+    final entries = [
+      const SetEntry(weight: 80, reps: 8, rpe: 7),
+      const SetEntry(weight: 80, reps: 8),
+    ];
+    Widget table(String unit) => MaterialApp(
+      theme: buildTheme(const Color(0xFF00BCD4), Brightness.light),
+      home: Scaffold(
+        body: SetEntryTable(
+          key: ValueKey(unit),
+          continuousLog: true,
+          weightUnit: unit,
+          stepKg: 1.25,
+          sets: entries,
+          onChanged:
+              (i, weight, reps) =>
+                  entries[i] = SetEntry(
+                    weight: weight,
+                    reps: reps,
+                    rpe: entries[i].rpe,
+                  ),
+          onRpeChanged:
+              (i, rpe) =>
+                  entries[i] = SetEntry(
+                    weight: entries[i].weight,
+                    reps: entries[i].reps,
+                    rpe: rpe,
+                  ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(table('kg'));
+    await tester.tap(find.bySemanticsLabel('Set 2 Kg'));
+    await tester.pumpAndSettle();
+    await tap(tester, '+1.25');
+    expect(entries[1].weight, 81.25);
+
+    // Across the set to RPE, where the first step takes the rating above.
+    await tap(tester, 'Next');
+    await tap(tester, '+1');
+    expect(entries[1].reps, 9);
+    await tap(tester, 'Next');
+    await tap(tester, '+1');
+    expect(entries[1].rpe, 7);
+    await tap(tester, '+1');
+    expect(entries[1].rpe, 8);
+    await tap(tester, '10');
+    expect(entries[1].rpe, 10);
+    await tap(tester, 'Done');
+
+    // 1.25 kg is no round figure in pounds, so pounds keep their own steps.
+    await tester.pumpWidget(table('lbs'));
+    await tester.tap(find.bySemanticsLabel('Set 1 Lbs'));
+    await tester.pumpAndSettle();
+    expect(find.text('+5'), findsOneWidget);
+    expect(find.text('+2.5'), findsOneWidget);
   });
 }

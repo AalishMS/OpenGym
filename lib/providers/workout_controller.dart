@@ -1376,6 +1376,7 @@ class WorkoutController extends ChangeNotifier {
       restAfterRound: live && restAfterRound == index,
       nextSet: next?.exercise == index ? next!.set : null,
       suggestion: suggestion,
+      stepKg: rule.stepKg,
       loadMode: mode,
       missingWeights: missingWeights(index),
       live: live,

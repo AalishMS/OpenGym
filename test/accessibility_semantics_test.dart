@@ -337,8 +337,8 @@ void main() {
       await tester.pumpAndSettle();
       await key(LogicalKeyboardKey.digit1, character: '1');
       await key(LogicalKeyboardKey.digit0, character: '0');
-      await key(LogicalKeyboardKey.digit1, character: '1');
-      expect(rpes, [1, 10]);
+      await key(LogicalKeyboardKey.digit7, character: '7');
+      expect(rpes, [1, 10, 7]);
       await key(LogicalKeyboardKey.delete);
       expect(rpes.last, isNull);
       expect(
@@ -357,6 +357,9 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Set 1 Reps'));
       await tester.pumpAndSettle();
       await key(LogicalKeyboardKey.digit6, character: '6');
+      // The set is rated, so Enter passes its RPE before it closes.
+      await key(LogicalKeyboardKey.numpadEnter);
+      expect(finishes, 1);
       await key(LogicalKeyboardKey.numpadEnter);
       expect(find.byType(BottomSheet), findsNothing);
       expect(finishes, 2);

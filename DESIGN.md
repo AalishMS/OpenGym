@@ -619,6 +619,10 @@ as colour), and an accent check in the number's place once done. Nothing is
 drawn round it, no ring, disc or box, and the rows have no column after
 their figures. Tap the check to undo a single set.
 
+The keypad's *Next* goes across the set and then to the next one's weight. It
+stops at RPE only for a lifter who rates, which last time's log or any rating
+in the table says; for anyone else it would be one more tap on every set.
+
 Most sets need no tap of their own. Entering a set's figures is doing it:
 a waiting row whose weight, reps or RPE the lifter changes on the keypad is
 marked done once the keys leave it, for another set (Next, or a tap on
@@ -2092,13 +2096,14 @@ signature:
   the end of the Exercises heading, so a long plan can be reviewed and
   reordered folded. Add set uses the app accent; Delete exercise stays separate
   in the error role. Holding a set opens its delete action, as in the workout.
-  The shared keypad validates RPE from 1 to 10 and supports clearing it. Wide
-  editor tables scroll at large text sizes. The plan colour palette opens from
-  a compact colour pill (the swatch and a chevron, labelled *Change color* for
-  screen readers and as its tooltip) to leave more room for training targets;
-  Add exercise stays pinned at the bottom as a tonal button. The plan name is
-  the page's title: a large field led by the plan's colour bar and underlined
-  by a hairline, the accent while typing. The starting week (or, when editing,
+  The shared keypad takes RPE from 1 to 10 and can clear it. A rating is a
+  whole number, so typing another digit replaces it and the decimal point's
+  key is *10*. Wide editor tables scroll at large text sizes. The plan colour
+  palette opens from a compact colour pill (the swatch and a chevron, labelled
+  *Change color* for screen readers and as its tooltip) to leave more room for
+  training targets; Add exercise stays pinned at the bottom as a tonal button.
+  The plan name is the page's title: a large field led by the plan's colour
+  bar and underlined by a hairline, the accent while typing. The starting week (or, when editing,
   the training block) and the colour pill share one row beneath it at phone
   width; a split's first plan has only the colour pill there. Save in the
   header is a pill. The line under the Exercises heading
@@ -2207,9 +2212,13 @@ signature:
   and add-set dialogs, the History edit screen, the plan editor previews and the
   Coach diff card show and accept the chosen unit; Stats, History, the
   workout summary and the desktop Dashboard convert through
-  `statistics_format.dart`. The keypad steps by ±2.5/±1 in kilograms and
-  ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
-  are rounded only for display; retyping the figure a cell showed keeps the
+  `statistics_format.dart`. The keypad steps weight by ±2.5/±1 in kilograms
+  and ±5/±2.5 in pounds. An exercise with its own progression step leads with
+  that, backed by the unit's larger one, as long as it is a round figure in
+  the unit shown. Reps and RPE step by one and a hold by five seconds or one,
+  so no step key is ever dead; the first step on an unrated set fills in the
+  last rating above it, or 8. Values keep full precision in storage and are
+  rounded only for display; retyping the figure a cell showed keeps the
   stored kilograms exactly, so opening a pounds cell never drifts a value.
 - The workout's keypad and an exercise's menu open the *Plate calculator*
   (`showPlateSheet`, `lib/widgets/workout/plate_sheet.dart`): a sheet that

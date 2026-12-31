@@ -505,6 +505,8 @@ class ExerciseCard extends StatelessWidget {
                         ? (set) => actions.onSetEntered(exerciseIndex, set)
                         : null,
                 weightLabel: mode.columnLabel(weightUnit),
+                stepKg: day?.stepKg,
+                ratesSets: previousSets.any((set) => set.rpe != null),
                 sets: [
                   for (var i = 0; i < exercise.sets.length; i++)
                     SetEntry(
