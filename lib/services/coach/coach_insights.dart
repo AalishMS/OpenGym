@@ -1,6 +1,5 @@
 import '../../models/workout_session.dart';
 import '../../utils/statistics_format.dart';
-import '../../utils/weight_units.dart';
 import '../exercise_catalog.dart';
 import 'coach_context_builder.dart';
 import 'coach_training_log.dart';
@@ -163,7 +162,7 @@ abstract final class CoachInsights {
     String figure(double value) =>
         reps
             ? formatRepCount(value.round())
-            : formatWeightWithUnit(value, unit);
+            : formatEstimatedWeight(value, unit);
     final now = figure(recent);
     final before = figure(earlier);
     final from = switch (reps) {

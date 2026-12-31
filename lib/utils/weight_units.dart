@@ -11,8 +11,6 @@
 /// `lbs`, which is also what backups carry.
 library;
 
-import 'format.dart';
-
 const String kWeightUnitKg = 'kg';
 const String kWeightUnitLbs = 'lbs';
 const List<String> kWeightUnits = [kWeightUnitKg, kWeightUnitLbs];
@@ -55,22 +53,18 @@ String formatEntryValue(double value) =>
 
 /// A stored weight in [unit] at set-table precision.
 String formatEntryWeight(double kilograms, String unit) =>
-    formatEntryValue(roundShownWeight(kilogramsToUnit(kilograms, unit), unit));
-
-/// A weight already in [unit], for summaries: kilograms with one decimal at
-/// most, pounds to the nearest quarter pound.
-String formatShownWeight(double value, String unit) =>
-    isPounds(unit)
-        ? formatEntryValue(roundShownWeight(value, unit))
-        : formatWeight(value);
-
-/// A stored weight in [unit] for summaries; see [formatShownWeight].
-String formatWeightIn(double kilograms, String unit) =>
     formatShownWeight(kilogramsToUnit(kilograms, unit), unit);
 
-/// `70 kg` or `154.3 lbs`.
+/// A weight already in [unit], as the set table shows it: kilograms to the
+/// two decimals they are typed with, pounds to the nearest quarter pound.
+String formatShownWeight(double value, String unit) =>
+    formatEntryValue(roundShownWeight(value, unit));
+
+/// A stored weight in [unit] with its unit, `43.75 kg` or `154.25 lbs`: the
+/// same figure the set table shows, so a summary never rounds what was
+/// lifted.
 String formatWeightWithUnit(double kilograms, String unit) =>
-    '${formatWeightIn(kilograms, unit)} ${weightUnitLabel(unit)}';
+    '${formatEntryWeight(kilograms, unit)} ${weightUnitLabel(unit)}';
 
 /// [entered], typed in [unit], as kilograms to store.
 ///

@@ -70,12 +70,12 @@ void main() {
         '225.25',
       );
       // Summaries round the same way rather than to one decimal.
-      expect(formatWeightIn(185, 'lbs'), '407.75');
+      expect(formatWeightWithUnit(185, 'lbs'), '407.75 lbs');
       expect(formatWeightWithUnit(102.5, 'lbs'), '226 lbs');
       expect(formatShownWeight(203.93, 'lbs'), '204');
       // Kilograms are untouched.
       expect(formatEntryWeight(61.23, 'kg'), '61.23');
-      expect(formatWeightIn(61.25, 'kg'), '61.3');
+      expect(formatWeightWithUnit(61.25, 'kg'), '61.25 kg');
     });
   });
 
