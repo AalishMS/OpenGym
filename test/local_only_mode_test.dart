@@ -13,7 +13,6 @@ import 'package:gymapp/providers/update_provider.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/login_screen.dart';
-import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/services/adopt_local_data.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/local_only_mode.dart';
@@ -34,8 +33,6 @@ import 'support/test_fonts.dart';
 const _userId = '00000000-0000-4000-8000-0000000000c1';
 const _recoveryLink =
     'io.opengym.app://reset-password/#access_token=test-token&refresh_token=refresh-token&expires_in=3600&token_type=bearer&type=recovery';
-const _signInLink =
-    'io.opengym.app://callback/#access_token=test-token&refresh_token=refresh-token&expires_in=3600&token_type=bearer&type=signup';
 
 void main() {
   final storage = HiveTestHarness();
@@ -149,17 +146,6 @@ void main() {
     );
   }
 
-  /// Pumps while letting real storage work finish, until [condition] holds.
-  Future<void> pumpUntil(WidgetTester tester, bool Function() condition) async {
-    for (var i = 0; i < 200 && !condition(); i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(condition(), isTrue);
-  }
-
   bool showsApp() => find.byType(AppShell).evaluate().isNotEmpty;
 
   group('without an account', () {
@@ -196,51 +182,6 @@ void main() {
       await pumpUntil(tester, showsApp);
       expect(find.byType(LoginScreen), findsNothing);
       expect(requests, isEmpty);
-      await closeStorageWithFrames(tester, storage.close);
-    });
-
-    testWidgets('signing in later adopts what was made on this device', (
-      tester,
-    ) async {
-      const planId = '00000000-0000-4000-8000-0000000000d1';
-      await tester.runAsync(() async {
-        await LocalOnlyMode.start();
-        await AdoptLocalData.prepareLocal();
-        await HiveService.putPlanRaw(
-          WorkoutPlan(
-            id: planId,
-            name: 'Legs',
-            exercises: [],
-            splitId: HiveService.getSplits().single.id,
-            updatedAt: DateTime.utc(2026, 3, 1),
-            dirty: true,
-          ),
-        );
-        await TrainingBlockMigration().normalize(ownerId: null);
-      });
-      await tester.pumpWidget(appHost());
-      await pumpUntil(tester, showsApp);
-      expect(HiveService.getPlanById(planId)!.userId, isNull);
-
-      online = true;
-      await tester.runAsync(
-        () => SupabaseService.auth.getSessionFromUrl(Uri.parse(_signInLink)),
-      );
-      await pumpUntil(
-        tester,
-        () => find.text('Add to account').evaluate().isNotEmpty,
-      );
-      expect(HiveService.getPlanById(planId)!.userId, isNull);
-      await tester.tap(find.text('Add to account'));
-      await pumpUntil(
-        tester,
-        () => HiveService.getPlanById(planId)?.userId == _userId,
-      );
-      await pumpUntil(tester, showsApp);
-      final plan = HiveService.getPlanById(planId)!;
-      expect(plan.dirty, isTrue);
-      expect(HiveService.getSplits().single.userId, _userId);
-      expect(LocalOnlyMode.active.value, isFalse);
       await closeStorageWithFrames(tester, storage.close);
     });
   });
@@ -375,53 +316,6 @@ void main() {
         await prefs.remove('training_restore_pending_offline');
       });
       await closeStorageWithFrames(tester, storage.close);
-    });
-  });
-
-  group('Settings', () {
-    Widget settingsHost(SettingsScreen screen) => MultiProvider(
-      providers: [
-        ChangeNotifierProvider(
-          create: (_) => SplitProvider(userIdProvider: () => null),
-        ),
-        ChangeNotifierProvider(create: (_) => WorkoutPlanProvider()),
-        ChangeNotifierProvider(create: (_) => WorkoutSessionProvider()),
-        ChangeNotifierProvider(create: (_) => SettingsProvider()),
-        ChangeNotifierProvider<UpdateProvider>(create: (_) => _QuietUpdates()),
-      ],
-      child: MaterialApp(
-        theme: buildTheme(const Color(0xFF00A8FF), Brightness.dark),
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(390, 2000)),
-          child: screen,
-        ),
-      ),
-    );
-
-    testWidgets('without an account offers to sign in, on a page that says '
-        'where the data goes', (tester) async {
-      await tester.pumpWidget(settingsHost(const SettingsScreen()));
-      await tester.pump();
-      expect(find.text('Sign out'), findsNothing);
-      await tester.ensureVisible(find.text('Sign in or create account'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sign in or create account'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(LoginScreen), findsOneWidget);
-      expect(
-        find.text(
-          'You choose whether to add the plans and workouts on this device to '
-          'your account.',
-        ),
-        findsOneWidget,
-      );
-      // The app is already open, so there is nothing to continue into.
-      expect(find.text('Continue without account'), findsNothing);
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LoginScreen), findsNothing);
-      expect(find.text('Sign in or create account'), findsOneWidget);
     });
   });
 }

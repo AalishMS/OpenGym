@@ -173,9 +173,8 @@ history:
   until they are first opened, so the app starts without reading the history
   for tabs nobody asked for (the Dashboard is never built on a phone).
 
-`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`,
-`test/workout_logging_cost_test.dart` and
-`test/set_cost_with_training_store_test.dart` count `HiveService.sessionScans`,
+`test/logging_rebuilds_test.dart`, `test/session_provider_incremental_test.dart`
+and `test/set_cost_with_training_store_test.dart` count `HiveService.sessionScans`,
 the provider's `fullReloads` and the widgets that rebuild, not time.
 
 The workout screen is the one screen with state of its own beyond these.
@@ -985,7 +984,7 @@ the whole database is in RAM while the app runs. There is no query API and no
 index: every filter (`where` over `box.values`) is a linear scan of the box.
 Hive CE's changelog and benchmarks report faster opening of large boxes than
 Hive 2, which helps launch time, not memory or scan cost. `HiveService.sessionScans` counts the
-full session scans and the tests above (`workout_logging_cost_test` and friends)
+full session scans and the tests above (`logging_rebuilds_test` and friends)
 hold the logging path to none; `LiveSessionIndex` and the provider's
 single-row upserts keep the draft path off the box.
 
@@ -2410,9 +2409,9 @@ whole app means editing the six scale constants in that one file.
 ## Accessibility
 
 The workout flow, Home, History and Stats are meant to be usable with a screen
-reader and at the largest text size. `test/accessibility_guidelines_test.dart`,
-`accessibility_semantics_test.dart` and `accessibility_text_scale_test.dart`
-hold the rules below; the shared fixtures are in
+reader and at the largest text size. `test/accessibility_guidelines_test.dart`
+and `accessibility_semantics_test.dart` hold the main rules below; the shared
+fixtures are in
 `test/support/accessibility_harness.dart`.
 
 **Screen readers**

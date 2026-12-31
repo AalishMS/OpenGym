@@ -1,3 +1,6 @@
+// Runs under flutter_test, but lives outside test/ so CI does not run it.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -15,11 +18,11 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'support/hive_test_harness.dart';
-import 'support/test_fonts.dart';
+import '../../test/support/hive_test_harness.dart';
+import '../../test/support/test_fonts.dart';
 
 /// Renders the History journal with realistic data in both themes. Run with
-/// `--dart-define=HISTORY_PREVIEW=true` to also write PNGs to build/previews.
+/// `--dart-define=SHEETS_PREVIEW=true` to also write PNGs to build/previews.
 void main() {
   final hiveHarness = HiveTestHarness();
   setUpAll(() async {
@@ -58,7 +61,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 1100);
     addTearDown(tester.view.reset);
-    const capture = bool.fromEnvironment('HISTORY_PREVIEW');
+    const capture = bool.fromEnvironment('SHEETS_PREVIEW');
     if (capture) await _loadPreviewFonts();
     final sessions = [
       session(

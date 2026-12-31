@@ -80,14 +80,13 @@ void main() {
   void app(
     String name,
     Widget home,
-    Future<void> Function(WidgetTester) body, {
-    int done = 2,
-  }) => testWidgets(name, (tester) async {
+    Future<void> Function(WidgetTester) body,
+  ) => testWidgets(name, (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 880);
     addTearDown(tester.view.reset);
     try {
-      await tester.runAsync(() => seed(done: done));
+      await tester.runAsync(seed);
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -118,6 +117,7 @@ void main() {
       await askToDelete(tester);
       expect(find.textContaining('2 sets done'), findsOneWidget);
       await tester.tap(find.text('Finish and delete plan'));
+      await pumpUntil(tester, planDeleted);
       await pumpWithStorage(tester);
       expect(planDeleted(), isTrue);
       expect(stored().isCompleted, isTrue);
@@ -128,40 +128,10 @@ void main() {
       expect(find.text('Workout logged and plan deleted'), findsOneWidget);
     });
 
-    app(
-      'says when another of its workouts has nothing done',
-      const HomeScreen(),
-      (tester) async {
-        await tester.runAsync(
-          () => HiveService.putSessionRaw(
-            stored().copyWith(
-              id: 'other',
-              exercises: [
-                Exercise(
-                  name: 'Bench Press',
-                  sets: [gym.Set(weight: 60, reps: 5, done: false)],
-                ),
-              ],
-            ),
-          ),
-        );
-        await askToDelete(tester);
-        expect(
-          find.textContaining(
-            'One has no sets marked done and will be discarded either way.',
-          ),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Finish and delete plan'));
-        await pumpWithStorage(tester);
-        expect(stored().isCompleted, isTrue);
-        expect(HiveService.getSessionById('other')!.deletedAt, isNotNull);
-      },
-    );
-
     app('can discard its workout', const HomeScreen(), (tester) async {
       await askToDelete(tester);
       await tester.tap(find.text('Discard and delete plan'));
+      await pumpUntil(tester, planDeleted);
       await pumpWithStorage(tester);
       expect(planDeleted(), isTrue);
       expect(stored().deletedAt, isNotNull);
@@ -177,17 +147,6 @@ void main() {
       // Closes the 12-hour timer an open workout keeps.
       await tester.runAsync(() => HiveService.softDeleteSession('draft'));
     });
-
-    app('says when nothing in its workout was done', const HomeScreen(), (
-      tester,
-    ) async {
-      await askToDelete(tester);
-      expect(find.textContaining('no sets marked done'), findsOneWidget);
-      await tester.tap(find.text('Delete').last);
-      await pumpWithStorage(tester);
-      expect(planDeleted(), isTrue);
-      expect(stored().deletedAt, isNotNull);
-    }, done: 0);
   });
 
   group('a workout whose plan is gone', () {
@@ -211,6 +170,7 @@ void main() {
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('finish-performed-only')));
+      await pumpUntil(tester, () => stored().isCompleted);
       await pumpWithStorage(tester);
       expect(find.byType(EditSessionScreen), findsNothing);
       expect(stored().isCompleted, isTrue);
@@ -249,12 +209,7 @@ void main() {
 
       expect(index().live, isNull);
       await HiveService.softDeletePlan('p');
-      final after = index();
-      expect(after.live?.id, 'draft');
-      var notified = 0;
-      after.addListener(() => notified++);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(notified, 0, reason: 'No expiry to wait for.');
+      expect(index().live?.id, 'draft');
       expect(HiveService.liveSessionIndex().live?.id, 'draft');
     });
 

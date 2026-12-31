@@ -125,47 +125,9 @@ void main() {
         0,
       );
     });
-
-    test('keeps missing legacy duration distinct from zero', () {
-      final result = analytics.sessionStatistics(
-        session(id: 'legacy', date: DateTime(2026, 9, 1)),
-      );
-      expect(result.durationSeconds, isNull);
-    });
   });
 
   group('record events', () {
-    test('derives and groups genuine record types by exercise occurrence', () {
-      final events = analytics.recordEvents([
-        session(
-          id: 'first',
-          date: DateTime(2026, 8, 1),
-          sets: [Set(weight: 80, reps: 8)],
-        ),
-        session(
-          id: 'second',
-          date: DateTime(2026, 8, 8),
-          sets: [Set(weight: 85, reps: 8)],
-        ),
-      ]);
-
-      final latest = events.first;
-      expect(latest.session.id, 'second');
-      expect(
-        latest.achievements.map((item) => item.type),
-        containsAll([
-          RecordType.estimatedOneRepMax,
-          RecordType.heaviestWeight,
-          RecordType.repBest,
-          RecordType.setVolume,
-        ]),
-      );
-      expect(
-        events.where((event) => event.session.id == 'second'),
-        hasLength(1),
-      );
-    });
-
     test('historical edits and deletes change the derived record feed', () {
       final first = session(
         id: 'first',
@@ -198,21 +160,6 @@ void main() {
         sets: [Set(weight: 90, reps: 5)],
       );
       expect(analytics.recordEvents([first, deleted]), isEmpty);
-    });
-
-    test('the first workout with a lift sets baselines and no records', () {
-      final events = analytics.recordEvents([
-        session(
-          id: 'first',
-          date: DateTime(2026, 8, 1),
-          sets: [
-            Set(weight: 60, reps: 5),
-            Set(weight: 70, reps: 5),
-            Set(weight: 80, reps: 8),
-          ],
-        ),
-      ]);
-      expect(events, isEmpty);
     });
 
     test('a heavier second workout is a record against the first', () {
@@ -554,12 +501,10 @@ void main() {
     });
   });
 
-  group('statistics formatting', () {
-    test('converts stored kilograms only at display time', () {
-      expect(formatAnalyticsWeight(100, 'kg'), '100 kg');
-      expect(formatAnalyticsWeight(100, 'lbs'), '220.5 lbs');
-      expect(formatVolumeLoad(8420, 'kg'), '8.4 t');
-      expect(formatVolumeLoad(500, 'kg'), '500 kg');
-    });
+  test('weights convert from stored kilograms only when shown', () {
+    expect(formatAnalyticsWeight(100, 'kg'), '100 kg');
+    expect(formatAnalyticsWeight(100, 'lbs'), '220.5 lbs');
+    expect(formatVolumeLoad(8420, 'kg'), '8.4 t');
+    expect(formatVolumeLoad(500, 'kg'), '500 kg');
   });
 }

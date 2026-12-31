@@ -1,3 +1,6 @@
+// Runs under flutter_test, but lives outside test/ so CI does not run it.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart' hide Split;
@@ -16,11 +19,11 @@ import 'package:gymapp/widgets/coach/coach_ask_sheet.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../support/coach_fixtures.dart';
-import '../support/coach_keys.dart';
-import '../support/hive_test_harness.dart';
-import '../support/pump_with_storage.dart';
-import '../support/sheet_preview.dart';
+import '../../test/support/coach_fixtures.dart';
+import '../../test/support/coach_keys.dart';
+import '../../test/support/hive_test_harness.dart';
+import '../../test/support/pump_with_storage.dart';
+import 'sheet_preview.dart';
 
 /// Renders the Coach's screen and sheets with realistic data. Run with
 /// `--dart-define=SHEETS_PREVIEW=true` to write PNGs to build/previews/sheets.

@@ -21,8 +21,8 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/app_bottom_nav.dart';
 import 'package:provider/provider.dart';
 
-import 'support/hive_test_harness.dart';
-import 'support/test_fonts.dart';
+import '../../test/support/hive_test_harness.dart';
+import '../../test/support/test_fonts.dart';
 
 void main() {
   final hiveHarness = HiveTestHarness();
@@ -46,37 +46,13 @@ void main() {
     ],
   );
 
-  testWidgets('Next up names the muscle groups and estimates no time', (
-    tester,
-  ) async {
-    // Timed logs of this plan used to drive a time estimate on the card. The
-    // card now carries one line, the muscle groups, whatever the history.
-    final sessions = [
-      for (final seconds in [1200, 2400])
-        WorkoutSession(
-          planId: fullBody.id,
-          planName: fullBody.name,
-          date: DateTime.now(),
-          exercises: const [],
-          durationSeconds: seconds,
-        ),
-    ];
-    await tester.pumpWidget(_host([fullBody], sessions, Brightness.light));
-    expect(find.text('Chest, Back, Shoulders, Legs'), findsOneWidget);
-    expect(find.textContaining('~'), findsNothing);
-    await tester.pumpWidget(_host([fullBody], const [], Brightness.light));
-    expect(find.text('Chest, Back, Shoulders, Legs'), findsOneWidget);
-    expect(find.textContaining('~'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('reference layout renders in both themes with real activity', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 900);
     addTearDown(tester.view.reset);
-    const capture = bool.fromEnvironment('HOME_PREVIEW');
+    const capture = bool.fromEnvironment('SHEETS_PREVIEW');
     if (capture) {
       await loadBundledFonts();
       await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(

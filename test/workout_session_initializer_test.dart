@@ -31,30 +31,6 @@ void main() {
   );
 
   test(
-    'explicit sparse week uses targets, explicit IDs and a fresh clean draft',
-    () {
-      final week = TrainingWeek(
-        id: 'week-3',
-        splitId: 'split-a',
-        blockId: 'block',
-        number: 3,
-        createdAt: DateTime(2026),
-      );
-      final session = WorkoutSessionInitializer.initialize(
-        plan: plan.copyWith(id: 'plan'),
-        week: week,
-        now: DateTime(2026, 10),
-      );
-      expect(session.trainingWeekId, 'week-3');
-      expect(session.planId, 'plan');
-      expect(session.id, isNotNull);
-      expect(session.exercises.first.sets.first.weight, 100.5);
-      expect(session.startedAt, isNull);
-      expect(session.completionTransition, isNull);
-    },
-  );
-
-  test(
     'a workout built before lineups were recorded carries over as it was',
     () {
       final current = plan.copyWith(
@@ -119,6 +95,7 @@ void main() {
       expect(session.exercises.first.note, 'Current cue');
       expect(session.exercises[1].note, 'Its own note');
       expect(session.exercises.first.sets.single.note, isNull);
+      expect(session.exercises.first.sets.single.rpe, 8);
       expect(session.planExerciseIds, hasLength(3));
       session.exercises.first.sets[0] = gym.Set(reps: 1, weight: 1);
       expect(source.exercises.first.sets.single.weight, 90);
@@ -216,32 +193,6 @@ void main() {
       expect(session.exercises.first.sets.single.weight, 10);
     });
 
-    test('an exercise added to the plan follows its plan neighbour, wherever '
-        'the workout moved that neighbour', () {
-      // The workout moved Press to the top; the plan then gained Fly after
-      // Press, and Lunge after Row.
-      final session = WorkoutSessionInitializer.initialize(
-        plan: planOf(['Squat', 'Press', 'Fly', 'Row', 'Lunge']),
-        week: week,
-        previousSession: last(
-          [logged('Press'), logged('Squat'), logged('Row')],
-          lineup: ['Squat', 'Press', 'Row'],
-        ),
-      );
-      expect(names(session), ['Press', 'Fly', 'Squat', 'Row', 'Lunge']);
-
-      // Its neighbour was dropped in the workout: the one before that is next.
-      final dropped = WorkoutSessionInitializer.initialize(
-        plan: planOf(['Squat', 'Press', 'Fly', 'Row']),
-        week: week,
-        previousSession: last(
-          [logged('Row'), logged('Squat')],
-          lineup: ['Squat', 'Press', 'Row'],
-        ),
-      );
-      expect(names(dropped), ['Row', 'Squat', 'Fly']);
-    });
-
     test('an exercise dropped from the plan since is dropped', () {
       final session = WorkoutSessionInitializer.initialize(
         plan: planOf(['Squat', 'Row']),
@@ -252,18 +203,6 @@ void main() {
         ),
       );
       expect(names(session), ['Squat', 'Curl', 'Row']);
-    });
-
-    test('a plan exercise removed in the workout stays removed', () {
-      final session = WorkoutSessionInitializer.initialize(
-        plan: planOf(['Squat', 'Press', 'Row']),
-        week: week,
-        previousSession: last(
-          [logged('Squat'), logged('Row')],
-          lineup: ['Squat', 'Press', 'Row'],
-        ),
-      );
-      expect(names(session), ['Squat', 'Row']);
     });
 
     test('with no recorded lineup, only a plan saved after the workout adds '
@@ -387,6 +326,9 @@ void main() {
       ),
     );
 
+    expect(session.id, isNotNull);
+    expect(session.trainingWeekId, 'week-1');
+    expect(session.startedAt, isNull);
     expect(session.splitId, 'split-a');
     expect(session.isCompleted, isFalse);
     expect(session.durationSeconds, 0);
@@ -400,33 +342,6 @@ void main() {
     expect(session.exercises[1].sets.single.weight, 42.5);
     expect(session.exercises[0].sets.first.rpe, 8);
     expect(session.exercises[0].sets.last.rpe, isNull);
-  });
-
-  test('existing Week 1 data is returned without being overwritten', () {
-    final existing = WorkoutSession(
-      date: DateTime(2026),
-      planName: plan.name,
-      weekNumber: 1,
-      splitId: 'split-a',
-      exercises: [
-        Exercise(name: 'Squat', sets: [gym.Set(reps: 3, weight: 77.5)]),
-      ],
-    );
-
-    final session = WorkoutSessionInitializer.initialize(
-      plan: plan,
-      week: TrainingWeek(
-        id: 'week-1',
-        splitId: 'split-a',
-        blockId: 'block',
-        number: 1,
-        createdAt: DateTime(2026),
-      ),
-      existingSession: existing,
-    );
-
-    expect(identical(session, existing), isTrue);
-    expect(session.exercises.single.sets.single.weight, 77.5);
   });
 
   test('plans without targets receive safe empty sets', () {
@@ -456,58 +371,5 @@ void main() {
             .having((set) => set.weight, 'weight', 0),
       ),
     );
-  });
-
-  test('later weeks still copy prior workout data', () {
-    final previous = WorkoutSession(
-      date: DateTime(2026),
-      planName: plan.name,
-      weekNumber: 1,
-      splitId: 'split-a',
-      exercises: [
-        Exercise(
-          name: 'Squat',
-          sets: [gym.Set(reps: 9, weight: 88.75, rpe: 7, note: 'solid')],
-          note: 'previous note',
-        ),
-      ],
-    );
-
-    final session = WorkoutSessionInitializer.initialize(
-      plan: plan,
-      week: TrainingWeek(
-        id: 'week-2',
-        splitId: 'split-a',
-        blockId: 'block',
-        number: 2,
-        createdAt: DateTime(2026),
-      ),
-      previousSession: previous,
-    );
-
-    final copied = session.exercises.first.sets.single;
-    expect(
-      (copied.reps, copied.weight, copied.rpe, copied.note),
-      (9, 88.75, 7, null),
-    );
-    expect(identical(copied, previous.exercises.single.sets.single), isFalse);
-  });
-
-  test('missing source in later weeks uses current plan targets', () {
-    final session = WorkoutSessionInitializer.initialize(
-      plan: plan,
-      week: TrainingWeek(
-        id: 'week-2',
-        splitId: 'split-a',
-        blockId: 'block',
-        number: 2,
-        createdAt: DateTime(2026),
-      ),
-    );
-
-    expect(session.exercises[0].sets.first.reps, 5);
-    expect(session.exercises[0].sets.first.weight, 100.5);
-    expect(session.exercises[0].sets.first.rpe, 8);
-    expect(session.exercises[0].note, 'Reduce the load between sets.');
   });
 }

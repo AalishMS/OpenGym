@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart' hide Split;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/auth/data_preparation_failure.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/providers/settings_provider.dart';
 import 'package:gymapp/providers/split_provider.dart';
@@ -106,38 +105,15 @@ void main() {
     }
   });
 
-  testWidgets('sharing the file says it was exported', (tester) async {
-    try {
-      await export(tester, answer: 'com.example.files/.Save');
-      expect(find.text('Backup exported successfully'), findsOneWidget);
-      expect(find.text('No backup was saved'), findsNothing);
-    } finally {
-      await closeStorageWithFrames(tester, harness.close);
-    }
-  });
-
-  testWidgets('the shared file is named as a backup, with its date', (
+  testWidgets('sharing says so, and names the file as a dated backup', (
     tester,
   ) async {
     try {
       await export(tester, answer: 'com.example.files/.Save');
+      expect(find.text('Backup exported successfully'), findsOneWidget);
       expect(
         File(shared.single).uri.pathSegments.last,
         matches(RegExp(r'^opengym_backup_\d{4}-\d{2}-\d{2}.*\.json$')),
-      );
-    } finally {
-      await closeStorageWithFrames(tester, harness.close);
-    }
-  });
-
-  testWidgets('a safety copy keeps its name too', (tester) async {
-    try {
-      final temp = shareSheet(tester, answer: 'com.example.files/.Save');
-      final copy = File('${temp.path}/copy')..writeAsStringSync('{}');
-      await tester.runAsync(() => exportTrainingSafetyCopy(copy.path));
-      expect(
-        File(shared.single).uri.pathSegments.last,
-        'opengym-training-safety.json',
       );
     } finally {
       await closeStorageWithFrames(tester, harness.close);

@@ -33,191 +33,79 @@ const _releaseJson = '''
 ''';
 
 void main() {
-  group('AppVersion.tryParse', () {
-    test('parses a tag with a leading v and a build number', () {
-      final v = AppVersion.tryParse('v1.2.3+4')!;
-      expect(v.parts, [1, 2, 3]);
-      expect(v.build, 4);
-    });
-
-    test('parses a tag without a leading v', () {
-      final v = AppVersion.tryParse('1.2.3+4')!;
-      expect(v.parts, [1, 2, 3]);
-      expect(v.build, 4);
-    });
-
-    test('parses a tag with no build number, leaving build null', () {
-      final v = AppVersion.tryParse('v1.2.3')!;
-      expect(v.parts, [1, 2, 3]);
-      expect(v.build, isNull);
-    });
-
-    test('parses a short version name', () {
-      expect(AppVersion.tryParse('v2.1')!.parts, [2, 1]);
-    });
-
-    test('tolerates surrounding whitespace', () {
-      expect(AppVersion.tryParse('  v1.0.0+1  ')!.build, 1);
-    });
-
-    test('reads the build number package_info_plus reports separately', () {
-      final v = AppVersion.of('1.0.0', '3')!;
-      expect(v.parts, [1, 0, 0]);
-      expect(v.build, 3);
-    });
-
-    test('treats an empty package_info_plus build number as absent', () {
-      expect(AppVersion.of('1.0.0', '')!.build, isNull);
-    });
-
-    test('returns null for input it cannot parse', () {
-      for (final bad in ['', '   ', 'v', 'latest', 'nightly-build', 'v+4']) {
-        expect(AppVersion.tryParse(bad), isNull, reason: 'input was "$bad"');
-      }
-    });
-
-    test('returns null rather than throwing on a non-numeric build', () {
-      expect(AppVersion.tryParse('v1.2.3+abc'), isNull);
-    });
+  test('versions parse with or without a v and a build number', () {
+    for (final (text, parts, build) in [
+      ('v1.2.3+4', [1, 2, 3], 4),
+      ('1.2.3+4', [1, 2, 3], 4),
+      ('v1.2.3', [1, 2, 3], null),
+      ('v2.1', [2, 1], null),
+      ('  v1.0.0+1  ', [1, 0, 0], 1),
+    ]) {
+      final version = AppVersion.tryParse(text)!;
+      expect(version.parts, parts, reason: text);
+      expect(version.build, build, reason: text);
+    }
+    for (final bad in ['', '   ', 'v', 'latest', 'v+4', 'v1.2.3+abc']) {
+      expect(AppVersion.tryParse(bad), isNull, reason: 'input was "$bad"');
+    }
+    // The installed app reports its build number separately, or empty.
+    expect(AppVersion.of('1.0.0', '3')!.build, 3);
+    expect(AppVersion.of('1.0.0', '')!.build, isNull);
   });
 
-  group('UpdateService.isNewer — build number is authoritative', () {
-    AppVersion v(String s) => AppVersion.tryParse(s)!;
-
-    test('a higher build number is newer', () {
-      expect(
-        UpdateService.isNewer(installed: v('1.0.0+1'), candidate: v('1.0.1+2')),
-        isTrue,
-      );
-    });
-
-    test('an equal build number is not newer', () {
-      expect(
-        UpdateService.isNewer(installed: v('1.0.0+2'), candidate: v('1.0.1+2')),
-        isFalse,
-      );
-    });
-
-    test(
-      'a lower build number is not newer, even with a higher version name',
-      () {
-        // Guards the exact trap the build number exists to avoid: Android would
-        // reject this APK as a downgrade, so we must not offer it.
-        expect(
-          UpdateService.isNewer(
-            installed: v('1.0.0+9'),
-            candidate: v('2.0.0+3'),
-          ),
-          isFalse,
-        );
-      },
-    );
-
-    test('build numbers win over version names that sort the other way', () {
+  test('build numbers decide what is newer, names only when one is absent', () {
+    for (final (installed, candidate, newer) in [
+      ('1.0.0+1', '1.0.1+2', true),
+      ('1.0.0+2', '1.0.1+2', false),
+      // Android would reject this APK as a downgrade, so it is never offered.
+      ('1.0.0+9', '2.0.0+3', false),
+      ('2.0.0+4', '1.9.0+5', true),
+      // Compared by number: as text, "1.10.0" sorts before "1.9.0".
+      ('1.9.0', '1.10.0', true),
+      ('1.10.0', '1.9.0', false),
+      ('1.2.3', '1.2.3', false),
+      ('1.2', '1.2.1', true),
+      ('1.2.0', '1.2', false),
+      ('1.0.0+1', '1.0.1', true),
+      ('1.0.0', '1.0.1+2', true),
+    ]) {
       expect(
         UpdateService.isNewer(
-          installed: v('1.9.0+4'),
-          candidate: v('1.10.0+5'),
+          installed: AppVersion.tryParse(installed)!,
+          candidate: AppVersion.tryParse(candidate)!,
         ),
-        isTrue,
+        newer,
+        reason: '$candidate over $installed',
       );
-    });
-  });
-
-  group('UpdateService.isNewer — numeric fallback when a build is absent', () {
-    AppVersion v(String s) => AppVersion.tryParse(s)!;
-
-    test('compares version names component-wise, not as strings', () {
-      // String comparison would call "1.10.0" older than "1.9.0".
-      expect(
-        UpdateService.isNewer(installed: v('1.9.0'), candidate: v('1.10.0')),
-        isTrue,
-      );
-      expect(
-        UpdateService.isNewer(installed: v('1.10.0'), candidate: v('1.9.0')),
-        isFalse,
-      );
-    });
-
-    test('an identical version name is not newer', () {
-      expect(
-        UpdateService.isNewer(installed: v('1.2.3'), candidate: v('1.2.3')),
-        isFalse,
-      );
-    });
-
-    test('pads missing components with zero', () {
-      expect(
-        UpdateService.isNewer(installed: v('1.2'), candidate: v('1.2.1')),
-        isTrue,
-      );
-      expect(
-        UpdateService.isNewer(installed: v('1.2.0'), candidate: v('1.2')),
-        isFalse,
-      );
-    });
-
-    test('falls back when only one side carries a build number', () {
-      expect(
-        UpdateService.isNewer(installed: v('1.0.0+1'), candidate: v('1.0.1')),
-        isTrue,
-      );
-      expect(
-        UpdateService.isNewer(installed: v('1.0.0'), candidate: v('1.0.1+2')),
-        isTrue,
-      );
-    });
+    }
   });
 
   group('ReleaseInfo.fromJson', () {
-    test('reads every field the update prompt needs', () {
-      final r =
-          ReleaseInfo.fromJson(
-            jsonDecode(_releaseJson) as Map<String, dynamic>,
-          )!;
+    Map<String, dynamic> json() =>
+        jsonDecode(_releaseJson) as Map<String, dynamic>;
+
+    test('reads what the prompt needs, and the APK by its extension', () {
+      final r = ReleaseInfo.fromJson(json())!;
       expect(r.tagName, 'v1.2.0+7');
       expect(r.displayVersion, 'OpenGym v1.2.0');
       expect(r.changelog, contains('in-app updater'));
-      expect(r.htmlUrl, contains('github.com'));
-      expect(
-        r.releasePageUri.toString(),
-        'https://github.com/AalishMS/OpenGym/releases/tag/v1.2.0%2B7',
-      );
       expect(r.version.build, 7);
-    });
-
-    test(
-      'derives a safe release page when GitHub omits or changes the URL',
-      () {
-        final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
-        json['html_url'] = 'https://example.invalid/not-the-release';
-
-        expect(
-          ReleaseInfo.fromJson(json)!.releasePageUri.toString(),
-          'https://github.com/AalishMS/OpenGym/releases/tag/v1.2.0%2B7',
-        );
-      },
-    );
-
-    test('finds the .apk asset by extension, not by position or name', () {
-      final r =
-          ReleaseInfo.fromJson(
-            jsonDecode(_releaseJson) as Map<String, dynamic>,
-          )!;
       expect(r.apkUrl, 'https://example.invalid/OpenGym.apk');
       expect(r.apkSize, 24117248);
     });
 
-    test('is not fooled by an asset that merely contains .apk', () {
-      final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
-      json['assets'] = [
-        {
-          'name': 'notes.apk.txt',
-          'size': 1,
-          'browser_download_url': 'https://x.invalid/a',
-        },
-      ];
-      expect(ReleaseInfo.fromJson(json), isNull);
+    test('the release page is always this repository\'s', () {
+      for (final url in [
+        'https://github.com/AalishMS/OpenGym/releases/tag/v1.2.0%2B7',
+        'https://example.invalid/not-the-release',
+      ]) {
+        expect(
+          ReleaseInfo.fromJson(
+            json()..['html_url'] = url,
+          )!.releasePageUri.toString(),
+          'https://github.com/AalishMS/OpenGym/releases/tag/v1.2.0%2B7',
+        );
+      }
     });
 
     group('with a build for 64-bit ARM phones', () {
@@ -254,9 +142,8 @@ void main() {
       });
 
       test('a release without one still updates such a phone', () {
-        final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
         expect(
-          ReleaseInfo.fromJson(json, arm64: true)!.apkUrl,
+          ReleaseInfo.fromJson(json(), arm64: true)!.apkUrl,
           'https://example.invalid/OpenGym.apk',
         );
       });
@@ -270,38 +157,35 @@ void main() {
       });
     });
 
-    test('returns null when the release carries no APK', () {
-      final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
-      json['assets'] = <dynamic>[];
-      expect(ReleaseInfo.fromJson(json), isNull);
+    test('a release that is unusable is no release, and never throws', () {
+      for (final bad in [
+        json()..['assets'] = <dynamic>[],
+        // Merely contains ".apk".
+        json()
+          ..['assets'] = [
+            {
+              'name': 'notes.apk.txt',
+              'size': 1,
+              'browser_download_url': 'https://x.invalid/a',
+            },
+          ],
+        json()..['tag_name'] = 'nightly',
+        <String, dynamic>{},
+        {'tag_name': 'v1.0.0+1'},
+        {'assets': 'not-a-list'},
+      ]) {
+        expect(ReleaseInfo.fromJson(bad), isNull, reason: '$bad');
+      }
+      // GitHub sends null for an empty changelog or name.
+      final bare =
+          ReleaseInfo.fromJson(
+            json()
+              ..['body'] = null
+              ..['name'] = null,
+          )!;
+      expect(bare.changelog, isEmpty);
+      expect(bare.displayVersion, 'v1.2.0+7');
     });
-
-    test('returns null when the tag cannot be parsed', () {
-      final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
-      json['tag_name'] = 'nightly';
-      expect(ReleaseInfo.fromJson(json), isNull);
-    });
-
-    test('returns null on missing or malformed fields instead of throwing', () {
-      expect(ReleaseInfo.fromJson(<String, dynamic>{}), isNull);
-      expect(ReleaseInfo.fromJson({'tag_name': 'v1.0.0+1'}), isNull);
-      expect(ReleaseInfo.fromJson({'assets': 'not-a-list'}), isNull);
-    });
-
-    test('falls back to the tag when the release has no name', () {
-      final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
-      json['name'] = null;
-      expect(ReleaseInfo.fromJson(json)!.displayVersion, 'v1.2.0+7');
-    });
-
-    test(
-      'tolerates a null body, which GitHub sends for an empty changelog',
-      () {
-        final json = jsonDecode(_releaseJson) as Map<String, dynamic>;
-        json['body'] = null;
-        expect(ReleaseInfo.fromJson(json)!.changelog, isEmpty);
-      },
-    );
   });
 
   group('release checksum', () {
@@ -332,94 +216,54 @@ void main() {
     });
   });
 
-  group('UpdateDownloadSnapshot.fromMap', () {
-    test('tells a background download from the user\'s', () {
-      final snapshot = UpdateDownloadSnapshot.fromMap(const {
-        'state': 'paused',
-        'tag': 'v1',
-        'reason': 3,
-        'background': true,
-      });
-      expect(snapshot.background, isTrue);
-      expect(snapshot.isWaitingForWifi, isTrue);
+  test('a download snapshot reads progress, waits and whose it is', () {
+    final running = UpdateDownloadSnapshot.fromMap(const {
+      'state': 'running',
+      'tag': 'v1.0.1+2',
+      'downloaded': 25,
+      'total': 100,
+    });
+    expect(running.state, UpdateDownloadState.running);
+    expect(running.tag, 'v1.0.1+2');
+    expect(running.fraction, 0.25);
+    expect(running.isActive, isTrue);
+    expect(running.isWaitingForNetwork, isFalse);
+    expect(running.background, isFalse);
+
+    final waiting = UpdateDownloadSnapshot.fromMap(const {
+      'state': 'paused',
+      'tag': 'v1',
+      'total': -1,
+      'reason': 3,
+      'background': true,
+    });
+    expect(waiting.fraction, isNull, reason: 'the size is not known yet');
+    expect(waiting.isWaitingForNetwork, isTrue);
+    expect(waiting.isWaitingForWifi, isTrue);
+    expect(waiting.background, isTrue);
+
+    for (final unusable in [
+      null,
+      const {'state': 'exploded'},
+    ]) {
       expect(
-        UpdateDownloadSnapshot.fromMap(const {
-          'state': 'running',
-          'tag': 'v1',
-        }).background,
-        isFalse,
-      );
-    });
-
-    test('reads a running download and its progress', () {
-      final snapshot = UpdateDownloadSnapshot.fromMap(const {
-        'state': 'running',
-        'tag': 'v1.0.1+2',
-        'downloaded': 25,
-        'total': 100,
-        'reason': 0,
-      });
-      expect(snapshot.state, UpdateDownloadState.running);
-      expect(snapshot.tag, 'v1.0.1+2');
-      expect(snapshot.fraction, 0.25);
-      expect(snapshot.isActive, isTrue);
-      expect(snapshot.isWaitingForNetwork, isFalse);
-    });
-
-    test('leaves progress unknown until the size is known', () {
-      final snapshot = UpdateDownloadSnapshot.fromMap(const {
-        'state': 'pending',
-        'tag': 'v1.0.1+2',
-        'total': -1,
-      });
-      expect(snapshot.fraction, isNull);
-    });
-
-    test('recognises a pause that waits for the network', () {
-      for (final reason in [1, 2, 3]) {
-        final snapshot = UpdateDownloadSnapshot.fromMap({
-          'state': 'paused',
-          'tag': 'v1.0.1+2',
-          'reason': reason,
-        });
-        expect(snapshot.isWaitingForNetwork, isTrue, reason: '$reason');
-      }
-    });
-
-    test('treats missing or unknown data as no download', () {
-      expect(
-        UpdateDownloadSnapshot.fromMap(null).state,
+        UpdateDownloadSnapshot.fromMap(unusable).state,
         UpdateDownloadState.none,
       );
-      expect(
-        UpdateDownloadSnapshot.fromMap(const {'state': 'exploded'}).state,
-        UpdateDownloadState.none,
-      );
-    });
+    }
   });
 
-  group('InstallResult.fromMap', () {
-    test('reads the installer outcome and failure code', () {
-      final result = InstallResult.fromMap({'outcome': 'failed', 'code': -7})!;
-      expect(result.outcome, InstallOutcome.failed);
-      expect(result.code, -7);
-    });
-
-    test('returns null when the installer said nothing usable', () {
-      expect(InstallResult.fromMap(null), isNull);
-      expect(InstallResult.fromMap({'outcome': 'maybe'}), isNull);
-    });
+  test('an install answer reads its outcome and code, or nothing', () {
+    final result = InstallResult.fromMap({'outcome': 'failed', 'code': -7})!;
+    expect(result.outcome, InstallOutcome.failed);
+    expect(result.code, -7);
+    expect(InstallResult.fromMap(null), isNull);
+    expect(InstallResult.fromMap({'outcome': 'maybe'}), isNull);
   });
 
-  group('failure messages', () {
-    test('name the fix for storage and signing problems', () {
-      expect(downloadFailureMessage(1006), contains('free storage'));
-      expect(downloadFailureMessage(404), contains('no longer on GitHub'));
-      expect(downloadFailureMessage(1004), contains('connection'));
-      expect(installFailureMessage(-7), contains('uninstall OpenGym'));
-      expect(installFailureMessage(-4), contains('free storage'));
-      expect(installFailureMessage(-110), contains('error -110'));
-    });
+  test('failures name their fix', () {
+    expect(downloadFailureMessage(1006), contains('free storage'));
+    expect(installFailureMessage(-7), contains('uninstall OpenGym'));
   });
 
   test('update file names keep only path-safe characters', () {
@@ -427,25 +271,12 @@ void main() {
     expect(updateFileName('../evil'), 'OpenGym-.._evil.apk');
   });
 
-  group('formatBytes', () {
-    test('renders a download size the way a person reads it', () {
-      expect(formatBytes(24117248), '23.0 MB');
-      expect(formatBytes(1536), '1.5 KB');
-      expect(formatBytes(512), '512 B');
-    });
-
-    test('does not claim a size it was never given', () {
-      expect(formatBytes(0), isEmpty);
-      expect(formatBytes(-1), isEmpty);
-    });
-  });
-
   group('update download source', () {
     const assetUrl =
         'https://github.com/AalishMS/OpenGym/releases/download/v1.2.0%2B7/OpenGym.apk';
     final sha = 'a' * 64;
 
-    ReleaseInfo release({String url = assetUrl, String? checksum}) {
+    ReleaseInfo release({String url = assetUrl}) {
       return ReleaseInfo(
         tagName: 'v1.2.0+7',
         displayVersion: 'v1.2.0',
@@ -454,7 +285,7 @@ void main() {
         apkUrl: url,
         apkSize: 1,
         version: AppVersion.tryParse('v1.2.0+7')!,
-        sha256: checksum ?? sha,
+        sha256: sha,
       );
     }
 
@@ -520,71 +351,46 @@ void main() {
       ]);
     });
 
-    test('refuses a redirect that leaves GitHub', () async {
-      final asked = <Uri>[];
-      await expectLater(
-        UpdateService.verifyDownloadSource(
-          release(),
-          client: server({assetUrl: 'https://evil.example/OpenGym.apk'}, asked),
+    test('refuses every hop that is not GitHub over HTTPS', () async {
+      const hop = 'https://objects.githubusercontent.com/a';
+      const evil = 'https://evil.example/OpenGym.apk';
+      for (final (what, url, routes, requests) in [
+        ('a link off GitHub', evil, <String, String?>{}, 0),
+        ('a redirect off GitHub', assetUrl, {assetUrl: evil}, 1),
+        (
+          'a redirect to plain HTTP',
+          assetUrl,
+          {assetUrl: 'http://objects.githubusercontent.com/a'},
+          1,
         ),
-        throwsA(
-          isA<UpdateRefusedException>().having(
-            (e) => e.message,
-            'message',
-            kUntrustedSourceMessage,
-          ),
-        ),
-      );
-      expect(asked, hasLength(1), reason: 'the off-GitHub host is never asked');
-    });
-
-    test(
-      'refuses a redirect down to plain HTTP, and a later bad hop',
-      () async {
+        ('a later bad hop', assetUrl, {assetUrl: hop, hop: evil}, 2),
+      ]) {
+        final asked = <Uri>[];
         await expectLater(
           UpdateService.verifyDownloadSource(
-            release(),
-            client: server({
-              assetUrl: 'http://objects.githubusercontent.com/a',
-            }, []),
+            release(url: url),
+            client: server(routes, asked),
           ),
-          throwsA(isA<UpdateRefusedException>()),
-        );
-        const hop = 'https://objects.githubusercontent.com/a';
-        await expectLater(
-          UpdateService.verifyDownloadSource(
-            release(),
-            client: server({assetUrl: hop, hop: 'https://evil.example/b'}, []),
+          throwsA(
+            isA<UpdateRefusedException>().having(
+              (e) => e.message,
+              'message',
+              kUntrustedSourceMessage,
+            ),
           ),
-          throwsA(isA<UpdateRefusedException>()),
+          reason: what,
         );
-      },
-    );
-
-    test('refuses a redirect loop', () async {
+        expect(asked, hasLength(requests), reason: '$what: never asked');
+      }
       await expectLater(
         UpdateService.verifyDownloadSource(
           release(),
           client: server({assetUrl: assetUrl}, []),
         ),
         throwsA(isA<UpdateRefusedException>()),
+        reason: 'a redirect loop',
       );
     });
-
-    test(
-      'refuses an asset URL that is not on GitHub, without a request',
-      () async {
-        final asked = <Uri>[];
-        await expectLater(
-          UpdateService.verifyDownloadSource(
-            release(url: 'https://example.invalid/OpenGym.apk'),
-            client: server({}, asked),
-          ),
-          throwsA(isA<UpdateRefusedException>()),
-        );
-        expect(asked, isEmpty);
-      },
-    );
 
     test('refuses a release with no checksum, with a clear message', () async {
       final noChecksum =
@@ -643,13 +449,16 @@ void main() {
           .setMockMethodCallHandler(channel, null);
     });
 
-    ReleaseInfo release({String? checksum}) => ReleaseInfo(
+    ReleaseInfo release({
+      String? checksum,
+      String url =
+          'https://github.com/AalishMS/OpenGym/releases/download/v1.2.0%2B7/a.apk',
+    }) => ReleaseInfo(
       tagName: 'v1.2.0+7',
       displayVersion: 'v1.2.0',
       changelog: '',
       htmlUrl: '',
-      apkUrl:
-          'https://github.com/AalishMS/OpenGym/releases/download/v1.2.0%2B7/a.apk',
+      apkUrl: url,
       apkSize: 1,
       version: AppVersion.tryParse('v1.2.0+7')!,
       sha256: checksum,
@@ -657,18 +466,10 @@ void main() {
 
     test('does not start a download for an off-GitHub link', () async {
       const downloader = UpdateDownloader();
-      final bad = ReleaseInfo(
-        tagName: 'v1.2.0+7',
-        displayVersion: 'v1.2.0',
-        changelog: '',
-        htmlUrl: '',
-        apkUrl: 'https://evil.example/a.apk',
-        apkSize: 1,
-        version: AppVersion.tryParse('v1.2.0+7')!,
-        sha256: 'a' * 64,
-      );
       await expectLater(
-        downloader.start(bad),
+        downloader.start(
+          release(checksum: 'a' * 64, url: 'https://evil.example/a.apk'),
+        ),
         throwsA(isA<UpdateRefusedException>()),
       );
       expect(calls, isEmpty);

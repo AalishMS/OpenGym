@@ -8,7 +8,7 @@ import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/widgets/workout/exercise_day.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../support/sheet_preview.dart';
+import 'sheet_preview.dart';
 
 /// Renders the summary, its share sheet and the exercise-day elements. Run
 /// with `--dart-define=SHEETS_PREVIEW=true` to write PNGs to

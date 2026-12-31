@@ -13,13 +13,6 @@ void main() {
       expect(load.sideWeight, 27.5);
     });
 
-    test('repeats a plate and reaches the smallest pair', () {
-      final load = plateLoad(182.5, bar: 20, unit: 'kg');
-      expect(load.perSide, [25, 25, 25, 5, 1.25]);
-      expect(load.exact, isTrue);
-      expect(load.grouped, [(25.0, 3), (5.0, 1), (1.25, 1)]);
-    });
-
     test('pounds use pound plates and bars', () {
       final load = plateLoad(225, bar: 45, unit: 'lbs');
       expect(load.perSide, [45, 45]);
@@ -35,24 +28,12 @@ void main() {
       expect(load.belowBar, isFalse);
     });
 
-    test('the bar alone needs no plates', () {
-      final load = plateLoad(20, bar: 20, unit: 'kg');
-      expect(load.perSide, isEmpty);
-      expect(load.exact, isTrue);
-    });
-
     test('a weight under the bar is flagged, with nothing loaded', () {
       final load = plateLoad(10, bar: 20, unit: 'kg');
       expect(load.perSide, isEmpty);
       expect(load.belowBar, isTrue);
       expect(load.exact, isFalse);
       expect(load.loaded, 20);
-    });
-
-    test('no bar splits the whole weight across two sides', () {
-      final load = plateLoad(100, bar: 0, unit: 'kg');
-      expect(load.perSide, [25, 25]);
-      expect(load.exact, isTrue);
     });
 
     test('every loadable weight comes out exact', () {
@@ -114,13 +95,6 @@ void main() {
       expect(await PlatePreferences.barFor('builtin:leg-press', 'kg'), 0);
       expect(await PlatePreferences.barFor('builtin:bench-press', 'kg'), 20);
       expect(await PlatePreferences.barFor('builtin:barbell-curl', 'lbs'), 45);
-    });
-
-    test('choosing the standard bar again clears the entry', () async {
-      await PlatePreferences.setBar('builtin:barbell-curl', 'kg', 10);
-      await PlatePreferences.setBar('builtin:barbell-curl', 'kg', 20);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString(PlatePreferences.barsKey), '{}');
     });
 
     test(

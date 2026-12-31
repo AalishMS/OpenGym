@@ -9,8 +9,9 @@ import 'support/accessibility_harness.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 
-/// flutter_test's accessibility guidelines on the busiest screens, in both
-/// themes.
+/// flutter_test's accessibility guidelines on the busiest screens in both
+/// themes, and one check that each lays out on a small phone at the largest
+/// text.
 void main() {
   final harness = HiveTestHarness();
   setUpAll(a11ySetUpAll);
@@ -75,5 +76,32 @@ void main() {
         semantics.dispose();
       });
     }
+  }
+
+  for (final entry in screens.entries) {
+    a11yTest(harness, '${entry.key} lays out on a small phone at 2x text', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final plan = await seedAccessibilityData(tester, harness);
+      await pumpAccessibleScreen(
+        tester,
+        screenFor(entry.key, plan),
+        size: const Size(360, 640),
+        scale: 2,
+      );
+      // The set-done guide sits above the log and fills the screen at this
+      // size: put it away as a lifter would before entering a set.
+      final gotIt = find.widgetWithText(TextButton, 'Got it');
+      if (entry.key.contains('keypad') && gotIt.evaluate().isNotEmpty) {
+        await tester.ensureVisible(gotIt);
+        await tester.pump();
+        await tester.tap(gotIt);
+        await pumpWithStorage(tester);
+      }
+      await entry.value(tester, plan);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
   }
 }

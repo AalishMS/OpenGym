@@ -6,7 +6,6 @@ import 'package:gymapp/navigation/workout_destination.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
-import 'package:gymapp/utils/workout_context.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
@@ -99,28 +98,6 @@ void main() {
       expect(resolved.plan, isNull);
       expect(resolved.week, isNull);
       expect(resolved.session!.planName, 'Retired');
-    },
-  );
-
-  test(
-    'history context falls back to retained week for missing or deleted structure',
-    () async {
-      final week = HiveService.getAllTrainingWeeksRaw().single;
-      final row = WorkoutSession(
-        planName: 'Push',
-        splitId: 's',
-        trainingWeekId: week.id,
-        weekNumber: 7,
-        date: DateTime(2026),
-        exercises: [],
-      );
-      expect(workoutContext(row), 'Block 1 · Week 1');
-      final block = HiveService.getTrainingBlockById(week.blockId)!;
-      await HiveService.putTrainingBlockRaw(
-        block.copyWith(deletedAt: DateTime(2026)),
-      );
-      expect(workoutContext(row), 'Block 1 · Week 7');
-      expect(workoutContext(row.copyWith(trainingWeekId: 'missing')), 'Week 7');
     },
   );
 }

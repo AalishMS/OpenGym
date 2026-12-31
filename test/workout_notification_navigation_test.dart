@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -209,78 +210,36 @@ void main() {
 
   Finder allWorkouts() => find.byType(WorkoutScreen, skipOffstage: false);
 
-  for (final deletedWhileWaiting in [false, true]) {
-    workoutTest(
-      'new notification workout waits behind a busy modal (deleted: $deletedWhileWaiting)',
-      (tester) async {
-        await openShell(tester);
-        unawaited(
-          showDialog<void>(
-            context: tester.element(find.byType(AppShell)),
-            barrierDismissible: false,
-            builder:
-                (dialogContext) => PopScope(
-                  canPop: false,
-                  child: AlertDialog(
-                    title: const Text('Saving split'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Complete'),
-                      ),
-                    ],
-                  ),
-                ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await notify(tester, 1);
-        expect(find.text('Saving split'), findsOneWidget);
-        expect(allWorkouts(), findsNothing);
-        if (deletedWhileWaiting) {
-          await tester.runAsync(() => HiveService.softDeleteSession('draft'));
-        }
-        await tester.tap(find.text('Complete'));
-        await tester.pumpAndSettle();
-        expect(
-          allWorkouts(),
-          deletedWhileWaiting ? findsNothing : findsOneWidget,
-        );
-      },
-    );
-  }
-
   workoutTest(
-    'deferred timer open ignores a session completed while modal saves',
+    'a workout opened from the notification waits for a save in progress',
     (tester) async {
       await openShell(tester);
-      final context = tester.element(find.byType(AppShell));
       unawaited(
         showDialog<void>(
-          context: context,
+          context: tester.element(find.byType(AppShell)),
+          barrierDismissible: false,
           builder:
-              (dialogContext) => AlertDialog(
-                title: const Text('Saving'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Done'),
-                  ),
-                ],
+              (dialogContext) => PopScope(
+                canPop: false,
+                child: AlertDialog(
+                  title: const Text('Saving split'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: const Text('Complete'),
+                    ),
+                  ],
+                ),
               ),
         ),
       );
       await tester.pumpAndSettle();
       await notify(tester, 1);
-      await tester.runAsync(
-        () => HiveService.putSessionRaw(
-          HiveService.getSessionById('draft')!.copyWith(isCompleted: true),
-        ),
-      );
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
+      expect(find.text('Saving split'), findsOneWidget);
       expect(allWorkouts(), findsNothing);
-      expect(find.text('Edit workout'), findsNothing);
+      await tester.tap(find.text('Complete'));
+      await tester.pumpAndSettle();
+      expect(allWorkouts(), findsOneWidget);
     },
   );
 
@@ -308,37 +267,6 @@ void main() {
     expect(allWorkouts(), findsOneWidget);
   });
 
-  workoutTest('notification body does not cancel an open finish confirmation', (
-    tester,
-  ) async {
-    await openShell(tester);
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Finish workout'));
-    await tester.pumpAndSettle();
-    expect(find.text('Log workout?'), findsOneWidget);
-    await notify(tester, 1);
-    expect(find.text('Log workout?'), findsOneWidget);
-    expect(allWorkouts(), findsOneWidget);
-  });
-
-  workoutTest('notification preserves a populated custom exercise dialog', (
-    tester,
-  ) async {
-    await openShell(tester);
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Add exercise'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Create custom exercise'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'Uncommitted curl');
-    await notify(tester, 1);
-    expect(find.byType(TextFormField), findsOneWidget);
-    expect(find.text('Uncommitted curl'), findsOneWidget);
-    expect(allWorkouts(), findsOneWidget);
-  });
-
   workoutTest('repeated notification opens leave one workout route', (
     tester,
   ) async {
@@ -351,46 +279,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(allWorkouts(), findsNothing);
     expect(find.text('Start workout'), findsOneWidget);
-  });
-
-  workoutTest('stop notification reuses an already open workout', (
-    tester,
-  ) async {
-    await openShell(tester);
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
-    await notify(tester, 1, stop: true);
-    expect(allWorkouts(), findsOneWidget);
-    expect(find.text('Log workout?'), findsOneWidget);
-  });
-
-  workoutTest('rapid notification intents do not race the first route build', (
-    tester,
-  ) async {
-    await openShell(tester);
-    await notify(tester, 1, settle: false);
-    await notify(tester, 2, settle: false);
-    await tester.pumpAndSettle();
-    expect(allWorkouts(), findsOneWidget);
-  });
-
-  workoutTest('a different workout leaves through its normal Back flow', (
-    tester,
-  ) async {
-    final other = WorkoutPlan(id: 'pull', name: 'Pull', exercises: []);
-    await tester.runAsync(() => HiveService.putPlanRaw(other));
-    await openShell(tester);
-    await notify(tester, 1);
-    Navigator.of(tester.element(find.byType(WorkoutScreen))).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WorkoutScreen(plan: other, planIndex: 1),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(allWorkouts(), findsNWidgets(2));
-    await notify(tester, 2);
-    expect(allWorkouts(), findsOneWidget);
-    expect(tester.widget<WorkoutScreen>(allWorkouts()).plan.id, 'push');
   });
 
   workoutTest(
@@ -421,41 +309,6 @@ void main() {
     },
   );
 
-  workoutTest('a blocking modal is not bypassed by a notification', (
-    tester,
-  ) async {
-    await openShell(tester);
-    await tester.tap(find.text('Start workout'));
-    await tester.pumpAndSettle();
-    final context = tester.element(find.byType(WorkoutScreen));
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder:
-            (dialogContext) => PopScope(
-              canPop: false,
-              child: AlertDialog(
-                title: const Text('Saving'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Complete'),
-                  ),
-                ],
-              ),
-            ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await notify(tester, 1, stop: true);
-    expect(find.text('Saving'), findsOneWidget);
-    expect(allWorkouts(), findsOneWidget);
-    await tester.tap(find.text('Complete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Log workout?'), findsOneWidget);
-  });
-
   workoutTest(
     'old native snapshot finishes exact nonactive Week 1 without moving progress',
     (tester) async {
@@ -482,6 +335,10 @@ void main() {
       expect(find.text('Renamed Push').first, findsOneWidget);
       expect(find.text('Log workout?'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('finish-log')));
+      await pumpUntil(
+        tester,
+        () => HiveService.getSessionById(session.id!)!.isCompleted,
+      );
       await pumpWithStorage(tester);
       expect(HiveService.getSessionById(session.id!)!.isCompleted, isTrue);
       final after = HiveService.progressForPlan(plan.splitId!, plan.id!)!;

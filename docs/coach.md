@@ -782,9 +782,9 @@ All of this uses the theme helpers, radius tokens, and sentence-case copy from
   `lib/services/coach/coach_disclosure.dart`.
 - **The answer on its way** is `CoachProvider.progress`, a `ValueNotifier` of its
   own. It changes many times a second, so only the row that shows it rebuilds.
-- **Looking at it.** `test/previews/coach_preview_test.dart` renders each screen
-  and sheet. With `--dart-define=SHEETS_PREVIEW=true` it writes PNGs to
-  `build/previews/sheets/`.
+- **Looking at it.** `tool/previews/coach_preview_test.dart` renders each screen
+  and sheet. Run it with `flutter test --dart-define=SHEETS_PREVIEW=true` and it
+  writes PNGs to `build/previews/sheets/`. CI doesn't run the previews.
 - **Tests.** In `test/coach_ui_test.dart`, Hive writes started inside a widget
   test's fake-async zone leave the plans box unable to close in `tearDownAll`.
   So the review test's applier defers, and the test runs the real

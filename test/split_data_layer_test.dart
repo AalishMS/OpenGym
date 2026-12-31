@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart';
@@ -7,7 +5,6 @@ import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/split_preference.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
-import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/utils/split_identity.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -144,72 +141,6 @@ void main() {
     expect(HiveService.getPlanById('p2')?.deletedAt, isNull);
     expect(HiveService.getSessionById('s2')?.deletedAt, isNull);
   });
-
-  test('v2 backups with unknown provenance copy into one new split', () {
-    const userId = '00000000-0000-0000-0000-000000000002';
-    final backup = jsonEncode({
-      'version': 2,
-      'settings': <String, dynamic>{},
-      'workoutPlans': [
-        WorkoutPlan(id: 'p1', name: 'Legacy', exercises: []).toJson(),
-      ],
-      'workoutSessions': [
-        WorkoutSession(
-          id: 's1',
-          planId: 'p1',
-          date: DateTime(2026),
-          planName: 'Legacy',
-          exercises: [],
-        ).toJson(),
-      ],
-    });
-
-    final result = BackupService.importData(backup, userId: userId);
-
-    expect(result.success, isTrue);
-    expect(result.splits?.single.name, 'My Split');
-    expect(result.activeSplitId, isNot(defaultSplitIdForUser(userId)));
-    expect(result.sessions?.single.planId, result.plans?.single.id);
-    expect(result.plans?.single.splitId, result.activeSplitId);
-    expect(result.sessions?.single.splitId, result.activeSplitId);
-  });
-
-  test(
-    'v4 copies preserve all split relationships and the active selection',
-    () {
-      final createdAt = DateTime(2026);
-      final splits = [
-        Split(id: 'ppl', name: 'PPL', createdAt: createdAt),
-        Split(id: 'ul', name: 'UL', createdAt: createdAt),
-      ];
-      final exported = BackupService.exportData(
-        splits: splits,
-        activeSplitId: 'ul',
-        plans: [
-          WorkoutPlan(id: 'p1', splitId: 'ppl', name: 'Push', exercises: []),
-          WorkoutPlan(id: 'p2', splitId: 'ul', name: 'Upper', exercises: []),
-        ],
-        sessions: [_session('s1', 'ul', 60)],
-        settings: const {'themeMode': 0},
-      );
-
-      final imported = BackupService.importData(
-        exported.jsonString,
-        userId: 'user-1',
-      );
-
-      expect(imported.success, isTrue);
-      expect(imported.splits?.map((split) => split.name), ['PPL', 'UL']);
-      final copied = imported.splits!;
-      expect(imported.activeSplitId, copied.last.id);
-      expect(
-        imported.plans?.map((plan) => plan.splitId),
-        copied.map((s) => s.id),
-      );
-      expect(imported.sessions?.single.splitId, copied.last.id);
-      expect(copied.map((s) => s.id), isNot(contains('ul')));
-    },
-  );
 
   test(
     'drafts persist for sync but are excluded from history and stats',

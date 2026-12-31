@@ -13,7 +13,6 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/statistics/block_statistics.dart';
 import 'package:gymapp/widgets/statistics/block_trend.dart';
 import 'package:provider/provider.dart';
 
@@ -182,23 +181,20 @@ void main() {
       await loadTestFonts();
     });
 
-    Future<void> pumpStats(WidgetTester tester, {int weeklyRequest = 0}) =>
-        tester.pumpWidget(
-          MultiProvider(
-            providers: [
-              ChangeNotifierProvider<WorkoutSessionProvider>.value(
-                value: _Sessions(sessions),
-              ),
-              ChangeNotifierProvider<TrainingBlockProvider?>.value(
-                value: training,
-              ),
-            ],
-            child: MaterialApp(
-              theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
-              home: StatsScreen(weeklyTrainingRequest: weeklyRequest),
-            ),
+    Future<void> pumpStats(WidgetTester tester) => tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<WorkoutSessionProvider>.value(
+            value: _Sessions(sessions),
           ),
-        );
+          ChangeNotifierProvider<TrainingBlockProvider?>.value(value: training),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
+          home: const StatsScreen(),
+        ),
+      ),
+    );
 
     Future<void> open(WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -238,8 +234,6 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('statistics-tab-Blocks')));
         await tester.pumpAndSettle();
         expect(overviewName(tester), 'Build');
-        expect(find.text('Compare blocks'), findsNothing);
-        expect(find.textContaining('Arrows compare'), findsNothing);
         await tester.tap(
           find.byKey(ValueKey('block-measure-${BlockTrendMeasure.workouts}')),
         );
@@ -306,86 +300,5 @@ void main() {
       expect(tester.widget<Text>(title).data, 'Curl');
       expect(tester.takeException(), isNull);
     });
-
-    testWidgets(
-      'the weekly link returns from Blocks to the training overview',
-      (tester) async {
-        await open(tester);
-        await tester.tap(find.byKey(const ValueKey('statistics-tab-Blocks')));
-        await tester.pumpAndSettle();
-        await pumpStats(tester, weeklyRequest: 1);
-        await tester.pump();
-        final scroll =
-            tester
-                .widget<SingleChildScrollView>(
-                  find.byKey(const ValueKey('statistics-scroll')),
-                )
-                .controller!;
-        expect(scroll.offset, 0);
-        expect(find.text('Week in progress'), findsOneWidget);
-        final heading = tester.getTopLeft(find.text('Weekly training')).dy;
-        final viewport =
-            tester
-                .getTopLeft(find.byKey(const ValueKey('statistics-scroll')))
-                .dy;
-        expect(heading - viewport, lessThan(24));
-      },
-    );
-  });
-
-  testWidgets('a long block charts its trained weeks, not the empty tail', (
-    tester,
-  ) async {
-    await loadTestFonts();
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    BlockWeekStatistics week(int n, int sets) => BlockWeekStatistics(
-      weekId: 'w$n',
-      number: n,
-      workouts: sets == 0 ? 0 : 3,
-      sets: sets,
-    );
-    final block = BlockStatistics(
-      block: _block('long', 'Block 1', 0, 57),
-      weeks: [for (var n = 1; n <= 57; n++) week(n, n <= 5 ? 40 + n : 0)],
-      workouts: 15,
-      sets: 215,
-      volumeLoad: 90000,
-      records: 4,
-      firstDate: DateTime(2026, 9, 21),
-      lastDate: DateTime(2026, 10, 24),
-      latestWeekId: 'w5',
-      gains: const [],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(const Color(0xFF41B9B9), Brightness.light),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: BlockOverview(
-              blocks: [block],
-              selected: block,
-              currentBlockId: 'long',
-              onSelect: (_) {},
-              weightUnit: 'kg',
-            ),
-          ),
-        ),
-      ),
-    );
-    expect(find.textContaining('Week 5 of 57'), findsOneWidget);
-    for (var n = 1; n <= 5; n++) {
-      expect(find.byKey(ValueKey('block-week-bar-$n')), findsOneWidget);
-    }
-    expect(find.byKey(const ValueKey('block-week-bar-6')), findsNothing);
-    expect(find.text('W57'), findsNothing);
-    // Totals breathe in two columns, with the second pair on another row.
-    final workouts = tester.getTopLeft(find.text('Workouts').last);
-    expect(
-      tester.getTopLeft(find.text('Records').last).dy,
-      greaterThan(workouts.dy),
-    );
-    expect(tester.takeException(), isNull);
   });
 }

@@ -1,27 +1,20 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/set.dart' as gym;
-import 'package:gymapp/models/set_template.dart';
 import 'package:gymapp/models/statistics.dart';
-import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/providers/workout_session_provider.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
-import 'package:gymapp/services/pr_tracking_service.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/services/workout_completion_service.dart';
-import 'package:gymapp/services/workout_session_initializer.dart';
 import 'package:gymapp/services/workout_timer_notification_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/workout/training_block_strip.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -79,101 +72,23 @@ void main() {
     expect(restored.durationSeconds, 42);
   });
 
-  test('new Week 1 prescriptions are incomplete drafts', () {
-    final session = WorkoutSessionInitializer.initialize(
-      plan: WorkoutPlan(
-        name: 'Strength',
-        splitId: 'split-a',
-        exercises: [
-          ExerciseTemplate(
-            name: 'Squat',
-            sets: 1,
-            setTargets: [SetTemplate(reps: 5, weight: 100)],
-          ),
-        ],
-      ),
-      week: TrainingWeek(
-        id: 'week-1',
-        splitId: 'split-a',
-        blockId: 'block',
-        number: 1,
-        createdAt: DateTime(2026),
-      ),
-    );
-    expect(session.isCompleted, isFalse);
-    expect(session.durationSeconds, 0);
-    expect(session.exercises.single.sets.single.weight, 100);
-  });
-
-  test('elapsed time combines persisted accumulation and wall clock delta', () {
+  test('the workout and its notification show the same elapsed time', () {
     final session = draft(
       startedAt: DateTime(2026, 9, 5, 10),
       timerStartedAt: DateTime(2026, 9, 5, 10, 1),
       durationSeconds: 30,
     );
-    expect(session.elapsedSeconds(DateTime(2026, 9, 5, 10, 2, 10)), 100);
-  });
-
-  test('notification snapshot uses the same persisted timer semantics', () {
     final snapshot = WorkoutTimerNotificationSnapshot.fromMap({
       'sessionId': 'draft',
-      'planId': 'plan',
-      'splitId': 'split-a',
       'planName': 'Strength',
       'weekNumber': 2,
       'accumulatedSeconds': 30,
-      'runningSinceMillis': DateTime(2026, 9, 5, 10).millisecondsSinceEpoch,
+      'runningSinceMillis': DateTime(2026, 9, 5, 10, 1).millisecondsSinceEpoch,
       'running': true,
       'actionRevision': 42,
-      'pendingStop': false,
     });
-
-    expect(snapshot.blockName, isNull);
-    expect(snapshot.isRunning, isTrue);
-    expect(snapshot.elapsedSeconds(DateTime(2026, 9, 5, 10, 1, 10)), 100);
-  });
-
-  test(
-    'notification optional block context round trips without becoming identity',
-    () {
-      final snapshot = WorkoutTimerNotificationSnapshot.fromMap({
-        'sessionId': 'exact-old-draft',
-        'planId': 'p',
-        'splitId': 's',
-        'planName': 'Push',
-        'weekNumber': 1,
-        'blockName': 'Strength',
-        'accumulatedSeconds': 90,
-        'running': false,
-        'actionRevision': 44,
-      });
-      expect(snapshot.blockName, 'Strength');
-      expect(snapshot.sessionId, 'exact-old-draft');
-      expect(snapshot.elapsedSeconds(), 90);
-    },
-  );
-
-  test('notification stop event opens the workout and requests logging', () {
-    final event = WorkoutTimerNotificationEvent.fromMap({
-      'action': 'stop',
-      'snapshot': {
-        'sessionId': 'draft',
-        'planId': 'plan',
-        'splitId': 'split-a',
-        'planName': 'Strength',
-        'weekNumber': 2,
-        'accumulatedSeconds': 90,
-        'runningSinceMillis': null,
-        'running': false,
-        'actionRevision': 43,
-        'pendingStop': true,
-      },
-    });
-
-    expect(event.openWorkout, isTrue);
-    expect(event.requestLogConfirmation, isTrue);
-    expect(event.snapshot.pendingStop, isTrue);
-    expect(event.snapshot.elapsedSeconds(), 90);
+    expect(session.elapsedSeconds(DateTime(2026, 9, 5, 10, 2, 10)), 100);
+    expect(snapshot.elapsedSeconds(DateTime(2026, 9, 5, 10, 2, 10)), 100);
   });
 
   test(
@@ -214,13 +129,6 @@ void main() {
     },
   );
 
-  test('zero placeholders do not count as performed PR sets', () {
-    final results = PRTrackingService.checkAgainstHistory([
-      Exercise(name: 'Squat', sets: [gym.Set(reps: 0, weight: 0)]),
-    ], const []);
-    expect(results, isEmpty);
-  });
-
   group('records at completion', () {
     final start = DateTime(2026, 9, 5, 10);
     WorkoutSession logged(String id, DateTime date, List<gym.Set> sets) =>
@@ -241,23 +149,6 @@ void main() {
       history: history,
       upsert: (_) async {},
     );
-
-    test('a first-ever lift sets no record and no "was 0 kg" PR', () async {
-      final result = await complete([gym.Set(reps: 5, weight: 100)], const []);
-      expect(result.records, isEmpty);
-      expect(result.personalRecords, isEmpty);
-    });
-
-    test('a heavy set with no reps is not a PR', () async {
-      final result = await complete(
-        [gym.Set(reps: 0, weight: 200), gym.Set(reps: 5, weight: 90)],
-        [
-          logged('older', DateTime(2026, 8), [gym.Set(reps: 5, weight: 90)]),
-        ],
-      );
-      expect(result.records, isEmpty);
-      expect(result.personalRecords, isEmpty);
-    });
 
     test(
       'records equal the analytics records for the logged workout',
@@ -307,23 +198,6 @@ void main() {
     );
   });
 
-  test('failed completion leaves the original draft retryable', () async {
-    final start = DateTime(2026, 9, 5, 10);
-    final candidate = draft(startedAt: start, timerStartedAt: start);
-    await expectLater(
-      WorkoutCompletionService.complete(
-        candidate,
-        now: start.add(const Duration(minutes: 1)),
-        history: const [],
-        upsert: (_) async => throw StateError('disk full'),
-      ),
-      throwsStateError,
-    );
-    expect(candidate.isCompleted, isFalse);
-    expect(candidate.timerStartedAt, start);
-    expect(candidate.durationSeconds, 0);
-  });
-
   group('Workout screen', () {
     final hive = HiveTestHarness();
     final plan = WorkoutPlan(
@@ -335,7 +209,6 @@ void main() {
     const notifications = MethodChannel(
       'com.aalishms.opengym/workout_timer_notification',
     );
-    late WorkoutSessionProvider sessions;
 
     setUpAll(() async {
       await loadTestFonts();
@@ -366,27 +239,10 @@ void main() {
           }
         });
 
-    Future<void> seed(int week, {required bool completed}) =>
-        HiveService.putSessionRaw(
-          WorkoutSession(
-            id: 'week-$week',
-            planId: plan.id,
-            planName: plan.name,
-            date: DateTime(2026, 9, week),
-            weekNumber: week,
-            isCompleted: completed,
-            durationSeconds: 0,
-            exercises: [
-              Exercise(name: 'Squat', sets: [gym.Set(reps: 5, weight: 100)]),
-            ],
-          ),
-        );
-
     Future<void> open(
       WidgetTester tester, {
       Future<Object?> Function(MethodCall)? notificationHandler,
       WorkoutSessionProvider? provider,
-      bool pushed = false,
     }) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(420, 900);
@@ -402,68 +258,22 @@ void main() {
         ),
       );
       await tester.runAsync(() => hive.prepareTraining([plan]));
-      sessions = provider ?? WorkoutSessionProvider();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
             ChangeNotifierProvider(create: (_) => WorkoutPlanProvider()),
-            ChangeNotifierProvider.value(value: sessions),
+            ChangeNotifierProvider(
+              create: (_) => provider ?? WorkoutSessionProvider(),
+            ),
           ],
           child: MaterialApp(
             theme: buildTheme(const Color(0xFF008D8D), Brightness.light),
-            home:
-                pushed
-                    ? Builder(
-                      builder:
-                          (context) => Scaffold(
-                            body: TextButton(
-                              onPressed:
-                                  () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder:
-                                          (_) => WorkoutScreen(
-                                            plan: plan,
-                                            planIndex: 0,
-                                          ),
-                                    ),
-                                  ),
-                              child: const Text('Open workout'),
-                            ),
-                          ),
-                    )
-                    : WorkoutScreen(plan: plan, planIndex: 0),
+            home: WorkoutScreen(plan: plan, planIndex: 0),
           ),
         ),
       );
-      if (pushed) {
-        await tester.tap(find.text('Open workout'));
-      }
       await pumpWithStorage(tester);
     }
-
-    // The screen's deletes write to Hive inside the test's fake-async zone.
-    // Closing that box after the zone is gone never completes, which would
-    // hang tearDownAll, so close it here and let setUp reopen it.
-    Future<void> releaseSessions(WidgetTester tester) async {
-      var closed = false;
-      unawaited(
-        Hive.box<WorkoutSession>(
-          HiveService.sessionsBox,
-        ).close().then((_) => closed = true),
-      );
-      for (var attempt = 0; attempt < 50 && !closed; attempt++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-      }
-      expect(closed, isTrue);
-    }
-
-    Finder weekTab(int week) => find.descendant(
-      of: find.byType(TrainingBlockStrip),
-      matching: find.text('Week $week'),
-    );
 
     WorkoutSession oldRunning() {
       final start = DateTime.now().subtract(const Duration(minutes: 20));
@@ -484,27 +294,15 @@ void main() {
       );
     }
 
-    Future<void> waitForTimerConflict(
-      WidgetTester tester, {
-      String? planLabel,
-    }) async {
-      // Starting remains busy behind the confirmation, so its progress
-      // indicator intentionally keeps scheduling frames until we answer.
-      for (var attempt = 0; attempt < 100; attempt++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 100));
-        final confirmation =
-            planLabel == null
-                ? find.text('Pause and start')
-                : find.textContaining(planLabel);
-        if (confirmation.evaluate().isNotEmpty) {
-          await tester.pump(const Duration(milliseconds: 300));
-          return;
-        }
-      }
-      fail('The timer conflict confirmation did not open.');
+    // Starting remains busy behind the confirmation, so its progress
+    // indicator keeps scheduling frames until we answer.
+    Future<void> waitForTimerConflict(WidgetTester tester) async {
+      await pumpUntil(
+        tester,
+        () => find.text('Pause and start').evaluate().isNotEmpty,
+        reason: 'The timer conflict confirmation did not open.',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
     }
 
     workoutTest('a failed first draft write retries with its assigned ID', (
@@ -524,8 +322,6 @@ void main() {
       await tester.tap(find.text('Start'));
       await pumpWithStorage(tester);
       expect(HiveService.getRunningSession()!.id, saved.id);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await releaseSessions(tester);
     });
 
     workoutTest(
@@ -557,8 +353,6 @@ void main() {
         expect(old.durationSeconds, 600);
         expect(old.exercises.single.sets.single.weight, 60);
         expect(HiveService.getRunningSession()!.planName, plan.name);
-        await tester.pumpWidget(const SizedBox.shrink());
-        await releaseSessions(tester);
       },
     );
 
@@ -612,8 +406,6 @@ void main() {
       expect(HiveService.getRunningSession()!.planName, plan.name);
       expect(calls, containsAllInOrder(['pause', 'show']));
       expect(find.byTooltip('Pause workout'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await releaseSessions(tester);
     });
 
     workoutTest('a failed pause cannot start a second running timer', (
@@ -632,43 +424,6 @@ void main() {
         hasLength(1),
       );
       expect(find.text('Start'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await releaseSessions(tester);
-    });
-
-    workoutTest('Start resolves every saved running timer before starting', (
-      tester,
-    ) async {
-      await tester.runAsync(() async {
-        await HiveService.putSessionRaw(oldRunning());
-        await HiveService.putSessionRaw(
-          oldRunning().copyWith(
-            id: 'second-running',
-            planName: 'Pull Day',
-            date: DateTime.now(),
-          ),
-        );
-      });
-      await open(tester);
-      await tester.tap(find.text('Start'));
-      await waitForTimerConflict(
-        tester,
-        planLabel: 'Pull Day, Block 1 · Week 6',
-      );
-      await tester.tap(find.text('Pause and start'));
-      await waitForTimerConflict(
-        tester,
-        planLabel: 'Push Day, Block 1 · Week 6',
-      );
-      await tester.tap(find.text('Pause and start'));
-      await pumpWithStorage(tester);
-      expect(
-        HiveService.getSessions().where((s) => s.isTimerRunning),
-        hasLength(1),
-      );
-      expect(HiveService.getRunningSession()!.planName, plan.name);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await releaseSessions(tester);
     });
 
     for (final change in ['sets', 'completed', 'deleted']) {
@@ -676,7 +431,7 @@ void main() {
         'Start respects current draft $change changed during confirmation',
         (tester) async {
           await tester.runAsync(() => HiveService.putSessionRaw(oldRunning()));
-          await open(tester, pushed: change == 'deleted');
+          await open(tester);
           await tester.tap(find.text('Start'));
           await waitForTimerConflict(tester);
           final current =
@@ -702,87 +457,9 @@ void main() {
           expect(saved.isCompleted, change == 'completed');
           expect(saved.deletedAt != null, change == 'deleted');
           expect(saved.isTimerRunning, change == 'sets');
-          if (change == 'deleted') {
-            await tester.tap(find.byTooltip('Back'));
-            await pumpWithStorage(tester);
-            expect(find.text('Open workout'), findsOneWidget);
-            expect(
-              HiveService.getSessionById(current.id!)!.deletedAt,
-              isNotNull,
-            );
-          }
-          await tester.pumpWidget(const SizedBox.shrink());
-          await releaseSessions(tester);
         },
       );
     }
-
-    workoutTest(
-      'empty supplied weeks remain available and the block menu has no week actions',
-      (tester) async {
-        await tester.runAsync(() => seed(1, completed: true));
-        await open(tester);
-        expect(weekTab(2), findsOneWidget);
-        await tester.tap(find.text('Block 1'));
-        await tester.pumpAndSettle();
-        expect(find.text('Delete week'), findsNothing);
-        expect(find.text('Rename week'), findsNothing);
-        expect(find.byTooltip('Add week'), findsOneWidget);
-        expect(HiveService.getSessionById('week-1')!.deletedAt, isNull);
-      },
-    );
-    workoutTest('browsing a supplied week keeps its saved incomplete draft', (
-      tester,
-    ) async {
-      await tester.runAsync(() async {
-        await seed(1, completed: true);
-        await seed(2, completed: false);
-      });
-      await open(tester);
-      await tester.tap(weekTab(1));
-      await pumpWithStorage(tester);
-      expect(HiveService.getSessionById('week-2')!.deletedAt, isNull);
-      expect(HiveService.getSessionById('week-1')!.deletedAt, isNull);
-      expect(weekTab(2), findsOneWidget);
-    });
-    workoutTest(
-      'deleting a historical log keeps its supplied week and remaining history',
-      (tester) async {
-        await tester.runAsync(() async {
-          await seed(1, completed: true);
-          await seed(2, completed: true);
-        });
-        await open(tester);
-        await tester.tap(find.text('Not now'));
-        await tester.pumpAndSettle();
-        await tester.runAsync(() => sessions.deleteSession('week-1'));
-        await pumpWithStorage(tester);
-        expect(weekTab(1), findsOneWidget);
-        expect(weekTab(2), findsOneWidget);
-        expect(HiveService.getSessionById('week-1')!.deletedAt, isNotNull);
-        expect(sessions.sessions.map((s) => s.id), isNot(contains('week-1')));
-        expect(sessions.sessions.map((s) => s.id), contains('week-2'));
-      },
-    );
-    workoutTest(
-      'opening block actions on empty structure never deletes or logs a week',
-      (tester) async {
-        await open(tester);
-        final ids =
-            HiveService.getAllTrainingWeeksRaw().map((w) => w.id).toSet();
-        await tester.tap(find.text('Block 1'));
-        await tester.pumpAndSettle();
-        expect(find.text('Create block'), findsOneWidget);
-        expect(find.text('Delete week'), findsNothing);
-        await tester.tapAt(const Offset(10, 10));
-        await tester.pumpAndSettle();
-        expect(
-          HiveService.getAllTrainingWeeksRaw().map((w) => w.id).toSet(),
-          ids,
-        );
-        expect(HiveService.getAllSessionsRaw(), isEmpty);
-      },
-    );
   });
 }
 

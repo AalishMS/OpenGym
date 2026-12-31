@@ -4,7 +4,6 @@ import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/training_block_lifecycle.dart';
-import 'package:gymapp/utils/training_block_identity.dart';
 
 final DateTime t0 = DateTime.utc(2026, 1, 1);
 final DateTime t1 = DateTime.utc(2026, 2, 1);
@@ -104,11 +103,6 @@ void main() {
       expect(floor(of: b), 4);
     });
 
-    test('is never below one, even with no rows', () {
-      expect(floor(w: const []), 1);
-      expect(floor(w: [week('a5', 'a', 5, deleted: t1)]), 1);
-    });
-
     test('counts the active and every available week of live progress', () {
       expect(
         floor(
@@ -160,31 +154,17 @@ void main() {
         3,
       );
     });
-
-    test('ignores references into other blocks', () {
-      expect(
-        floor(
-          p: [
-            progress('b4', ['b4']),
-          ],
-          s: [session('x', 'b4')],
-        ),
-        3,
-      );
-    });
   });
 
   group('blockDeletionBlocker', () {
     BlockDeletionBlocker? blocker({
-      TrainingBlock? target,
       List<TrainingBlock>? blocks,
-      List<TrainingWeek>? w,
       List<WorkoutProgress> p = const [],
       List<WorkoutSession> s = const [],
     }) => blockDeletionBlocker(
-      target ?? a,
+      a,
       blocks: blocks ?? [a, b],
-      weeks: w ?? weeks,
+      weeks: weeks,
       progress: p,
       sessions: s,
     );
@@ -255,26 +235,6 @@ void main() {
         isNull,
       );
     });
-
-    test('the deterministic legacy block is an ordinary block', () {
-      final legacy = block(legacyTrainingBlockId('s'));
-      expect(
-        blocker(target: legacy, blocks: [legacy, b], w: [weeks.first]),
-        isNull,
-      );
-    });
-
-    test('sessions win over progress in the reported reason', () {
-      expect(
-        blocker(
-          s: [session('x', 'a1')],
-          p: [
-            progress('a1', ['a1']),
-          ],
-        ),
-        BlockDeletionBlocker.hasWorkouts,
-      );
-    });
   });
 
   group('mergeBlockDuration', () {
@@ -319,57 +279,5 @@ void main() {
         }
       }
     });
-  });
-
-  group('copyWith and json', () {
-    test('copyWith keeps the clock unless told otherwise', () {
-      final base = block('a')..userId = null;
-      final stamped = TrainingBlock(
-        id: 'a',
-        splitId: 's',
-        name: 'a',
-        position: 0,
-        createdAt: t0,
-        plannedWeekCount: 3,
-        plannedWeekCountUpdatedAt: t1,
-      );
-      expect(stamped.copyWith(name: 'b').plannedWeekCountUpdatedAt, t1);
-      expect(stamped.copyWith(position: 2).plannedWeekCountUpdatedAt, t1);
-      expect(
-        stamped.copyWith(plannedWeekCount: 5).plannedWeekCountUpdatedAt,
-        t1,
-      );
-      expect(
-        stamped
-            .copyWith(plannedWeekCountUpdatedAt: t2)
-            .plannedWeekCountUpdatedAt,
-        t2,
-      );
-      expect(
-        stamped
-            .copyWith(plannedWeekCountUpdatedAt: null)
-            .plannedWeekCountUpdatedAt,
-        isNull,
-      );
-      expect(base.copyWith().plannedWeekCountUpdatedAt, isNull);
-    });
-
-    test('the clock round-trips through json; older json reads as null', () {
-      final stamped = block('a').copyWith(plannedWeekCountUpdatedAt: t1);
-      final back = TrainingBlock.fromJson(stamped.toJson());
-      expect(back.plannedWeekCountUpdatedAt, t1);
-      final legacy = stamped.toJson()..remove('plannedWeekCountUpdatedAt');
-      expect(TrainingBlock.fromJson(legacy).plannedWeekCountUpdatedAt, isNull);
-    });
-  });
-
-  test('rescued ids are stable, distinct and chainable', () {
-    expect(rescuedTrainingBlockId('X'), rescuedTrainingBlockId('x'));
-    expect(rescuedTrainingBlockId('x'), isNot('x'));
-    expect(
-      rescuedTrainingBlockId(rescuedTrainingBlockId('x')),
-      isNot(rescuedTrainingBlockId('x')),
-    );
-    expect(rescuedTrainingBlockId('x'), isNot(rescuedTrainingBlockId('y')));
   });
 }

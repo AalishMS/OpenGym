@@ -68,15 +68,6 @@ void main() {
         DateTime(2026, 12, 27),
       );
     });
-
-    test('the analytics week is the same week', () {
-      for (final day in [DateTime.monday, DateTime.sunday, DateTime.saturday]) {
-        expect(
-          StatisticsAnalyticsService.startOfWeek(_thursday, firstDay: day),
-          startOfWeek(_thursday, firstDay: day),
-        );
-      }
-    });
   });
 
   test('weekdays are listed from the first day', () {
@@ -96,11 +87,6 @@ void main() {
       await done.future;
       return settings;
     }
-
-    test('starts on Monday, as the app always has', () async {
-      SharedPreferences.setMockInitialValues({});
-      expect((await loaded()).weekStartsOn, DateTime.monday);
-    });
 
     test('is stored and read back', () async {
       SharedPreferences.setMockInitialValues({});

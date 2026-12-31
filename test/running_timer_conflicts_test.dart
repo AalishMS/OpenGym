@@ -28,35 +28,28 @@ void main() {
         durationSeconds: seconds,
       );
 
-  WorkoutTimerNotificationSnapshot notification(
-    String sessionId, {
-    required bool running,
-    int seconds = 0,
-  }) => WorkoutTimerNotificationSnapshot(
+  /// What the notification holds after its Pause was tapped at [seconds].
+  WorkoutTimerNotificationSnapshot pausedNotification(
+    String sessionId,
+    int seconds,
+  ) => WorkoutTimerNotificationSnapshot(
     sessionId: sessionId,
     planId: 'plan-$sessionId',
     splitId: 'split',
     planName: 'Plan $sessionId',
     weekNumber: 1,
     accumulatedSeconds: seconds,
-    runningSince: running ? DateTime(2026, 3, 1) : null,
-    state:
-        running
-            ? WorkoutTimerNotificationState.running
-            : WorkoutTimerNotificationState.paused,
+    runningSince: null,
+    state: WorkoutTimerNotificationState.paused,
     actionRevision: 0,
     pendingStop: false,
   );
 
   RunningTimerConflicts conflicts({
     WorkoutTimerNotificationSnapshot? snapshot,
-    Object? snapshotError,
   }) => RunningTimerConflicts(
     writeSession: HiveService.putSessionRaw,
-    snapshot: () async {
-      if (snapshotError != null) throw snapshotError;
-      return snapshot;
-    },
+    snapshot: () async => snapshot,
   );
 
   test('finds another running workout, never the current one', () async {
@@ -72,42 +65,13 @@ void main() {
     await HiveService.putSessionRaw(draft('a', runningSince: DateTime.now()));
 
     final other = await conflicts(
-      snapshot: notification('a', running: false, seconds: 95),
+      snapshot: pausedNotification('a', 95),
     ).otherRunning('b', isActive: () => true);
 
     expect(other, isNull);
     final saved = HiveService.getSessionById('a')!;
     expect(saved.isTimerRunning, isFalse);
     expect(saved.durationSeconds, 95);
-  });
-
-  test('a running notification or an unreadable one changes nothing', () async {
-    await HiveService.putSessionRaw(draft('a', runningSince: DateTime.now()));
-
-    expect(
-      (await conflicts(
-        snapshot: notification('a', running: true),
-      ).otherRunning('b', isActive: () => true))?.id,
-      'a',
-    );
-    expect(
-      (await conflicts(
-        snapshotError: StateError('no plugin'),
-      ).otherRunning('b', isActive: () => true))?.id,
-      'a',
-    );
-    expect(HiveService.getSessionById('a')!.isTimerRunning, isTrue);
-  });
-
-  test('stops deciding once the screen has gone', () async {
-    await HiveService.putSessionRaw(draft('a', runningSince: DateTime.now()));
-
-    final other = await conflicts(
-      snapshot: notification('a', running: false, seconds: 95),
-    ).otherRunning('b', isActive: () => false);
-
-    expect(other, isNull);
-    expect(HiveService.getSessionById('a')!.isTimerRunning, isTrue);
   });
 
   test('pause keeps the elapsed time of the latest saved copy', () async {

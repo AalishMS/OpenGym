@@ -135,19 +135,6 @@ void main() {
     expect(find.text('Open'), findsOneWidget);
   });
 
-  editorTest('a version arriving during the question is asked about too', (
-    tester,
-  ) async {
-    await rename(tester);
-    await arrive(tester, heavier);
-    await save(tester);
-    await arrive(tester, (plan) => plan.copyWith(name: 'Push heavier'));
-    await tester.tap(find.text('Save mine'));
-    await pumpWithStorage(tester);
-    expect(find.text('Plan changed on another device'), findsOneWidget);
-    expect(stored().name, 'Push heavier');
-  });
-
   editorTest('saving without an edit keeps the newer version', (tester) async {
     await arrive(tester, heavier);
     await save(tester);

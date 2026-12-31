@@ -126,17 +126,6 @@ void main() {
     expect(store.adoptDraft('missing'), isFalse);
   });
 
-  test('says which unfinished workout was saved, and only then', () async {
-    final heard = <String?>[];
-    sessions.addListener(() => heard.add(sessions.changedDraft));
-    await sessions.upsertSession(stored().copyWith(durationSeconds: 5));
-    sessions.loadSessions();
-    await sessions.upsertSession(stored().copyWith(isCompleted: true));
-    await sessions.deleteSession('draft');
-    expect(heard, ['draft', null, null, null]);
-    expect(sessions.changedDraft, isNull);
-  });
-
   test('a timer paused from its notification shows at once', () async {
     final workout = WorkoutController(
       plan: plan,

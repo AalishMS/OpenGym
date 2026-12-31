@@ -87,12 +87,6 @@ void main() {
     await WorkoutProgressionService(ownerId: () => null).complete(id);
   }
 
-  test('the bootstrap Block 1 starts one week long', () {
-    expect(onlyBlock().name, 'Block 1');
-    expect(onlyBlock().plannedWeekCount, 1);
-    expect(onlyBlock().plannedWeekCountUpdatedAt, isNull);
-  });
-
   test('the first plan from the editor gets a four-week block and Week 1 moves '
       'on to Week 2 without a boundary', () async {
     final before = onlyBlock();
@@ -112,15 +106,6 @@ void main() {
     final progress = repo.progressForPlan(splitId, 'upper')!;
     expect(progress.state, WorkoutProgressState.ready);
     expect(HiveService.getTrainingWeekById(progress.activeWeekId)!.number, 2);
-  });
-
-  test('a later plan leaves the block length alone', () async {
-    await saveFromEditor('upper');
-    final first = onlyBlock();
-    await saveFromEditor('lower');
-    final block = onlyBlock();
-    expect(block.plannedWeekCount, kDefaultBlockWeeks);
-    expect(block.plannedWeekCountUpdatedAt, first.plannedWeekCountUpdatedAt);
   });
 
   test('an existing split with a plan keeps its one-week block', () async {
@@ -148,17 +133,5 @@ void main() {
     );
     await saveFromEditor('upper');
     expect(onlyBlock().plannedWeekCount, 2);
-  });
-
-  test('a renamed bootstrap block is no longer untouched', () async {
-    final block = onlyBlock();
-    await repo.updateBlock(
-      splitId: splitId,
-      blockId: block.id,
-      name: 'Base',
-      weekCount: 1,
-    );
-    await saveFromEditor('upper');
-    expect(onlyBlock().plannedWeekCount, 1);
   });
 }

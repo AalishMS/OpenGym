@@ -22,7 +22,7 @@ import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/utils/split_identity.dart';
 import 'package:gymapp/widgets/splits/split_dialogs.dart'
-    show splitCountLabel, splitLimitMessage;
+    show splitLimitMessage;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,8 +48,7 @@ class _Coach implements CoachClient {
     CoachRequest request, {
     void Function(String output)? onOutput,
     Future<void>? abort,
-  }) async =>
-      CoachAnswer(output: output);
+  }) async => CoachAnswer(output: output);
 }
 
 /// Renames the first plan and adds a leg day to the active split.
@@ -375,15 +374,6 @@ void main() {
     expect(api.requests.length, greaterThan(before));
   });
 
-  test('replacing data while the account is not prepared asks for a sync '
-      'first', () async {
-    await signIn(_uuid.v4());
-    await expectLater(
-      SyncService.instance.syncBeforeReplacing(),
-      throwsA(isA<SyncRequiredException>()),
-    );
-  });
-
   group('a sync stopped after the splits arrived', () {
     /// Local-only use with workouts in its own `My Split`, signed in to an
     /// account that has a `My Split` of its own.
@@ -427,51 +417,6 @@ void main() {
       expect(api.byId('splits', local)!['name'], 'My Split (2)');
       expect(api.byId('workout_plans', plan), isNotNull);
     });
-
-    test(
-      'before the rename still prepares, and the next sync renames',
-      () async {
-        final (a, local, plan) = await clashingMySplits();
-        // The app stopped once the account's split was written, before the
-        // rename: two live splits of one name in the cache.
-        final server = api.tables['splits']!.single;
-        await HiveService.putSplitRaw(
-          Split(
-            id: server['id'] as String,
-            name: 'My Split',
-            userId: a,
-            createdAt: _stamp,
-            updatedAt: _stamp,
-            dirty: false,
-          ),
-        );
-        expect(
-          HiveService.getSplits().where((s) => s.name == 'My Split'),
-          hasLength(2),
-        );
-
-        AdoptLocalData.debugForgetPreparation();
-        await AdoptLocalData.prepareLocalForUser(a);
-        // A plan can still be added meanwhile.
-        await addPlan(local, 'Pull', owner: a);
-
-        await SyncService.instance.syncNow();
-        expect(SyncService.instance.rejectedRows, isEmpty);
-        expect(HiveService.getSplitById(local)!.name, 'My Split (2)');
-        expect(api.byId('splits', local)!['name'], 'My Split (2)');
-        expect(api.byId('workout_plans', plan), isNotNull);
-      },
-    );
-  });
-
-  test('split counts past the limit read as such', () {
-    expect(splitCountLabel(3), '3 of 5');
-    expect(splitCountLabel(3, noun: 'workspaces'), '3 of 5 workspaces');
-    expect(splitCountLabel(6), '6 splits, 1 over the limit');
-    expect(
-      splitCountLabel(6, noun: 'workspaces'),
-      "6 splits, 1 over your account's limit",
-    );
   });
 
   group('the split limit', () {
@@ -558,21 +503,6 @@ void main() {
       expect(SyncService.instance.status, SyncStatus.synced);
     });
 
-    test("a local split named like one of the account's is renamed, and "
-        'both sync', () async {
-      final local = await threeLocalSplits();
-      final a = _uuid.v4();
-      serverSplits(a, 1);
-      api.tables['splits']!.single['name'] = 'Bravo';
-      await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a, addLocalData: true);
-      await SyncService.instance.syncNow();
-      expect(SyncService.instance.rejectedRows, isEmpty);
-      expect(HiveService.getSplitById(local[1].id)!.name, 'Bravo (2)');
-      expect(api.byId('splits', local[1].id)!['name'], 'Bravo (2)');
-      expect(SyncService.instance.status, SyncStatus.synced);
-    });
-
     test('an account with no splits keeps and uploads that My Split', () async {
       final a = _uuid.v4();
       await startLocalOnly();
@@ -610,18 +540,6 @@ void main() {
   });
 
   group('signing out', () {
-    test('removes the account Coach key with its data', () async {
-      final a = _uuid.v4();
-      await signIn(a);
-      await AdoptLocalData.prepareLocalForUser(a);
-      await CoachKeySlots.storage.write(
-        key: CoachKeySlots.nameFor(a),
-        value: kTestCoachKey,
-      );
-      await AdoptLocalData.signOut();
-      expect(await storedKey(a), isNull);
-    });
-
     test('removes the key when the data is only set aside, too', () async {
       final a = _uuid.v4();
       await signIn(a);

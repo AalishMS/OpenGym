@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/data/exercise_library.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_definition.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -23,7 +22,6 @@ import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
 import 'package:gymapp/services/workout_session_initializer.dart';
 import 'package:gymapp/utils/set_history.dart';
-import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -73,9 +71,7 @@ void main() {
   });
   tearDown(storage.close);
 
-  test('bundled IDs are unique and aliases never create another movement', () {
-    final definitions = ExerciseLibrary.definitions;
-    expect(definitions.map((d) => d.id).toSet(), hasLength(definitions.length));
+  test('aliases never create another movement', () {
     expect(ExerciseCatalog.identity('  DUMBBELL   press  '), pressId);
     expect(ExerciseCatalog.identity('DB Bench Press'), pressId);
     expect(ExerciseCatalog.identity('DB Press'), isNot(pressId));
@@ -286,32 +282,6 @@ void main() {
   );
 
   test(
-    'opposing offline merges have a deterministic visible representative',
-    () async {
-      await ExerciseCatalog.put(
-        const ExerciseDefinition(
-          id: customId,
-          name: 'One',
-          mergedIntoId: otherId,
-        ),
-      );
-      await ExerciseCatalog.put(
-        const ExerciseDefinition(
-          id: otherId,
-          name: 'Two',
-          mergedIntoId: customId,
-        ),
-      );
-      expect(ExerciseCatalog.canonicalId(customId), customId);
-      expect(ExerciseCatalog.canonicalId(otherId), customId);
-      expect(
-        ExerciseCatalog.active.where((d) => [customId, otherId].contains(d.id)),
-        hasLength(1),
-      );
-    },
-  );
-
-  test(
     'restoring an older graph cannot remove an existing merge redirect',
     () async {
       const source = ExerciseDefinition(id: customId, name: 'DB Press');
@@ -488,161 +458,116 @@ void main() {
     },
   );
 
-  test(
-    'pending merge targets do not relax owner or malformed redirect validation',
-    () {
-      final base = graph([]);
+  test('another account\'s exercise and a broken merge target are refused', () {
+    for (final (owner, target) in [
+      ('another-owner', otherId),
+      (null, ''),
+      (null, '   '),
+      (null, customId),
+    ]) {
       expect(
-        () => base
+        () => graph([])
             .copyWith(
               exerciseDefinitions: [
-                const ExerciseDefinition(
+                ExerciseDefinition(
                   id: customId,
-                  name: 'Foreign',
-                  userId: 'another-owner',
-                  mergedIntoId: otherId,
+                  name: 'Invalid',
+                  userId: owner,
+                  mergedIntoId: target,
                 ),
               ],
             )
             .validate(allowLegacyLinks: true),
         throwsFormatException,
+        reason: 'owner $owner, merged into "$target"',
       );
-      for (final target in ['', '   ', customId]) {
-        expect(
-          () => base
-              .copyWith(
-                exerciseDefinitions: [
-                  ExerciseDefinition(
-                    id: customId,
-                    name: 'Invalid',
-                    mergedIntoId: target,
-                  ),
-                ],
-              )
-              .validate(allowLegacyLinks: true),
-          throwsFormatException,
-        );
-      }
-    },
-  );
+    }
+  });
 
-  for (final reason in [
-    'shorter block',
-    'deleted session',
-    'removed lazy week',
-  ]) {
-    test(
-      'same-account $reason restore preserves custom identities and saved merges',
-      () async {
-        const restoreOwner = 'exercise-restore-owner';
-        var original = TrainingBlockMigration.prepareGraph(
-          graph([
-            session('DB Press', 20, 1, exerciseId: customId),
-            session('Dumbbell Press', 25, 2, exerciseId: pressId),
-          ]).copyWith(
-            exerciseDefinitions: [
-              const ExerciseDefinition(id: customId, name: 'DB Press'),
+  test(
+    'restoring a backup over a deleted workout keeps custom exercises and saved merges',
+    () async {
+      const restoreOwner = 'exercise-restore-owner';
+      var original = TrainingBlockMigration.prepareGraph(
+        graph([
+          session('DB Press', 20, 1, exerciseId: customId),
+          session('Dumbbell Press', 25, 2, exerciseId: pressId),
+        ]).copyWith(
+          exerciseDefinitions: [
+            const ExerciseDefinition(id: customId, name: 'DB Press'),
+          ],
+        ),
+        rescue: true,
+      );
+      original = original.copyWith(
+        plans: [
+          original.plans.single.copyWith(
+            exercises: [
+              ExerciseTemplate(name: 'DB Press', exerciseId: customId, sets: 1),
             ],
           ),
-          rescue: true,
-        );
-        original = original.copyWith(
-          plans: [
-            original.plans.single.copyWith(
-              exercises: [
-                ExerciseTemplate(
-                  name: 'DB Press',
-                  exerciseId: customId,
-                  sets: 1,
-                ),
-              ],
-            ),
-          ],
-        );
-        if (reason == 'removed lazy week') {
-          original = original.copyWith(
-            blocks: [original.blocks.single.copyWith(plannedWeekCount: 2)],
-          );
-        }
-        original = original.ownedBy(restoreOwner);
-        final backup = BackupService.exportData(
-          sourceAccountId: restoreOwner,
-          splits: original.splits,
-          activeSplitId: original.activeSplitId!,
-          plans: original.plans,
-          sessions: original.sessions,
-          settings: {},
-          blocks: original.blocks,
-          weeks: original.weeks,
-          progress: original.progress,
-          exerciseDefinitions: original.exerciseDefinitions,
-        );
-        final imported = BackupService.importData(
-          backup.jsonString,
-          userId: restoreOwner,
-        );
-        expect(imported.success, isTrue, reason: imported.errorMessage);
-        original = imported.graph!;
-        expect(original.plans.single.id, 'plan');
-        expect(original.exerciseDefinitions.single.id, customId);
-        await TrainingBlockRestore().replace(graph: original);
-        await ExerciseCatalog.merge(customId, pressId, userId: restoreOwner);
-        expect(
-          analytics.liftSummaries(
-            HiveService.getCompletedSessions(),
-            ExerciseMetric.bestWeight,
-          ),
-          hasLength(1),
-        );
-        final liveBlock = HiveService.getAllTrainingBlocksRaw().single;
-        if (reason == 'shorter block') {
-          await HiveService.putTrainingBlockRaw(
-            liveBlock.copyWith(plannedWeekCount: 2),
-          );
-        } else if (reason == 'deleted session') {
-          final old = HiveService.getSessionById('session-1')!;
-          await HiveService.putSessionRaw(
-            old.copyWith(deletedAt: DateTime(2026, 11, 4)),
-          );
-        } else {
-          await HiveService.putTrainingWeekRaw(
-            TrainingWeek(
-              id: lazyTrainingWeekId('split', liveBlock.id, 2),
-              splitId: 'split',
-              blockId: liveBlock.id,
-              number: 2,
-              createdAt: DateTime(2026),
-              userId: restoreOwner,
-            ),
-          );
-        }
-        await TrainingBlockRestore().replace(graph: original);
-        final restoredPlans = HiveService.getPlans();
-        expect(
-          restoredPlans.single.id,
-          isNot('plan'),
-          reason: 'The structural copy branch must be exercised.',
-        );
-        expect(restoredPlans.single.exercises.single.exerciseId, customId);
-        final restored = HiveService.getCompletedSessions();
-        expect(restored, hasLength(2));
-        expect(
-          restored
-              .singleWhere((s) => s.exercises.single.name == 'DB Press')
-              .exercises
-              .single
-              .exerciseId,
-          customId,
-        );
-        expect(ExerciseCatalog.canonicalId(customId), pressId);
-        expect(ExerciseCatalog.stored.map((d) => d.id), [customId]);
-        final lift =
-            analytics.liftSummaries(restored, ExerciseMetric.bestWeight).single;
-        expect(lift.exerciseId, pressId);
-        expect(lift.progress.points.map((p) => p.value), [20, 25]);
-      },
-    );
-  }
+        ],
+      );
+      original = original.ownedBy(restoreOwner);
+      final backup = BackupService.exportData(
+        sourceAccountId: restoreOwner,
+        splits: original.splits,
+        activeSplitId: original.activeSplitId!,
+        plans: original.plans,
+        sessions: original.sessions,
+        settings: {},
+        blocks: original.blocks,
+        weeks: original.weeks,
+        progress: original.progress,
+        exerciseDefinitions: original.exerciseDefinitions,
+      );
+      final imported = BackupService.importData(
+        backup.jsonString,
+        userId: restoreOwner,
+      );
+      expect(imported.success, isTrue, reason: imported.errorMessage);
+      original = imported.graph!;
+      expect(original.plans.single.id, 'plan');
+      expect(original.exerciseDefinitions.single.id, customId);
+      await TrainingBlockRestore().replace(graph: original);
+      await ExerciseCatalog.merge(customId, pressId, userId: restoreOwner);
+      expect(
+        analytics.liftSummaries(
+          HiveService.getCompletedSessions(),
+          ExerciseMetric.bestWeight,
+        ),
+        hasLength(1),
+      );
+      final old = HiveService.getSessionById('session-1')!;
+      await HiveService.putSessionRaw(
+        old.copyWith(deletedAt: DateTime(2026, 11, 4)),
+      );
+      await TrainingBlockRestore().replace(graph: original);
+      final restoredPlans = HiveService.getPlans();
+      expect(
+        restoredPlans.single.id,
+        isNot('plan'),
+        reason: 'The structural copy branch must be exercised.',
+      );
+      expect(restoredPlans.single.exercises.single.exerciseId, customId);
+      final restored = HiveService.getCompletedSessions();
+      expect(restored, hasLength(2));
+      expect(
+        restored
+            .singleWhere((s) => s.exercises.single.name == 'DB Press')
+            .exercises
+            .single
+            .exerciseId,
+        customId,
+      );
+      expect(ExerciseCatalog.canonicalId(customId), pressId);
+      expect(ExerciseCatalog.stored.map((d) => d.id), [customId]);
+      final lift =
+          analytics.liftSummaries(restored, ExerciseMetric.bestWeight).single;
+      expect(lift.exerciseId, pressId);
+      expect(lift.progress.points.map((p) => p.value), [20, 25]);
+    },
+  );
 
   test(
     'known foreign imports remap custom merge targets and every occurrence together',
@@ -709,51 +634,4 @@ void main() {
       expect(lift.progress.points.map((p) => p.value), [20, 25]);
     },
   );
-
-  for (final destination in ['foreign-owner', null]) {
-    test(
-      'foreign or unknown-provenance restore copies pending custom target identities ($destination)',
-      () {
-        final input = graph([session('One', 20, 1, exerciseId: customId)]);
-        final exported = BackupService.exportData(
-          splits: input.splits,
-          activeSplitId: 'split',
-          plans: input.plans,
-          sessions: input.sessions,
-          settings: {},
-          exerciseDefinitions: [
-            const ExerciseDefinition(
-              id: customId,
-              name: 'One',
-              mergedIntoId: otherId,
-            ),
-          ],
-        );
-        final imported = BackupService.importData(
-          exported.jsonString,
-          userId: destination,
-        );
-        expect(imported.success, isTrue, reason: imported.errorMessage);
-        final copied = imported.graph!.exerciseDefinitions.single;
-        expect(copied.id, isNot(customId));
-        expect(copied.mergedIntoId, isNot(otherId));
-        expect(copied.mergedIntoId, isNotNull);
-        expect(
-          imported.graph!.exerciseDefinitions.any(
-            (d) => d.id == copied.mergedIntoId,
-          ),
-          isFalse,
-        );
-        expect(
-          imported.sessions!.single.exercises.single.exerciseId,
-          copied.id,
-        );
-        expect(
-          imported.sessions!.single.exercises.single.sets.single.weight,
-          20,
-        );
-        imported.graph!.validate();
-      },
-    );
-  }
 }

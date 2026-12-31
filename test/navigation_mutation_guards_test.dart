@@ -139,13 +139,9 @@ void main() {
       splits.pending = Completer<void>();
       await tester.tap(find.text(submit));
       await tester.pump();
-      await tester.runAsync(() async {
-        splits.pending.complete();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-      await pumpWithStorage(tester);
+      splits.pending.complete();
+      await pumpUntil(tester, () => find.text(title).evaluate().isEmpty);
       await tester.pumpAndSettle();
-      expect(find.text(title), findsNothing);
       if (action == 'delete') {
         expect(find.text('Manage splits'), findsOneWidget);
         expect(splits.splits.any((split) => split.id == 'Other'), isFalse);
@@ -252,11 +248,11 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Delete workout?'), findsOneWidget);
-    await tester.runAsync(() async {
-      sessions.pending.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await pumpWithStorage(tester);
+    sessions.pending.complete();
+    await pumpUntil(
+      tester,
+      () => find.text('Delete workout?').evaluate().isEmpty,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Edit workout'), findsNothing);
     expect(find.text('Open workout'), findsOneWidget);

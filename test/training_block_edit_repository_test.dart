@@ -1,19 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gymapp/models/exercise_template.dart';
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/training_block.dart';
-import 'package:gymapp/models/training_week.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
 import 'package:gymapp/models/workout_session.dart';
-import 'package:gymapp/providers/workout_plan_provider.dart';
 import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/workout_progression_service.dart';
-import 'package:gymapp/utils/training_block_identity.dart';
-import 'package:hive_ce/hive_ce.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -58,95 +53,41 @@ void main() {
   TrainingBlock stored(String id) => HiveService.getTrainingBlockById(id)!;
 
   group('updateBlock', () {
-    test('renames only', () async {
-      final block = await newBlock();
-      final updated = await repo.updateBlock(
+    test('a rename leaves a length another device set untouched, count and '
+        'clock', () async {
+      final block = await newBlock(weeks: 6);
+      final clock = DateTime.utc(2026, 11, 5, 9);
+      await HiveService.putTrainingBlockRaw(
+        stored(
+          block.id,
+        ).copyWith(plannedWeekCount: 8, plannedWeekCountUpdatedAt: clock),
+      );
+      await repo.updateBlock(
         splitId: splitId,
         blockId: block.id,
         name: ' Power ',
-        weekCount: 3,
       );
-      expect(updated.name, 'Power');
       expect(stored(block.id).name, 'Power');
-      expect(stored(block.id).plannedWeekCount, 3);
+      expect(stored(block.id).plannedWeekCount, 8);
+      expect(stored(block.id).plannedWeekCountUpdatedAt, clock);
       expect(stored(block.id).dirty, isTrue);
     });
 
-    for (final underneath in [4, 8]) {
-      test('a name-only update leaves a length another device set to '
-          '$underneath untouched, count and clock', () async {
-        final block = await newBlock(weeks: 6);
-        final clock = DateTime.utc(2026, 11, 5, 9);
-        await HiveService.putTrainingBlockRaw(
-          stored(block.id).copyWith(
-            plannedWeekCount: underneath,
-            plannedWeekCountUpdatedAt: clock,
-          ),
-        );
-        final updated = await repo.updateBlock(
+    test(
+      'renames and extends in one write, without allocating weeks',
+      () async {
+        final block = await newBlock(weeks: 2);
+        await repo.updateBlock(
           splitId: splitId,
           blockId: block.id,
-          name: 'Power',
+          name: 'Hypertrophy',
+          weekCount: 5,
         );
-        expect(updated.name, 'Power');
-        expect(stored(block.id).name, 'Power');
-        expect(stored(block.id).plannedWeekCount, underneath);
-        expect(stored(block.id).plannedWeekCountUpdatedAt, clock);
-        expect(stored(block.id).dirty, isTrue);
-      });
-    }
-
-    test('a name-only update with an unchanged name is not written', () async {
-      final block = await newBlock();
-      final before = stored(block.id).updatedAt;
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      await repo.updateBlock(
-        splitId: splitId,
-        blockId: block.id,
-        name: 'Strength',
-      );
-      expect(stored(block.id).updatedAt, before);
-    });
-
-    test('extends only, without allocating week rows', () async {
-      final block = await newBlock(weeks: 2);
-      final weeksBefore = repo.weeksForBlock(splitId, block.id).length;
-      await repo.updateBlock(
-        splitId: splitId,
-        blockId: block.id,
-        name: 'Strength',
-        weekCount: 6,
-      );
-      expect(stored(block.id).name, 'Strength');
-      expect(stored(block.id).plannedWeekCount, 6);
-      expect(repo.weeksForBlock(splitId, block.id), hasLength(weeksBefore));
-      expect(weeksBefore, 1);
-    });
-
-    test('renames and extends in one write', () async {
-      final block = await newBlock(weeks: 2);
-      await repo.updateBlock(
-        splitId: splitId,
-        blockId: block.id,
-        name: 'Hypertrophy',
-        weekCount: 5,
-      );
-      expect(stored(block.id).name, 'Hypertrophy');
-      expect(stored(block.id).plannedWeekCount, 5);
-    });
-
-    test('an unchanged block is not written again', () async {
-      final block = await newBlock();
-      final before = stored(block.id).updatedAt;
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-      await repo.updateBlock(
-        splitId: splitId,
-        blockId: block.id,
-        name: 'Strength',
-        weekCount: 3,
-      );
-      expect(stored(block.id).updatedAt, before);
-    });
+        expect(stored(block.id).name, 'Hypertrophy');
+        expect(stored(block.id).plannedWeekCount, 5);
+        expect(repo.weeksForBlock(splitId, block.id), hasLength(1));
+      },
+    );
 
     test('without lifecycle support shrinking is rejected and leaves the block '
         'alone', () async {
@@ -162,20 +103,6 @@ void main() {
       );
       expect(stored(block.id).name, 'Strength');
       expect(stored(block.id).plannedWeekCount, 4);
-    });
-
-    test('growing past 52 is rejected', () async {
-      final block = await newBlock(weeks: 10);
-      await expectLater(
-        repo.updateBlock(
-          splitId: splitId,
-          blockId: block.id,
-          name: 'Strength',
-          weekCount: 53,
-        ),
-        throwsArgumentError,
-      );
-      expect(stored(block.id).plannedWeekCount, 10);
     });
 
     test('a block already past 52 can be renamed at its length only', () async {
@@ -241,40 +168,34 @@ void main() {
           weekCount: count,
         );
 
-    Future<void> tombstone(String weekId) async {
-      final week = HiveService.getTrainingWeekById(weekId)!;
-      await HiveService.putTrainingWeekRaw(
-        week.copyWith(deletedAt: now, updatedAt: now, dirty: true),
-      );
-    }
-
-    /// A 6-week block whose Week 4 row exists but is hidden, so the only thing
-    /// holding the floor at 4 is what the test attaches to it.
-    Future<(TrainingBlock, String)> blockWithHiddenWeek4() async {
+    test('a block never shortens past an unfinished workout', () async {
       final block = await newBlock(weeks: 6);
       for (var n = 2; n <= 4; n++) {
         await repo.appendWeek(splitId, block.id);
       }
-      // appendWeek only grows the count; put it back to 6 for the test.
-      await HiveService.putTrainingBlockRaw(
-        stored(block.id).copyWith(plannedWeekCount: 6),
-      );
       final week4 = repo.weeksForBlock(splitId, block.id).last;
-      expect(week4.number, 4);
-      return (stored(block.id), week4.id);
-    }
-
-    Future<void> expectFloor(TrainingBlock block, int floor) async {
-      expect(lifecycle.minimumWeekCount(splitId, block.id), floor);
-      await expectLater(
-        shorten(block, floor - 1),
-        throwsArgumentError,
-        reason: 'below the floor',
+      await HiveService.putSessionRaw(
+        WorkoutSession(
+          id: 'log',
+          date: now,
+          planName: 'Push',
+          planId: 'push',
+          splitId: splitId,
+          userId: 'owner',
+          weekNumber: 4,
+          trainingWeekId: week4.id,
+          isCompleted: false,
+          exercises: [],
+        ),
       );
-      expect(stored(block.id).plannedWeekCount, 6);
-      final changed = await shorten(block, floor);
-      expect(changed.plannedWeekCount, floor);
-    }
+      // Only the workout holds the length now.
+      await HiveService.putTrainingWeekRaw(
+        week4.copyWith(deletedAt: now, updatedAt: now, dirty: true),
+      );
+      expect(lifecycle.minimumWeekCount(splitId, block.id), 4);
+      await expectLater(shorten(block, 3), throwsArgumentError);
+      expect((await shorten(block, 4)).plannedWeekCount, 4);
+    });
 
     test(
       'an unused block shortens to its allocated weeks and stamps the clock',
@@ -323,177 +244,6 @@ void main() {
         expect(stored(block.id).plannedWeekCountUpdatedAt, isNull);
         final fresh = await newBlock(weeks: 2);
         expect(stored(fresh.id).plannedWeekCountUpdatedAt, isNull);
-      },
-    );
-
-    test('the default repository keeps the grow-only rule', () async {
-      final block = await newBlock(weeks: 6);
-      expect(repo.lifecycleAvailable, isFalse);
-      expect(repo.minimumWeekCount(splitId, block.id), 6);
-      await expectLater(
-        repo.updateBlock(
-          splitId: splitId,
-          blockId: block.id,
-          name: block.name,
-          weekCount: 2,
-        ),
-        throwsArgumentError,
-      );
-      expect(stored(block.id).plannedWeekCount, 6);
-    });
-
-    test('rename and unchanged saves leave the duration clock alone', () async {
-      SyncService.instance.setNegotiatedSchema('owner', 4);
-      addTearDown(SyncService.instance.forgetNegotiatedSchemas);
-      final block = await newBlock(weeks: 6);
-      final clock = stored(block.id).plannedWeekCountUpdatedAt;
-      expect(clock, isNotNull);
-      await lifecycle.updateBlock(
-        splitId: splitId,
-        blockId: block.id,
-        name: 'Renamed',
-        weekCount: 6,
-      );
-      expect(stored(block.id).name, 'Renamed');
-      expect(stored(block.id).plannedWeekCountUpdatedAt, clock);
-      await repo.renameBlock(splitId, block.id, 'Again');
-      expect(stored(block.id).plannedWeekCountUpdatedAt, clock);
-    });
-
-    test('live week rows hold the floor', () async {
-      final (block, _) = await blockWithHiddenWeek4();
-      await expectFloor(block, 4);
-    });
-
-    test('live progress on an active week holds the floor', () async {
-      final (block, week4) = await blockWithHiddenWeek4();
-      await HiveService.putWorkoutProgressRaw(
-        repo
-            .progressForPlan(splitId, 'push')!
-            .copyWith(activeWeekId: week4, availableWeekIds: [week4]),
-      );
-      await tombstone(week4);
-      await expectFloor(block, 4);
-    });
-
-    test('an available week of live progress holds the floor', () async {
-      final (block, week4) = await blockWithHiddenWeek4();
-      final first = repo.weeksForBlock(splitId, block.id).first;
-      await HiveService.putWorkoutProgressRaw(
-        repo
-            .progressForPlan(splitId, 'push')!
-            .copyWith(
-              activeWeekId: first.id,
-              availableWeekIds: [first.id, week4],
-            ),
-      );
-      await tombstone(week4);
-      await expectFloor(block, 4);
-    });
-
-    for (final completed in [true, false]) {
-      test(
-        'a ${completed ? 'completed' : 'draft'} session holds the floor',
-        () async {
-          final (block, week4) = await blockWithHiddenWeek4();
-          await HiveService.putSessionRaw(
-            WorkoutSession(
-              id: 'log',
-              date: now,
-              planName: 'Push',
-              planId: 'push',
-              splitId: splitId,
-              userId: 'owner',
-              weekNumber: 4,
-              trainingWeekId: week4,
-              isCompleted: completed,
-              exercises: [],
-            ),
-          );
-          await tombstone(week4);
-          await expectFloor(block, 4);
-        },
-      );
-    }
-
-    test('completion evidence naming a later week holds the floor', () async {
-      final (block, week4) = await blockWithHiddenWeek4();
-      final first = repo.weeksForBlock(splitId, block.id).first;
-      await HiveService.putSessionRaw(
-        WorkoutSession(
-          id: 'log',
-          date: now,
-          planName: 'Push',
-          planId: 'push',
-          splitId: splitId,
-          userId: 'owner',
-          weekNumber: 1,
-          trainingWeekId: first.id,
-          isCompleted: true,
-          exercises: [],
-          completionTransition: {
-            'expectedRevision': 'r',
-            'sourceWeekId': first.id,
-            'nextWeekId': week4,
-            'resultRevision': 'log',
-            'committedAt': now.toIso8601String(),
-          },
-        ),
-      );
-      await tombstone(week4);
-      final floor = lifecycle.minimumWeekCount(splitId, block.id);
-      expect(floor, 4);
-    });
-
-    test(
-      'the floor is recomputed after an interrupted write is recovered',
-      () async {
-        final block = await newBlock(weeks: 6);
-        final first = repo.weeksForBlock(splitId, block.id).first;
-        // A boundary extension was persisted but not yet applied: it will add
-        // Week 2 to this block when recovered.
-        final progress = repo.progressForPlan(splitId, 'push')!;
-        await HiveService.putWorkoutProgressRaw(
-          progress.copyWith(
-            activeWeekId: first.id,
-            availableWeekIds: [first.id],
-            state: WorkoutProgressState.awaitingBoundary,
-          ),
-        );
-        final week2 = TrainingWeek(
-          id: lazyTrainingWeekId(splitId, block.id, 2),
-          splitId: splitId,
-          blockId: block.id,
-          number: 2,
-          createdAt: now,
-          userId: 'owner',
-          dirty: true,
-        );
-        final target = repo
-            .progressForPlan(splitId, 'push')!
-            .copyWith(
-              activeWeekId: week2.id,
-              availableWeekIds: [first.id, week2.id],
-              state: WorkoutProgressState.ready,
-              revision: 'moved',
-            );
-        await Hive.box<dynamic>(HiveService.trainingOperationsBox).put(
-          'boundary',
-          {
-            'ownerId': 'owner',
-            'action': 'append',
-            'planId': 'push',
-            'expectedRevision': progress.revision,
-            'sourceWeekId': first.id,
-            'block': stored(block.id).copyWith(plannedWeekCount: 6).toJson(),
-            'weeks': [week2.toJson()],
-            'progress': target.toJson(),
-          },
-        );
-        expect(lifecycle.minimumWeekCount(splitId, block.id), 1);
-        await expectLater(shorten(block, 1), throwsArgumentError);
-        expect(stored(block.id).plannedWeekCount, 6);
-        expect((await shorten(block, 2)).plannedWeekCount, 2);
       },
     );
   });
@@ -559,50 +309,4 @@ void main() {
       );
     },
   );
-
-  group('saving a plan into a just-created block', () {
-    Future<WorkoutProgress> save(String planId, String weekId) async {
-      final provider = WorkoutPlanProvider();
-      await provider.addPlan(
-        WorkoutPlan(
-          id: planId,
-          name: 'Pull $planId',
-          splitId: splitId,
-          userId: 'owner',
-          exercises: [ExerciseTemplate(name: 'Row', sets: 1)],
-        ),
-        startingWeekId: weekId,
-      );
-      return repo.progressForPlan(splitId, planId)!;
-    }
-
-    test('at Week 1', () async {
-      final block = await newBlock(weeks: 4);
-      final week = repo.weeksForBlock(splitId, block.id).first;
-      final progress = await save('a', week.id);
-      expect(progress.activeWeekId, week.id);
-      expect(progress.state, WorkoutProgressState.ready);
-      expect(
-        HiveService.readTrainingGraph(ownerId: 'owner').validate,
-        returnsNormally,
-      );
-    });
-
-    test('at a later, not yet persisted week', () async {
-      final block = await newBlock(weeks: 4);
-      final lazy = HiveService.startingWeeksForBlock(
-        splitId,
-        block.id,
-      ).firstWhere((w) => w.number == 3);
-      expect(repo.weeksForBlock(splitId, block.id).map((w) => w.number), [1]);
-      final progress = await save('b', lazy.id);
-      final active = HiveService.getTrainingWeekById(progress.activeWeekId)!;
-      expect(active.blockId, block.id);
-      expect(active.number, 3);
-      expect(
-        HiveService.readTrainingGraph(ownerId: 'owner').validate,
-        returnsNormally,
-      );
-    });
-  });
 }

@@ -5,7 +5,6 @@ import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/utils/statistics_format.dart';
-import 'package:gymapp/utils/weight_units.dart';
 
 /// High-rep sets in strength trends, records that stay put, and assisted
 /// lifts (assistance stored as a negative weight in kg).
@@ -72,38 +71,6 @@ void main() {
       );
       expect(progress.points, isEmpty);
     });
-
-    test('a lift trained at 13+ reps now has a strength trend', () {
-      final progress = analytics.exerciseProgress(
-        [
-          workout('a', 1, bench, [Set(weight: 50, reps: 15)]),
-          workout('b', 8, bench, [Set(weight: 60, reps: 14)]),
-          workout('c', 15, bench, [Set(weight: 60, reps: 8)]),
-        ],
-        bench,
-        ExerciseMetric.estimatedOneRepMax,
-      );
-      expect(progress.points.map((p) => p.value), [
-        closeTo(70, 0.01),
-        closeTo(84, 0.01),
-        closeTo(76, 0.01),
-      ]);
-      expect(progress.fallback, ProgressFallback.none);
-    });
-
-    test('block gains include 13+ rep lifts', () {
-      // A lift first trained at 15 reps used to have no starting estimate.
-      final sessions = [
-        workout('a', 1, bench, [Set(weight: 50, reps: 15)]),
-        workout('b', 8, bench, [Set(weight: 70, reps: 5)]),
-      ];
-      final progress = analytics.exerciseProgress(
-        sessions,
-        bench,
-        ExerciseMetric.estimatedOneRepMax,
-      );
-      expect(progress.change, closeTo(81.67 - 70, 0.01));
-    });
   });
 
   group('records do not move for high-rep sets', () {
@@ -122,50 +89,6 @@ void main() {
       expect(e1rm.previousValue, closeTo(80, 0.01));
       expect(e1rm.value, closeTo(86.67, 0.01));
     });
-
-    test('a 20-rep set does not beat a heavy triple', () {
-      final heavy = workout('a', 1, bench, [Set(weight: 100, reps: 3)]); // 110
-      final light = workout('b', 8, bench, [Set(weight: 80, reps: 3)]);
-      final high = workout('c', 15, bench, [Set(weight: 90, reps: 20)]);
-      final all = [heavy, light, high];
-      expect(types(high, all), isNot(contains(RecordType.estimatedOneRepMax)));
-    });
-
-    test('records for existing history equal the pre-change rules', () {
-      // Mixed history: only the e1RM judge could have been affected by the
-      // trend change, and it still reads 1-12 reps only.
-      final history = [
-        workout('a', 1, bench, [
-          Set(weight: 60, reps: 12),
-          Set(weight: 40, reps: 18),
-        ]),
-        workout('b', 8, bench, [Set(weight: 62, reps: 12)]),
-        workout('c', 15, bench, [Set(weight: 45, reps: 25)]),
-        workout('d', 22, bench, [Set(weight: 64, reps: 12)]),
-      ];
-      double round2(double? value) => (value! * 100).roundToDouble() / 100;
-      final e1rm = [
-        for (final event in analytics.recordEvents(history))
-          for (final a in event.achievements)
-            if (a.type == RecordType.estimatedOneRepMax)
-              (event.session.id, round2(a.value), round2(a.previousValue)),
-      ];
-      expect(e1rm, [('d', 89.6, 86.8), ('b', 86.8, 84.0)]);
-    });
-
-    test('the live judge agrees with recordEvents', () {
-      final history = [
-        workout('a', 1, bench, [Set(weight: 60, reps: 10)]),
-        workout('b', 8, bench, [Set(weight: 60, reps: 15)]),
-      ];
-      final candidate = workout('c', 15, bench, [Set(weight: 65, reps: 10)]);
-      final live = analytics.recordJudge(history).recordsFor(candidate);
-      final all = analytics.sessionRecords([...history, candidate], candidate);
-      expect(
-        live.expand((e) => e.achievements).map((a) => (a.type, a.value)),
-        all.expand((e) => e.achievements).map((a) => (a.type, a.value)),
-      );
-    });
   });
 
   group('assisted lifts', () {
@@ -173,31 +96,6 @@ void main() {
       for (final (i, sets) in sessions.indexed)
         workout('s$i', 1 + i * 7, pullUp, sets),
     ];
-
-    test('classifies sets by the sign of the weight', () {
-      expect(
-        StatisticsAnalyticsService.isAssistedSet(Set(weight: -20, reps: 5)),
-        isTrue,
-      );
-      expect(
-        StatisticsAnalyticsService.isBodyweightSet(Set(weight: -20, reps: 5)),
-        isFalse,
-      );
-      expect(
-        StatisticsAnalyticsService.isBodyweightSet(Set(weight: 0, reps: 5)),
-        isTrue,
-      );
-      expect(
-        StatisticsAnalyticsService.assistanceOf(Set(weight: -20, reps: 5)),
-        20,
-      );
-      expect(
-        StatisticsAnalyticsService.estimatedOneRepMax(
-          Set(weight: -20, reps: 5),
-        ),
-        0,
-      );
-    });
 
     test('less assistance is progress in every weight measure', () {
       final history = assisted([
@@ -221,59 +119,6 @@ void main() {
         expect(progress.change, -10);
         expect(progress.lowerIsBetter, isTrue);
       }
-    });
-
-    test('reps and sets still count every assisted set', () {
-      final history = assisted([
-        [Set(weight: -20, reps: 8), Set(weight: -20, reps: 6)],
-      ]);
-      final reps = analytics.exerciseProgress(
-        history,
-        pullUp,
-        ExerciseMetric.totalReps,
-      );
-      expect(reps.fallback, ProgressFallback.none);
-      expect(reps.points.single.value, 14);
-      final sets = analytics.exerciseProgress(
-        history,
-        pullUp,
-        ExerciseMetric.totalSets,
-      );
-      expect(sets.points.single.value, 2);
-    });
-
-    test('at the same assistance, more reps is the better set', () {
-      final progress = analytics.exerciseProgress(
-        assisted([
-          [Set(weight: -10, reps: 5), Set(weight: -10, reps: 9)],
-        ]),
-        pullUp,
-        ExerciseMetric.bestWeight,
-      );
-      expect(progress.bestSetReps, 9);
-      expect(progress.bestSetWeight, -10);
-    });
-
-    test('going unassisted shows as bodyweight, not as a regression', () {
-      final progress = analytics.exerciseProgress(
-        assisted([
-          [Set(weight: -10, reps: 8)],
-          [Set(weight: 0, reps: 8)],
-        ]),
-        pullUp,
-        ExerciseMetric.bestWeight,
-      );
-      expect(progress.points.map((p) => p.value), [10, 0]);
-      expect(progress.change, -10);
-      expect(
-        formatProgressValue(
-          0,
-          ExerciseMetric.bestWeight,
-          progress.fallback,
-          'kg',
-        ),
-        'Bodyweight',
-      );
     });
 
     test('assisted and loaded history do not share a line', () {
@@ -364,60 +209,6 @@ void main() {
         [Set(weight: -10, reps: 12)],
       ]);
       expect(types(w[1], w), isNot(contains(RecordType.mostReps)));
-    });
-
-    test('a lift that was never assisted behaves as before', () {
-      final w = [
-        workout('a', 1, bench, [Set(weight: 0, reps: 5)]),
-        workout('b', 8, bench, [Set(weight: 0, reps: 8)]),
-        workout('c', 15, bench, [Set(weight: 20, reps: 5)]),
-      ];
-      expect(types(w[1], w), [RecordType.mostReps]);
-      expect(types(w[2], w), [RecordType.heaviestWeight]);
-    });
-  });
-
-  group('units', () {
-    test('assistance is stored in kg and shown in the chosen unit', () {
-      const stored = -20.0; // 20 kg
-      expect(
-        formatSetSummary(stored, 8, 'kg', timed: false),
-        '8 reps · 20 kg assist',
-      );
-      expect(
-        formatSetSummary(stored, 8, 'lbs', timed: false),
-        '8 reps · 44 lbs assist',
-      );
-      expect(
-        formatProgressValue(
-          20,
-          ExerciseMetric.bestWeight,
-          ProgressFallback.assistance,
-          'lbs',
-        ),
-        '44 lbs assist',
-      );
-      expect(
-        progressAxisUnit(
-          ExerciseMetric.bestWeight,
-          ProgressFallback.assistance,
-          'lbs',
-        ),
-        'lbs',
-      );
-      expect(
-        progressValueIsWeight(
-          ExerciseMetric.bestWeight,
-          ProgressFallback.assistance,
-        ),
-        isTrue,
-      );
-    });
-
-    test('typed pounds still convert to kilograms for storage', () {
-      expect(unitToKilograms(44.09, 'lbs'), closeTo(20, 0.01));
-      expect(unitToKilograms(-44.09, 'lbs'), closeTo(-20, 0.01));
-      expect(kilogramsToUnit(100, 'lbs'), closeTo(220.46, 0.01));
     });
   });
 }

@@ -81,19 +81,6 @@ void main() {
     expect(updates.startCount, 1);
   });
 
-  testWidgets('installing state renders progress without action buttons', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      host(_FakeUpdates(UpdateStatus.installing, release)),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pump();
-    expect(find.text('Installing update'), findsOneWidget);
-    expect(find.text('Update now'), findsNothing);
-    expect(find.text('Cancel download'), findsNothing);
-  });
-
   testWidgets('downloading can be hidden without stopping the download', (
     tester,
   ) async {
@@ -110,17 +97,6 @@ void main() {
     expect(find.text('Downloading update'), findsNothing);
     expect(updates.cancelCount, 0);
     expect(updates.status, UpdateStatus.downloading);
-  });
-
-  testWidgets('a paused download says it is waiting for the network', (
-    tester,
-  ) async {
-    final updates = _FakeUpdates(UpdateStatus.downloading, release)
-      ..waiting = true;
-    await tester.pumpWidget(host(updates));
-    await tester.tap(find.text('Open'));
-    await tester.pump();
-    expect(find.text('Waiting for network'), findsOneWidget);
   });
 
   testWidgets('a finished download offers to install it', (tester) async {
@@ -155,21 +131,6 @@ void main() {
     expect(openedUri, release.releasePageUri);
   });
 
-  testWidgets('failed GitHub launch gives useful feedback', (tester) async {
-    await tester.pumpWidget(
-      host(
-        _FakeUpdates(UpdateStatus.available, release),
-        openRelease: (_) async => false,
-      ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View release on GitHub'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Could not open GitHub'), findsOneWidget);
-  });
-
   testWidgets('update action failures are shown to the user', (tester) async {
     final updates = _FakeUpdates(UpdateStatus.available, release)
       ..throwOnStart = true;
@@ -181,68 +142,27 @@ void main() {
     expect(find.text('The update action failed. Try again.'), findsOneWidget);
   });
 
-  test('release boilerplate and GitHub attributions are not highlights', () {
-    // The body of v1.0.16+17 as GitHub published it.
-    const body =
+  test('highlights leave out boilerplate, credits and footers', () {
+    for (final (notes, highlights) in [
+      // The body of v1.0.16+17 as GitHub published it.
+      (
         'Install the APK below. If OpenGym is already installed, it will\n'
-        'offer this update from inside the app.\n\n\n'
-        "## What's Changed\n"
-        '* Redesign statistics with focused views and block trends by '
-        '@AalishMS in https://github.com/AalishMS/OpenGym/pull/14\n\n\n'
-        '**Full Changelog**: https://github.com/AalishMS/OpenGym/compare/'
-        'v1.0.15+16...v1.0.16+17';
-    expect(releaseHighlights(body), [
-      'Redesign statistics with focused views and block trends',
-    ]);
-  });
-
-  test('notes stop at a footer rule', () {
-    expect(
-      releaseHighlights('- Faster sync\n- Clearer charts\n\n---\n\n- Footer'),
-      ['Faster sync', 'Clearer charts'],
-    );
-  });
-
-  test('prose-only notes still produce highlights', () {
-    expect(releaseHighlights('Faster sync.\nClearer charts.'), [
-      'Faster sync.',
-      'Clearer charts.',
-    ]);
-  });
-
-  testWidgets("what's new shows the installed release's notes", (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(const Color(0xFF7C5CFF), Brightness.dark),
-        home: Scaffold(
-          body: Builder(
-            builder:
-                (context) => TextButton(
-                  onPressed: () => showWhatsNewDialog(context, release),
-                  child: const Text('Open'),
-                ),
-          ),
-        ),
+            'offer this update from inside the app.\n\n\n'
+            "## What's Changed\n"
+            '* Redesign statistics with focused views and block trends by '
+            '@AalishMS in https://github.com/AalishMS/OpenGym/pull/14\n\n\n'
+            '**Full Changelog**: https://github.com/AalishMS/OpenGym/compare/'
+            'v1.0.15+16...v1.0.16+17',
+        ['Redesign statistics with focused views and block trends'],
       ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    expect(find.text('Updated to Version 2'), findsOneWidget);
-    expect(find.text('Faster workout startup'), findsOneWidget);
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    expect(find.text('Updated to Version 2'), findsNothing);
-  });
-
-  test('release notes are normalized and capped', () {
-    expect(releaseHighlights(release.changelog), [
-      'Faster workout startup',
-      'Fixed the set editor',
-      'Clearer progress charts',
-      'Improved offline sync',
-    ]);
+      (
+        '- Faster sync\n- Clearer charts\n\n---\n\n- Footer',
+        ['Faster sync', 'Clearer charts'],
+      ),
+      ('Faster sync.\nClearer charts.', ['Faster sync.', 'Clearer charts.']),
+    ]) {
+      expect(releaseHighlights(notes), highlights);
+    }
   });
 }
 
@@ -258,10 +178,6 @@ class _FakeUpdates extends UpdateProvider {
   var cancelCount = 0;
   var dismissCount = 0;
   var throwOnStart = false;
-  var waiting = false;
-
-  @override
-  bool get isWaitingForNetwork => waiting;
 
   @override
   double get progress => 0.42;

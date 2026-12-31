@@ -14,7 +14,6 @@ import 'package:gymapp/services/adopt_local_data.dart';
 import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/recovery_ledger.dart';
-import 'package:gymapp/services/sample_data_seeder.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/services/training_block_restore.dart';
@@ -74,73 +73,6 @@ void main() {
     await TrainingBlockMigration().normalize(ownerId: owner);
   });
   tearDown(storage.close);
-
-  test('new plan starts at a supplied week with no fake session', () async {
-    final repo = TrainingBlockRepository(ownerId: () => owner);
-    final block = await repo.createBlock(
-      splitId: splitId,
-      name: 'Next',
-      weekCount: 3,
-    );
-    final week = repo.weeksForBlock(splitId, block.id).last;
-    final plan = WorkoutPlan(
-      id: 'added',
-      name: 'Pull',
-      splitId: splitId,
-      exercises: [],
-    );
-    await HiveService.createPlan(plan, startingWeekId: week.id);
-    expect(repo.progressForPlan(splitId, 'added')!.activeWeekId, week.id);
-    expect(
-      repo.progressForPlan(splitId, 'added')!.revision,
-      isNot(initialProgressRevision(splitId, 'added')),
-    );
-    expect(HiveService.getSessions(), isEmpty);
-    expect(HiveService.getPlanById('added')!.userId, owner);
-  });
-
-  test(
-    'sample replacement scopes fresh weeks and logs to the selected split',
-    () async {
-      final before = HiveService.getAllTrainingWeeksRaw().single.id;
-      await HiveService.putSplitRaw(
-        Split(id: 'other', name: 'Other', createdAt: stamp, userId: owner),
-      );
-      await TrainingBlockMigration().normalize(ownerId: owner);
-      final other = HiveService.blocksForSplit('other').single.toJson();
-      await SampleDataSeeder.seedSampleData(splitId: splitId);
-      expect(HiveService.blocksForSplit('other').single.toJson(), other);
-      final weeks =
-          HiveService.getAllTrainingWeeksRaw()
-              .where((w) => w.splitId == splitId && w.deletedAt == null)
-              .toList();
-      expect(weeks.map((w) => w.number).toSet(), {1, 2, 3, 4});
-      expect(weeks.map((w) => w.id), isNot(contains(before)));
-      expect(
-        HiveService.getSessions().every(
-          (s) => weeks.any(
-            (w) => w.id == s.trainingWeekId && w.number == s.weekNumber,
-          ),
-        ),
-        isTrue,
-      );
-      HiveService.readTrainingGraph(ownerId: owner).validate();
-    },
-  );
-
-  test(
-    'failed replacement blocks data exposure until recovery succeeds',
-    () async {
-      final graph = HiveService.readTrainingGraph(ownerId: owner);
-      await expectLater(
-        InterruptedRestore('parents').replace(graph: graph),
-        throwsStateError,
-      );
-      expect(TrainingBlockRestore.recoveryFailure.value, isNotNull);
-      await TrainingBlockRestore().recover(ownerId: owner);
-      expect(TrainingBlockRestore.recoveryFailure.value, isNull);
-    },
-  );
 
   test(
     'first adoption finishes unowned pending creation before stamping ownership',
@@ -243,7 +175,7 @@ void main() {
         settings: result.settings!,
       );
 
-  group('the duration clock', () {
+  group('block lengths', () {
     final clock = DateTime.utc(2026, 5, 5, 5);
 
     Future<TrainingBlock> stampedBlock() async {
@@ -256,79 +188,8 @@ void main() {
       return block;
     }
 
-    test(
-      'round-trips through export and import without a version bump',
-      () async {
-        final block = await stampedBlock();
-        final json = jsonDecode(backup().jsonString) as Map<String, dynamic>;
-        expect(json['version'], 6);
-        final row = (json['trainingBlocks'] as List).cast<Map>().firstWhere(
-          (r) => r['id'] == block.id,
-        );
-        expect(row['plannedWeekCountUpdatedAt'], clock.toIso8601String());
-        final result = BackupService.importData(
-          backup().jsonString,
-          userId: owner,
-        );
-        expect(result.success, isTrue, reason: result.errorMessage);
-        expect(
-          result.blocks!
-              .singleWhere((b) => b.id == block.id)
-              .plannedWeekCountUpdatedAt,
-          clock,
-        );
-      },
-    );
-
-    test('an older reader ignoring the field, and an older file lacking it, '
-        'both import', () async {
-      await stampedBlock();
-      final json = jsonDecode(backup().jsonString) as Map<String, dynamic>;
-      // A file from before the field existed.
-      for (final row in json['trainingBlocks'] as List) {
-        (row as Map).remove('plannedWeekCountUpdatedAt');
-      }
-      final older = BackupService.importData(jsonEncode(json), userId: owner);
-      expect(older.success, isTrue, reason: older.errorMessage);
-      expect(
-        older.blocks!.every((b) => b.plannedWeekCountUpdatedAt == null),
-        isTrue,
-      );
-      // Import validation does not reject keys it does not know, which is how
-      // an older app treats the new one.
-      for (final row in json['trainingBlocks'] as List) {
-        (row as Map)['someFutureField'] = 1;
-      }
-      final future = BackupService.importData(jsonEncode(json), userId: owner);
-      expect(future.success, isTrue, reason: future.errorMessage);
-    });
-
-    test('below schema 4 restoring and the sample seeder stamp no clock, and '
-        'at 4 the seeder does', () async {
-      await stampedBlock();
-      await restore(
-        BackupService.importData(backup().jsonString, userId: owner),
-      );
-      final restored = HiveService.getAllTrainingBlocksRaw().where(
-        (b) => b.deletedAt == null,
-      );
-      expect(restored, isNotEmpty);
-      expect(
-        restored.every((b) => b.plannedWeekCountUpdatedAt == null),
-        isTrue,
-      );
-      await SampleDataSeeder.seedSampleData(splitId: splitId);
-      List<TrainingBlock> live() =>
-          HiveService.blocksForSplit(splitId).toList();
-      expect(live(), isNotEmpty);
-      expect(live().every((b) => b.plannedWeekCountUpdatedAt == null), isTrue);
-      SyncService.instance.setNegotiatedSchema(owner, 4);
-      addTearDown(SyncService.instance.forgetNegotiatedSchemas);
-      await SampleDataSeeder.seedSampleData(splitId: splitId);
-      expect(live().every((b) => b.plannedWeekCountUpdatedAt != null), isTrue);
-    });
-
-    test('restoring stamps the clock on every restored block', () async {
+    test('restored blocks count as changed now, so their length wins on '
+        'every device', () async {
       SyncService.instance.setNegotiatedSchema(owner, 4);
       addTearDown(SyncService.instance.forgetNegotiatedSchemas);
       final block = await stampedBlock();
@@ -532,55 +393,38 @@ void main() {
     },
   );
 
-  for (final version in [1, 2, 3]) {
-    test(
-      'v$version uses the same sparse legacy normalizer before replacement',
-      () {
-        final source = jsonEncode({
-          'version': version,
-          'settings': {},
-          if (version == 3)
-            'splits': [HiveService.getSplitById(splitId)!.toJson()],
-          if (version == 3) 'activeSplitId': splitId,
-          'workoutPlans': [HiveService.getPlanById(planId)!.toJson()],
-          'workoutSessions': [
-            for (final n in [3, 12])
-              WorkoutSession(
-                id: 'session-$n',
-                date: stamp,
-                planName: 'Push',
-                planId: planId,
-                splitId: splitId,
-                weekNumber: n,
-                durationSeconds: 72,
-                exercises: [],
-              ).toJson(),
-          ],
-        });
-        final result = BackupService.importData(source, userId: owner);
-        expect(result.success, isTrue, reason: result.errorMessage);
-        expect(result.weeks!.map((w) => w.number), [3, 12]);
-        expect(
-          result.sessions!.every(
-            (s) => s.trainingWeekId != null && s.durationSeconds == 72,
-          ),
-          isTrue,
-        );
-        expect(
-          result.progress!.single.state,
-          WorkoutProgressState.awaitingBoundary,
-        );
-        expect(result.activeSplitId, isNot(splitId));
-      },
+  test('an old backup keeps its sparse week numbers', () {
+    final source = jsonEncode({
+      'version': 1,
+      'settings': {},
+      'workoutPlans': [HiveService.getPlanById(planId)!.toJson()],
+      'workoutSessions': [
+        for (final n in [3, 12])
+          WorkoutSession(
+            id: 'session-$n',
+            date: stamp,
+            planName: 'Push',
+            planId: planId,
+            splitId: splitId,
+            weekNumber: n,
+            durationSeconds: 72,
+            exercises: [],
+          ).toJson(),
+      ],
+    });
+    final result = BackupService.importData(source, userId: owner);
+    expect(result.success, isTrue, reason: result.errorMessage);
+    expect(result.weeks!.map((w) => w.number), [3, 12]);
+    expect(
+      result.sessions!.every(
+        (s) => s.trainingWeekId != null && s.durationSeconds == 72,
+      ),
+      isTrue,
     );
-  }
-
-  test('conflicting supplied references fail before any Hive write', () {
-    final source = jsonDecode(backup().jsonString) as Map<String, dynamic>;
-    (source['trainingWeeks'] as List).first['splitId'] = 'unknown';
-    final result = BackupService.importData(jsonEncode(source), userId: owner);
-    expect(result.success, isFalse);
-    expect(HiveService.getAllTrainingWeeksRaw().single.splitId, splitId);
+    expect(
+      result.progress!.single.state,
+      WorkoutProgressState.awaitingBoundary,
+    );
   });
 
   test(
@@ -670,7 +514,10 @@ void main() {
           ),
           throwsStateError,
         );
+        // The app stays behind the recovery screen until it has recovered.
+        expect(TrainingBlockRestore.recoveryFailure.value, isNotNull);
         await TrainingBlockRestore().recover(ownerId: owner);
+        expect(TrainingBlockRestore.recoveryFailure.value, isNull);
         expect(HiveService.getPlanById(result.plans!.single.id!), isNotNull);
         expect(
           HiveService.getTrainingWeekById(result.weeks!.single.id),

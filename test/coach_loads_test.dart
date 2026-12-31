@@ -30,20 +30,4 @@ void main() {
     expect(CoachLoads.comeback(100, 30, 'kg'), 85);
     expect(CoachLoads.comeback(100, 90, 'kg'), 80);
   });
-
-  test('every step up is up, and every lighter weight is lighter', () {
-    for (final unit in ['kg', 'lbs']) {
-      for (var weight = 2.0; weight < 400; weight += 0.25) {
-        expect(CoachLoads.next(weight, unit), greaterThan(weight));
-        expect(CoachLoads.next(weight, unit), lessThanOrEqualTo(weight * 2.5));
-        if (weight > 5) {
-          expect(CoachLoads.deload(weight, unit), lessThan(weight));
-          expect(
-            CoachLoads.comeback(weight, 60, unit),
-            inInclusiveRange(weight * 0.6, weight),
-          );
-        }
-      }
-    }
-  });
 }

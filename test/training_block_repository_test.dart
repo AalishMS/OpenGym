@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/completion_transition.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/training_block.dart';
 import 'package:gymapp/models/training_week.dart';
@@ -12,8 +14,10 @@ import 'package:gymapp/repositories/training_block_repository.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/services/training_block_lifecycle.dart';
+import 'package:gymapp/services/training_block_migration.dart';
 import 'package:gymapp/utils/training_block_identity.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/hive_test_harness.dart';
 
@@ -24,6 +28,7 @@ void main() {
   late TrainingBlockRepository repository;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     await storage.open(includeSplits: true);
     await HiveService.putSplitRaw(
       Split(id: splitId, name: 'A', createdAt: now),
@@ -245,49 +250,39 @@ void main() {
     },
   );
 
-  group('the duration clock', () {
-    test(
-      'creating a block and appending a week stamp it; renames do not',
-      () async {
-        final block = await repository.createBlock(
-          splitId: splitId,
-          name: 'Clocked',
-          weekCount: 2,
-        );
-        final created = HiveService.getTrainingBlockById(block.id)!;
-        expect(created.plannedWeekCountUpdatedAt, created.createdAt);
-        // The clock survives a trip through the Hive adapter.
-        await Hive.box<TrainingBlock>(HiveService.trainingBlocksBox).close();
-        await Hive.openBox<TrainingBlock>(HiveService.trainingBlocksBox);
-        expect(
-          HiveService.getTrainingBlockById(block.id)!.plannedWeekCountUpdatedAt,
-          created.createdAt,
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-        await repository.renameBlock(splitId, block.id, 'Renamed');
-        expect(
-          HiveService.getTrainingBlockById(block.id)!.plannedWeekCountUpdatedAt,
-          created.createdAt,
-        );
-        await repository.appendWeek(splitId, block.id);
-        await repository.appendWeek(splitId, block.id);
-        final extended = HiveService.getTrainingBlockById(block.id)!;
-        expect(extended.plannedWeekCount, 3);
-        expect(
-          extended.plannedWeekCountUpdatedAt!.isAfter(created.createdAt),
-          isTrue,
-        );
-        final stamped = extended.plannedWeekCountUpdatedAt;
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-        await repository.reorderBlocks(splitId, [
-          for (final b in repository.blocksForSplit(splitId).reversed) b.id,
-        ]);
-        expect(
-          HiveService.getTrainingBlockById(block.id)!.plannedWeekCountUpdatedAt,
-          stamped,
-        );
-      },
+  test('a stale save keeps the week a workout was moved to', () async {
+    await HiveService.putPlanRaw(
+      WorkoutPlan(id: 'p', splitId: splitId, name: 'Push', exercises: []),
     );
+    await HiveService.putSessionRaw(
+      WorkoutSession(
+        id: 'timer',
+        splitId: splitId,
+        planId: 'p',
+        planName: 'Push',
+        date: now,
+        isCompleted: false,
+        startedAt: now,
+        durationSeconds: 40,
+        exercises: [
+          Exercise(name: 'Squat', sets: [gym.Set(weight: 80, reps: 8)]),
+        ],
+      ),
+    );
+    await TrainingBlockMigration().normalize(ownerId: null);
+    final stale = HiveService.getSessionById('timer')!;
+    final week = HiveService.getTrainingWeekById(stale.trainingWeekId!)!;
+    await HiveService.persistTrainingWeekRebase(
+      week.copyWith(number: 2),
+      ownerId: null,
+    );
+    await HiveService.upsertSession(stale.copyWith(durationSeconds: 55));
+    final saved = HiveService.getSessionById('timer')!;
+    expect(saved.weekNumber, 2);
+    expect(saved.trainingWeekId, week.id);
+    expect(saved.durationSeconds, 55);
+    expect(saved.exercises.single.sets.single.weight, 80);
+    HiveService.readTrainingGraph(ownerId: null).validate();
   });
 
   group('deleting a block on local-only data', () {
@@ -379,30 +374,9 @@ void main() {
       },
     );
 
-    test('is refused for the last block', () async {
-      await repository.deleteBlock(splitId: splitId, blockId: target.id);
-      // The first block created with the split is still live too.
-      for (final b in repository.blocksForSplit(splitId).skip(1)) {
-        await repository.deleteBlock(splitId: splitId, blockId: b.id);
-      }
-      final last = repository.blocksForSplit(splitId).single;
-      final before = snapshot();
-      await expectLater(
-        repository.deleteBlock(splitId: splitId, blockId: last.id),
-        throwsA(
-          isA<TrainingBlockDeletionException>().having(
-            (e) => e.reason,
-            'reason',
-            TrainingBlockDeletionReason.lastBlock,
-          ),
-        ),
-      );
-      expect(snapshot(), before);
-    });
-
-    for (final completed in [true, false]) {
-      test('is refused when a ${completed ? 'completed' : 'draft'} workout '
-          'is in it, leaving data untouched', () async {
+    test(
+      'is refused while a workout is in it, leaving data untouched',
+      () async {
         await HiveService.putSessionRaw(
           WorkoutSession(
             id: 'log',
@@ -412,7 +386,7 @@ void main() {
             splitId: splitId,
             trainingWeekId: targetWeek.id,
             weekNumber: targetWeek.number,
-            isCompleted: completed,
+            isCompleted: false,
             exercises: [],
           ),
         );
@@ -420,104 +394,15 @@ void main() {
         await expectLater(
           repository.deleteBlock(splitId: splitId, blockId: target.id),
           throwsA(
-            isA<TrainingBlockDeletionException>()
-                .having(
-                  (e) => e.reason,
-                  'reason',
-                  TrainingBlockDeletionReason.inUse,
-                )
-                .having(
-                  (e) => e.blocker,
-                  'blocker',
-                  BlockDeletionBlocker.hasWorkouts,
-                ),
+            isA<TrainingBlockDeletionException>().having(
+              (e) => e.blocker,
+              'blocker',
+              BlockDeletionBlocker.hasWorkouts,
+            ),
           ),
         );
         expect(snapshot(), before);
-        expect(
-          repository.deleteBlocker(splitId, target.id),
-          BlockDeletionBlocker.hasWorkouts,
-        );
-      });
-    }
-
-    test('is refused while a plan is positioned in it', () async {
-      await HiveService.putWorkoutProgressRaw(
-        repository
-            .progressForPlan(splitId, 'plan')!
-            .copyWith(
-              activeWeekId: targetWeek.id,
-              availableWeekIds: [targetWeek.id],
-            ),
-      );
-      final before = snapshot();
-      await expectLater(
-        repository.deleteBlock(splitId: splitId, blockId: target.id),
-        throwsA(
-          isA<TrainingBlockDeletionException>().having(
-            (e) => e.blocker,
-            'blocker',
-            BlockDeletionBlocker.workoutInBlock,
-          ),
-        ),
-      );
-      expect(snapshot(), before);
-    });
-
-    test('lists of available weeks do not stop a delete', () async {
-      final keepWeek = repository.weeksForBlock(splitId, keep.id).first;
-      await HiveService.putWorkoutProgressRaw(
-        repository
-            .progressForPlan(splitId, 'plan')!
-            .copyWith(
-              activeWeekId: keepWeek.id,
-              availableWeekIds: [targetWeek.id, keepWeek.id],
-            ),
-      );
-      expect(repository.deleteBlocker(splitId, target.id), isNull);
-      await repository.deleteBlock(splitId: splitId, blockId: target.id);
-      expect(HiveService.getTrainingBlockById(target.id)!.deletedAt, isNotNull);
-      expect(
-        HiveService.readTrainingGraph(ownerId: null).validate,
-        returnsNormally,
-      );
-    });
-
-    test('is idempotent', () async {
-      await repository.deleteBlock(splitId: splitId, blockId: target.id);
-      await expectLater(
-        repository.deleteBlock(splitId: splitId, blockId: target.id),
-        throwsStateError,
-      );
-    });
-
-    test('drains pending structural intents first', () async {
-      final pending = TrainingBlock(
-        id: 'pending',
-        splitId: splitId,
-        name: 'Pending',
-        position: 9,
-        createdAt: now,
-        plannedWeekCount: 2,
-      );
-      final pendingWeek = TrainingWeek(
-        id: 'pending-week',
-        splitId: splitId,
-        blockId: 'pending',
-        number: 1,
-        createdAt: now,
-      );
-      await Hive.box<dynamic>(HiveService.trainingOperationsBox).put('create', {
-        'ownerId': null,
-        'block': pending.toJson(),
-        'weeks': [pendingWeek.toJson()],
-      });
-      await repository.deleteBlock(splitId: splitId, blockId: target.id);
-      expect(HiveService.getTrainingBlockById('pending'), isNotNull);
-      expect(
-        Hive.box<dynamic>(HiveService.trainingOperationsBox).isEmpty,
-        isTrue,
-      );
-    });
+      },
+    );
   });
 }

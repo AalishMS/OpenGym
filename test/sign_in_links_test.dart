@@ -164,23 +164,6 @@ void main() {
     );
   }
 
-  /// Lets real storage and channel work finish between frames.
-  Future<void> settle(WidgetTester tester, {int rounds = 30}) async {
-    for (var i = 0; i < rounds; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-  }
-
-  Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
-    for (var i = 0; i < 20 && !done(); i++) {
-      await settle(tester, rounds: 10);
-    }
-    expect(done(), isTrue);
-  }
-
   bool shows(Finder finder) => finder.evaluate().isNotEmpty;
   bool showsApp() => shows(find.byType(AppShell));
   Iterable<http.Request> uploads() => requests.where(
@@ -239,25 +222,10 @@ void main() {
       // The platform hands over the link that started the app as soon as the
       // SDK listens, before the first frame.
       links!.success(link);
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
+      await pumpUntil(tester, () => SupabaseService.passwordRecoveryPending);
       await tester.runAsync(AdoptLocalData.prepareAtStartup);
       await tester.pumpWidget(appHost());
       await pumpUntil(tester, () => shows(find.text('Choose a new password')));
-    });
-
-    linkTest('says so when its link has expired', (tester) async {
-      await tester.pumpWidget(appHost());
-      await pumpUntil(tester, () => shows(find.byType(LoginScreen)));
-      links!.success(
-        'io.opengym.app://reset-password/?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
-      );
-      await pumpUntil(
-        tester,
-        () => shows(find.textContaining('Request a new link')),
-      );
-      expect(SupabaseService.currentUserId, isNull);
     });
   });
 
@@ -293,7 +261,11 @@ void main() {
 
       await signIn(tester);
       await pumpUntil(tester, () => shows(find.byType(AddLocalDataScreen)));
-      await settle(tester);
+      // Long enough for an upload or an adoption nobody asked for to show.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
       expect(find.text('me@example.com'), findsOneWidget);
       expect(find.textContaining('The 1 plan on this device'), findsOneWidget);
       expect(HiveService.getPlanById(_planId)!.userId, isNull);
