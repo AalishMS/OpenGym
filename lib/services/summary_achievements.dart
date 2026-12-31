@@ -16,8 +16,9 @@ class SummaryAchievement {
   /// `New heaviest weight`, `First unassisted`, `+2 reps`.
   final String title;
 
-  /// `Bench Press · 100 kg × 3`.
-  final String detail;
+  /// `Bench Press · 100 kg × 3`; null for the workout as a whole, whose title
+  /// says it all.
+  final String? detail;
 
   /// Higher leads.
   final int rank;
@@ -33,14 +34,14 @@ class SummaryAchievement {
   const SummaryAchievement({
     required this.id,
     required this.title,
-    required this.detail,
     required this.rank,
+    this.detail,
     this.lift,
     this.repGain = false,
   });
 
   /// The headline as shared: `New heaviest weight: Bench Press · 100 kg × 3`.
-  String get headline => '$title: $detail';
+  String get headline => detail == null ? title : '$title: $detail';
 }
 
 /// What [session] earned against [history], the split's completed workouts,
@@ -289,8 +290,8 @@ List<SummaryAchievement> summaryAchievements(
     found.add(
       SummaryAchievement(
         id: 'count:$count',
-        title: count == 1 ? 'First workout' : '${_ordinal(count)} workout',
-        detail: 'In this split',
+        title:
+            '${count == 1 ? 'First' : _ordinal(count)} workout in this split',
         rank: count == 1 ? 30 : 40,
       ),
     );

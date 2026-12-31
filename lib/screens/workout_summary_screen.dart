@@ -612,7 +612,7 @@ List<_AchievementRow> _achievementRows(
   List<SummaryAchievement> achievements,
   SummaryAchievement? headline,
 ) {
-  final byDetail = <String, List<SummaryAchievement>>{};
+  final byDetail = <String?, List<SummaryAchievement>>{};
   for (final a in achievements) {
     (byDetail[a.detail] ??= []).add(a);
   }
@@ -1500,10 +1500,10 @@ class _Achievements extends StatelessWidget {
                             color: textPrimaryColor(context),
                           ),
                         ),
-                        if (!told) ...[
+                        if (!told && group.first.detail != null) ...[
                           const SizedBox(height: AppSpacing.xxs),
                           Text(
-                            group.first.detail,
+                            group.first.detail!,
                             style: text.bodySmall?.copyWith(
                               color: textSecondaryColor(context),
                             ),
