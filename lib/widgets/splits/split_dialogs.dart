@@ -107,8 +107,8 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   _isRename
-                      ? 'Change this workspace name. Its plans and history stay together.'
-                      : 'Start an empty training workspace with its own plans, history, and records.',
+                      ? 'Only the name changes. Its plans and history stay as they are.'
+                      : 'It starts empty, with its own plans, history and records.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: textSecondary,
                     height: 1.45,
@@ -218,7 +218,7 @@ class _ManageSplitsDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    splitCountLabel(provider.splits.length, noun: 'workspaces'),
+                    splitCountLabel(provider.splits.length, noun: 'splits'),
                     style: Theme.of(
                       context,
                     ).textTheme.bodySmall?.copyWith(color: textSecondary),

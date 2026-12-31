@@ -625,7 +625,7 @@ class StatsScreenState extends State<StatsScreen> {
             if (records.isEmpty)
               const _ViewEmpty(
                 title: 'No records yet',
-                message: 'Log performed sets to start your record history.',
+                message: 'Beat an earlier best and it shows up here.',
                 icon: LucideIcons.trophy,
               )
             else ...[

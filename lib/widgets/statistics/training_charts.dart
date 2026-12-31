@@ -30,7 +30,7 @@ class _WeeklyVolumeChartState extends State<WeeklyVolumeChart> {
   @override
   Widget build(BuildContext context) {
     final weeks = widget.weeks;
-    if (weeks.isEmpty) return const Text('No performed sets yet.');
+    if (weeks.isEmpty) return const Text('No sets logged yet.');
     final selected = weeks.indexWhere((week) => week.weekStart == _selected);
     // The last bar is the week in progress, so lead with the last complete
     // week. A first week of training has nothing complete yet.
@@ -217,7 +217,7 @@ class _ExerciseTrendChartState extends State<ExerciseTrendChart> {
         child: Text(
           widget.metric == ExerciseMetric.estimatedOneRepMax
               ? 'No weighted sets with 1–20 reps in this period. Choose another metric or a longer period.'
-              : 'No performed sets in this period. Choose a longer period to see earlier workouts.',
+              : 'No sets logged in this period. Choose a longer one to see earlier workouts.',
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: textSecondaryColor(context)),
