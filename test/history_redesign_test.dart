@@ -13,6 +13,7 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/statistics_format.dart';
 import 'package:gymapp/widgets/history/history_journal_data.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -378,7 +379,7 @@ void main() {
   });
 
   testWidgets(
-    'editor has compact PRs, set details, and confirmed set deletion',
+    'editor has record marks, set details, and confirmed set deletion',
     (tester) async {
       final original = session(
         id: 'set-delete',
@@ -399,7 +400,7 @@ void main() {
       await tester.tap(find.text('Push'));
       await tester.pumpAndSettle();
       expect(find.text('New PR!'), findsNothing);
-      expect(find.text('PR'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.trophy), findsOneWidget);
       expect(find.text('Controlled tempo'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Set 1 details'));
@@ -423,7 +424,7 @@ void main() {
       await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete set'), findsOneWidget);
-      expect(find.text('PR'), findsNothing);
+      expect(find.byIcon(LucideIcons.trophy), findsNothing);
       expect(provider.sessions.single.exercises.single.sets, hasLength(2));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();

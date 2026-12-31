@@ -218,7 +218,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final tiles = [
       StatTile(label: 'Total workouts', value: '$totalWorkouts'),
       StatTile(label: 'Workouts this week', value: '$thisWeek'),
-      StatTile(label: 'Personal records', value: '$prsTracked'),
+      StatTile(label: 'Records', value: '$prsTracked'),
       StatTile(label: 'Plans', value: '$totalPlans'),
     ];
 

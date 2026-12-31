@@ -4,7 +4,7 @@
 
 OpenGym is an offline-first workout tracking app. It lets users create workout
 plans, log sets, reps, weights, RPE, and notes, review workout history, track
-personal records, and sync data across devices when signed in.
+records, and sync data across devices when signed in.
 
 The app favors fast local use in the gym over server-first workflows. Local Hive CE
 storage is the primary runtime data source; Supabase is used for account-based
@@ -109,7 +109,7 @@ The app is split into small layers:
 | Models | `lib/models/` | Hive objects and JSON serialization |
 | Providers | `lib/providers/` | UI-facing state and `notifyListeners()` |
 | Repositories | `lib/repositories/` | Thin split and training-structure data access |
-| Services | `lib/services/` | Storage, sync, backup, statistics and personal records, seeding |
+| Services | `lib/services/` | Storage, sync, backup, statistics and records, seeding |
 | Screens | `lib/screens/` | Page-level UI |
 | Widgets | `lib/widgets/` | Reusable UI components |
 | Theme | `lib/theme/` | Colors, typography, spacing, breakpoints, corner radii, theme helpers |
@@ -198,7 +198,7 @@ wait while edits are unsaved or a save, timer or logging action is in
 flight), the session clock, and every write the screen makes; its timer and
 logging actions and its block and week actions live in two part files. It
 leans on small services: `WorkoutSessionEdits` (pure exercise and set
-edits), `LiveRecordTracker` (live PR marks and the record haptic) and
+edits), `LiveRecordTracker` (live record marks and their haptic) and
 `RunningTimerConflicts` (another workout's running timer). The screen itself
 reads the controller and sends it intents. It keeps the UI flows (dialogs,
 sheets, snackbars, navigation), with the exercise, day and block-and-week
@@ -374,7 +374,7 @@ Cancel drops it.
   seconds, a merge into a hold follows the hold, and a custom movement is
   weighted whatever it is called.
 
-### Personal records
+### Records
 
 Records are derived, never stored, and have one definition:
 `StatisticsAnalyticsService.recordEvents`. Stats (Records and each block's
@@ -448,7 +448,7 @@ after logging all read it, so they cannot disagree.
   sets add 0.
 - Each record carries the value it beat and the exercise and set index of the
   set that broke it; a set note that says "PR" is only a note.
-- The logger's live PR mark is the heaviest-weight subset, judged with
+- The logger's live record mark is the heaviest-weight subset, judged with
   `StatisticsAnalyticsService.recordJudge` against the split's other logs (a
   logged workout being edited compares only with earlier ones). One set per
   lift is marked, never on the lift's first workout and never for a hold.
@@ -899,8 +899,8 @@ each plan still moves through weeks on its own, with weeks allocated lazily.
 `repeatOf` and start a chosen percentage heavier, under the next name in a
 series (`Strength 3` after `Strength 2`). *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it), headed `Upper A vs Hypertrophy`, as Stats draws volume: under *Weight
-lifted each week*, a bar per week on one scale with its maximum labelled and two
+it), headed `Upper A vs Hypertrophy`, as Stats draws volume: under *Volume
+each week*, a bar per week on one scale with its maximum labelled and two
 gridlines, this block's bar in the accent fill standing in the compared block's
 wider bar in the muted wash, and a square legend naming the two once. Bars
 narrow with the column on a long block and the week numbers thin out, keeping
@@ -1987,7 +1987,7 @@ signature:
   second workout on the same day leaves the date out, and the rule between
   the two starts after the date column. The record mark sits at the right,
   centred on the two lines: a trophy and how many exercises set a record
-  (*2 PRs*), as accent ink on no ground, because most workouts in a good
+  (*2 records*), as accent ink on no ground, because most workouts in a good
   month carry one and a filled badge on each shouted down the list. It is
   not the plan's colour: the bar already says which plan, and a red or
   orange count read as a warning. A row with no record
@@ -2021,9 +2021,9 @@ signature:
   but don't give under the finger: each carries a grip, and a give would pull
   against the card being lifted.
 - The workout marks records while you lift. The set that would be the
-  workout's heaviest-weight record if logged as entered (see Personal
-  records: one set per lift, judged against earlier logs, never on a lift's
-  first workout or for a hold) gets the PR badge, which pops in as it is
+  workout's heaviest-weight record if logged as entered (see
+  Records: one set per lift, judged against earlier logs, never on a lift's
+  first workout or for a hold) gets a trophy badge, which pops in as it is
   earned, and a heavy haptic when the entry closes. A badge the log opens
   with, or one on a card scrolled back into view, is simply there, and so is
   one that moves up a row when a set above it is deleted. A set that goes
@@ -2054,7 +2054,7 @@ signature:
   follow, each fading and lifting into place. Screen readers hear the final
   figures from the first frame. The main figure is a lift, not a total: the standout lift's top
   set at readout size, in the log's own notation (`125 kg × 10`). The
-  standout is the workout's heaviest personal record, shown in the accent
+  standout is the workout's heaviest record, shown in the accent
   with the weight it replaced; with no record it is the heaviest set (then
   the most reps, then the longest hold), in primary ink with its label.
   Volume is not shown: a tonnage total says nothing a lifter acts on. Every
@@ -2361,8 +2361,10 @@ signature:
   minus sign (`formatSignedChange`), and a change that rounds to zero has none.
   Numbers say only what they know: volume, even an average per trained week,
   reads to the whole unit (`formatExactVolume`), and an estimated 1RM to one
-  decimal at most. A chart's guide label is written like the figure above it
-  (`28,087 kg` over a `40,000 kg` guide, never `40 t`). The Lifts plot's axis
+  decimal at most. Volume has that one name and that one format on every
+  screen, in kilograms or pounds and never tonnes, so any two can be compared.
+  A chart's guide label is written like the figure above it (`28,087 kg` over
+  a `40,000 kg` guide). The Lifts plot's axis
   need not start at zero, so its bounds are round in the unit they are read
   in, on the clock for holds and whole for reps (`niceAxisBounds`), and both
   the top and the baseline are labelled.
@@ -2379,7 +2381,7 @@ signature:
   references.
 - The desktop Dashboard (900dp and wider, first in the rail) is drawn as
   Stats and Home are at that width. Four totals (*Total workouts*, *Workouts
-  this week*, *Personal records*, *Plans*) sit on raised cards as Stats sets
+  this week*, *Records*, *Plans*) sit on raised cards as Stats sets
   its figures: a 22px `headlineFigures` value in primary ink over a small
   label.
   Below them, raised panels with sentence-case titles set like *Your plans*
@@ -2521,7 +2523,7 @@ fixtures are in
   colour mark, the set table's column header, the bare set number, the record
   badge, an empty Previous cell.
 - A set row is one node whose label is its summary, such as *Set 2, 80
-  kilograms, 8 reps, RPE 8, personal record*, followed by what it did last
+  kilograms, 8 reps, RPE 8, record*, followed by what it did last
   time. A set with nothing entered is *empty*, no weight is *bodyweight*, one
   rep is *1 rep*, and assistance (stored negative) is *20 kilograms assist*,
   never a minus. In the live workout the summary also says *done*, *not done

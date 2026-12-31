@@ -1,7 +1,7 @@
 # Split Workspaces
 
 OpenGym treats a split as an independent training workspace. Plans, completed
-sessions, history, statistics, personal records, progression suggestions, and
+sessions, history, statistics, records, progression suggestions, and
 previous-set lookups, shared blocks/weeks and independent plan progress are scoped to the active split.
 
 ## Using splits

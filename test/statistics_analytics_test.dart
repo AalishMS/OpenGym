@@ -526,7 +526,7 @@ void main() {
   test('weights convert from stored kilograms only when shown', () {
     expect(formatLiftedWeight(100, 'kg'), '100 kg');
     expect(formatLiftedWeight(100, 'lbs'), '220.5 lbs');
-    expect(formatVolumeLoad(8420, 'kg'), '8.4 t');
-    expect(formatVolumeLoad(500, 'kg'), '500 kg');
+    expect(formatExactVolume(8420, 'kg'), '8,420 kg');
+    expect(formatExactVolume(500, 'lbs'), '1,102 lbs');
   });
 }

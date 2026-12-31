@@ -98,7 +98,7 @@ void main() {
       // Tuesday's Push and this one: the second workout this week.
       expect(find.textContaining('Workout 2 this week'), findsOneWidget);
       expect(find.text('105 kg × 5'), findsOneWidget);
-      expect(find.text('Personal record'), findsOneWidget);
+      expect(find.text('New record'), findsOneWidget);
       expect(find.text('was 100 kg'), findsOneWidget);
       // A first log is a lift like any other, never a record.
       expect(find.text('Curl'), findsOneWidget);
@@ -112,7 +112,7 @@ void main() {
     testWidgets('without a record the heaviest set leads, against the last '
         'time the plan had the lift', (tester) async {
       await pumpSummary(tester, record: false);
-      expect(find.text('Personal record'), findsNothing);
+      expect(find.text('New record'), findsNothing);
       expect(find.text('Bench press'), findsOneWidget);
       expect(find.text('105 kg × 5'), findsOneWidget);
       expect(find.text('Heaviest set'), findsOneWidget);
@@ -254,7 +254,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Personal record'), findsOneWidget);
+      expect(find.text('New record'), findsOneWidget);
       expect(find.text('Renamed pull-up'), findsOneWidget);
       expect(find.text('was 0 kg'), findsOneWidget);
       expect(find.text('First time'), findsNothing);
@@ -306,7 +306,7 @@ void main() {
         // The loaded curl leads over the bodyweight push-ups.
         expect(find.text('Heaviest set'), findsOneWidget);
         expect(find.text('20 kg × 10'), findsOneWidget);
-        expect(find.text('Personal record'), findsNothing);
+        expect(find.text('New record'), findsNothing);
       },
     );
   });

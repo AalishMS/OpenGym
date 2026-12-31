@@ -195,7 +195,7 @@ List<SummaryAchievement> summaryAchievements(
     }
 
     // A return to the same top load across five comparable workouts
-    // followed by a new high is a breakthrough even without an all-time PR.
+    // followed by a new high is a breakthrough even without a record.
     // With one, the heaviest-weight record already says it.
     final recentTops = <double>[];
     for (final other in earlier) {

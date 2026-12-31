@@ -239,7 +239,7 @@ class _TrainingOverviewState extends State<TrainingOverview> {
                 runSpacing: AppSpacing.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text('Weight lifted', style: theme.textTheme.bodySmall),
+                  Text('Volume', style: theme.textTheme.bodySmall),
                   if (current)
                     Text('Week in progress', style: theme.textTheme.bodySmall)
                   else if (change != null)

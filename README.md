@@ -22,8 +22,8 @@ No rest timer. Nobody opens their phone 50 times in a workout.
       <strong>Whole workout, one screen.</strong> Swipe between plans, scroll through the exercises. Last time's numbers are already in, so if you hit them again, one tap logs the set.
     </td>
     <td width="33%" valign="top">
-      <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics_dark.png"><img src="screenshots/statistics.png" width="260" alt="Statistics, with weekly weight lifted and training rhythm"></picture><br>
-      <strong>See if it's working.</strong> Weight lifted each week, every lift over time, and all your PRs. Compare a training block with the one before it.
+      <picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics_dark.png"><img src="screenshots/statistics.png" width="260" alt="Statistics, with weekly volume and training rhythm"></picture><br>
+      <strong>See if it's working.</strong> Your volume each week, every lift over time, and all your records. Compare a training block with the one before it.
     </td>
   </tr>
 </table>
@@ -40,7 +40,7 @@ and you get to the rest by swiping and scrolling.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="screenshots/logging.gif" width="300" alt="A workout with its timer running: two sets ticked off with one tap each, then the third raised to 77.5 kg for a personal record"><br>
+      <img src="screenshots/logging.gif" width="300" alt="A workout with its timer running: two sets ticked off with one tap each, then the third raised to 77.5 kg for a new record"><br>
       <strong>One tap logs a set.</strong> Change the weight and the set ticks off when you close the keypad.
     </td>
     <td width="50%" valign="top">
@@ -56,7 +56,8 @@ and you get to the rest by swiping and scrolling.
   exercise
 - Swap, skip or postpone an exercise for today without changing the plan
 - 100 built-in exercises and 11 ready-made splits, plus your own
-- Personal records, and a summary of each workout that you can share as an image
+- Records for every lift, and a summary of each workout that you can share as
+  an image
 - Sync between devices, and your training
   [in a browser](https://opengymapp.vercel.app/app/), if you sign in
 - Export and import of everything as a file
@@ -76,7 +77,7 @@ you turn it on. [How the Coach works](docs/coach.md)
   <tr>
     <td align="center"><strong>Set entry</strong><br><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/workout_keypad_dark.png"><img src="screenshots/workout_keypad.png" width="200" alt="The keypad for entering a set"></picture></td>
     <td align="center"><strong>History</strong><br><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/history_dark.png"><img src="screenshots/history.png" width="200" alt="Workout history, with the block, week, duration and records of each workout"></picture></td>
-    <td align="center"><strong>Personal records</strong><br><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics_records_dark.png"><img src="screenshots/statistics_records.png" width="200" alt="Personal records with weights, reps and dates"></picture></td>
+    <td align="center"><strong>Records</strong><br><picture><source media="(prefers-color-scheme: dark)" srcset="screenshots/statistics_records_dark.png"><img src="screenshots/statistics_records.png" width="200" alt="Records with weights, reps and dates"></picture></td>
     <td align="center"><strong>Lift progress</strong><br><img src="screenshots/statistics_3.png" width="200" alt="Estimated one-rep max of one exercise over time"></td>
   </tr>
   <tr>

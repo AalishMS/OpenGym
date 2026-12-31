@@ -270,10 +270,7 @@ void main() {
 
     // Assistance is stored negative and never spoken with a minus.
     await pumpTable(sets: const [SetEntry(weight: -20, reps: 6, record: true)]);
-    expect(
-      rowLabel(tester, 0),
-      'Set 1, 20 kilograms assist, 6 reps, personal record',
-    );
+    expect(rowLabel(tester, 0), 'Set 1, 20 kilograms assist, 6 reps, record');
     expect(
       dataOf(tester, find.bySemanticsLabel('Set 1 Kg')).value,
       '20 kilograms assist',

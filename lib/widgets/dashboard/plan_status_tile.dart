@@ -72,7 +72,7 @@ class _PlanRow extends StatelessWidget {
       countOf(stat.plan.exercises.length, 'exercise'),
       if (stat.sessionCount > 0) ...[
         countOf(stat.sessionCount, 'workout'),
-        '${formatVolumeLoad(stat.volumeKg.toDouble(), weightUnit)} volume',
+        '${formatExactVolume(stat.volumeKg.toDouble(), weightUnit)} volume',
       ],
     ];
     final last =

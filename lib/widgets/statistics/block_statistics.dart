@@ -12,6 +12,7 @@ import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
+import '../readable_table_viewport.dart';
 import '../rolling_figure.dart';
 import '../segment_track.dart';
 import 'block_trend.dart';
@@ -244,6 +245,15 @@ class _BlockTotals extends StatelessWidget {
 
   const _BlockTotals({required this.block, required this.unit});
 
+  static TextStyle _figure(BuildContext context, {double shrink = 1}) =>
+      AppTypography.headlineFigures(
+        fontSize: AppFontSize.displayMedium * shrink,
+        fontWeight: FontWeight.w600,
+        // Set here, so the width measured is the width drawn.
+        letterSpacing: 0,
+        color: textPrimaryColor(context),
+      );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -257,9 +267,17 @@ class _BlockTotals extends StatelessWidget {
       final values = [
         ('Workouts', '${block.workouts}'),
         ('Sets', formatAnalyticsNumber(block.sets.toDouble())),
-        ('Volume', formatVolumeLoad(block.volumeLoad, unit)),
+        ('Volume', formatExactVolume(block.volumeLoad, unit)),
         ('Records', '${block.records}'),
       ];
+      // A long block's volume in pounds is wider than half a narrow phone.
+      // The four shrink together rather than drop its unit to a second line.
+      final widest = values
+          .map(
+            (value) => readableTextWidth(context, value.$2, _figure(context)),
+          )
+          .reduce(math.max);
+      final figure = _figure(context, shrink: math.min(1, width / widest));
       return Wrap(
         spacing: AppSpacing.xl,
         runSpacing: AppSpacing.xl,
@@ -270,14 +288,7 @@ class _BlockTotals extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    value,
-                    style: AppTypography.headlineFigures(
-                      fontSize: AppFontSize.displayMedium,
-                      fontWeight: FontWeight.w600,
-                      color: textPrimaryColor(context),
-                    ),
-                  ),
+                  Text(value, maxLines: 1, softWrap: false, style: figure),
                   const SizedBox(height: AppSpacing.xs),
                   Text(label, style: Theme.of(context).textTheme.bodySmall),
                 ],

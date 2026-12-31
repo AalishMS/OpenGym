@@ -82,9 +82,9 @@ hero illustrations, or independent color themes.
   proportion to the time between them, never closer than a 48px target; a
   dense history scrolls instead of squeezing. Its axis is cut to round
   bounds around the data, so the top and the baseline are both labelled.
-- Figures claim only the precision they have: volume to the whole unit,
-  estimated 1RMs to one decimal, lifted weights as logged. A guide label uses
-  the unit and style of the figure it scales.
+- Figures claim only the precision they have: volume to the whole kilogram or
+  pound, estimated 1RMs to one decimal, lifted weights as logged. A guide label
+  uses the unit and style of the figure it scales.
 - Blocks leads with a selectable bar chart across logged blocks, using saved
   block order: blocks are a handful of discrete things, so each is a bar, not
   a point on a line whose filled area would read as a slab. Volume, Sets, Workouts, and Records share one quiet measure

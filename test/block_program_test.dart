@@ -640,7 +640,7 @@ void main() {
       matching: finder,
     );
     expect(
-      inWeek(1, find.text('1.1 t  +5%', findRichText: true)),
+      inWeek(1, find.text('1,050 kg  +5%', findRichText: true)),
       findsOneWidget,
     );
     expect(inWeek(1, find.text('1 of 2')), findsOneWidget);

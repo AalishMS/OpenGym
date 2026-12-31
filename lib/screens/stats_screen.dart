@@ -628,16 +628,6 @@ class StatsScreenState extends State<StatsScreen> {
         content = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Personal bests',
-              style: Theme.of(context).textTheme.displaySmall,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Your best sets, newest first.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.xl),
             if (records.isEmpty)
               const EmptyState(
                 title: 'No records yet',
@@ -645,6 +635,12 @@ class StatsScreenState extends State<StatsScreen> {
                 icon: LucideIcons.trophy,
               )
             else ...[
+              // The tab above already names the view.
+              Text(
+                'Sets that beat your earlier best, newest first.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.xl),
               for (final (index, event) in records.take(shown).indexed)
                 // Rows revealed by Show earlier records are new to the
                 // screen and arrive; the rest were already there.

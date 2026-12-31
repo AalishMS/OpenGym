@@ -107,14 +107,6 @@ double _numberWidth(BuildContext context, bool numberIsAction) => [
   numberIsAction ? 48.0 : _kSetNumberWidth,
   readableTextWidth(context, 'Set', Theme.of(context).textTheme.titleSmall!),
   readableTextWidth(context, '999', Theme.of(context).textTheme.titleMedium!),
-  readableTextWidth(
-        context,
-        'PR',
-        Theme.of(
-          context,
-        ).textTheme.labelSmall!.copyWith(fontWeight: FontWeight.w700),
-      ) +
-      8,
 ].reduce(math.max);
 
 double _detailsWidth(BuildContext context) => math.max(
@@ -996,7 +988,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
       _spokenWeight(weight, weightUnit),
       '${entry.reps} $unit${entry.reps == 1 ? '' : 's'}',
       if (onRpeChanged != null && entry.rpe != null) 'RPE ${entry.rpe}',
-      if (entry.isPrMarker) 'personal record',
+      if (entry.isPrMarker) 'record',
     ].join(', ');
   }
 
@@ -1395,7 +1387,7 @@ class _EntryRow extends StatelessWidget {
   final int? rpe;
   final bool isPrMarker;
 
-  /// The PR mark was earned by values entered just now, so it pops in.
+  /// The record was earned by values entered just now, so its mark pops in.
   final bool liveRecord;
   final bool beatsPrevious;
   final VoidCallback? onDetails;
@@ -1514,29 +1506,25 @@ class _EntryRow extends StatelessWidget {
     );
   }
 
-  /// The PR mark under a set's number.
-  Widget _recordBadge(BuildContext context) => Semantics(
-    label: 'Personal record',
-    excludeSemantics: true,
-    child: _PopIn(
-      key: ValueKey('live-record-$index'),
-      enabled: liveRecord,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: accentFillColor(context),
-          borderRadius: AppRadius.badge,
-        ),
-        child: Text(
-          'PR',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: onAccentColor(context),
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+  /// The record's trophy under a set's number, the mark History and the
+  /// summary give a record too.
+  Widget _recordBadge(BuildContext context) => _PopIn(
+    key: ValueKey('live-record-$index'),
+    enabled: liveRecord,
+    child: Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: accentFillColor(context),
+        borderRadius: AppRadius.badge,
+      ),
+      child: Icon(
+        LucideIcons.trophy,
+        size: MediaQuery.textScalerOf(context).scale(AppFontSize.labelSmall),
+        color: onAccentColor(context),
+        semanticLabel: 'Record',
       ),
     ),
   );

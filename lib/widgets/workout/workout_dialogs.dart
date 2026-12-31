@@ -295,7 +295,7 @@ class WorkoutDialogs {
     message:
         logged
             ? 'Week $week\'s logged workout will be removed from History, '
-                'Stats and personal records.'
+                'Stats and records.'
             : 'The sets entered for week $week will be removed. This workout '
                 'hasn\'t been logged, so History and records won\'t change.',
     action: 'Delete',
@@ -335,7 +335,7 @@ class WorkoutDialogs {
               title: 'Delete workout?',
               content: Text(
                 '“${titleCase(planName)}” from ${formatStatisticsDate(date)} '
-                'will be removed from History, Stats and personal records.',
+                'will be removed from History, Stats and records.',
               ),
               actionLabel: 'Delete',
               progressLabel: 'Deleting',

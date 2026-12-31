@@ -79,7 +79,7 @@ behind these rules.
   everything under it that reads the theme rebuilds every frame. Everywhere
   else the accent is the app's. Home shows a plan's colour
   only in the number beside each plan; History keeps the short plan bar
-  on each row and its PR count in accent ink
+  on each row and its record count in accent ink
 
 ## Figures
 - Numbers that line up or change in place use `AppTypography.figures(...)`:
@@ -118,6 +118,10 @@ Action labels should say what happens in familiar, concise language:
   unexplained glyph
 - Use `Delete` unless space forces a shorter label, and keep destructive actions
   visually distinct
+- One name for one thing. A best that was beaten is a *record*, marked with
+  `LucideIcons.trophy`: not a PR, personal best or personal record. Weight ×
+  reps is *volume*, in the user's own unit through `formatExactVolume`: not
+  weight lifted, and never tonnes
 
 ## Theme & Colors
 - Use theme-aware color functions from `app_theme.dart`:

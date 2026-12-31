@@ -1042,7 +1042,7 @@ class _StandoutLift extends StatelessWidget {
     final spoken = [
       '${lift.name}: ${lift.spoken(unit)}',
       if (record != null)
-        'personal record, was $was'
+        'new record, was $was'
       else ...[
         lift.standoutLabel.toLowerCase(),
         if (change != null)
@@ -1103,10 +1103,7 @@ class _StandoutLift extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Flexible(
-                      child: Text(
-                        'Personal record',
-                        style: textTheme.titleSmall,
-                      ),
+                      child: Text('New record', style: textTheme.titleSmall),
                     ),
                   ],
                 ),
@@ -1234,7 +1231,7 @@ class _OtherLifts extends StatelessWidget {
       return [
         '${lift.name}: ${lift.spoken(unit)}',
         if (record != null)
-          'personal record, was '
+          'new record, was '
               '${formatLiftedWeight(record.previousPR, unit)}',
         if (changes[index] != null)
           '${changes[index]!.text} $_since'
