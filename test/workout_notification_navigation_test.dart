@@ -337,7 +337,9 @@ void main() {
       );
       // notify deliberately supplies the pre-block native snapshot shape.
       await notify(tester, 1, stop: true);
-      expect(find.text('Strength · Week 1'), findsOneWidget);
+      // The week bar says which block's Week 1 this is while the clock runs.
+      expect(find.text('Strength'), findsOneWidget);
+      expect(find.text('Week 1'), findsOneWidget);
       // Displayed the way Home shows plan names; the stored name is unchanged.
       expect(find.text('Renamed Push').first, findsOneWidget);
       expect(find.text('Log workout?'), findsOneWidget);

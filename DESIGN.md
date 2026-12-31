@@ -1999,6 +1999,10 @@ signature:
   past its Previous set (more weight, or
   more reps at the same weight) shows an accent arrow beside Previous.
   Exercises with no history are never marked.
+- The line under the plan's name in the workout header says the block and week
+  until Start. From then until Finish the clock has that line to itself, so it
+  stays readable beside *Finish* on a 360dp phone; the week bar still names the
+  block and week. A finished log shows both.
 - Finish in the workout header is labelled, not a bare check; large text on a
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
