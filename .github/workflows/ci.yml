@@ -1,18 +1,22 @@
-# Continuous checks: analyzer + Flutter tests, and the SQL tests against a
-# disposable Postgres + PostgREST. Release builds stay in release.yml.
+# Continuous checks: analyzer + Flutter tests (tests.yml), and the SQL tests
+# against a disposable Postgres + PostgREST. Release builds stay in release.yml.
 #
 # Actions are pinned to a full commit, as in release.yml.
 name: CI
 
+# A change to nothing but documents and screenshots has nothing to test.
 on:
   pull_request:
+    paths-ignore: ['**.md', 'screenshots/**']
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'screenshots/**']
 
 # A newer push to the same PR supersedes the run in progress. On main every
-# commit keeps its own result.
+# commit has a group of its own, so it neither waits for the one before it nor
+# loses its result to the one after.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -20,29 +24,7 @@ permissions:
 
 jobs:
   flutter:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-
-      # Keep in step with release.yml.
-      - name: Set up Flutter 3.47.8
-        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          flutter-version: '3.47.8'
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze
-
-      - name: Run tests
-        run: flutter test
+    uses: ./.github/workflows/tests.yml
 
   sql:
     runs-on: ubuntu-latest

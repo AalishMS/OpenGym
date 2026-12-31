@@ -1,9 +1,11 @@
 # Builds, signs, and publishes the release APKs when a v* tag is pushed.
 #
-# A release waits for Aalish's approval on GitHub. The tag check and the tests
-# run first; then the run stops until it is approved (Actions > the run > Review
-# deployments), and only after that can a job read the signing key. A run nobody
-# approves fails after 30 days and publishes nothing.
+# The tests and the builds start together, without any secret. Then the run stops
+# until Aalish approves it on GitHub (Actions > the run > Review deployments), and
+# only after that can a job read the signing key. That job signs the finished
+# builds and publishes them, so a release is out within a minute of the approval,
+# and the key is never on a machine that runs Gradle, a plugin or the tests. A run
+# nobody approves fails after 30 days and publishes nothing.
 #
 # The whole in-app updater depends on two invariants this workflow enforces:
 #
@@ -37,10 +39,10 @@ permissions:
   contents: read
 
 jobs:
-  # Everything that needs no secret, so a mistake shows before anyone is asked to
-  # approve.
+  # Before anything expensive, so a typo costs seconds.
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Check out the tag
@@ -49,8 +51,7 @@ jobs:
           persist-credentials: false
 
       # Fails the build on a tag/pubspec mismatch rather than publishing a
-      # release the updater would then refuse to offer. Runs before anything
-      # expensive so a typo costs seconds, not a full build.
+      # release the updater would then refuse to offer.
       - name: Verify the tag matches pubspec
         run: |
           set -euo pipefail
@@ -78,27 +79,112 @@ jobs:
               ;;
           esac
 
+  # The same checks as CI. They finish before the builds do, so they cost a
+  # release no time.
+  tests:
+    needs: check
+    uses: ./.github/workflows/tests.yml
+
+  # Two builds of the same version, each on its own machine:
+  #
+  #   universal  32- and 64-bit ARM, which is every phone. The one .apk on the
+  #              release, for people installing from this page and for app
+  #              versions up to 1.0.30, which take the first .apk they find.
+  #   arm64      64-bit ARM only, about half the size. The app itself downloads
+  #              it on phones that run it. Its name must end in
+  #              kArm64UpdateSuffix (lib/services/update_service.dart) and never
+  #              in .apk.
+  #
+  # Not --split-per-abi: it rewrites each APK's versionCode (arm64 becomes
+  # 2000 + N), and the next release's plain N+1 would then look older than what
+  # is installed.
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - name: universal
+            platforms: android-arm,android-arm64
+          - name: arm64
+            platforms: android-arm64
+    # The checksum of each build, so the job with the key signs exactly these
+    # files and nothing another job uploaded in their place.
+    outputs:
+      universal: ${{ steps.build.outputs.universal }}
+      arm64: ${{ steps.build.outputs.arm64 }}
+
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+
       # Pinned, not 'stable'. The dependencies need Dart >=3.13 and Flutter
       # >=3.47 (hive_ce_flutter pulls in material_ui 1.12), and an unpinned
-      # channel would silently change the toolchain under the release.
+      # channel would silently change the toolchain under the release. Keep in
+      # step with tests.yml.
       - name: Set up Flutter 3.47.8
         uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: '3.47.8'
           channel: stable
-          # The cache step is another action, which this one calls by a label
-          # that can move. A release downloads Flutter afresh instead.
+          # What ships is built from fresh downloads, never from a cache another
+          # run could have written. The cache step is also another action, which
+          # this one calls by a label that can move.
           cache: false
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Run tests
-        run: flutter test
+      # Without android/key.properties, Gradle signs with a throwaway debug key.
+      # The release job replaces that signature.
+      #
+      # --split-debug-info keeps the debugging symbols out of the APK. They are
+      # attached to this workflow run instead; `flutter symbolize` reads them.
+      - name: Build the APK
+        id: build
+        env:
+          NAME: ${{ matrix.name }}
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform "$PLATFORMS" \
+            --split-debug-info=symbols
+
+          mv build/app/outputs/flutter-apk/app-release.apk "$NAME.apk"
+          sum="$(sha256sum "$NAME.apk" | cut -d' ' -f1)"
+          echo "$NAME=$sum" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the APK to the release job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-${{ matrix.name }}
+          path: ${{ matrix.name }}.apk
+          if-no-files-found: error
+          # An APK is compressed already.
+          compression-level: 0
+          # As long as a run can wait for its approval.
+          retention-days: 30
+
+      - name: Keep the debugging symbols
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: symbols-${{ matrix.name }}
+          path: symbols/
+          retention-days: 90
 
   release:
-    needs: check
+    needs: [tests, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Waits here for the approval. The signing secrets live in this environment.
     environment: release
     # Needed to create the release and upload the APKs to it.
@@ -119,31 +205,25 @@ jobs:
       - name: Fetch tags
         run: git fetch --force --tags origin
 
-      - name: Set up Java 17
-        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+      - name: Fetch the APKs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          distribution: temurin
-          java-version: '17'
+          pattern: unsigned-*
+          path: unsigned
+          merge-multiple: true
 
-      # The same version as in the check job above.
-      - name: Set up Flutter 3.47.8
-        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          flutter-version: '3.47.8'
-          channel: stable
-          cache: false
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      # Secrets are passed through env rather than interpolated into the script
-      # so they never appear in the rendered command in the log.
-      - name: Restore the signing keystore
+      # The only step that sees the key. Secrets are passed through env rather
+      # than interpolated into the script so they never appear in the rendered
+      # command in the log. Only the v2 signature scheme, as Gradle signed every
+      # release before: all supported Android versions (7.0 and up) read it.
+      - name: Sign the APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          UNIVERSAL_SHA256: ${{ needs.build.outputs.universal }}
+          ARM64_SHA256: ${{ needs.build.outputs.arm64 }}
         run: |
           set -euo pipefail
           if [ -z "$KEYSTORE_BASE64" ]; then
@@ -152,63 +232,34 @@ jobs:
             exit 1
           fi
 
+          sha256sum --check --strict <<SUMS
+          $UNIVERSAL_SHA256  unsigned/universal.apk
+          $ARM64_SHA256  unsigned/arm64.apk
+          SUMS
+
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner \
+            | sort | tail -1)"
           keystore="$RUNNER_TEMP/opengym-release.jks"
+          trap 'rm -f "$keystore"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore"
 
-          # android/app/build.gradle reads this file; an absolute storeFile
-          # avoids any doubt about what the Gradle file() call resolves against.
-          {
-            echo "storeFile=$keystore"
-            echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
-          } > android/key.properties
-
-      # Two builds of the same version:
-      #
-      #   universal  32- and 64-bit ARM, which is every phone. The one .apk on
-      #              the release, for people installing from this page and for
-      #              app versions up to 1.0.30, which take the first .apk they
-      #              find.
-      #   arm64      64-bit ARM only, about half the size. The app itself
-      #              downloads it on phones that run it. Its name must end in
-      #              kArm64UpdateSuffix (lib/services/update_service.dart) and
-      #              never in .apk.
-      #
-      # Not --split-per-abi: it rewrites each APK's versionCode (arm64 becomes
-      # 2000 + N), and the next release's plain N+1 would then look older than
-      # what is installed.
-      #
-      # --split-debug-info keeps the debugging symbols out of the APK. They are
-      # attached to this workflow run instead; `flutter symbolize` reads them.
-      - name: Build the release APKs
-        run: |
-          set -euo pipefail
-          out=build/app/outputs/flutter-apk/app-release.apk
-          mkdir -p dist symbols
-
-          flutter build apk --release --target-platform android-arm64 \
-            --split-debug-info=symbols/arm64
-          cp "$out" dist/arm64.apk
-
-          flutter build apk --release \
-            --target-platform android-arm,android-arm64 \
-            --split-debug-info=symbols/universal
-          cp "$out" dist/universal.apk
-
-      - name: Keep the debugging symbols
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: symbols
-          path: symbols/
-          retention-days: 90
+          mkdir dist
+          for apk in universal.apk arm64.apk; do
+            "$apksigner" sign \
+              --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+              --v1-signing-enabled false --v2-signing-enabled true \
+              --v3-signing-enabled false --v4-signing-enabled false \
+              --out "dist/$apk" "unsigned/$apk"
+          done
 
       # Confirms both APKs carry the release key: the certificate every release
       # since 1.0.1 was signed with. With any other key, such as the debug
       # fallback in android/app/build.gradle, no installed copy could update, and
       # that is the one failure this workflow must never publish. A certificate is
       # public, so its fingerprint can be written here. Both must also carry the
-      # build number from pubspec, and only the code they claim.
+      # build number from pubspec, and only the code they claim, and be aligned the
+      # way Android needs to install them.
       - name: Verify the APKs
         env:
           RELEASE_CERT_SHA256: fe98e06eedde1942d1fd901080981f12e3bc23b6a5ede80ea23102422b3df988
@@ -220,8 +271,9 @@ jobs:
           }
           apksigner="$(tool apksigner)"
           aapt2="$(tool aapt2)"
-          if [ -z "$apksigner" ] || [ -z "$aapt2" ]; then
-            echo "::error::No apksigner or aapt2 under" \
+          zipalign="$(tool zipalign)"
+          if [ -z "$apksigner" ] || [ -z "$aapt2" ] || [ -z "$zipalign" ]; then
+            echo "::error::No apksigner, aapt2 or zipalign under" \
                  "\$ANDROID_HOME/build-tools. Refusing to publish an APK that" \
                  "was never checked."
             exit 1
@@ -253,6 +305,11 @@ jobs:
             if ! grep -q "versionCode='$build'" badging.txt; then
               echo "::error::$apk does not have versionCode $build:" \
                    "$(head -1 badging.txt)"
+              exit 1
+            fi
+
+            if ! "$zipalign" -c 4 "$apk"; then
+              echo "::error::$apk is not aligned, so Android may refuse it."
               exit 1
             fi
 
@@ -341,9 +398,3 @@ jobs:
           prerelease: false
           generate_release_notes: false
           body_path: notes.md
-
-      # The runner is ephemeral, but an early failure in a later step should
-      # still not leave signing material sitting in the workspace.
-      - name: Remove the signing material
-        if: always()
-        run: rm -f android/key.properties "$RUNNER_TEMP/opengym-release.jks"
