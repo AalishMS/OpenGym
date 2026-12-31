@@ -104,6 +104,7 @@ class _SplitNameSheetState extends State<_SplitNameSheet> {
         autofocus: true,
         enabled: !_saving,
         maxLength: 24,
+        textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.done,
         onChanged: (_) {
           if (_error != null) setState(() => _error = null);
