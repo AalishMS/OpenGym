@@ -645,7 +645,10 @@ class StatisticsAnalyticsService {
     return List.unmodifiable(gains);
   }
 
-  /// Every lift trained in [sessions], most recently trained first.
+  /// Every lift trained in [sessions], most recently trained first. Lifts last
+  /// trained in the same workout keep the order they were done in, so the list
+  /// opens on that workout's first lift: usually the main one, where the
+  /// alphabet would open on a calf raise.
   List<LiftSummary> liftSummaries(
     Iterable<WorkoutSession> sessions,
     ExerciseMetric metric,
@@ -673,6 +676,14 @@ class StatisticsAnalyticsService {
       return _progressOf(key, performed[key] ?? const [], metric);
     }
 
+    // Where a lift comes in the workout it was last trained in.
+    int place(LiftSummary lift) =>
+        lift.progress.points.last.session.exercises.indexWhere(
+          (exercise) =>
+              ExerciseCatalog.identity(exercise.name, exercise.exerciseId) ==
+              lift.exerciseId,
+        );
+
     final summaries =
         [
             for (final entry in exerciseDirectory(sessions).entries)
@@ -683,14 +694,11 @@ class StatisticsAnalyticsService {
               ),
           ].where((lift) => lift.progress.points.isNotEmpty).toList()
           ..sort((a, b) {
-            final date = b.progress.points.last.session.date.compareTo(
-              a.progress.points.last.session.date,
+            final last = _chronological(
+              b.progress.points.last.session,
+              a.progress.points.last.session,
             );
-            return date != 0
-                ? date
-                : a.exerciseName.toLowerCase().compareTo(
-                    b.exerciseName.toLowerCase(),
-                  );
+            return last != 0 ? last : place(a).compareTo(place(b));
           });
     return List.unmodifiable(summaries);
   }

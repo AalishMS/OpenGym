@@ -158,18 +158,25 @@ void main() {
     });
   });
 
-  test('lift summaries list the most recently trained lift first', () {
+  test('lift summaries list the last workout first, in the order it was '
+      'done', () {
     final lifts = analytics.liftSummaries([
       WorkoutSession(
         date: daysAgo(3),
         planName: 'Legs',
         exercises: [
           Exercise(name: 'Squat', sets: [gym.Set(weight: 100, reps: 5)]),
+          Exercise(name: 'Calf Raise', sets: [gym.Set(weight: 60, reps: 12)]),
         ],
       ),
       ...sessions,
     ], ExerciseMetric.bestWeight);
-    expect(lifts.map((l) => l.exerciseName), ['Bench Press', 'Curl', 'Squat']);
+    expect(lifts.map((l) => l.exerciseName), [
+      'Bench Press',
+      'Curl',
+      'Squat',
+      'Calf Raise',
+    ]);
     expect(lifts.first.progress.change, 10);
   });
 

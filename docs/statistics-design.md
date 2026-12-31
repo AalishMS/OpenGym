@@ -70,7 +70,9 @@ hero illustrations, or independent color themes.
   Exercise filtering applies to both, while the calendar retains the full split.
 - Weekly history scrolls horizontally with at least 48px per selection. The
   exact readout and date are accessible for each point.
-- Lifts' exercise directory opens in a sheet with latest values, sparklines,
+- Lifts opens on the first exercise of the last workout, and its directory
+  lists the most recently trained lifts first, each workout's in the order they
+  were done. The directory opens in a sheet with latest values, sparklines,
   and change. An info control opens the plain-language measure explanation. Period controls retain
   full spoken names. The trend uses straight segments between recorded values;
   it does not invent smoothing or measurements. Workouts sit apart in
