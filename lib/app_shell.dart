@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import 'models/workout_session.dart';
+import 'navigation/app_navigation_observer.dart';
 import 'navigation/open_workout.dart';
 import 'navigation/tab_swipe_recognizer.dart';
 import 'navigation/workout_destination.dart';
@@ -84,6 +85,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   StreamSubscription<WorkoutTimerNotificationEvent>? _timerSubscription;
   int? _handledTimerIntentRevision;
   Future<void> _timerEvents = Future<void>.value();
+
+  AppNavigationObserver? _navigation;
 
   List<Widget> _screens({required bool coachShown, required int showing}) => [
     DashboardScreen(active: showing == 0),
@@ -208,6 +211,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void _closeCoach() {
     if (_coachOpen) setState(() => _coachOpen = false);
   }
+
+  /// Where a logged workout's *Done* lands. The Dashboard is a wide window's
+  /// own front page, so a workout started there goes back to it.
+  void _showHome() => setState(() {
+    _coachOpen = false;
+    _homeResetRequest++;
+    if (_currentIndex > 1) _currentIndex = 1;
+  });
 
   /// A tap on the tab that is already showing closes the Coach over Home and
   /// scrolls that tab back to the top.
@@ -363,7 +374,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _navigation = AppNavigationObserver.maybeOf(context)?..onGoHome = _showHome;
+  }
+
+  @override
   void dispose() {
+    if (_navigation?.onGoHome == _showHome) _navigation?.onGoHome = null;
     WidgetsBinding.instance.removeObserver(this);
     _timerSubscription?.cancel();
     _updateOpenSubscription?.cancel();

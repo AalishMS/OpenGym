@@ -2044,7 +2044,11 @@ signature:
   figures at full opacity. The header's
   Share action captures the complete summary as an opaque PNG after pending
   paint finishes, crossing to its progress in place while it works; that
-  cross sits in the header, outside the image. Done returns to the log.
+  cross sits in the header, outside the image. *Done* goes Home, where the
+  week has just gained a day, whichever tab the workout was opened from
+  (`AppNavigationObserver.goHome`); the header's back arrow goes back to the
+  log. At the end of a block the next choice waits for the plan's next visit,
+  which asks before its clock starts.
 - The workout moves sparingly, because it is used mid-set in glances. The
   exception is changing plan, which is swiping between pages and should feel
   like it. During a swipe the log follows the finger one to one with the

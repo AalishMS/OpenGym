@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models/exercise.dart';
 import '../models/set.dart' as gym;
 import '../models/workout_session.dart';
+import '../navigation/app_navigation_observer.dart';
 import '../providers/settings_provider.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
@@ -95,6 +96,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
     final all = _achievements ?? const [];
     if (_headlineId == '') return null;
     return all.where((a) => a.id == _headlineId).firstOrNull ?? all.firstOrNull;
+  }
+
+  /// Home, where the week has just gained a day. The header's back arrow is
+  /// the way to the log.
+  void _done() {
+    final navigation = AppNavigationObserver.maybeOf(context);
+    navigation == null ? Navigator.pop(context) : navigation.goHome();
   }
 
   /// Asks which achievement the shared image leads with, then shares. A
@@ -338,7 +346,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
                     child: PressGive(
                       child: FilledButton(
                         key: const ValueKey('summary-done'),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: _done,
                         style: FilledButton.styleFrom(
                           backgroundColor: accentFillColor(context),
                           foregroundColor: onAccentColor(context),

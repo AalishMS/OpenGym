@@ -288,6 +288,34 @@ void main() {
     expect(find.text('Start workout'), findsOneWidget);
   });
 
+  workoutTest('Done on a logged workout goes Home, whatever tab it was '
+      'resumed from', (tester) async {
+    await tester.runAsync(
+      () => HiveService.putSessionRaw(
+        session.copyWith(timerStartedAt: DateTime.now()),
+      ),
+    );
+    await openShell(tester);
+    await tester.tap(find.text('Stats'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your plans'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('active-workout-bar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('finish-workout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('finish-log')));
+    final done = find.byKey(const ValueKey('summary-done'));
+    await pumpUntil(tester, () => done.evaluate().isNotEmpty);
+    await pumpWithStorage(tester);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
+    expect(allWorkouts(), findsNothing);
+    expect(done, findsNothing);
+    expect(find.text('Your plans'), findsOneWidget);
+    expect(HiveService.getSessionById('draft')!.isCompleted, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   workoutTest(
     'notification respects an editor discard prompt above the workout',
     (tester) async {
