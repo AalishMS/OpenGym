@@ -35,11 +35,16 @@ rest.
 
 3. Approve the release on GitHub: **Actions**, the run, **Review deployments**.
    `.github/workflows/release.yml` first checks that the tag matches pubspec
-   (and fails loudly if not) and runs the tests, then waits. Nothing is signed
-   or published until you approve, and a run nobody approves fails after 30 days.
+   (and fails loudly if not), then runs the tests and builds the APKs side by
+   side, and waits. Nothing is signed or published until you approve, and a run
+   nobody approves fails after 30 days.
 
-Once approved, the workflow builds two signed APKs and publishes them as a GitHub
-Release. Before publishing, it checks that both carry the certificate every
+There is no need to run the full test suite by hand first: CI has run it on the
+pull request and on `main`, and this workflow runs it once more.
+
+Once approved, the workflow signs the two APKs and publishes them as a GitHub
+Release, which takes about a minute. The key is used only there, never on a
+machine that runs Gradle or the tests. Before publishing, it checks that both carry the certificate every
 release since 1.0.1 was signed with (its fingerprint is `RELEASE_CERT_SHA256` in
 the workflow), the build number from pubspec, and only the processor types they
 should. Installed apps pick the release up on their next check.
@@ -49,8 +54,8 @@ should. Installed apps pick the release up on their next check.
 | `OpenGym-<tag>.apk` | Any 32- or 64-bit ARM phone. This is the one to install by hand |
 | `OpenGym-<tag>-arm64.update` | The app itself, on 64-bit ARM phones. The same version at about half the size. Its name must not end in `.apk`, because versions up to 1.0.30 take the first `.apk` they find |
 
-The run also keeps the debugging symbols as an artifact named `symbols`. Read a
-stack trace from a release build with
+The run also keeps the debugging symbols, as the artifacts `symbols-universal`
+and `symbols-arm64`. Read a stack trace from a release build with
 `flutter symbolize -i trace.txt -d <symbols file>`.
 
 The release body is what the in-app update dialog shows as "What's changed".

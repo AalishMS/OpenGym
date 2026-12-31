@@ -6,9 +6,10 @@ plugins {
 }
 
 // Release signing credentials live in android/key.properties, which is git-ignored.
-// CI writes it from repository secrets. When it is absent (a fresh clone, or a
-// contributor without the keystore) the release build falls back to the debug key
-// so `flutter run --release` still works locally.
+// When it is absent (a fresh clone, a contributor without the keystore, or CI) the
+// release build falls back to the debug key so `flutter run --release` still works
+// locally. CI replaces that signature with the release key's once the release is
+// approved: see .github/workflows/release.yml.
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file("key.properties")
 def hasReleaseKeystore = keystorePropertiesFile.exists()
