@@ -373,7 +373,8 @@ class _ManageSplitRow extends StatelessWidget {
             icon: Icon(
               LucideIcons.trash2,
               size: 17,
-              color: errorColor(context),
+              color:
+                  canDelete ? errorColor(context) : textSecondaryColor(context),
             ),
           ),
         ],
