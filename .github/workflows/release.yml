@@ -154,6 +154,8 @@ jobs:
         env:
           NAME: ${{ matrix.name }}
           PLATFORMS: ${{ matrix.platforms }}
+          # Set here and not in gradle.properties, to spare people's own machines.
+          GRADLE_OPTS: -Dorg.gradle.parallel=true
         run: |
           set -euo pipefail
           flutter build apk --release --target-platform "$PLATFORMS" \
