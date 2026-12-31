@@ -1,4 +1,5 @@
 import '../models/exercise_definition.dart';
+import 'exercise_search_names.dart';
 
 /// How a built-in exercise is measured.
 enum ExerciseKind {
@@ -130,6 +131,9 @@ class ExerciseLibrary {
     'Side Plank': 'builtin:side-plank',
   };
 
+  /// Other names for the same movement. They decide which exercise a name is
+  /// (`ExerciseCatalog.identity`), so a name that only helps search goes in
+  /// `exercise_search_names.dart` instead.
   static const aliasesByName = <String, List<String>>{
     'Dumbbell Press': [
       'Dumbbell Bench Press',
@@ -161,6 +165,16 @@ class ExerciseLibrary {
     'Pull-ups': ['Pullups', 'Pull ups'],
     'Chin-ups': ['Chinups', 'Chin ups'],
   };
+
+  static final Map<String, List<String>> _searchNamesById = {
+    for (final MapEntry(key: name, value: names) in exerciseSearchNames.entries)
+      idsByName[name]!: names,
+  };
+
+  /// The names only search knows the built-in exercise with permanent [id]
+  /// by. None for a custom exercise.
+  static List<String> searchNamesOf(String id) =>
+      _searchNamesById[id] ?? const [];
 
   static List<ExerciseDefinition> get definitions => [
     for (final category in exercisesByCategory.entries)
