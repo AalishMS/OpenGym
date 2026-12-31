@@ -85,9 +85,8 @@ void main() {
       ),
     );
     await tester.pump(const Duration(seconds: 1));
+    // Straight to the share sheet, with nothing to confirm.
     await tester.tap(find.text('Export data'));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Export').last);
     await pumpWithStorage(tester);
     expect(shared, hasLength(1));
   }

@@ -735,8 +735,10 @@ Replace, Move and Delete stay permanent.
 
 Installing a preset keeps its rep ranges (`SetTemplate.repsMin/Max`), its
 written prescription including mixed sets, effort (`RIR n`), rest and
-superset pairings; the plan editor and the workout show them as one line
-(`3 x 8-12 · RIR 2 · Rest 2-3 min`).
+superset pairings; the plan editor and the workout show them as one line in
+the app's own signs, with reps in reserve as the RPE the set table logs
+(`3 × 8–12 · RPE 8 · Rest 2–3 min`, `lib/utils/target_format.dart`). The stored
+text stays as written, which is what backups and the Coach read.
 
 Each plan exercise has *Exercise options*, a form sheet. *Progression* is a
 row with the chosen model in an accent dropdown, Stats' range control, whose
@@ -846,12 +848,13 @@ each plan still moves through weeks on its own, with weeks allocated lazily.
 `repeatOf` and start a chosen percentage heavier, under the next name in a
 series (`Strength 3` after `Strength 2`). *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it), headed `Upper A vs Hypertrophy`, as Stats draws volume: a bar per week
-on one scale with its maximum labelled and two gridlines, this block's bar in
-the accent fill standing in the compared block's wider bar in the muted wash,
-and a square legend naming the two once. Bars narrow with the column on a
-long block and the week numbers thin out, keeping the first and last. Below, the weeks read as History's ledger: the week number and
-its focus in a left column, then the volume with its change in quiet ink
+it), headed `Upper A vs Hypertrophy`, as Stats draws volume: under *Weight
+lifted each week*, a bar per week on one scale with its maximum labelled and two
+gridlines, this block's bar in the accent fill standing in the compared block's
+wider bar in the muted wash, and a square legend naming the two once. Bars
+narrow with the column on a long block and the week numbers thin out, keeping
+the first and last. Below, the weeks read as History's ledger: *Week 1* and its
+focus in a left column, then the volume with its change in quiet ink
 (less volume in a strength block is not a failure), the sets and the compared
 volume, and one quiet line listing only the lifts unchanged, lower or
 skipped. On the right, in accent ink as History marks records, the lifts with
@@ -1749,11 +1752,11 @@ pending gets both in one notice and one *Got it* settles both; everyone else
 gets the set-done part alone.
 
 Android workout notifications use a system chronometer for elapsed time and
-retain Pause/Resume and Stop controls in the notification panel. While running,
-they request Live Update promotion on Android 16+ so supported devices can also
-show the timer in a status-bar chip. Pausing withdraws that request; resuming
-restores it. Promotion depends on the Android release, manufacturer and user
-notification settings. Other devices keep the regular timer notification.
+retain Pause/Resume and Finish controls in the notification panel. While
+running, they request Live Update promotion on Android 16+ so supported devices
+can also show the timer in a status-bar chip. Pausing withdraws that request;
+resuming restores it. Promotion depends on the Android release, manufacturer and
+user notification settings. Other devices keep the regular timer notification.
 
 ## Bundled Workout Presets
 
@@ -2225,7 +2228,8 @@ signature:
 - Stats uses four persistent views: Overview, Lifts, Blocks, and Records.
   Charts and figures sit directly on the page, without a vertical feed of
   panels. Overview pairs a weekly volume timeline with the selected week's
-  workout, performed-set and rep totals, then a compact training-day calendar.
+  workout, performed-set and rep totals, then a compact training-day calendar
+  that starts with the week of the first workout.
   It opens on the last complete week; the Home weekly shortcut selects the
   week in progress. Partial weeks are explicitly named and never compared with
   completed weeks. Exercise filtering applies to the plot and its totals; the
@@ -2252,10 +2256,10 @@ signature:
   expand to show their estimated-1RM endpoints. The page scrolls naturally so
   its chart, totals, weekly workload, and gains have room to breathe.
   Sessions belong to blocks through their training week. Wherever Stats
-  names a plan (under a readout, in a record row, in a point's spoken label)
-  it passes through `titleCase`, as Home does, so one plan reads the same
-  everywhere. Records keeps the
-  chronological, expandable achievements and reveals older entries on demand.
+  names a plan (under a readout, over a workout's records, in a point's spoken
+  label) it passes through `titleCase`, as Home does, so one plan reads the same
+  everywhere. Records lists each workout's achievements under its plan and date,
+  newest first; a row opens to show the rest, and older workouts load on demand.
   Headline figures roll to a new value (`RollingFigure`): up when it grew,
   down when it fell, and plain under reduced motion. A view chosen with its
   tab or a swipe trades places with the last along the tabs' order, a fade
@@ -2875,8 +2879,9 @@ device's clock is behind; against a server that judges edit times the bump
 stops at now plus two seconds, so one wrong-clock stamp cannot push every
 restored row years ahead.
 
-*Export* says *No backup was saved* when the share sheet is closed without a
-choice, so nobody relies on a file that doesn't exist. An import takes every
+*Export data* opens the share sheet at once, since a backup changes nothing, and
+says *No backup was saved* when the sheet is closed without a choice, so nobody
+relies on a file that doesn't exist. An import takes every
 split a backup holds, even more than the five the app lets anyone create.
 
 Deleting a plan tombstones progress and retains history. Split deletion cascades

@@ -73,16 +73,16 @@ abstract final class WorkoutConfirmDialogs {
         false;
   }
 
-  /// Continue on a logged workout's notice: keeps the log and moves on to
-  /// choosing the next week.
+  /// Continue on a logged workout's notice: keeps the log and moves the plan
+  /// on to its next week.
   static Future<bool> continueCompleted(BuildContext context) async =>
       await showAppDialog<bool>(
         context: context,
         builder:
             (dialog) => AlertDialog(
-              title: const Text('Continue from this workout?'),
+              title: const Text('Continue to the next week?'),
               content: const Text(
-                'Keep this completed log and choose the next supplied week.',
+                'This workout stays in History, and the plan moves on.',
               ),
               actions: [
                 TextButton(

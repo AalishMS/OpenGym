@@ -13,7 +13,7 @@ import '../raised_card.dart';
 /// guidance, its superset round, today's progression suggestion and today's
 /// changes. Null fields show nothing.
 class ExerciseDay {
-  /// `3 x 8-12 · RIR 2 · Rest 2-3 min`.
+  /// `3 × 8–12 · RPE 8 · Rest 2–3 min`.
   final String? guidance;
 
   /// `Superset A · Round 2 of 3`.

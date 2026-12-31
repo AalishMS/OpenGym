@@ -659,7 +659,7 @@ class _BlockFormState extends State<_BlockForm> {
   String get _description {
     if (_creating) {
       return 'A block is a phase of training, like four weeks of strength '
-          'work. Each workout reveals the next week as you complete it.';
+          'work. Each workout moves to its next week when you log it.';
     }
     if (_canShorten) {
       return 'Remove planned weeks no workout has reached, or add more. '

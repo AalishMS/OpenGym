@@ -123,7 +123,7 @@ void main() {
                             accent: true,
                           ),
                           const DayNote(
-                            text: '3 x 8-12 · RIR 2 · Rest 2-3 min',
+                            text: '3 × 8–12 · RPE 8 · Rest 2–3 min',
                           ),
                           DayBanner(
                             icon: LucideIcons.skipForward,
@@ -153,7 +153,7 @@ void main() {
                             onApply: () {},
                             onKeep: () {},
                           ),
-                          const DayNote(text: '3 x 8-12 · RIR 2 · Linear'),
+                          const DayNote(text: '3 × 8–12 · RPE 8 · Linear'),
                         ],
                       ),
                     ),

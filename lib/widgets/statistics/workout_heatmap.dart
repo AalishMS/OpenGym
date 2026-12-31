@@ -11,8 +11,11 @@ import '../../utils/format.dart';
 /// Recent training days, one column per week and one square per day.
 ///
 /// The grid fits the width it is given: as many 16px weeks as fit, between
-/// [minWeeks] and [maxWeeks], with no scrolling. The caption and the summary
-/// read off the same window, so they always describe what is drawn.
+/// [minWeeks] and [maxWeeks], with no scrolling. It starts no earlier than the
+/// first workout: the weeks before it are not rest, only time before the log
+/// began. Until the history fills the width, the rest of it stays empty. The
+/// caption and the summary read off the same window, so they always describe
+/// what is drawn.
 ///
 /// Each day is either a workout day or not: most people train once a day, so
 /// a per-day count would be a ramp almost nobody climbs. The count still
@@ -86,6 +89,10 @@ class _HeatmapGrid extends StatelessWidget {
     return DateTime.utc(local.year, local.month, local.day);
   }
 
+  /// The first day of [date]'s week, as a calendar key.
+  DateTime _weekStart(DateTime date) =>
+      date.subtract(Duration(days: (date.weekday - firstDayOfWeek) % 7));
+
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(
@@ -99,23 +106,32 @@ class _HeatmapGrid extends StatelessWidget {
             : math.max(16.0, scale.scale(AppFontSize.labelSmall) * 1.5 + 4);
     final labelWidth = scale.scale(12);
     final gridWidth = math.max(0.0, width - labelWidth - 6);
-    final weeks = (gridWidth / step).floor().clamp(
+    final fits = (gridWidth / step).floor().clamp(
       WorkoutHeatmap.minWeeks,
       WorkoutHeatmap.maxWeeks,
     );
-    final column = gridWidth / weeks;
+    final column = gridWidth / fits;
     final cell = math.min(step, column) - 4;
     final headerHeight = step + 4;
 
     final end = _calendarDate(now ?? DateTime.now());
-    final start = end.subtract(
-      Duration(days: (weeks - 1) * 7 + (end.weekday - firstDayOfWeek) % 7),
-    );
-    final counts = <DateTime, int>{};
+    final thisWeek = _weekStart(end);
+    final trained = <DateTime>[];
+    var firstWeek = thisWeek;
     for (final session in sessions) {
       if (!session.isCompleted || session.deletedAt != null) continue;
       final date = _calendarDate(session.date);
-      if (date.isBefore(start) || date.isAfter(end)) continue;
+      if (date.isAfter(end)) continue;
+      trained.add(date);
+      final week = _weekStart(date);
+      if (week.isBefore(firstWeek)) firstWeek = week;
+    }
+    final sinceFirst = thisWeek.difference(firstWeek).inDays ~/ 7 + 1;
+    final weeks = trained.isEmpty ? fits : math.min(fits, sinceFirst);
+    final start = thisWeek.subtract(Duration(days: (weeks - 1) * 7));
+    final counts = <DateTime, int>{};
+    for (final date in trained) {
+      if (date.isBefore(start)) continue;
       counts[date] = (counts[date] ?? 0) + 1;
     }
 
@@ -133,7 +149,7 @@ class _HeatmapGrid extends StatelessWidget {
           const SizedBox(height: 8),
         ] else ...[
           Text(
-            'Days you trained · Last $weeks weeks',
+            'Days you trained · ${weeks == 1 ? 'This week' : 'Last $weeks weeks'}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
@@ -167,7 +183,7 @@ class _HeatmapGrid extends StatelessWidget {
                     context,
                     start,
                     end,
-                    weeks,
+                    gridWidth,
                     column,
                     headerHeight,
                     style,
@@ -205,8 +221,8 @@ class _HeatmapGrid extends StatelessWidget {
             _legendItem(
               _square(context, worked: true, size: 12),
               compact
-                  ? '${counts.length} training ${counts.length == 1 ? 'day' : 'days'} '
-                      'in $weeks weeks'
+                  ? '${countOf(counts.length, 'training day')} in '
+                      '${countOf(weeks, 'week')}'
                   : 'Workout',
               style,
             ),
@@ -234,14 +250,14 @@ class _HeatmapGrid extends StatelessWidget {
     BuildContext context,
     DateTime start,
     DateTime end,
-    int weeks,
+    double width,
     double column,
     double height,
     TextStyle? style,
   ) {
     final labelWidth = MediaQuery.textScalerOf(context).scale(36);
     final labels = <Widget>[];
-    double nextLeft = weeks * column;
+    double nextLeft = width;
     // Place the newest label first so even a one-day current month is named.
     // Suppress a short partial month at the left edge if labels would overlap.
     for (
@@ -250,7 +266,7 @@ class _HeatmapGrid extends StatelessWidget {
       month = DateTime.utc(month.year, month.month - 1)
     ) {
       final week = math.max(0, month.difference(start).inDays ~/ 7);
-      final left = math.min(week * column, weeks * column - labelWidth);
+      final left = math.min(week * column, width - labelWidth);
       if (left + labelWidth > nextLeft) continue;
       labels.add(
         Positioned(
@@ -263,7 +279,7 @@ class _HeatmapGrid extends StatelessWidget {
       nextLeft = left;
     }
     return SizedBox(
-      width: weeks * column,
+      width: width,
       height: height,
       child: Stack(children: labels),
     );

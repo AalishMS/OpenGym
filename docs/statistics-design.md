@@ -68,9 +68,14 @@ hero illustrations, or independent color themes.
   and do not receive a comparison against a full week.
 - A week selection changes volume and the workout/set/rep totals together.
   Exercise filtering applies to both, while the calendar retains the full split.
+- The calendar starts with the week of the first workout and grows until it
+  fills the width, then shows the latest weeks that fit. It never opens on
+  empty weeks from before the log began.
 - Weekly history scrolls horizontally with at least 48px per selection. The
   exact readout and date are accessible for each point.
-- Lifts' exercise directory opens in a sheet with latest values, sparklines,
+- Lifts opens on the first exercise of the last workout, and its directory
+  lists the most recently trained lifts first, each workout's in the order they
+  were done. The directory opens in a sheet with latest values, sparklines,
   and change. An info control opens the plain-language measure explanation. Period controls retain
   full spoken names. The trend uses straight segments between recorded values;
   it does not invent smoothing or measurements. Workouts sit apart in
@@ -93,7 +98,10 @@ hero illustrations, or independent color themes.
   readout instead of values above every bar. Strength gains show a lift and its
   percentage; tapping reveals the start and end weights. Older block selection
   updates all three sections. The page is deliberately scrollable.
-- Records load twelve events at a time, with more available on demand.
+- Records are listed under the workout they were set in, which names its plan and
+  date once. A row leads with the set and says what it beat; its other records
+  fold open. About twelve load at a time, to the end of a workout, with more
+  available on demand.
 - Motion only says what changed. The views trade places in the direction of
   travel between tabs. Weekly bars ease to their new heights when the
   exercise filter changes, since each bar is still the same week, and block

@@ -198,7 +198,7 @@ object WorkoutTimerNotification {
         val toggleIntent = Intent(context, WorkoutTimerActionReceiver::class.java).apply {
             action = if (state.running) ACTION_PAUSE else ACTION_RESUME
         }
-        // Stop must open the workout so Flutter can show the existing logging
+        // Finish must open the workout so Flutter can show the existing logging
         // confirmation. Target the activity directly: Android may block an
         // activity launch attempted later from a broadcast receiver while the
         // app is backgrounded, even though the user pressed a notification
@@ -236,7 +236,7 @@ object WorkoutTimerNotification {
             .addAction(
                 Notification.Action.Builder(
                     R.drawable.ic_launcher_monochrome,
-                    "Stop",
+                    "Finish",
                     PendingIntent.getActivity(context, 4102, stopIntent, immutable),
                 ).build(),
             )

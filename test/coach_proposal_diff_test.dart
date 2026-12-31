@@ -170,7 +170,7 @@ void main() {
         (8, 12),
         (8, 12),
       ]);
-      expect(edited.guidanceLine, '3 x 8-12 · RIR 2 · Rest 2-3 min');
+      expect(edited.guidanceLine, '3 × 8–12 · RPE 8 · Rest 2–3 min');
     });
 
     test('a changed set count drops only the written prescription', () {
@@ -183,7 +183,7 @@ void main() {
       expect(edited.prescription, isNull);
       expect(edited.effort, 'RIR 2');
       expect(edited.rest, '2-3 min');
-      expect(edited.guidanceLine, isNot(contains('3 x')));
+      expect(edited.guidanceLine, isNot(contains('3 ×')));
     });
 
     test('reps outside the range drop that range and the prescription', () {

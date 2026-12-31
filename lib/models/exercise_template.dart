@@ -1,5 +1,6 @@
 import 'package:hive_ce/hive_ce.dart';
 
+import '../utils/target_format.dart';
 import 'set_template.dart';
 
 part 'exercise_template.g.dart';
@@ -116,15 +117,17 @@ class ExerciseTemplate extends HiveObject {
       (effort?.trim().isNotEmpty ?? false) ||
       (rest?.trim().isNotEmpty ?? false);
 
-  /// One line of guidance: `3 x 8-12 · RIR 2 · Rest 2-3 min`.
+  /// One line of guidance as it reads on screen:
+  /// `3 × 8–12 · RPE 8 · Rest 2–3 min`.
   String? get guidanceLine {
     final parts = [
       if (prescription?.trim().isNotEmpty ?? false)
-        prescription!.trim()
+        formatWrittenTarget(prescription!.trim())
       else if (setTargets?.any((t) => t.hasRange) ?? false)
-        '$sets x ${setTargets!.first.repsLabel}',
-      if (effort?.trim().isNotEmpty ?? false) effort!.trim(),
-      if (rest?.trim().isNotEmpty ?? false) 'Rest ${rest!.trim()}',
+        '$sets × ${setTargets!.first.repsLabel}',
+      if (effort?.trim().isNotEmpty ?? false)
+        formatWrittenEffort(effort!.trim()),
+      if (rest?.trim().isNotEmpty ?? false) formatWrittenRest(rest!.trim()),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }

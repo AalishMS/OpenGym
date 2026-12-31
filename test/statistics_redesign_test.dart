@@ -218,6 +218,42 @@ void main() {
     expect(find.text('1,600 kg'), findsOneWidget);
   });
 
+  testWidgets('records show whole workouts, back to the first', (tester) async {
+    const lifts = ['Squat', 'Bench press', 'Row', 'Overhead press', 'Curl'];
+    // A baseline, then four workouts that beat it on all five lifts.
+    final data = _Sessions([
+      for (var i = 0; i < 5; i++)
+        WorkoutSession(
+          id: 'w$i',
+          date: DateTime(2026, 8, 1 + i),
+          planName: 'Full body',
+          exercises: [
+            for (final lift in lifts)
+              Exercise(name: lift, sets: [gym.Set(weight: 50.0 + i, reps: 5)]),
+          ],
+        ),
+    ]);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<WorkoutSessionProvider>.value(
+        value: data,
+        child: host(const StatsScreen()),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('statistics-tab-Records')));
+    await tester.pumpAndSettle();
+    // Twelve would stop inside the third workout.
+    expect(find.byType(RecordWorkoutHeader), findsNWidgets(3));
+    expect(find.byType(RecordEventRow), findsNWidgets(15));
+
+    final earlier = find.text('Show earlier records');
+    await tester.ensureVisible(earlier);
+    await tester.tap(earlier);
+    await tester.pumpAndSettle();
+    expect(find.byType(RecordWorkoutHeader), findsNWidgets(4));
+    expect(find.byType(RecordEventRow), findsNWidgets(20));
+    expect(earlier, findsNothing);
+  });
+
   testWidgets('a record row says what it beat', (tester) async {
     await tester.pumpWidget(
       host(
@@ -239,9 +275,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      find.text('Heaviest weight · 100 kg, up from 95 kg'),
-      findsOneWidget,
-    );
+    expect(find.text('100 kg × 3'), findsOneWidget);
+    expect(find.text('Up from 95 kg'), findsOneWidget);
   });
 }

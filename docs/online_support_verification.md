@@ -105,8 +105,8 @@ manual:
   same-number weeks in different blocks, duplicate log access, competing appends,
   late legacy upgrade and matching-week initialization. Check account switch,
   interrupted import/restart, dismissed boundary choices, exact nonactive timer
-  resume and Stop confirmation behind sheets/autosaves.
-- Check Android cold restart and notification pause/resume/Stop on a device,
+  resume and Finish confirmation behind sheets/autosaves.
+- Check Android cold restart and notification pause/resume/Finish on a device,
   including old persisted notification snapshots. Profile the large-data fixture
   on the project's Android device for frame spikes. These checks are pending by
   user choice; host widget timings and native JVM tests do not replace them.

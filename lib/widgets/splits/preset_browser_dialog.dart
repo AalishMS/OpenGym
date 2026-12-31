@@ -13,6 +13,7 @@ import '../../theme/breakpoints.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/target_format.dart';
 import '../app_button.dart';
 import '../app_header.dart';
 import '../home/plan_marker.dart';
@@ -1156,7 +1157,7 @@ class _ExercisePrescription extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Text(
-                  _range(exercise.prescription.replaceAll(' x ', ' × ')),
+                  formatWrittenTarget(exercise.prescription),
                   style: AppTypography.figures(
                     fontSize: AppFontSize.labelLarge,
                     fontWeight: FontWeight.w700,
@@ -1167,7 +1168,8 @@ class _ExercisePrescription extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(
-              'Rest ${_range(exercise.rest)} · ${_range(exercise.rir)} reps in reserve',
+              '${formatWrittenRest(exercise.rest)} · '
+              '${formatWrittenTarget(exercise.rir)} reps in reserve',
               style: detailStyle,
             ),
             if (exercise.note != null) ...[
@@ -1333,11 +1335,6 @@ class _InstallBar extends StatelessWidget {
 
 Color _planColor(WorkoutPresetPlan plan, BuildContext context) =>
     planColorOf(kPlanColors[plan.colorSlot], context);
-
-/// Rules inside and around cards are a step quieter than the theme border,
-/// which is solved to stand out as a control edge.
-/// Numeric ranges read with an en dash: `6-10` becomes `6–10`.
-String _range(String text) => text.replaceAll('-', '–');
 
 String _listPhrase(List<String> items) =>
     items.length < 2
