@@ -2402,13 +2402,13 @@ signature:
   resumes the same live session as the launcher, even if it belongs to an
   earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
-  edge of *Your plans*, the launcher and the rules, and the *…* button's icon
-  ends where the *Manage* label does. The press and hover shape keeps its
-  room by reaching 12dp into the page's gutter rather than by insetting the
-  content, and only the column takes taps, so every target stays 48dp.
-  *New plan*'s plus meets the same edge, its inset reaching into the gutter
-  the same way. Manage's cards are raised, so it is their edge that meets the
-  page's.
+  edge of *Your plans*, the launcher and the rules, and on the right the *…*
+  icon, the *Manage* label and the week's chevron all end where the launcher
+  does. The list is laid out 12dp into the page's gutter on both sides
+  (`HomePlanRow.bleed`) and everything but its rows and text buttons is inset
+  by the same amount, so a press or hover shape has room round its text and
+  the whole of it takes taps. Manage's cards are raised, so it is their edge
+  that meets the page's.
 - A pointer hovering over a plan row tints the whole row once, through
   `RaisedCard` with `raised: false`.
 - Home's column stops at 680dp. Header, launcher, week and plans share that

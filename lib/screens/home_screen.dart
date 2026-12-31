@@ -87,6 +87,12 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _splitMenuBackGesture = false;
   bool _mutatingPlan = false;
 
+  /// Brings what is not a row or a text button back in to the page's own
+  /// edges, inside a list laid out wider for those.
+  static const _contentEdges = EdgeInsets.symmetric(
+    horizontal: HomePlanRow.bleed,
+  );
+
   Future<void> _persistPlanAction({
     required String title,
     required String action,
@@ -469,10 +475,13 @@ class _HomeScreenState extends State<HomeScreen> {
         return _CappedWidth(
           child: ListView(
             controller: widget.tutorialScrollController,
+            // The list runs a row's bleed past the content on both sides, so
+            // the rows and the text buttons take taps out to their own edge
+            // while what they show meets the launcher's.
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              AppSpacing.lg - HomePlanRow.bleed,
               AppSpacing.sm,
-              AppSpacing.lg,
+              AppSpacing.lg - HomePlanRow.bleed,
               AppSpacing.xl,
             ),
             children: [
@@ -485,23 +494,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    UpNextCard(
-                      plan: plans[upNext],
-                      day: upNext + 1,
-                      workoutCount: plans.length,
-                      inProgress: inProgress,
-                      onStart:
-                          inProgress
-                              ? resume
-                              : () => _openWorkout(
-                                context,
-                                plans[nextIndex],
-                                nextIndex,
-                                startTimer: true,
-                                heroTag: UpNextCard.heroTagFor(
+                    Padding(
+                      padding: _contentEdges,
+                      child: UpNextCard(
+                        plan: plans[upNext],
+                        day: upNext + 1,
+                        workoutCount: plans.length,
+                        inProgress: inProgress,
+                        onStart:
+                            inProgress
+                                ? resume
+                                : () => _openWorkout(
+                                  context,
                                   plans[nextIndex],
+                                  nextIndex,
+                                  startTimer: true,
+                                  heroTag: UpNextCard.heroTagFor(
+                                    plans[nextIndex],
+                                  ),
                                 ),
-                              ),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     snapshot,
@@ -511,6 +523,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               Row(
                 children: [
+                  const SizedBox(width: HomePlanRow.bleed),
                   Expanded(
                     child: _SectionHeading(
                       title: 'Your plans',
@@ -519,6 +532,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HomePlanRow.bleed,
+                        vertical: AppSpacing.sm,
+                      ),
+                    ),
                     onPressed: () => setState(() => _managing = !_managing),
                     child: StateSwitcher(
                       key: ValueKey('manage-label-$_manageReset'),
@@ -548,14 +567,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             // Manage is for arranging plans: a tap opens the
                             // plan's actions, never a workout, so a grab that
                             // misses the grip changes nothing.
-                            PlanGrid(
-                              plans: plans,
-                              stats: statsByIndex,
-                              onOpen: actions,
-                              onShowActions: actions,
-                              onMove:
-                                  (fromId, toId) =>
-                                      _movePlan(context, fromId, toId),
+                            Padding(
+                              padding: _contentEdges,
+                              child: PlanGrid(
+                                plans: plans,
+                                stats: statsByIndex,
+                                onOpen: actions,
+                                onShowActions: actions,
+                                onMove:
+                                    (fromId, toId) =>
+                                        _movePlan(context, fromId, toId),
+                              ),
                             ),
                           ],
                         )
@@ -564,17 +586,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Divider(height: 1, color: hairlineColor(context)),
+                            const _PlanRule(),
                             for (
                               var index = 0;
                               index < plans.length;
                               index++
                             ) ...[
-                              if (index > 0)
-                                Divider(
-                                  height: 1,
-                                  color: hairlineColor(context),
-                                ),
+                              if (index > 0) const _PlanRule(),
                               HomePlanRow(
                                 key: ValueKey(plans[index].id),
                                 plan: plans[index],
@@ -596,37 +614,28 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              // The plus meets the page's left edge, as the plan markers do;
-              // the button's own inset reaches into the gutter instead.
+              // The plus meets the page's left edge, as the plan markers do.
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Transform.translate(
-                  offset: Offset(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? AppSpacing.md
-                        : -AppSpacing.md,
-                    0,
-                  ),
-                  child: TextButton.icon(
-                    key: widget.tutorialPlanKey,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        AppSpacing.md,
-                        AppSpacing.sm,
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                      ),
+                child: TextButton.icon(
+                  key: widget.tutorialPlanKey,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      HomePlanRow.bleed,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.sm,
                     ),
-                    icon: const Icon(LucideIcons.plus, size: 18),
-                    label: const Text('New plan'),
-                    onPressed:
-                        () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const PlanEditorScreen.create(),
-                          ),
-                        ),
                   ),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: const Text('New plan'),
+                  onPressed:
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PlanEditorScreen.create(),
+                        ),
+                      ),
                 ),
               ),
             ],
@@ -1111,6 +1120,20 @@ class _CappedWidth extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The hairline between two plans, from one edge of the page's content to
+/// the other.
+class _PlanRule extends StatelessWidget {
+  const _PlanRule();
+
+  @override
+  Widget build(BuildContext context) => Divider(
+    height: 1,
+    indent: HomePlanRow.bleed,
+    endIndent: HomePlanRow.bleed,
+    color: hairlineColor(context),
+  );
 }
 
 /// A list heading with its count set beside it as data: `Your plans  6`.

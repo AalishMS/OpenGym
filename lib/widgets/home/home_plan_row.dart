@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/workout_plan.dart';
@@ -37,9 +36,11 @@ class HomePlanRow extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onShowActions;
 
-  /// How far the row's press and hover shape reaches past the page's
-  /// content edges on either side, into the gutter.
-  static const double _bleed = AppSpacing.md;
+  /// How far the row reaches past the page's content edges on either side,
+  /// into the gutter: the room its press and hover shape needs. Lay it out
+  /// that much wider than the content and its marker, its counts and the …
+  /// glyph's box keep the page's edges.
+  static const double bleed = AppSpacing.md;
 
   const HomePlanRow({
     required this.plan,
@@ -65,101 +66,72 @@ class HomePlanRow extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      // The marker meets the page's left edge, with the heading, the
-      // launcher and the rules, and the … glyph's box ends where the Manage
-      // label does. The press and hover shape keeps its room by reaching
-      // into the page's gutter rather than by insetting the content.
-      child: _GutterBleed(
-        amount: _bleed,
-        child: RaisedCard(
-          raised: false,
-          onTap: onOpen,
-          onLongPress: onShowActions,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: _bleed,
-              vertical: AppSpacing.xs,
-            ),
-            child: Row(
-              children: [
-                PlanMarker(
-                  plan: plan,
-                  number: workoutNumber,
-                  count: workoutCount,
-                  inline: true,
+      child: RaisedCard(
+        raised: false,
+        onTap: onOpen,
+        onLongPress: onShowActions,
+        child: Padding(
+          // None at the end, where the … button's target already leaves
+          // [bleed] round its glyph.
+          padding: const EdgeInsetsDirectional.only(
+            start: bleed,
+            top: AppSpacing.xs,
+            bottom: AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              PlanMarker(
+                plan: plan,
+                number: workoutNumber,
+                count: workoutCount,
+                inline: true,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                // Keep the counts aligned across plans. When space is
+                // tight, the status moves below them instead of squeezing
+                // the plan name or breaking a count from its unit.
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: textTheme.titleMedium),
+                        const SizedBox(height: AppSpacing.xxs),
+                        PhraseLine.text([
+                          countOf(exercises, 'exercise'),
+                          countOf(sets, 'set'),
+                        ], style: detailStyle),
+                      ],
+                    ),
+                    if (status == HomePlanStatus.done)
+                      Icon(
+                        LucideIcons.check,
+                        size: 16,
+                        color: secondary,
+                        semanticLabel: 'Done this week',
+                      )
+                    else if (status == HomePlanStatus.inProgress)
+                      Text('In progress', style: textTheme.labelMedium),
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  // Keep the counts aligned across plans. When space is
-                  // tight, the status moves below them instead of squeezing
-                  // the plan name or breaking a count from its unit.
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: textTheme.titleMedium),
-                          const SizedBox(height: AppSpacing.xxs),
-                          PhraseLine.text([
-                            countOf(exercises, 'exercise'),
-                            countOf(sets, 'set'),
-                          ], style: detailStyle),
-                        ],
-                      ),
-                      if (status == HomePlanStatus.done)
-                        Icon(
-                          LucideIcons.check,
-                          size: 16,
-                          color: secondary,
-                          semanticLabel: 'Done this week',
-                        )
-                      else if (status == HomePlanStatus.inProgress)
-                        Text('In progress', style: textTheme.labelMedium),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                AppIconButton(
-                  label: 'Actions for $name',
-                  icon: LucideIcons.ellipsis,
-                  color: secondary,
-                  onPressed: onShowActions,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              AppIconButton(
+                label: 'Actions for $name',
+                icon: LucideIcons.ellipsis,
+                color: secondary,
+                onPressed: onShowActions,
+              ),
+            ],
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Lays [child] out [amount] wider than the space given, on both sides, so
-/// a row's ink can reach into the page's gutter while its content keeps the
-/// page's edges. Only the space given takes taps.
-class _GutterBleed extends StatelessWidget {
-  final double amount;
-  final Widget child;
-
-  const _GutterBleed({required this.amount, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth + amount * 2;
-        return OverflowBox(
-          fit: OverflowBoxFit.deferToChild,
-          minWidth: width,
-          maxWidth: width,
-          child: child,
-        );
-      },
     );
   }
 }
