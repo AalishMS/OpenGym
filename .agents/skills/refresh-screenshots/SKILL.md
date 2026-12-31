@@ -27,6 +27,8 @@ Use the shared browser tools available in the session. In T3 Code, call `preview
 
 ## Populate through Settings
 
+A new install takes its weight unit and first weekday from the browser's region, so an `en-US` browser starts on pounds and Sunday. Choose **Kilograms** and **Monday**, which the gallery uses.
+
 Open **Settings → Load sample data → Load** and wait for **Sample data refreshed**. Load once for the capture batch, then preserve that dataset while navigating and changing themes. Do not substitute hand-painted values, modified DOM labels, hardcoded screen fixtures, or old PNGs.
 
 The seeder in `lib/services/sample_data_seeder.dart` should provide two populated blocks (a finished Hypertrophy block and two weeks of Strength), gradual progress, and history for all four plans. Verify what the current build actually shows:
@@ -44,20 +46,20 @@ Use current controls and fresh accessibility snapshots; do not rely on coordinat
 | Filenames (existing variants only) | Show |
 | --- | --- |
 | `home`, `home_dark` | Plan list, next workout, recent training |
-| `history`, `history_dark` | Several logged workouts, dates, volume, PRs |
+| `history`, `history_dark` | Several logged workouts, with their dates, blocks, weeks, durations and record counts |
 | `statistics`, `statistics_dark` | Weekly overview and training rhythm |
 | `statistics_2` | Block progress with multiple populated blocks; frame workload/gains if more useful |
 | `statistics_3` | Exercise strength trend with several points and readable values |
-| `statistics_records`, `statistics_records_dark` | Records with lift names, weights/reps, dates |
+| `statistics_records`, `statistics_records_dark` | Records grouped under their workouts, with the set and what it beat |
 | `settings`, `settings_dark` | Appearance and useful preferences |
 | `block_menu`, `block_menu_dark` | Open block selector with actual populated blocks |
-| `block_create`, `block_create_dark` | Create dialog with a plausible name and week count; cancel afterwards |
+| `block_create`, `block_create_dark` | *Create block* sheet with a plausible name and week count; cancel afterwards |
 | `workout`, `workout_dark` | Active logging with populated Previous and plausible current sets |
 | `workout_keypad`, `workout_keypad_dark` | Same workout with numeric keypad open and previous sets visible |
 
-Capture Home, History, Settings, and Statistics before starting a workout, so the workout-in-progress banner does not obscure their content. For workout captures, select a plan with history, start or resume its current week, and open a weight field for keypad shots. Keep the workout and week consistent across theme pairs. Avoid adding unnecessary weeks or blocks solely to fill a screenshot. Cancel dialogs and dismiss transient notifications before navigation.
+Capture Home, History, Settings, and Statistics before starting a workout, since an open workout changes Home's card and puts a resume strip above the tabs elsewhere. For workout captures, select a plan with history, start or resume its current week, and open a weight field for keypad shots. Home's *Start workout* starts the clock too; let it run until the time suits the sets that are done. Keep the workout and week consistent across theme pairs. Avoid adding unnecessary weeks or blocks solely to fill a screenshot. Cancel sheets and dialogs, and dismiss transient notifications before navigation.
 
-Move the pointer to a neutral margin and allow hover highlights, tooltips, ripples, snackbars, and animations to disappear before saving. Save browser screenshot artifacts, inspect them, then copy approved PNGs into `screenshots/`. Native-device capture is also acceptable when necessary, using the session's device tools; remove only system chrome and retain the app's own header, bottom navigation, week controls, and keypad.
+Move the pointer to a neutral margin, such as the header, and allow hover highlights, tooltips, ripples, snackbars, and animations to disappear before saving. Save browser screenshot artifacts, inspect them, then copy approved PNGs into `screenshots/`. Native-device capture is also acceptable when necessary, using the session's device tools; remove only system chrome and retain the app's own header, bottom navigation, week controls, and keypad.
 
 ## Verify and finish
 
