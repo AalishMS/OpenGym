@@ -14,6 +14,16 @@ class AppButton extends StatelessWidget {
   final Widget? icon;
   final Widget? child;
 
+  /// For an answer that is one [kind] or another, such as a dialog's.
+  const AppButton({
+    required this.kind,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.child,
+    super.key,
+  });
+
   const AppButton.primary({
     required this.label,
     required this.onPressed,

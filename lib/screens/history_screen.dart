@@ -29,6 +29,7 @@ import '../utils/weight_units.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/history/history_journal_data.dart';
 import '../widgets/history/history_journal_widgets.dart';
 import '../widgets/motion/app_modals.dart';
@@ -376,20 +377,27 @@ class _EditSessionScreenState extends State<EditSessionScreen>
             title: const Text('Save changes?'),
             content: const Text('This workout has unsaved edits.'),
             actions: [
-              AppButton.text(
-                label: 'Cancel',
-                onPressed: () => Navigator.pop(dialogContext),
-              ),
-              AppButton.destructive(
-                label: 'Discard',
-                onPressed:
-                    () =>
-                        Navigator.pop(dialogContext, _EditLeaveAction.discard),
-              ),
-              AppButton.primary(
-                label: 'Save',
-                onPressed:
-                    () => Navigator.pop(dialogContext, _EditLeaveAction.save),
+              StackedAnswers(
+                answers: [
+                  AppButton.primary(
+                    label: 'Save',
+                    onPressed:
+                        () =>
+                            Navigator.pop(dialogContext, _EditLeaveAction.save),
+                  ),
+                  AppButton.destructive(
+                    label: 'Discard',
+                    onPressed:
+                        () => Navigator.pop(
+                          dialogContext,
+                          _EditLeaveAction.discard,
+                        ),
+                  ),
+                  AppButton.text(
+                    label: 'Keep editing',
+                    onPressed: () => Navigator.pop(dialogContext),
+                  ),
+                ],
               ),
             ],
           ),
@@ -406,29 +414,15 @@ class _EditSessionScreenState extends State<EditSessionScreen>
   Future<bool> _confirmDelete({
     required String title,
     required String message,
-  }) async {
+  }) {
     FocusManager.instance.primaryFocus?.unfocus();
-    return await showAppDialog<bool>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                title: Text(title),
-                content: Text(
-                  '$message Changes apply when you save the workout.',
-                ),
-                actions: [
-                  AppButton.text(
-                    label: 'Cancel',
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                  ),
-                  AppButton.destructive(
-                    label: 'Delete',
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                  ),
-                ],
-              ),
-        ) ??
-        false;
+    return showConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      action: 'Delete',
+      destructive: true,
+    );
   }
 
   Future<void> _removeExercise(int index) async {
@@ -436,8 +430,8 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     final confirmed = await _confirmDelete(
       title: 'Delete exercise?',
       message:
-          'Delete “${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}” '
-          'and all its sets from this workout?',
+          '“${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}” and '
+          'all its sets will be removed when you save the workout.',
     );
     if (!mounted || !confirmed || _isSaving) return;
     final exercises = List<Exercise>.from(_session.exercises)..removeAt(index);
@@ -449,8 +443,9 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     final confirmed = await _confirmDelete(
       title: 'Delete set?',
       message:
-          'Delete set ${setIndex + 1} from '
-          '“${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}”?',
+          'Set ${setIndex + 1} of '
+          '“${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}” '
+          'will be removed when you save the workout.',
     );
     if (!mounted || !confirmed || _isSaving) return;
     final sets = List<gym.Set>.of(exercise.sets)..removeAt(setIndex);

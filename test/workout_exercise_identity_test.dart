@@ -12,6 +12,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_button.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -223,7 +224,7 @@ void main() {
       ],
     );
     await replace(tester, 'Bench Press', search: 'squat', pick: 'Squat');
-    await tester.tap(find.widgetWithText(FilledButton, 'Change plan'));
+    await tester.tap(find.widgetWithText(AppButton, 'Change plan'));
     await pumpWithStorage(tester);
 
     expect(find.text('Also change the plan?'), findsNothing);
@@ -267,7 +268,7 @@ void main() {
       final plan = HiveService.getPlanById('push')!..deletedAt = deletedAt;
       await HiveService.putPlanRaw(plan);
     });
-    await tester.tap(find.widgetWithText(FilledButton, 'Change plan'));
+    await tester.tap(find.widgetWithText(AppButton, 'Change plan'));
     await pumpWithStorage(tester);
 
     final plan = HiveService.getPlanById('push')!;

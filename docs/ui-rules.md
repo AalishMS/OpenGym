@@ -34,6 +34,14 @@ behind these rules.
   says nothing about its limits until one is broken
 - A menu that rises from the foot of the screen (a plan's, a week's, an
   exercise's) is an `ActionSheet` (`lib/widgets/action_sheet.dart`)
+- Ask before a delete, clear or discard with `showConfirmDialog`
+  (`lib/widgets/confirm_dialog.dart`), or with `PersistenceDialog` when the
+  answer runs work that can fail. The title is a short question in the usual
+  ink (*Delete week?*), the message says what goes and what stays, and the
+  button names what it does, never *OK* or *Yes*. `destructive: true` puts that
+  one label in error ink on the neutral ground; nothing is filled with red.
+  Three answers or more stack in `StackedAnswers`, the default first and
+  *Cancel* last
 - Icons are `LucideIcons`, never Material's `Icons`: the two are drawn at
   different weights
 - A row's menu opens from `LucideIcons.ellipsis` (`…`) in secondary ink, and a

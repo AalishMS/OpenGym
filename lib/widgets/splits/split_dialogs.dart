@@ -5,8 +5,10 @@ import 'package:provider/provider.dart';
 import '../../models/split.dart' as gym;
 import '../../providers/split_provider.dart';
 import '../../theme/app_theme.dart';
-import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../../utils/format.dart';
+import '../action_progress.dart';
+import '../app_button.dart';
 import '../motion/app_modals.dart';
 import '../sheet_kit.dart';
 
@@ -323,7 +325,7 @@ class _DeleteSplitDialogState extends State<_DeleteSplitDialog> {
       await provider.deleteSplit(widget.split.id, replacement);
       if (!mounted || !hostContext.mounted) return;
       Navigator.pop(context);
-      _showSuccess(hostContext, 'Split permanently deleted');
+      _showSuccess(hostContext, 'Split deleted');
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -340,50 +342,35 @@ class _DeleteSplitDialogState extends State<_DeleteSplitDialog> {
     final replacements =
         provider.splits.where((split) => split.id != widget.split.id).toList();
     final usage = provider.usageFor(widget.split.id);
-    final error = errorColor(context);
-    final textSecondary = textSecondaryColor(context);
+    final textTheme = Theme.of(context).textTheme;
 
     return PopScope(
       canPop: !_deleting,
-      child: Dialog(
-        backgroundColor: surfaceColor(context),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Delete split?',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.headlineSmall?.copyWith(color: error),
+      child: AlertDialog(
+        scrollable: true,
+        title: const Text('Delete split?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '“${widget.split.name}” will be deleted with its '
+              '${countOf(usage.plans, 'plan')} and '
+              "${countOf(usage.sessions, 'workout')}. This can't be undone.",
+            ),
+            if (isActive) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Switch to',
+                style: textTheme.titleSmall?.copyWith(
+                  color: textSecondaryColor(context),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Deleting ${widget.split.name} removes ${usage.plans} '
-                  '${usage.plans == 1 ? 'plan' : 'plans'} and ${usage.sessions} '
-                  '${usage.sessions == 1 ? 'session' : 'sessions'}. '
-                  'This cannot be undone.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    height: 1.5,
-                    color: textSecondary,
-                  ),
-                ),
-                if (isActive) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    'Select replacement',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: textPrimaryColor(context),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final split in replacements) ...[
-                    _ReplacementRow(
-                      split: split,
+              ),
+              SettingGroup(
+                children: [
+                  for (final split in replacements)
+                    ChoiceRow(
+                      title: split.name,
                       selected: split.id == _replacementId,
                       onTap:
                           () => setState(() {
@@ -391,111 +378,36 @@ class _DeleteSplitDialogState extends State<_DeleteSplitDialog> {
                             _error = null;
                           }),
                     ),
-                    if (split != replacements.last)
-                      const SizedBox(height: AppSpacing.sm),
-                  ],
                 ],
-                if (_error != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    _error!,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: error),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed:
-                          _deleting ? null : () => Navigator.pop(context),
-                      child: const Text('Cancel'),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    ElevatedButton(
-                      onPressed:
-                          _deleting || (isActive && _replacementId == null)
-                              ? null
-                              : () => _delete(provider, isActive),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: error,
-                        foregroundColor: onColor(error),
-                        elevation: 0,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppRadius.button,
-                        ),
-                      ),
-                      child: const Text('Delete'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReplacementRow extends StatelessWidget {
-  final gym.Split split;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ReplacementRow({
-    required this.split,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = accentColor(context);
-    return Semantics(
-      label: 'Use ${split.name} next',
-      button: true,
-      selected: selected,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.button,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          decoration: BoxDecoration(
-            color:
-                selected
-                    ? selectedGroundColor(context)
-                    : controlFillColor(context),
-            border: selected ? Border.all(color: accent, width: 1.5) : null,
-            borderRadius: AppRadius.button,
-          ),
-          child: Row(
-            children: [
-              Expanded(
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                liveRegion: true,
                 child: Text(
-                  split.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: textPrimaryColor(context),
-                  ),
+                  _error!,
+                  style: TextStyle(color: errorColor(context)),
                 ),
               ),
-              if (selected)
-                Icon(LucideIcons.check, size: 18, color: accent)
-              else
-                Text(
-                  'Select',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: textSecondaryColor(context),
-                  ),
-                ),
             ],
-          ),
+          ],
         ),
+        actionsOverflowDirection: VerticalDirection.up,
+        actions: [
+          AppButton.text(
+            label: 'Cancel',
+            onPressed: _deleting ? null : () => Navigator.pop(context),
+          ),
+          AppButton.destructive(
+            label: 'Delete',
+            onPressed:
+                _deleting || (isActive && _replacementId == null)
+                    ? null
+                    : () => _delete(provider, isActive),
+            child: _deleting ? const ActionProgress('Deleting') : null,
+          ),
+        ],
       ),
     );
   }

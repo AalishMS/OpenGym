@@ -316,7 +316,7 @@ void main() {
     await tester.ensureVisible(find.text('Clear current split data'));
     await tester.tap(find.text('Clear current split data'));
     await tester.pump();
-    expect(find.textContaining('in "Current split"'), findsOneWidget);
+    expect(find.textContaining('in “Current split”'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(HiveService.getPlans(splitId: 'current'), hasLength(1));
@@ -337,7 +337,7 @@ void main() {
     expect(HiveService.getPlanById('other-plan')!.toJson(), otherPlan);
     expect(HiveService.getSessionById('other-session')!.toJson(), otherSession);
     expect(HiveService.getSplits(), hasLength(2));
-    expect(find.text('Data cleared for "Current split"'), findsOneWidget);
+    expect(find.text('Data cleared for “Current split”'), findsOneWidget);
   });
 }
 

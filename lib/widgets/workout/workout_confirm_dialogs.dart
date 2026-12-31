@@ -1,10 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../models/workout_session.dart';
-import '../../theme/app_theme.dart';
 import '../../utils/format.dart';
 import '../../utils/workout_context.dart';
-import '../motion/app_modals.dart';
+import '../confirm_dialog.dart';
 
 /// The workout screen's yes-or-no questions. Each returns true only when the
 /// user chose to go ahead; dismissing a dialog is the same as Cancel.
@@ -14,87 +13,38 @@ abstract final class WorkoutConfirmDialogs {
   static Future<bool> pauseOtherAndStart(
     BuildContext context,
     WorkoutSession conflict,
-  ) async =>
-      await showAppDialog<bool>(
-        context: context,
-        builder:
-            (dialogContext) => AlertDialog(
-              title: const Text('Start this workout?'),
-              content: Text(
-                'The timer for ${titleCase(conflict.planName)} '
-                '(${workoutContext(conflict)}) is still running. It will be '
-                'paused, and the sets logged there are kept.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  child: const Text('Pause and start'),
-                ),
-              ],
-            ),
-      ) ==
-      true;
+  ) => showConfirmDialog(
+    context,
+    title: 'Start this workout?',
+    message:
+        'The timer for ${titleCase(conflict.planName)} '
+        '(${workoutContext(conflict)}) is still running. It will be '
+        'paused, and the sets logged there are kept.',
+    action: 'Pause and start',
+  );
 
   /// Discard workout: removes [draft]'s sets and elapsed time.
-  static Future<bool> discard(
-    BuildContext context,
-    WorkoutSession draft,
-  ) async {
-    final duration = formatDuration(draft.elapsedSeconds());
-    return await showAppDialog<bool>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                title: const Text('Discard workout?'),
-                content: Text(
-                  'Entered sets and $duration of elapsed time will be removed. '
-                  'This workout will not affect history or personal records.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: const Text('Cancel'),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: errorColor(context),
-                      foregroundColor: onColor(errorColor(context)),
-                    ),
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                    child: const Text('Discard'),
-                  ),
-                ],
-              ),
-        ) ??
-        false;
+  static Future<bool> discard(BuildContext context, WorkoutSession draft) {
+    final elapsed = draft.elapsedSeconds();
+    return showConfirmDialog(
+      context,
+      title: 'Discard workout?',
+      message:
+          'The sets you entered'
+          '${elapsed > 0 ? ' and ${formatDuration(elapsed)} on the clock' : ''} '
+          'will be removed. History and records won\'t change.',
+      action: 'Discard',
+      destructive: true,
+    );
   }
 
   /// Continue on a logged workout's notice: keeps the log and moves the plan
   /// on to its next week.
-  static Future<bool> continueCompleted(BuildContext context) async =>
-      await showAppDialog<bool>(
-        context: context,
-        builder:
-            (dialog) => AlertDialog(
-              title: const Text('Continue to the next week?'),
-              content: const Text(
-                'This workout stays in History, and the plan moves on.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialog, false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialog, true),
-                  child: const Text('Continue'),
-                ),
-              ],
-            ),
-      ) ==
-      true;
+  static Future<bool> continueCompleted(BuildContext context) =>
+      showConfirmDialog(
+        context,
+        title: 'Continue to the next week?',
+        message: 'This workout stays in History, and the plan moves on.',
+        action: 'Continue',
+      );
 }

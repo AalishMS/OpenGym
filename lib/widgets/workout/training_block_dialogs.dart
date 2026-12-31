@@ -13,6 +13,7 @@ import '../../theme/app_typography.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../confirm_dialog.dart';
 import '../motion/app_modals.dart';
 import '../motion/collapsible.dart';
 import '../motion/state_switcher.dart';
@@ -570,11 +571,16 @@ class _BlockFormState extends State<_BlockForm> {
   Future<void> _delete() async {
     if (_busy) return;
     final name = widget.initialName!;
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (_) => _DeleteBlockConfirmation(name: name),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete block?',
+      message:
+          '“$name” and its planned weeks will be removed from the split. No '
+          'workouts are logged in it.',
+      action: 'Delete',
+      destructive: true,
     );
-    if (confirmed != true || !mounted || _busy) return;
+    if (!confirmed || !mounted || _busy) return;
     setState(() {
       _deleting = true;
       _error = null;
@@ -892,37 +898,6 @@ class _DeleteBlockButton extends StatelessWidget {
                 : const Icon(LucideIcons.trash2, size: 18),
         label: const Text('Delete block'),
       ),
-    );
-  }
-}
-
-class _DeleteBlockConfirmation extends StatelessWidget {
-  final String name;
-  const _DeleteBlockConfirmation({required this.name});
-
-  @override
-  Widget build(BuildContext context) {
-    final error = errorColor(context);
-    return AlertDialog(
-      title: Text('Delete $name?', style: TextStyle(color: error)),
-      content: const Text(
-        'This block and its planned weeks will be removed from the split. '
-        'No workouts are logged in it.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.pop(context, true),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: error,
-            foregroundColor: onColor(error),
-          ),
-          child: const Text('Delete'),
-        ),
-      ],
     );
   }
 }

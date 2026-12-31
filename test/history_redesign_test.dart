@@ -512,7 +512,7 @@ void main() {
     await tester.tap(find.text('Delete workout'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Delete “Delete Me” from 11 Sep 2026?'),
+      find.textContaining('“Delete Me” from 11 Sep 2026 will be removed'),
       findsOneWidget,
     );
     await tester.tap(find.text('Cancel'));
@@ -526,7 +526,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('delete-workout-error')), findsOneWidget);
+    expect(find.textContaining('Could not delete'), findsOneWidget);
     expect(find.text('Delete workout?'), findsOneWidget);
 
     provider.failDelete = false;

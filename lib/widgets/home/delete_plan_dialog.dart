@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 import '../app_button.dart';
+import '../confirm_dialog.dart';
 import '../motion/app_modals.dart';
 
 enum UnfinishedChoice { finish, discard }
@@ -37,29 +37,22 @@ Future<UnfinishedChoice?> showDeletePlanDialog(
           ].join('\n\n'),
         ),
         actions: [
-          SizedBox(
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppButton.primary(
-                  label: 'Finish and delete plan',
-                  onPressed:
-                      () => Navigator.pop(dialog, UnfinishedChoice.finish),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AppButton.destructive(
-                  label: 'Discard and delete plan',
-                  onPressed:
-                      () => Navigator.pop(dialog, UnfinishedChoice.discard),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                AppButton.text(
-                  label: 'Cancel',
-                  onPressed: () => Navigator.pop(dialog),
-                ),
-              ],
-            ),
+          StackedAnswers(
+            answers: [
+              AppButton.primary(
+                label: 'Finish and delete plan',
+                onPressed: () => Navigator.pop(dialog, UnfinishedChoice.finish),
+              ),
+              AppButton.destructive(
+                label: 'Discard and delete plan',
+                onPressed:
+                    () => Navigator.pop(dialog, UnfinishedChoice.discard),
+              ),
+              AppButton.text(
+                label: 'Cancel',
+                onPressed: () => Navigator.pop(dialog),
+              ),
+            ],
           ),
         ],
       ),

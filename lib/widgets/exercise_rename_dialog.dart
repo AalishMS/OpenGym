@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import 'action_progress.dart';
+import 'app_button.dart';
 import 'motion/app_modals.dart';
 
 /// What the rename dialog did.
@@ -321,12 +322,14 @@ class _ExerciseRenameDialogState extends State<_ExerciseRenameDialog> {
             ],
           ],
         ),
+        actionsOverflowDirection: VerticalDirection.up,
         actions: [
-          TextButton(
+          AppButton.text(
+            label: 'Cancel',
             onPressed: _saving ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
           ),
-          FilledButton(
+          AppButton.primary(
+            label: owner != null ? 'Merge' : 'Rename',
             // Bound to what this frame shows, so the action is the label.
             onPressed:
                 _saving || block != null || moved != null
@@ -335,7 +338,7 @@ class _ExerciseRenameDialogState extends State<_ExerciseRenameDialog> {
             child:
                 _saving
                     ? ActionProgress(owner != null ? 'Merging' : 'Saving')
-                    : Text(owner != null ? 'Merge' : 'Rename'),
+                    : null,
           ),
         ],
       ),

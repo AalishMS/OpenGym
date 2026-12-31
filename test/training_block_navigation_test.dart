@@ -559,7 +559,8 @@ void main() {
         await tapVisible(tester, find.text('Save'));
         await pumpUntil(
           tester,
-          () => HiveService.getPlanById('p')!.blockPrograms != null,
+          () =>
+              find.byKey(const ValueKey('week-program')).evaluate().isNotEmpty,
         );
         await pumpWithStorage(tester);
         expect(
@@ -569,7 +570,6 @@ void main() {
           ).week(1)!.isDeload,
           isTrue,
         );
-        expect(find.byKey(const ValueKey('week-program')), findsOneWidget);
         await choose('Review block');
         expect(find.byKey(const ValueKey('review-week-1')), findsOneWidget);
         expect(find.textContaining('Deload'), findsWidgets);
@@ -664,7 +664,7 @@ void main() {
         expect(find.text('Delete block'), findsOneWidget);
         await tapVisible(tester, find.text('Delete block'));
         await tester.pumpAndSettle();
-        expect(find.text('Delete Strength?'), findsOneWidget);
+        expect(find.text('Delete block?'), findsOneWidget);
         await tester.runAsync(
           () => tester.tap(
             find.descendant(

@@ -12,6 +12,8 @@ import '../../theme/app_theme.dart';
 import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
+import '../app_button.dart';
+import '../confirm_dialog.dart';
 import '../exercise_picker_sheet.dart';
 import '../motion/app_modals.dart';
 import '../sheet_kit.dart';
@@ -515,73 +517,58 @@ Future<FinishChoice?> showFinishDialog(
   String sets(int n) => n == 1 ? '1 set' : '$n sets';
   return showAppDialog<FinishChoice>(
     context: context,
-    builder: (dialog) {
-      final primary = FilledButton.styleFrom(
-        backgroundColor: accentFillColor(dialog),
-        foregroundColor: onAccentColor(dialog),
-      );
-      return AlertDialog(
-        scrollable: true,
-        title: const Text('Log workout?'),
-        content: Text(
-          [
+    builder:
+        (dialog) => AlertDialog(
+          scrollable: true,
+          title: const Text('Log workout?'),
+          content: Text(
+            [
+              if (mixed)
+                '$performed of $all sets marked done. The rest stay planned.'
+              else
+                [?duration, sets(all)].join(' · '),
+              if (later.isNotEmpty) 'Left for later: ${later.join(', ')}.',
+            ].join('\n\n'),
+          ),
+          // Stacked on a narrow phone or at large text, the default sits on
+          // top and Cancel at the bottom.
+          actionsOverflowDirection: VerticalDirection.up,
+          actions: [
             if (mixed)
-              '$performed of $all sets marked done. The rest stay planned.'
-            else
-              [?duration, sets(all)].join(' · '),
-            if (later.isNotEmpty) 'Left for later: ${later.join(', ')}.',
-          ].join('\n\n'),
-        ),
-        // Stacked on a narrow phone or at large text, the default sits on
-        // top and Cancel at the bottom.
-        actionsOverflowDirection: VerticalDirection.up,
-        actions: [
-          if (mixed)
-            // Three answers stack full width, the default first, as one
-            // finished column rather than a ragged right edge.
-            SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton(
+              StackedAnswers(
+                answers: [
+                  AppButton.primary(
                     key: const ValueKey('finish-performed-only'),
-                    style: primary,
+                    label: 'Log ${sets(performed)}',
                     onPressed:
                         () => Navigator.pop(dialog, FinishChoice.performedOnly),
-                    child: Text('Log ${sets(performed)}'),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  OutlinedButton(
+                  AppButton.secondary(
                     key: const ValueKey('finish-log'),
+                    label: 'Log all $all',
                     onPressed:
                         () => Navigator.pop(dialog, FinishChoice.confirmAll),
-                    child: Text('Log all $all'),
                   ),
-                  const SizedBox(height: AppSpacing.xs),
-                  TextButton(
+                  AppButton.text(
+                    label: 'Cancel',
                     onPressed: () => Navigator.pop(dialog),
-                    child: const Text('Cancel'),
                   ),
                 ],
+              )
+            else ...[
+              AppButton.text(
+                label: 'Cancel',
+                onPressed: () => Navigator.pop(dialog),
               ),
-            )
-          else ...[
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const ValueKey('finish-log'),
-              style: primary,
-              // Nothing marked logs every filled-in row; everything marked
-              // logs the same rows either way.
-              onPressed: () => Navigator.pop(dialog, FinishChoice.confirmAll),
-              child: const Text('Log workout'),
-            ),
+              AppButton.primary(
+                key: const ValueKey('finish-log'),
+                label: 'Log workout',
+                // Nothing marked logs every filled-in row; everything marked
+                // logs the same rows either way.
+                onPressed: () => Navigator.pop(dialog, FinishChoice.confirmAll),
+              ),
+            ],
           ],
-        ],
-      );
-    },
+        ),
   );
 }

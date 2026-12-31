@@ -10,8 +10,9 @@ import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 import '../../utils/statistics_format.dart';
 import '../action_sheet.dart';
-import '../app_button.dart';
+import '../confirm_dialog.dart';
 import '../motion/app_modals.dart';
+import '../persistence_dialog.dart';
 import '../sheet_kit.dart';
 import 'set_entry_table.dart';
 
@@ -288,7 +289,7 @@ class WorkoutDialogs {
     BuildContext context, {
     required int week,
     bool logged = true,
-  }) => _showDestructiveConfirmation(
+  }) => showConfirmDialog(
     context,
     title: 'Delete week?',
     message:
@@ -297,7 +298,8 @@ class WorkoutDialogs {
                 'Stats and personal records.'
             : 'The sets entered for week $week will be removed. This workout '
                 'hasn\'t been logged, so History and records won\'t change.',
-    confirmLabel: 'Delete',
+    action: 'Delete',
+    destructive: true,
   );
 
   static Future<bool> showDeleteExerciseDialog(
@@ -306,25 +308,14 @@ class WorkoutDialogs {
 
     /// The workout being trained now: the next week starts from its lineup.
     bool carriesOver = false,
-  }) => _showDestructiveConfirmation(
+  }) => showConfirmDialog(
     context,
     title: 'Delete exercise?',
     message:
-        'This will permanently delete "$exerciseName" and all its sets.'
+        '“$exerciseName” and all its sets will be removed.'
         '${carriesOver ? ' Next week will start without it too.' : ''}',
-    confirmLabel: 'Delete',
-  );
-
-  /// Confirms removing a plan while retaining logged sessions in History.
-  static Future<bool> showDeletePlanDialog(
-    BuildContext context, {
-    required String planName,
-  }) => _showDestructiveConfirmation(
-    context,
-    title: 'Delete plan?',
-    message:
-        'Removes "${titleCase(planName)}" from your plans. Logged sessions stay in History.',
-    confirmLabel: 'Delete',
+    action: 'Delete',
+    destructive: true,
   );
 
   /// Confirms deleting a logged workout and runs [delete] from the dialog, so
@@ -335,176 +326,58 @@ class WorkoutDialogs {
     required String planName,
     required DateTime date,
     required Future<void> Function() delete,
-  }) async {
-    var deleting = false;
-    var deleted = false;
-    String? error;
-    await showAppDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (dialogContext) => StatefulBuilder(
-            builder:
-                (context, setDialogState) => PopScope(
-                  canPop: !deleting,
-                  child: AlertDialog(
-                    title: const Text('Delete workout?'),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Delete “${titleCase(planName)}” from ${formatStatisticsDate(date)}? '
-                          'It will be removed from History, Stats and personal '
-                          'records.',
-                        ),
-                        if (error != null) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            error!,
-                            key: const ValueKey('delete-workout-error'),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: errorColor(context)),
-                          ),
-                        ],
-                      ],
-                    ),
-                    actions: [
-                      AppButton.text(
-                        label: 'Cancel',
-                        onPressed:
-                            deleting
-                                ? null
-                                : () => Navigator.pop(dialogContext),
-                      ),
-                      AppButton.destructive(
-                        label: 'Delete',
-                        onPressed:
-                            deleting
-                                ? null
-                                : () async {
-                                  setDialogState(() {
-                                    deleting = true;
-                                    error = null;
-                                  });
-                                  try {
-                                    await delete();
-                                    deleted = true;
-                                    if (dialogContext.mounted) {
-                                      Navigator.pop(dialogContext);
-                                    }
-                                  } catch (exception) {
-                                    debugPrint(
-                                      'Failed to delete workout: $exception',
-                                    );
-                                    if (!dialogContext.mounted) return;
-                                    setDialogState(() {
-                                      deleting = false;
-                                      error =
-                                          'Could not delete the workout. Try again.';
-                                    });
-                                  }
-                                },
-                        child:
-                            deleting
-                                ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                                : null,
-                      ),
-                    ],
-                  ),
-                ),
-          ),
-    );
-    return deleted;
-  }
+  }) async =>
+      await showAppDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder:
+            (_) => PersistenceDialog(
+              title: 'Delete workout?',
+              content: Text(
+                '“${titleCase(planName)}” from ${formatStatisticsDate(date)} '
+                'will be removed from History, Stats and personal records.',
+              ),
+              actionLabel: 'Delete',
+              progressLabel: 'Deleting',
+              failureMessage: 'Could not delete the workout. Try again.',
+              onPersist: delete,
+              destructive: true,
+            ),
+      ) ??
+      false;
 
   static Future<bool> showDiscardChangesDialog(BuildContext context) =>
-      _showDestructiveConfirmation(
+      showConfirmDialog(
         context,
         title: 'Discard changes?',
         message: 'This plan has unsaved edits. Leaving now throws them away.',
-        cancelLabel: 'Keep editing',
-        confirmLabel: 'Discard',
+        cancel: 'Keep editing',
+        action: 'Discard',
+        destructive: true,
       );
 
   /// Another device's version of the plan arrived while it was being edited.
   static Future<bool> showPlanChangedElsewhereDialog(BuildContext context) =>
-      _showDestructiveConfirmation(
+      showConfirmDialog(
         context,
         title: 'Plan changed on another device',
         message:
             'A newer version synced while you were editing. Saving yours '
             'replaces it. To keep it, leave without saving.',
-        cancelLabel: 'Keep editing',
-        confirmLabel: 'Save mine',
+        cancel: 'Keep editing',
+        action: 'Save mine',
+        destructive: true,
       );
 
   /// The plan was deleted on another device while it was being edited here.
-  static Future<bool> showPlanDeletedElsewhereDialog(
-    BuildContext context,
-  ) async {
-    final result = await showAppDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: const Text('Plan deleted on another device'),
-            content: const Text(
-              'You can still save your version as a new plan.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Keep editing'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Save as new plan'),
-              ),
-            ],
-          ),
-    );
-    return result ?? false;
-  }
-
-  static Future<bool> _showDestructiveConfirmation(
-    BuildContext context, {
-    required String title,
-    required String message,
-    required String confirmLabel,
-    String cancelLabel = 'Cancel',
-  }) async {
-    final result = await showAppDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text(
-              title,
-              style: TextStyle(color: errorColor(dialogContext)),
-            ),
-            content: Text(message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(cancelLabel),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: errorColor(dialogContext),
-                  foregroundColor: onColor(errorColor(dialogContext)),
-                ),
-                child: Text(confirmLabel),
-              ),
-            ],
-          ),
-    );
-    return result ?? false;
-  }
+  static Future<bool> showPlanDeletedElsewhereDialog(BuildContext context) =>
+      showConfirmDialog(
+        context,
+        title: 'Plan deleted on another device',
+        message: 'You can still save your version as a new plan.',
+        cancel: 'Keep editing',
+        action: 'Save as new plan',
+      );
 }
 
 /// Numeric drafts use the same keypad as the inline rows; notes can still use

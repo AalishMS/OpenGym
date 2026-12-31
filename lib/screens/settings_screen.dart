@@ -957,7 +957,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _confirmMutation(
         title: 'Import backup?',
         message:
-            'This will replace all workout plans, history, and app settings. This action cannot be undone.',
+            "Your plans, history and app settings will be replaced by the "
+            "backup's. This can't be undone.",
         actionLabel: 'Import',
         progressLabel: 'Importing backup',
         successMessage: 'Backup imported successfully',
@@ -1015,10 +1016,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _confirmMutation(
       title: 'Clear split data?',
       message:
-          'This will delete all workout plans and history in "${split.name}". Other splits will be kept. This action cannot be undone.',
+          'Every plan and workout in “${split.name}” will be deleted. Your '
+          "other splits stay. This can't be undone.",
       actionLabel: 'Clear split data',
       progressLabel: 'Clearing split data',
-      successMessage: 'Data cleared for "${split.name}"',
+      successMessage: 'Data cleared for “${split.name}”',
       destructive: true,
       persist: () async {
         try {

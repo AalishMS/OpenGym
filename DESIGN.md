@@ -1943,7 +1943,9 @@ signature:
   keeps the accent, since the plan's colour can change while it is open.
   Delete stays in the error role on a neutral ground in every plan's theme,
   so it is told from a red or orange plan's filled buttons by form as well
-  as by colour. On History a plan colour is still only the short bar before
+  as by colour. Every question before a delete, clear or discard is one dialog
+  (`showConfirmDialog`, or `PersistenceDialog` where the work can fail) with
+  that button as its only red. On History a plan colour is still only the short bar before
   each row's name.
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square

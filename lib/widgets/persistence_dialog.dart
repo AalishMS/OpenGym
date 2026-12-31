@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'action_progress.dart';
+import 'app_button.dart';
 
-/// Holds confirmation and retry state until the mutation has persisted.
+/// A `showConfirmDialog` whose answer runs work that can fail: it stays open,
+/// saying so, until the work is done, and offers another try when it isn't.
 class PersistenceDialog extends StatefulWidget {
   const PersistenceDialog({
     required this.title,
@@ -107,25 +109,21 @@ class _PersistenceDialogState extends State<PersistenceDialog> {
             ],
           ),
         ),
+        actionsOverflowDirection: VerticalDirection.up,
         actions: [
-          TextButton(
+          AppButton.text(
+            label: widget.cancelLabel,
             onPressed:
                 _busy || _saved ? null : () => Navigator.pop(context, false),
-            child: Text(widget.cancelLabel),
           ),
-          FilledButton(
-            onPressed: _busy || _saved ? null : _persist,
-            style:
+          AppButton(
+            kind:
                 widget.destructive
-                    ? FilledButton.styleFrom(
-                      backgroundColor: errorColor(context),
-                      foregroundColor: onColor(errorColor(context)),
-                    )
-                    : null,
-            child:
-                _busy
-                    ? ActionProgress(widget.progressLabel)
-                    : Text(widget.actionLabel),
+                    ? AppButtonKind.destructive
+                    : AppButtonKind.primary,
+            label: widget.actionLabel,
+            onPressed: _busy || _saved ? null : _persist,
+            child: _busy ? ActionProgress(widget.progressLabel) : null,
           ),
         ],
       ),

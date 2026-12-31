@@ -197,7 +197,7 @@ void main() {
         );
         await tapVisible(tester, find.text('Delete block'));
         await tester.pumpAndSettle();
-        expect(find.text('Delete Strength?'), findsOneWidget);
+        expect(find.text('Delete block?'), findsOneWidget);
         await tester.tap(
           find.descendant(
             of: find.byType(AlertDialog),

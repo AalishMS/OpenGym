@@ -242,7 +242,7 @@ void main() {
     await tester.tap(find.text('Delete workout'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Delete “Push” from 8 Sep 2026?'),
+      find.textContaining('“Push” from 8 Sep 2026 will be removed'),
       findsOneWidget,
     );
     await tester.tap(find.text('Delete'));
