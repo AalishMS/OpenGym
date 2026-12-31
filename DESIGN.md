@@ -296,7 +296,8 @@ last. Like the block menu, the plan action sheet
 and the workout actions menu (Discard workout, or Edit date and duration and
 Delete workout), each row leads with a Lucide icon in the accent
 (`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
-takes the error colour for its icon and label.
+takes the error colour for its icon and label. The note box keeps what was typed
+on Save, Back and a tap outside; only Cancel drops it.
 
 - *Rename exercise* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for

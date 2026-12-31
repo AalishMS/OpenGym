@@ -210,14 +210,17 @@ class WorkoutDialogs {
     );
   }
 
-  static void showExerciseNoteDialog(
+  /// Edits an exercise's note. A tap outside or Back keeps what was typed, as
+  /// Save does, since both are easy to do by accident with a keyboard up; only
+  /// Cancel drops it.
+  static Future<void> showExerciseNoteDialog(
     BuildContext context, {
     String? currentNote,
     required void Function(String? note) onSave,
-  }) {
+  }) async {
     final noteController = TextEditingController(text: currentNote ?? '');
 
-    showAppDialog(
+    final cancelled = await showAppDialog<bool>(
       context: context,
       builder: (context) {
         return Dialog(
@@ -247,19 +250,12 @@ class WorkoutDialogs {
                     alignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.pop(context, true),
                         child: const Text('Cancel'),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          onSave(
-                            noteController.text.isNotEmpty
-                                ? noteController.text
-                                : null,
-                          );
-                        },
+                        onPressed: () => Navigator.pop(context),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: accentFillColor(context),
                           foregroundColor: onAccentColor(context),
@@ -275,6 +271,9 @@ class WorkoutDialogs {
         );
       },
     );
+    final note = noteController.text;
+    if (cancelled == true || note == (currentNote ?? '')) return;
+    onSave(note.isEmpty ? null : note);
   }
 
   /// A held week tab's menu, shaped like a plan's: a header naming the week,

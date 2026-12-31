@@ -78,4 +78,62 @@ void main() {
     expect(deleted, isTrue);
     expect(find.text('Edit set'), findsNothing);
   });
+
+  testWidgets('an exercise note survives a tap outside and Back, not Cancel', (
+    tester,
+  ) async {
+    String? note = 'Seat 4';
+    var saves = 0;
+    await tester.pumpWidget(
+      host(
+        Builder(
+          builder:
+              (context) => TextButton(
+                onPressed:
+                    () => WorkoutDialogs.showExerciseNoteDialog(
+                      context,
+                      currentNote: note,
+                      onSave: (value) {
+                        note = value;
+                        saves++;
+                      },
+                    ),
+                child: const Text('Open'),
+              ),
+        ),
+      ),
+    );
+    Future<void> open(String? typed) async {
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      if (typed != null) await tester.enterText(find.byType(TextField), typed);
+    }
+
+    Future<void> tapOutside() async {
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsNothing);
+    }
+
+    await open('Seat 5');
+    await tapOutside();
+    expect(note, 'Seat 5');
+    await open('Seat 6');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(note, 'Seat 6');
+    await open('Seat 7');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(note, 'Seat 6');
+    // Only looking at a note writes nothing.
+    saves = 0;
+    await open(null);
+    await tapOutside();
+    expect(saves, 0);
+    await open('');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(note, isNull);
+  });
 }
