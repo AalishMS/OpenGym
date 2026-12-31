@@ -2384,12 +2384,13 @@ signature:
   stays with its unit, with `PhraseLine` wrapping between counts.
 - A neutral check marks a plan trained since the start of the chosen week;
   screen readers hear “Done this week”. *In progress* takes precedence over
-  a check. The next plan's row says nothing extra: the launcher above names
-  it. *Done* was once success green on every trained row, a column of green
-  ticks louder than the plan names. The status sits before the actions menu
-  and wraps below the counts when space is tight. Tapping the row opens
-  that workout. The *In progress* row resumes the same live session as the
-  launcher, even if it belongs to an earlier week.
+  a check. A plan can be both next and trained, and keeps its check. Being next
+  is not marked: the launcher above names that plan. *Done* was once success
+  green on every trained row, a column of green ticks louder than the plan
+  names. The status sits before the actions menu and wraps below the counts
+  when space is tight. Tapping the row opens that workout. The *In progress* row
+  resumes the same live session as the launcher, even if it belongs to an
+  earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
   edge of *Your plans*, the launcher and the rules, and the *…* button's icon
   ends where the *Manage* label does. The press and hover shape keeps its

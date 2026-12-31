@@ -460,9 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
         );
 
         HomePlanStatus statusOf(int index) {
-          if (index == upNext) {
-            return inProgress ? HomePlanStatus.inProgress : HomePlanStatus.next;
-          }
+          if (index == liveIndex) return HomePlanStatus.inProgress;
           return trainedDays.contains(index)
               ? HomePlanStatus.done
               : HomePlanStatus.none;
