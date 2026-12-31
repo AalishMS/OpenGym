@@ -12,6 +12,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_button.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -123,8 +124,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openMenu(WidgetTester tester, String exercise) async {
+  /// Opens the sheet that replaces, renames or deletes [exercise].
+  Future<void> editExercise(WidgetTester tester, String exercise) async {
     await tester.tap(find.byTooltip('Exercise actions for $exercise'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit exercise'));
     await tester.pumpAndSettle();
   }
 
@@ -150,8 +154,8 @@ void main() {
         ]),
       ],
     );
-    await openMenu(tester, 'Bench Press');
-    await tester.tap(find.text('Replace exercise'));
+    await editExercise(tester, 'Bench Press');
+    await tester.tap(find.text('Replace from now on'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Search exercises'),
@@ -196,8 +200,8 @@ void main() {
     required String search,
     required String pick,
   }) async {
-    await openMenu(tester, exercise);
-    await tester.tap(find.text('Replace exercise'));
+    await editExercise(tester, exercise);
+    await tester.tap(find.text('Replace from now on'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Search exercises'),
@@ -220,7 +224,7 @@ void main() {
       ],
     );
     await replace(tester, 'Bench Press', search: 'squat', pick: 'Squat');
-    await tester.tap(find.widgetWithText(FilledButton, 'Change plan'));
+    await tester.tap(find.widgetWithText(AppButton, 'Change plan'));
     await pumpWithStorage(tester);
 
     expect(find.text('Also change the plan?'), findsNothing);
@@ -264,7 +268,7 @@ void main() {
       final plan = HiveService.getPlanById('push')!..deletedAt = deletedAt;
       await HiveService.putPlanRaw(plan);
     });
-    await tester.tap(find.widgetWithText(FilledButton, 'Change plan'));
+    await tester.tap(find.widgetWithText(AppButton, 'Change plan'));
     await pumpWithStorage(tester);
 
     final plan = HiveService.getPlanById('push')!;

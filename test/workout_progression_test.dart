@@ -176,7 +176,7 @@ void main() {
   });
 
   test(
-    'completing Push advances only Push and retry creates no new log or PR',
+    'completing Push advances only Push and retry creates no new log or record',
     () async {
       await draft();
       final result = await service.complete('log');
@@ -187,7 +187,7 @@ void main() {
       expect(progress('pull').activeWeekId, first);
       expect(progress().revision, 'log');
       expect(progress().updatedAt, now);
-      expect((await service.complete('log')).personalRecords, isEmpty);
+      expect((await service.complete('log')).records, isEmpty);
       expect(HiveService.getAllSessionsRaw(), hasLength(1));
     },
   );

@@ -108,8 +108,8 @@ void main() {
         lift('b', 3, 'Pull-ups', [Set(weight: 10, reps: 8)]),
       ];
       // Added load after performed bodyweight sets is a heaviest weight over
-      // a baseline of 0, as the live mark has always shown. Set volume, rep
-      // bests and 1RM have nothing of their own kind to beat yet.
+      // a baseline of 0, as the live mark has always shown. Rep bests and
+      // 1RM have nothing of their own kind to beat yet.
       final first = achievements(sessions);
       expect(first.map((record) => record.type), [RecordType.heaviestWeight]);
       expect(first.single.previousValue, 0);
@@ -124,7 +124,6 @@ void main() {
         RecordType.heaviestWeight,
         RecordType.estimatedOneRepMax,
         RecordType.repBest,
-        RecordType.setVolume,
         RecordType.heaviestWeight,
       ]);
       expect(achievements(next).first.previousValue, 10);

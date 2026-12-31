@@ -77,7 +77,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a first run shows two steps that fit a small phone', (
+  testWidgets('a first run shows one step that fits a small phone', (
     tester,
   ) async {
     const size = Size(320, 568);
@@ -92,12 +92,10 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
+    // How to start a plan is on Home itself, so the tour doesn't say it too.
     expectCardOnScreen();
-    expect(find.text('1 of 2'), findsOneWidget);
-    expect(find.text('Plan your first workout'), findsOneWidget);
-    await next(tester);
-    expect(find.text('2 of 2'), findsOneWidget);
-    expectCardOnScreen();
+    expect(find.text('Everything else is here'), findsOneWidget);
+    expect(find.textContaining(' of '), findsNothing);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.byType(GuidedTour), findsNothing);
@@ -122,6 +120,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GuidedTour), findsNothing);
 
+    // With a plan there are two steps, so there is one to skip.
+    await tester.runAsync(
+      () => Hive.box<WorkoutPlan>(HiveService.plansBox).put(
+        'plan',
+        WorkoutPlan(
+          id: 'plan',
+          name: 'Push',
+          exercises: [ExerciseTemplate(name: 'Squat', sets: 3)],
+        ),
+      ),
+    );
     await TutorialPreferences.markTourSeen();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(TutorialPreferences.tourPendingKey, true);

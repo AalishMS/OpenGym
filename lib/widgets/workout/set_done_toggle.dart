@@ -74,7 +74,7 @@ class SetDoneToggle extends StatelessWidget {
   final bool next;
   final VoidCallback? onTap;
 
-  /// Sits under the number: the PR mark.
+  /// Sits under the number: the record mark.
   final Widget? badge;
 
   const SetDoneToggle({

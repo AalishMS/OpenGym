@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../theme/motion.dart';
 import '../theme/spacing.dart';
+import 'plan_title_hero.dart';
 
 /// Which edge of the strip carries its hairline rule. A strip under an app bar
 /// rules its bottom edge; one sitting above the screen's bottom rules its top.
@@ -18,6 +19,10 @@ class UnderlineTabData {
 
   final String label;
 
+  /// Flies [label] here from a page that shows the same name
+  /// ([PlanTitleHero]).
+  final String? heroTag;
+
   /// Null for the tab you are already on — no splash, nothing to do.
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -25,6 +30,7 @@ class UnderlineTabData {
   const UnderlineTabData({
     required this.label,
     this.index,
+    this.heroTag,
     this.onTap,
     this.onLongPress,
   });
@@ -64,6 +70,9 @@ class UnderlineTabStrip extends StatefulWidget {
 
   final double height;
 
+  /// The tabs' type; the small label's when null.
+  final TextStyle? labelStyle;
+
   /// Scrolls the strip; it makes its own when this is null. A caller that
   /// owns one can read where the strip stood, and start a strip that takes
   /// its place there (`ScrollController(initialScrollOffset:)`).
@@ -99,6 +108,7 @@ class UnderlineTabStrip extends StatefulWidget {
     required this.rule,
     this.trailing,
     this.height = 48,
+    this.labelStyle,
     this.controller,
     this.previousIndex,
     this.markOffset,
@@ -368,6 +378,7 @@ class _UnderlineTabStripState extends State<UnderlineTabStrip>
                                     ? i == widget.selectedIndex
                                     : _markSlide == null && i == _markFrom),
                             color: widget.color,
+                            labelStyle: widget.labelStyle,
                           ),
                         if (widget.trailing != null)
                           Padding(
@@ -445,12 +456,14 @@ class _UnderlineTab extends StatelessWidget {
   /// Finds this tab's underline, for the strip to measure.
   final Key? markKey;
   final Color color;
+  final TextStyle? labelStyle;
   const _UnderlineTab({
     super.key,
     required this.data,
     required this.selected,
     required this.marked,
     required this.color,
+    this.labelStyle,
     this.markKey,
   });
 
@@ -499,15 +512,18 @@ class _UnderlineTab extends StatelessWidget {
                   ],
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 160),
-                    child: Text(
-                      data.label,
+                    child: PlanTitleHero(
+                      tag: data.heroTag,
+                      text: data.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w400,
-                        color: selected ? color : textSecondary,
-                      ),
+                      style: (labelStyle ??
+                              Theme.of(context).textTheme.labelMedium!)
+                          .copyWith(
+                            fontWeight:
+                                selected ? FontWeight.w600 : FontWeight.w400,
+                            color: selected ? color : textSecondary,
+                          ),
                     ),
                   ),
                 ],

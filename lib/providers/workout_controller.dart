@@ -166,8 +166,9 @@ class WorkoutController extends ChangeNotifier {
   bool get activeSlot =>
       progress?.activeWeekId == currentWeek &&
       progress?.state == WorkoutProgressState.ready;
-  String get contextLabel =>
-      '${_blocks.firstWhere((b) => b.id == selectedWeek.blockId).name} · Week ${selectedWeek.number}';
+  /// The name of the block the week on show belongs to.
+  String get blockName =>
+      _blocks.firstWhere((b) => b.id == selectedWeek.blockId).name;
   bool canUseTimer(WorkoutSession session) =>
       activeSlot ||
       (!session.isCompleted && session.trainingWeekId == currentWeek &&
@@ -886,15 +887,15 @@ class WorkoutController extends ChangeNotifier {
   // Edits to the workout.
 
   /// The workout's records as entered, by exercise index: the set indexes
-  /// that would be heaviest-weight records. The records it is first shown
-  /// with are noted, so only new ones are celebrated.
+  /// that would be records. The records it is first shown with are noted, so
+  /// only new ones are celebrated.
   Map<int, Set<int>> recordMarks(WorkoutSession session) {
     _records.noteShown(session);
     return _records.marksFor(session);
   }
 
   /// Runs when a value entry closes: a set that has just become a record
-  /// gets the record haptic along with its PR mark.
+  /// gets the record haptic along with its mark.
   void celebrateNewRecords() {
     if (_records.celebrate(currentSession())) Haptics.celebrate();
   }
@@ -1376,6 +1377,7 @@ class WorkoutController extends ChangeNotifier {
       restAfterRound: live && restAfterRound == index,
       nextSet: next?.exercise == index ? next!.set : null,
       suggestion: suggestion,
+      stepKg: rule.stepKg,
       loadMode: mode,
       missingWeights: missingWeights(index),
       live: live,

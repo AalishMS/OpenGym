@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'support/block_form.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
@@ -52,17 +53,6 @@ void main() {
     createdAt: now,
     plannedWeekCount: planned,
   );
-
-  String weeksText(WidgetTester tester) =>
-      tester
-          .widget<TextField>(
-            find.descendant(
-              of: find.byType(TextFormField).last,
-              matching: find.byType(TextField),
-            ),
-          )
-          .controller!
-          .text;
 
   group('block dialogs', () {
     Future<void> open(
@@ -104,19 +94,21 @@ void main() {
           ),
         );
         expect(find.text('Edit block'), findsOneWidget);
-        expect(weeksText(tester), '3');
-        await tester.enterText(find.bySemanticsLabel('Weeks'), '2');
-        await tester.tap(find.text('Save'));
-        await tester.pumpAndSettle();
-        expect(saved, isNull);
-        expect(find.textContaining('Weeks can only be added'), findsOneWidget);
+        expect(blockWeeks(tester), '3');
+        expect(
+          find.text('Weeks can be added but not removed.'),
+          findsOneWidget,
+        );
+        await enterBlockWeeks(tester, '2');
+        expect(blockWeeks(tester), '3');
 
-        await tester.tap(find.byTooltip('More weeks'));
+        await tuneBlockWeeks(tester);
+        await tester.tap(find.bySemanticsLabel('More weeks'));
         await tester.pumpAndSettle();
-        expect(weeksText(tester), '3');
-        await tester.tap(find.byTooltip('More weeks'));
+        expect(blockWeeks(tester), '4');
+        // Typing the name puts the dock away and brings Save back.
+        await tester.tap(find.bySemanticsLabel('Block name'));
         await tester.pumpAndSettle();
-        expect(weeksText(tester), '4');
         await tester.enterText(find.bySemanticsLabel('Block name'), 'Power');
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
@@ -125,13 +117,6 @@ void main() {
     );
 
     group('shorten and delete', () {
-      IconButton stepper(WidgetTester tester, String tip) =>
-          tester.widget<IconButton>(
-            find.ancestor(
-              of: find.byTooltip(tip),
-              matching: find.byType(IconButton),
-            ),
-          );
       Future<void> confirmDelete(WidgetTester tester) async {
         await tapVisible(tester, find.text('Delete block'));
         await tester.pumpAndSettle();
@@ -181,17 +166,18 @@ void main() {
           onDelete: () async {},
           saved: saved,
         );
-        await tester.enterText(find.bySemanticsLabel('Weeks'), '1');
-        await tester.tap(find.text('Save'));
+        // Shorter than the weeks reached lands on them.
+        await enterBlockWeeks(tester, '1');
+        expect(blockWeeks(tester), '2');
+        await tuneBlockWeeks(tester);
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, '−1'))
+              .onPressed,
+          isNull,
+        );
+        await tester.tap(find.byTooltip('Done'));
         await tester.pumpAndSettle();
-        expect(saved, isEmpty);
-        expect(find.text('Choose 2–52 weeks.'), findsOneWidget);
-
-        // Stepping from the invalid 1 lands on the floor.
-        await tester.tap(find.byTooltip('More weeks'));
-        await tester.pumpAndSettle();
-        expect(weeksText(tester), '2');
-        expect(stepper(tester, 'Fewer weeks').onPressed, isNull);
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
         expect(saved, [('Strength', 2)]);
@@ -211,7 +197,7 @@ void main() {
         );
         await tapVisible(tester, find.text('Delete block'));
         await tester.pumpAndSettle();
-        expect(find.text('Delete Strength?'), findsOneWidget);
+        expect(find.text('Delete block?'), findsOneWidget);
         await tester.tap(
           find.descendant(
             of: find.byType(AlertDialog),
@@ -420,7 +406,7 @@ void main() {
 
         await tester.tap(find.text('Create block'));
         await tester.pumpAndSettle();
-        expect(weeksText(tester), '4');
+        expect(blockWeeks(tester), '4');
         await tester.enterText(find.bySemanticsLabel('Block name'), 'Power');
         await tester.tap(find.text('Create'));
         await pumpWithStorage(tester);
@@ -472,7 +458,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byTooltip('Edit Strength'));
           await tester.pumpAndSettle();
-          expect(weeksText(tester), '6');
+          expect(blockWeeks(tester), '6');
           // A sync brings another device's length while the dialog is open.
           await tester.runAsync(
             () => TrainingBlockRepository(ownerId: () => null).updateBlock(

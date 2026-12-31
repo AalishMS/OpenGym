@@ -22,6 +22,10 @@ class AppNavigationObserver extends NavigatorObserver {
   bool _returning = false;
   bool _deliveryScheduled = false;
 
+  /// The shell's part of [goHome]: its Home tab comes forward. Set while the
+  /// shell is mounted.
+  VoidCallback? onGoHome;
+
   static AppNavigationObserver? maybeOf(BuildContext context) {
     for (final observer in Navigator.of(context).widget.observers) {
       if (observer is AppNavigationObserver) return observer;
@@ -57,6 +61,23 @@ class AppNavigationObserver extends NavigatorObserver {
       }
     }
     _scheduleDelivery();
+  }
+
+  /// Closes the page on top and shows Home. The pages between them go
+  /// unseen, so it is one step and not a walk back through them. A page that
+  /// would ask before leaving (a workout with an edit that could not be
+  /// saved) keeps its place, and is what the closing page uncovers.
+  void goHome() {
+    final navigator = this.navigator;
+    if (navigator == null || _routes.length < 2) return;
+    final between = _routes.sublist(1, _routes.length - 1);
+    if (between.every(
+      (route) => route.popDisposition != RoutePopDisposition.doNotPop,
+    )) {
+      onGoHome?.call();
+      between.forEach(navigator.removeRoute);
+    }
+    navigator.pop();
   }
 
   Route<dynamic>? _workoutRoute(String sessionId) {

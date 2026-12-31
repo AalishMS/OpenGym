@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -29,7 +30,7 @@ class _IntroScreenState extends State<IntroScreen> {
   static const _pages = [
     (
       title: 'Make a plan that fits you',
-      body: 'Start from a preset or build a plan with your own exercises.',
+      body: 'Your exercises, sets and targets, ready each time you train.',
       label: 'Your plan',
     ),
     (
@@ -297,11 +298,23 @@ class _TrainingPreview extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: AppSpacing.lg),
               child: Row(
                 children: [
-                  Icon(
-                    step == 1 ? Icons.check_circle_outline : Icons.circle,
-                    size: step == 1 ? 20 : 8,
-                    color: accent,
-                  ),
+                  if (step == 1)
+                    Icon(
+                      row.$2 == 'Next set'
+                          ? LucideIcons.circle
+                          : LucideIcons.circleCheck,
+                      size: 20,
+                      color: accent,
+                    )
+                  else
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(

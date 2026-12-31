@@ -87,7 +87,7 @@ abstract final class WorkoutToday {
   static bool counts(gym.Set set) => set.performed && set.reps > 0;
 
   /// Whether [e] has a row that counts. Skip today, Swap for today and
-  /// Replace exercise leave such an exercise alone: a set marked done is
+  /// Replace from now on leave such an exercise alone: a set marked done is
   /// never thrown away by a menu action.
   static bool hasPerformed(Exercise e) => e.sets.any(counts);
 

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../services/account_set_aside.dart';
 import '../../theme/app_theme.dart';
 import '../action_progress.dart';
+import '../app_button.dart';
+import '../confirm_dialog.dart';
 import '../motion/app_modals.dart';
 import '../persistence_dialog.dart';
 
@@ -127,21 +129,22 @@ class _UnsyncedChangesDialogState extends State<UnsyncedChangesDialog> {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: errorColor(context)),
-            child: const Text('Sign out anyway'),
-          ),
-          FilledButton(
-            onPressed: _busy ? null : _tryAgain,
-            child:
-                _busy
-                    ? const ActionProgress('Syncing')
-                    : const Text('Try again'),
+          StackedAnswers(
+            answers: [
+              AppButton.primary(
+                label: 'Try again',
+                onPressed: _busy ? null : _tryAgain,
+                child: _busy ? const ActionProgress('Syncing') : null,
+              ),
+              AppButton.destructive(
+                label: 'Sign out anyway',
+                onPressed: _busy ? null : () => Navigator.pop(context, true),
+              ),
+              AppButton.text(
+                label: 'Cancel',
+                onPressed: _busy ? null : () => Navigator.pop(context, false),
+              ),
+            ],
           ),
         ],
       ),

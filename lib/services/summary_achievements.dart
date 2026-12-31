@@ -84,21 +84,21 @@ List<SummaryAchievement> summaryAchievements(
     final key = ExerciseCatalog.identity(event.exerciseName, event.exerciseId);
     withRecord.add(key);
     for (final a in event.achievements) {
-      // The summary reads lifts by their sets, never by volume.
-      if (a.type == RecordType.setVolume) continue;
       if (a.type == RecordType.heaviestWeight) withHeaviest.add(key);
       found.add(
         SummaryAchievement(
-          id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}',
+          // With the weight, since a lift can earn most reps both at
+          // bodyweight and with weight.
+          id: 'record:${event.exerciseId ?? event.exerciseName}:${a.type.name}:${a.reps}:${a.setWeight}',
           title: a.type.label(a.reps),
           detail:
               '$name · ${_together(formatSetSummary(a.setWeight, a.setReps, unit, timed: a.type == RecordType.longestHold))}',
           rank: switch (a.type) {
             RecordType.heaviestWeight => 90,
             RecordType.estimatedOneRepMax => 80,
+            RecordType.mostReps when a.setWeight != 0 => 75,
             RecordType.repBest => 70,
             RecordType.mostReps || RecordType.longestHold => 65,
-            RecordType.setVolume => 0,
           },
           lift: key,
         ),
@@ -195,7 +195,7 @@ List<SummaryAchievement> summaryAchievements(
     }
 
     // A return to the same top load across five comparable workouts
-    // followed by a new high is a breakthrough even without an all-time PR.
+    // followed by a new high is a breakthrough even without a record.
     // With one, the heaviest-weight record already says it.
     final recentTops = <double>[];
     for (final other in earlier) {

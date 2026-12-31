@@ -196,11 +196,10 @@ void main() {
           RecordType.heaviestWeight,
           RecordType.estimatedOneRepMax,
           RecordType.repBest,
-          RecordType.setVolume,
         ]),
       );
       // Each record is broken at most once per workout.
-      expect(events.single.achievements, hasLength(4));
+      expect(events.single.achievements, hasLength(3));
     });
 
     test(
@@ -313,20 +312,35 @@ void main() {
     test('an estimated 1RM needs an earlier one to beat', () {
       final events = analytics.recordEvents([
         session(
-          id: 'high-reps',
+          id: 'bodyweight',
           date: DateTime(2026, 8, 1),
+          sets: [Set(weight: 0, reps: 15)],
+        ),
+        // The first estimate, from a long set.
+        session(
+          id: 'high-reps',
+          date: DateTime(2026, 8, 8),
           sets: [Set(weight: 40, reps: 15)],
         ),
         session(
-          id: 'first-estimate',
-          date: DateTime(2026, 8, 8),
+          id: 'better-estimate',
+          date: DateTime(2026, 8, 15),
           sets: [Set(weight: 45, reps: 10)],
         ),
       ]);
+      expect(events.map((event) => event.session.id), [
+        'better-estimate',
+        'high-reps',
+      ]);
       expect(
-        events.single.achievements.map((item) => item.type),
+        events.last.achievements.map((item) => item.type),
         isNot(contains(RecordType.estimatedOneRepMax)),
       );
+      final better = events.first.achievements.singleWhere(
+        (item) => item.type == RecordType.estimatedOneRepMax,
+      );
+      expect(better.previousValue, closeTo(56, 0.01));
+      expect(better.value, closeTo(60, 0.01));
     });
 
     test('session records match the full feed for that workout', () {
@@ -526,7 +540,7 @@ void main() {
   test('weights convert from stored kilograms only when shown', () {
     expect(formatLiftedWeight(100, 'kg'), '100 kg');
     expect(formatLiftedWeight(100, 'lbs'), '220.5 lbs');
-    expect(formatVolumeLoad(8420, 'kg'), '8.4 t');
-    expect(formatVolumeLoad(500, 'kg'), '500 kg');
+    expect(formatExactVolume(8420, 'kg'), '8,420 kg');
+    expect(formatExactVolume(500, 'lbs'), '1,102 lbs');
   });
 }

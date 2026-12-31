@@ -15,6 +15,7 @@ import '../providers/settings_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/exercise_catalog.dart';
+import '../services/live_record_tracker.dart';
 import '../services/statistics_analytics_service.dart';
 import '../services/unfinished_workouts.dart';
 import '../services/workout_today.dart';
@@ -29,6 +30,8 @@ import '../utils/weight_units.dart';
 import '../widgets/action_progress.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/history/history_journal_data.dart';
 import '../widgets/history/history_journal_widgets.dart';
 import '../widgets/motion/app_modals.dart';
@@ -198,19 +201,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
           constraints: const BoxConstraints(maxWidth: 880),
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
+              // Nothing logged is nothing to search.
+              if (journal.eligibleSessions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                  ),
+                  child: HistorySearchField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _query = value),
+                    onClear: _clearSearch,
+                  ),
                 ),
-                child: HistorySearchField(
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _query = value),
-                  onClear: _clearSearch,
-                ),
-              ),
               // The count opens under the field when a search starts and
               // folds away when it ends, so the ledger moves rather than
               // jumps. Typing more only changes the number, in place.
@@ -235,11 +240,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: StateSwitcher(
                   child:
                       journal.isEmpty
-                          ? HistoryEmptyState(
-                            key: ValueKey('history-empty-$searching'),
-                            isSearching: searching,
-                            onClearSearch: _clearSearch,
-                          )
+                          ? searching
+                              ? EmptyState.screen(
+                                key: const ValueKey('history-no-match'),
+                                icon: LucideIcons.searchX,
+                                title: 'No matching workouts',
+                                action: AppButton.text(
+                                  label: 'Clear search',
+                                  onPressed: _clearSearch,
+                                ),
+                              )
+                              : const EmptyState.screen(
+                                key: ValueKey('history-empty'),
+                                icon: LucideIcons.history,
+                                title: 'No workouts yet',
+                                message: 'Log a workout and it shows up here.',
+                              )
                           : OwnScrollController(
                             key: const ValueKey('history-journal'),
                             onAttach: (scroll) => _listScroll = scroll,
@@ -332,6 +348,11 @@ class _EditSessionScreenState extends State<EditSessionScreen>
   late WorkoutSession _session;
   late TextEditingController _planNameController;
   late final String _initialSignature;
+
+  /// Marks the sets that are records, as the workout screen does.
+  late final _records = LiveRecordTracker(
+    splitId: () => widget.session.splitId,
+  );
   bool _isSaving = false;
   bool _isConfirmingLeave = false;
 
@@ -376,20 +397,27 @@ class _EditSessionScreenState extends State<EditSessionScreen>
             title: const Text('Save changes?'),
             content: const Text('This workout has unsaved edits.'),
             actions: [
-              AppButton.text(
-                label: 'Cancel',
-                onPressed: () => Navigator.pop(dialogContext),
-              ),
-              AppButton.destructive(
-                label: 'Discard',
-                onPressed:
-                    () =>
-                        Navigator.pop(dialogContext, _EditLeaveAction.discard),
-              ),
-              AppButton.primary(
-                label: 'Save',
-                onPressed:
-                    () => Navigator.pop(dialogContext, _EditLeaveAction.save),
+              StackedAnswers(
+                answers: [
+                  AppButton.primary(
+                    label: 'Save',
+                    onPressed:
+                        () =>
+                            Navigator.pop(dialogContext, _EditLeaveAction.save),
+                  ),
+                  AppButton.destructive(
+                    label: 'Discard',
+                    onPressed:
+                        () => Navigator.pop(
+                          dialogContext,
+                          _EditLeaveAction.discard,
+                        ),
+                  ),
+                  AppButton.text(
+                    label: 'Keep editing',
+                    onPressed: () => Navigator.pop(dialogContext),
+                  ),
+                ],
               ),
             ],
           ),
@@ -406,29 +434,15 @@ class _EditSessionScreenState extends State<EditSessionScreen>
   Future<bool> _confirmDelete({
     required String title,
     required String message,
-  }) async {
+  }) {
     FocusManager.instance.primaryFocus?.unfocus();
-    return await showAppDialog<bool>(
-          context: context,
-          builder:
-              (dialogContext) => AlertDialog(
-                title: Text(title),
-                content: Text(
-                  '$message Changes apply when you save the workout.',
-                ),
-                actions: [
-                  AppButton.text(
-                    label: 'Cancel',
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                  ),
-                  AppButton.destructive(
-                    label: 'Delete',
-                    onPressed: () => Navigator.pop(dialogContext, true),
-                  ),
-                ],
-              ),
-        ) ??
-        false;
+    return showConfirmDialog(
+      context,
+      title: title,
+      message: message,
+      action: 'Delete',
+      destructive: true,
+    );
   }
 
   Future<void> _removeExercise(int index) async {
@@ -436,8 +450,8 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     final confirmed = await _confirmDelete(
       title: 'Delete exercise?',
       message:
-          'Delete “${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}” '
-          'and all its sets from this workout?',
+          '“${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}” and '
+          'all its sets will be removed when you save the workout.',
     );
     if (!mounted || !confirmed || _isSaving) return;
     final exercises = List<Exercise>.from(_session.exercises)..removeAt(index);
@@ -449,8 +463,9 @@ class _EditSessionScreenState extends State<EditSessionScreen>
     final confirmed = await _confirmDelete(
       title: 'Delete set?',
       message:
-          'Delete set ${setIndex + 1} from '
-          '“${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}”?',
+          'Set ${setIndex + 1} of '
+          '“${ExerciseCatalog.label(exercise.name, exercise.exerciseId)}” '
+          'will be removed when you save the workout.',
     );
     if (!mounted || !confirmed || _isSaving) return;
     final sets = List<gym.Set>.of(exercise.sets)..removeAt(setIndex);
@@ -624,6 +639,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final records = _records.marksFor(_session);
     return PopScope(
       canPop: !_isDirty && !_isSaving && !_isConfirmingLeave,
       onPopInvokedWithResult: (didPop, result) {
@@ -713,7 +729,10 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                   _EditableExerciseCard(
                     key: ValueKey('edit-exercise-${entry.$1}-${entry.$2.name}'),
                     exercise: entry.$2,
-                    entries: _entriesFor(entry.$2),
+                    entries: _entriesFor(
+                      entry.$2,
+                      records[entry.$1] ?? const {},
+                    ),
                     enabled: !_isSaving,
                     onRemove: () => _removeExercise(entry.$1),
                     onDeleteSet: (setIndex) => _removeSet(entry.$1, setIndex),
@@ -798,7 +817,8 @@ class _EditSessionScreenState extends State<EditSessionScreen>
           )
           : const {};
 
-  List<SetEntry> _entriesFor(Exercise exercise) {
+  /// [exercise]'s rows. [records] are the sets that set a record.
+  List<SetEntry> _entriesFor(Exercise exercise, Set<int> records) {
     final weightUnit = SettingsProvider.unitOf(context);
     final previous = _previousOf(exercise);
     final missing = _missingWeights(exercise);
@@ -820,6 +840,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                   : null,
           annotation: exercise.sets[index].note,
           rpe: exercise.sets[index].rpe,
+          record: records.contains(index),
         ),
     ];
   }

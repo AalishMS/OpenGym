@@ -26,12 +26,15 @@ import '../utils/format.dart';
 import '../utils/memo.dart';
 import '../utils/plan_stats.dart';
 import '../widgets/action_progress.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/coach/coach_button.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/home/delete_plan_dialog.dart';
 import '../widgets/home/home_plan_row.dart';
 import '../widgets/home/plan_grid.dart';
+import '../widgets/home/start_plan_actions.dart';
 import '../widgets/home/training_snapshot.dart';
 import '../widgets/home/up_next_card.dart';
 import '../widgets/motion/app_modals.dart';
@@ -40,7 +43,6 @@ import '../widgets/motion/state_switcher.dart';
 import '../widgets/motion/surface_fade.dart';
 import '../widgets/persistence_dialog.dart';
 import '../widgets/plan_color_picker.dart';
-import '../widgets/splits/preset_browser_dialog.dart';
 import '../widgets/splits/split_switcher.dart';
 import '../widgets/tab_gate.dart';
 import '../widgets/workout/training_block_actions.dart';
@@ -86,6 +88,12 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _splitMenuOpen = false;
   bool _splitMenuBackGesture = false;
   bool _mutatingPlan = false;
+
+  /// Brings what is not a row or a text button back in to the page's own
+  /// edges, inside a list laid out wider for those.
+  static const _contentEdges = EdgeInsets.symmetric(
+    horizontal: HomePlanRow.bleed,
+  );
 
   Future<void> _persistPlanAction({
     required String title,
@@ -205,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             builder:
                                 (context) =>
                                     provider.plans.isEmpty
-                                        ? _buildEmptyState(context, provider)
+                                        ? _buildEmptyState()
                                         : _buildPlanSection(
                                           context,
                                           provider,
@@ -293,87 +301,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, WorkoutPlanProvider provider) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Center(
-      child: SingleChildScrollView(
-        controller: widget.tutorialScrollController,
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: accentMutedColor(context),
-                  borderRadius: AppRadius.card,
-                ),
-                child: Icon(
-                  LucideIcons.clipboardList,
-                  size: 32,
-                  color: accentColor(context),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                'No plans yet',
-                textAlign: TextAlign.center,
-                style: textTheme.headlineSmall?.copyWith(
-                  color: textPrimaryColor(context),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Build a plan of your own, or start from a preset and make '
-                'it yours.',
-                textAlign: TextAlign.center,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: textSecondaryColor(context),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              // The tour spotlights both ways to start, since it names both.
-              Column(
-                key: widget.tutorialPlanKey,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: AppButton.primary(
-                      label: 'New plan',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const PlanEditorScreen.create(),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppButton.text(
-                    label: 'Browse presets',
-                    onPressed: () {
-                      PresetBrowserDialog.show(context);
-                    },
-                  ),
-                  const CoachAskButton(
-                    label: 'Build one with the Coach',
-                    prompt: 'Build me a plan',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildEmptyState() => EmptyState.screen(
+    controller: widget.tutorialScrollController,
+    icon: LucideIcons.clipboardList,
+    title: 'No plans yet',
+    message: 'Build your own, or start from a preset and make it yours.',
+    action: const StartPlanActions(),
+  );
 
   Widget _buildPlanSection(
     BuildContext context,
@@ -394,7 +328,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final today = DateTime.now();
     final firstDayOfWeek = SettingsProvider.weekStartOf(context);
     final weekStart = startOfWeek(today, firstDay: firstDayOfWeek);
-    final trainedDays = {
+    final trainedPlans = {
       for (final stat in stats)
         if (stat.lastTrained != null &&
             !stat.lastTrained!.isBefore(weekStart) &&
@@ -431,10 +365,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     // Which workout is live comes from the live-session index, the one place
     // that follows every session write (finishing a workout, sync) without
-    // rescanning them. The card and the plan list read it together: the plan
-    // the card offers to resume is the one the list marks, and no other plan
-    // claims to be next. It rebuilds when the live workout changes, not for
-    // each set logged in it.
+    // rescanning them. The card and the plan list read it together, so the
+    // plan the card offers to resume opens the same workout from its row. It
+    // rebuilds when the live workout changes, not for each set logged in it.
     final index = HiveService.liveSessionIndex();
     return ValueListenableBuilder<LiveRef?>(
       valueListenable: index.ref,
@@ -451,7 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
         final upNext = inProgress ? liveIndex : nextIndex;
         // The live session itself, not the plan's current week: a paused
         // workout can sit in an earlier week than the one the plan would open
-        // now. Resume and the row marked *In progress* both open it.
+        // now. Resume and the plan's own row both open it.
         void resume() => openWorkoutDestination(
           context,
           WorkoutDestination.session(live!.id!),
@@ -459,20 +392,16 @@ class _HomeScreenState extends State<HomeScreen> {
           heroTag: UpNextCard.heroTagFor(plans[liveIndex]),
         );
 
-        HomePlanStatus statusOf(int index) {
-          if (index == liveIndex) return HomePlanStatus.inProgress;
-          return trainedDays.contains(index)
-              ? HomePlanStatus.done
-              : HomePlanStatus.none;
-        }
-
         return _CappedWidth(
           child: ListView(
             controller: widget.tutorialScrollController,
+            // The list runs a row's bleed past the content on both sides, so
+            // the rows and the text buttons take taps out to their own edge
+            // while what they show meets the launcher's.
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
+              AppSpacing.lg - HomePlanRow.bleed,
               AppSpacing.sm,
-              AppSpacing.lg,
+              AppSpacing.lg - HomePlanRow.bleed,
               AppSpacing.xl,
             ),
             children: [
@@ -485,23 +414,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    UpNextCard(
-                      plan: plans[upNext],
-                      day: upNext + 1,
-                      workoutCount: plans.length,
-                      inProgress: inProgress,
-                      onStart:
-                          inProgress
-                              ? resume
-                              : () => _openWorkout(
-                                context,
-                                plans[nextIndex],
-                                nextIndex,
-                                startTimer: true,
-                                heroTag: UpNextCard.heroTagFor(
+                    Padding(
+                      padding: _contentEdges,
+                      child: UpNextCard(
+                        plan: plans[upNext],
+                        day: upNext + 1,
+                        workoutCount: plans.length,
+                        inProgress: inProgress,
+                        onStart:
+                            inProgress
+                                ? resume
+                                : () => _openWorkout(
+                                  context,
                                   plans[nextIndex],
+                                  nextIndex,
+                                  startTimer: true,
+                                  heroTag: UpNextCard.heroTagFor(
+                                    plans[nextIndex],
+                                  ),
                                 ),
-                              ),
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     snapshot,
@@ -511,6 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               Row(
                 children: [
+                  const SizedBox(width: HomePlanRow.bleed),
                   Expanded(
                     child: _SectionHeading(
                       title: 'Your plans',
@@ -519,6 +452,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HomePlanRow.bleed,
+                        vertical: AppSpacing.sm,
+                      ),
+                    ),
                     onPressed: () => setState(() => _managing = !_managing),
                     child: StateSwitcher(
                       key: ValueKey('manage-label-$_manageReset'),
@@ -548,14 +487,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             // Manage is for arranging plans: a tap opens the
                             // plan's actions, never a workout, so a grab that
                             // misses the grip changes nothing.
-                            PlanGrid(
-                              plans: plans,
-                              stats: statsByIndex,
-                              onOpen: actions,
-                              onShowActions: actions,
-                              onMove:
-                                  (fromId, toId) =>
-                                      _movePlan(context, fromId, toId),
+                            Padding(
+                              padding: _contentEdges,
+                              child: PlanGrid(
+                                plans: plans,
+                                stats: statsByIndex,
+                                onOpen: actions,
+                                onShowActions: actions,
+                                onMove:
+                                    (fromId, toId) =>
+                                        _movePlan(context, fromId, toId),
+                              ),
                             ),
                           ],
                         )
@@ -564,23 +506,19 @@ class _HomeScreenState extends State<HomeScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Divider(height: 1, color: hairlineColor(context)),
+                            const _PlanRule(),
                             for (
                               var index = 0;
                               index < plans.length;
                               index++
                             ) ...[
-                              if (index > 0)
-                                Divider(
-                                  height: 1,
-                                  color: hairlineColor(context),
-                                ),
+                              if (index > 0) const _PlanRule(),
                               HomePlanRow(
                                 key: ValueKey(plans[index].id),
                                 plan: plans[index],
                                 workoutNumber: index + 1,
                                 workoutCount: plans.length,
-                                status: statusOf(index),
+                                done: trainedPlans.contains(index),
                                 onOpen:
                                     index == liveIndex
                                         ? resume
@@ -596,37 +534,28 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              // The plus meets the page's left edge, as the plan markers do;
-              // the button's own inset reaches into the gutter instead.
+              // The plus meets the page's left edge, as the plan markers do.
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Transform.translate(
-                  offset: Offset(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? AppSpacing.md
-                        : -AppSpacing.md,
-                    0,
-                  ),
-                  child: TextButton.icon(
-                    key: widget.tutorialPlanKey,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsetsDirectional.fromSTEB(
-                        AppSpacing.md,
-                        AppSpacing.sm,
-                        AppSpacing.lg,
-                        AppSpacing.sm,
-                      ),
+                child: TextButton.icon(
+                  key: widget.tutorialPlanKey,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      HomePlanRow.bleed,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.sm,
                     ),
-                    icon: const Icon(LucideIcons.plus, size: 18),
-                    label: const Text('New plan'),
-                    onPressed:
-                        () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const PlanEditorScreen.create(),
-                          ),
-                        ),
                   ),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: const Text('New plan'),
+                  onPressed:
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const PlanEditorScreen.create(),
+                        ),
+                      ),
                 ),
               ),
             ],
@@ -699,211 +628,117 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_mutatingPlan) return;
     final planColor = planColorOf(plan.planColor, context);
     final planCount = context.read<WorkoutPlanProvider>().plans.length;
-    final border = hairlineColor(context);
-    final textPrimary = textPrimaryColor(context);
-    final textSecondary = textSecondaryColor(context);
 
-    // A sheet rather than a dialog: it rises from where the thumb already is,
-    // and the theme gives it the surface colour and the sheet radius.
-    showAppSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder:
-          (ctx) => SingleChildScrollView(
-            child: Padding(
-              // Bottom inset only — the drag handle spaces the top, and the
-              // header and rows carry their own horizontal padding, so the two
-              // rules run full-bleed.
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.paddingOf(ctx).bottom + AppSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // The header names what you long-pressed and echoes the card's
-                  // colour bar, so there's no doubt which plan is about to change.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 3,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: planColor,
-                            borderRadius: AppRadius.micro,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                titleCase(plan.name),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(color: textPrimary),
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                _planSummary(plan, stat),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+    showActionSheet(
+      context,
+      (_) => ActionSheet(
+        // The header names what you long-pressed and echoes the card's
+        // colour bar, so there's no doubt which plan is about to change.
+        title: titleCase(plan.name),
+        detail: _planSummary(plan, stat),
+        marker: Container(
+          width: 3,
+          height: 28,
+          decoration: BoxDecoration(
+            color: planColor,
+            borderRadius: AppRadius.micro,
+          ),
+        ),
+        actions: [
+          ActionSheetRow(
+            icon: LucideIcons.pencil,
+            label: 'Edit plan',
+            onTap:
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PlanEditorScreen.edit(plan),
                   ),
-                  Divider(height: 1, thickness: 1, color: border),
-                  _PlanActionRow(
-                    icon: LucideIcons.pencil,
-                    label: 'Edit plan',
-                    color: textPrimary,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PlanEditorScreen.edit(plan),
-                        ),
-                      );
-                    },
-                  ),
-                  _PlanActionRow(
-                    icon: LucideIcons.copy,
-                    label: 'Duplicate plan',
-                    color: textPrimary,
-                    onTap: () async {
-                      if (_mutatingPlan) return;
-                      Navigator.pop(ctx);
-                      final splitId =
-                          plan.splitId ??
-                          context.read<SplitProvider?>()?.activeSplitId;
-                      if (splitId == null) return;
-                      final blockActions = TrainingBlockActions(
-                        context: () => context,
-                        splitId: splitId,
-                        ownerId:
-                            () =>
-                                plan.userId ??
-                                TrainingBlockActions.splitOwner(splitId),
-                      );
-                      final snapshot = blockActions.load();
-                      final selected = await TrainingBlockDialogs.startingWeek(
-                        context,
-                        blocks: snapshot.blocks,
-                        weeksByBlock: snapshot.weeksByBlock,
-                        load: blockActions.load,
-                        onCreateBlock: blockActions.create,
-                        onEditBlock: blockActions.edit,
-                        lifecycle: blockActions.lifecycle,
-                      );
-                      if (selected == null || !context.mounted) return;
-                      final copyPlan = WorkoutPlan(
-                        splitId: splitId,
-                        name: '${plan.name} (Copy)',
-                        exercises:
-                            plan.exercises
-                                .map(
-                                  // A fresh copy of every field, guidance,
-                                  // pairing and progression included.
-                                  (e) => ExerciseTemplate.fromJson(e.toJson()),
-                                )
-                                .toList(),
-                        planColor: plan.planColor,
-                        // Its own copy of each block's program.
-                        blockPrograms:
-                            WorkoutPlan.fromJson(plan.toJson()).blockPrograms,
-                      );
-                      final provider = context.read<WorkoutPlanProvider>();
-                      // The dialog reports a failed save itself.
-                      unawaited(
-                        _persistPlanAction(
-                          title: 'Duplicate plan',
-                          action: 'Duplicate',
-                          progress: 'Duplicating plan',
-                          message:
-                              'Creating a copy of “${titleCase(plan.name)}”.',
-                          success: 'Plan duplicated',
-                          startImmediately: true,
-                          persist:
-                              () => provider.addPlan(
-                                copyPlan,
-                                startingWeekId: selected,
-                              ),
-                        ),
-                      );
-                    },
-                  ),
-                  _PlanActionRow(
-                    icon: LucideIcons.paintbrush,
-                    label: 'Change color',
-                    color: textPrimary,
-                    // Shows the current value without opening the picker.
-                    trailing: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: planColor,
-                        borderRadius: AppRadius.badge,
-                      ),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _showColorPickerDialog(context, plan);
-                    },
-                  ),
-                  if (index > 0)
-                    _PlanActionRow(
-                      icon: LucideIcons.arrowUp,
-                      label: 'Move earlier',
-                      color: textPrimary,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _movePlanOneStep(context, plan.id!, -1);
-                      },
-                    ),
-                  if (index < planCount - 1)
-                    _PlanActionRow(
-                      icon: LucideIcons.arrowDown,
-                      label: 'Move later',
-                      color: textPrimary,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _movePlanOneStep(context, plan.id!, 1);
-                      },
-                    ),
-                  // A rule and the error colour set the one irreversible action
-                  // apart; deleting also asks first, which it never used to.
-                  Divider(height: 1, thickness: 1, color: border),
-                  _PlanActionRow(
-                    icon: LucideIcons.trash2,
-                    label: 'Delete plan',
-                    color: errorColor(context),
-                    onTap: () async {
-                      if (_mutatingPlan) return;
-                      Navigator.pop(ctx);
-                      await _deletePlan(plan);
-                    },
-                  ),
-                ],
+                ),
+          ),
+          ActionSheetRow(
+            icon: LucideIcons.copy,
+            label: 'Duplicate plan',
+            onTap: () => _duplicatePlan(context, plan),
+          ),
+          ActionSheetRow(
+            icon: LucideIcons.paintbrush,
+            label: 'Change color',
+            trailing: Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: planColor,
+                borderRadius: AppRadius.badge,
               ),
             ),
+            onTap: () => _showColorPickerDialog(context, plan),
           ),
+          if (index > 0)
+            ActionSheetRow(
+              icon: LucideIcons.arrowUp,
+              label: 'Move earlier',
+              onTap: () => _movePlanOneStep(context, plan.id!, -1),
+            ),
+          if (index < planCount - 1)
+            ActionSheetRow(
+              icon: LucideIcons.arrowDown,
+              label: 'Move later',
+              onTap: () => _movePlanOneStep(context, plan.id!, 1),
+            ),
+        ],
+        destructive: ActionSheetRow(
+          icon: LucideIcons.trash2,
+          label: 'Delete plan',
+          destructive: true,
+          onTap: () => _deletePlan(plan),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _duplicatePlan(BuildContext context, WorkoutPlan plan) async {
+    final splitId =
+        plan.splitId ?? context.read<SplitProvider?>()?.activeSplitId;
+    if (splitId == null) return;
+    final blockActions = TrainingBlockActions(
+      context: () => context,
+      splitId: splitId,
+      ownerId: () => plan.userId ?? TrainingBlockActions.splitOwner(splitId),
+    );
+    final snapshot = blockActions.load();
+    final selected = await TrainingBlockDialogs.startingWeek(
+      context,
+      blocks: snapshot.blocks,
+      weeksByBlock: snapshot.weeksByBlock,
+      load: blockActions.load,
+      onCreateBlock: blockActions.create,
+      onEditBlock: blockActions.edit,
+      lifecycle: blockActions.lifecycle,
+    );
+    if (selected == null || !context.mounted) return;
+    final copyPlan = WorkoutPlan(
+      splitId: splitId,
+      name: '${plan.name} (Copy)',
+      exercises: [
+        // A fresh copy of every field, guidance, pairing and progression
+        // included.
+        for (final e in plan.exercises) ExerciseTemplate.fromJson(e.toJson()),
+      ],
+      planColor: plan.planColor,
+      // Its own copy of each block's program.
+      blockPrograms: WorkoutPlan.fromJson(plan.toJson()).blockPrograms,
+    );
+    final provider = context.read<WorkoutPlanProvider>();
+    // The dialog reports a failed save itself.
+    await _persistPlanAction(
+      title: 'Duplicate plan',
+      action: 'Duplicate',
+      progress: 'Duplicating plan',
+      message: 'Creating a copy of “${titleCase(plan.name)}”.',
+      success: 'Plan duplicated',
+      startImmediately: true,
+      persist: () => provider.addPlan(copyPlan, startingWeekId: selected),
     );
   }
 
@@ -1113,6 +948,20 @@ class _CappedWidth extends StatelessWidget {
   }
 }
 
+/// The hairline between two plans, from one edge of the page's content to
+/// the other.
+class _PlanRule extends StatelessWidget {
+  const _PlanRule();
+
+  @override
+  Widget build(BuildContext context) => Divider(
+    height: 1,
+    indent: HomePlanRow.bleed,
+    endIndent: HomePlanRow.bleed,
+    color: hairlineColor(context),
+  );
+}
+
 /// A list heading with its count set beside it as data: `Your plans  6`.
 class _SectionHeading extends StatelessWidget {
   final String title;
@@ -1147,59 +996,6 @@ class _SectionHeading extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// One row of the long-press plan menu.
-///
-/// No ground and no outline: the header's colour bar is the only accent in the
-/// dialog, so the rows stay quiet and the destructive one is set apart by colour
-/// and a rule instead of competing with three identical outlined pills. The
-/// splash stays square because the row is a full-bleed strip, not a rounded box.
-class _PlanActionRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final Widget? trailing;
-  final VoidCallback onTap;
-
-  const _PlanActionRow({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: AppSpacing.md,
-            horizontal: AppSpacing.lg,
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: color),
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -23,10 +23,12 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/training_block_dialogs.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
+import 'package:gymapp/widgets/workout/workout_header.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'support/block_form.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
@@ -90,11 +92,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(attempts, 0);
       await tester.enterText(find.bySemanticsLabel('Block name'), ' Strength ');
-      await tester.enterText(find.bySemanticsLabel('Weeks'), '53');
-      await tester.tap(find.text('Create'));
-      await tester.pumpAndSettle();
-      expect(attempts, 0);
-      await tester.enterText(find.bySemanticsLabel('Weeks'), '4');
+      // A block runs to 52 weeks at most.
+      await enterBlockWeeks(tester, '53');
+      expect(blockWeeks(tester), '52');
+      await enterBlockWeeks(tester, '4');
       await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
       expect(find.text('Could not save. Try again.'), findsOneWidget);
@@ -352,13 +353,15 @@ void main() {
           ).complete('push-done');
           return repo.weeksForBlock('s', block.id).last.id;
         });
+        int shownWeek() =>
+            tester.widget<WorkoutWeekTitle>(find.byType(WorkoutWeekTitle)).week;
         await open(tester);
         expect(find.byKey(ValueKey('training-week-$weekId')), findsOneWidget);
-        expect(find.text('Build · Week 2'), findsOneWidget);
+        expect(shownWeek(), 2);
         await tester.pumpWidget(const SizedBox());
         plan = HiveService.getPlanById('pull')!;
         await open(tester);
-        expect(find.text('Build · Week 1'), findsOneWidget);
+        expect(shownWeek(), 1);
         expect(find.byKey(ValueKey('training-week-$weekId')), findsNothing);
         expect(HiveService.getAllSessionsRaw(), hasLength(1));
         expect(tester.takeException(), isNull);
@@ -491,7 +494,7 @@ void main() {
 
         await choose('Block 1', 'Create block');
         await tester.enterText(find.bySemanticsLabel('Block name'), 'Strength');
-        await tester.enterText(find.bySemanticsLabel('Weeks'), '3');
+        await enterBlockWeeks(tester, '3');
         await tester.tap(find.text('Create'));
         await pumpWithStorage(tester);
         expect(find.text('Strength · Week 1'), findsOneWidget);
@@ -556,7 +559,8 @@ void main() {
         await tapVisible(tester, find.text('Save'));
         await pumpUntil(
           tester,
-          () => HiveService.getPlanById('p')!.blockPrograms != null,
+          () =>
+              find.byKey(const ValueKey('week-program')).evaluate().isNotEmpty,
         );
         await pumpWithStorage(tester);
         expect(
@@ -566,7 +570,6 @@ void main() {
           ).week(1)!.isDeload,
           isTrue,
         );
-        expect(find.byKey(const ValueKey('week-program')), findsOneWidget);
         await choose('Review block');
         expect(find.byKey(const ValueKey('review-week-1')), findsOneWidget);
         expect(find.textContaining('Deload'), findsWidgets);
@@ -661,7 +664,7 @@ void main() {
         expect(find.text('Delete block'), findsOneWidget);
         await tapVisible(tester, find.text('Delete block'));
         await tester.pumpAndSettle();
-        expect(find.text('Delete Strength?'), findsOneWidget);
+        expect(find.text('Delete block?'), findsOneWidget);
         await tester.runAsync(
           () => tester.tap(
             find.descendant(
@@ -724,7 +727,7 @@ void main() {
               .onPressed,
           isNull,
         );
-        await tester.enterText(find.bySemanticsLabel('Weeks'), '1');
+        await enterBlockWeeks(tester, '1');
         await tester.runAsync(() => tester.tap(find.text('Save')));
         await pumpUntil(
           tester,

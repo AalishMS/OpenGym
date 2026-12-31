@@ -58,11 +58,11 @@ ImportResult _import(void Function(Map<String, dynamic> backup) edit) {
 }
 
 void main() {
+  // Before any group: Supabase, started in a setUpAll below, would otherwise
+  // start the app's own binding first.
+  TestWidgetsFlutterBinding.ensureInitialized();
   final storage = HiveTestHarness();
-  setUp(() {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    SharedPreferences.setMockInitialValues({});
-  });
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('a backup', () {
     setUp(() => storage.open(includeSplits: true));

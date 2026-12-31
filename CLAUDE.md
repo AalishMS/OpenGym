@@ -21,7 +21,7 @@ file.
 | Sign-in, sign-out, local-only use | DESIGN: *Accounts On This Device* |
 | Startup recovery, old installs | DESIGN: *Migrations And Recovery On This Device* |
 | Exercise names, renames, merges | `docs/exercises.md` |
-| Stats, records | `docs/statistics-design.md`; DESIGN: *Personal records* |
+| Stats, records | `docs/statistics-design.md`; DESIGN: *Records* |
 | The Coach | `docs/coach.md` |
 | How a screen looks, reads and moves | `docs/ui-rules.md`; DESIGN: *UI Design*, *Accessibility*, *Motion* |
 

@@ -4,7 +4,7 @@
 
 OpenGym is an offline-first workout tracking app. It lets users create workout
 plans, log sets, reps, weights, RPE, and notes, review workout history, track
-personal records, and sync data across devices when signed in.
+records, and sync data across devices when signed in.
 
 The app favors fast local use in the gym over server-first workflows. Local Hive CE
 storage is the primary runtime data source; Supabase is used for account-based
@@ -81,6 +81,14 @@ usually finish within a frame or two, so their spinners stay unpainted for
 that is real (`PatientProgress`); screen readers hear the progress label from
 the start.
 
+Until the first frame Android shows its launch screen: the app's icon on the
+page colour, so nothing flashes when the app takes over. The system draws it
+before any of the app's code runs, so the app leaves word beforehand: whenever
+the theme setting is read or changed, `LaunchTheme` passes light, dark or
+system to Android, which keeps it between launches. From Android 12 the launch
+screen therefore matches the app even on a phone in the other mode; before
+that it can only follow the phone.
+
 The login screen has four modes (sign in, create account, reset email, new
 password). Sign in and create account also offer *Continue without account*,
 which opens the app on this device alone: a full-width secondary button
@@ -101,7 +109,7 @@ The app is split into small layers:
 | Models | `lib/models/` | Hive objects and JSON serialization |
 | Providers | `lib/providers/` | UI-facing state and `notifyListeners()` |
 | Repositories | `lib/repositories/` | Thin split and training-structure data access |
-| Services | `lib/services/` | Storage, sync, backup, statistics and personal records, seeding |
+| Services | `lib/services/` | Storage, sync, backup, statistics and records, seeding |
 | Screens | `lib/screens/` | Page-level UI |
 | Widgets | `lib/widgets/` | Reusable UI components |
 | Theme | `lib/theme/` | Colors, typography, spacing, breakpoints, corner radii, theme helpers |
@@ -190,7 +198,7 @@ wait while edits are unsaved or a save, timer or logging action is in
 flight), the session clock, and every write the screen makes; its timer and
 logging actions and its block and week actions live in two part files. It
 leans on small services: `WorkoutSessionEdits` (pure exercise and set
-edits), `LiveRecordTracker` (live PR marks and the record haptic) and
+edits), `LiveRecordTracker` (live record marks and their haptic) and
 `RunningTimerConflicts` (another workout's running timer). The screen itself
 reads the controller and sends it intents. It keeps the UI flows (dialogs,
 sheets, snackbars, navigation), with the exercise, day and block-and-week
@@ -289,17 +297,26 @@ timed measurement all resolve `ExerciseCatalog.identity(name, exerciseId)`, so
 an occurrence keeps its history whatever it is called. A movement has one name,
 its catalog name: plans, workouts, history, Home and Stats show
 `ExerciseCatalog.label(name, exerciseId)`, and the stored snapshot is only the
-fallback for a movement the catalog does not know yet. The workout's exercise
-menu is Exercise note, Plate calculator (not on a timed exercise), Rename
-exercise, Replace exercise (drafts only), Move up/down, and Delete exercise
-last. Like the block menu, the plan action sheet
-and the workout actions menu (Discard workout, or Edit date and duration and
-Delete workout), each row leads with a Lucide icon in the accent
-(`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
-takes the error colour for its icon and label. The note box keeps what was typed
-on Save, Back and a tap outside; only Cancel drops it.
+fallback for a movement the catalog does not know yet.
 
-- *Rename exercise* opens the one rename dialog, shared with Settings →
+The workout's exercise menu holds what helps with the sets (*Exercise note*,
+*Plate calculator* except on a timed exercise, *Ask the Coach*), then, in a
+draft, [today's changes](#today-only-changes), then *Edit exercise*. That opens
+a sheet with what outlasts today: *Replace from now on* (drafts only), *Load
+type* with its current value, *Rename everywhere*, *Move up* and *Move down*,
+and *Delete exercise* under a rule. One menu once held all of it, up to 14 rows
+with *Swap*, *Rename* and *Replace* among them, too alike to tell apart mid-set.
+
+A popup menu's rows lead with a Lucide icon in the accent (`MenuActionLabel`),
+as in the block menu and the workout actions menu (Discard workout, or Edit date
+and duration and Delete workout). A menu that rises from the foot of the screen
+(`ActionSheet`: a plan's, a week's, an exercise's) keeps its rows in primary
+ink, so a plan's colour bar is the only accent in it. In both, a hairline rule
+sets the destructive row apart, which takes the error colour for its icon and
+label. The note box keeps what was typed on Save, Back and a tap outside; only
+Cancel drops it.
+
+- *Rename everywhere* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for
   the whole account, bundled movements included, by writing one catalog row
   (`ExerciseRenameService.rename`): the ID is kept and no plan or workout is
@@ -327,9 +344,9 @@ on Save, Back and a tap outside; only Cancel drops it.
   press. A custom movement has no kind of its own, so it may still join a
   hold, with a line saying its reps will be read as seconds. When the typed name is an alias
   or former name of the other movement, the note says which movement it
-  belongs to. There is no "this workout only" rename; a different movement in
-  one workout is *Replace exercise*.
-- *Replace exercise* opens the library in single-choice mode and swaps the
+  belongs to. There is no "this workout only" rename; a different movement is
+  *Swap for today* or *Replace from now on*.
+- *Replace from now on* opens the library in single-choice mode and swaps the
   chosen movement, with its catalog ID, into this workout. It keeps the
   set count. Weight and reps come from that movement's latest logged
   performance in the split, or weight 0 with the same reps when there is none.
@@ -357,12 +374,14 @@ on Save, Back and a tap outside; only Cancel drops it.
   seconds, a merge into a hold follows the hold, and a custom movement is
   weighted whatever it is called.
 
-### Personal records
+### Records
 
 Records are derived, never stored, and have one definition:
-`StatisticsAnalyticsService.recordEvents`. Stats (Records and each block's
-Records figure), History's record count, live workout marks and the summary
-after logging all read it, so they cannot disagree.
+`StatisticsAnalyticsService.recordEvents`. A record is a lift that beat an
+earlier best of its own in a workout, in weight, estimated 1RM, reps or hold
+time, and it is one record however many of those it beat. The trophies in a
+log, its summary, History's record count, Stats (Records and each block's
+Records figure) and the Dashboard all read it, so they cannot disagree.
 
 - Only completed, live workouts in the split count, in date order, and only
   sets with reps above zero. Lifts match by canonical catalog ID; a movement
@@ -372,38 +391,45 @@ after logging all read it, so they cannot disagree.
   workout with that lift.
 - Each later workout is compared with the workouts before it, not with its own
   sets, so it breaks each record at most once. Its best set is a *heaviest
-  weight*, *best set volume* (weight × reps) or *estimated 1RM* record when it
-  beats the previous best. An estimated 1RM needs an earlier one to beat. A gain
-  under 0.001 kg is not one: a weight changed from pounds and back differs that
-  little without anything heavier being lifted.
+  weight* or *estimated 1RM* record when it beats the previous best. An
+  estimated 1RM needs an earlier one to beat. A gain under 0.001 kg is not one:
+  a weight changed from pounds and back differs that little without anything
+  heavier being lifted.
+- More weight × reps than before is not a record by itself: 70 kg × 8 after
+  100 kg × 5 is more volume in one set, but the easier set of the two.
 - **Estimated 1RM.** Trends and records share the formula but not the rep
   range. Epley (`weight × (1 + reps/30)`) is used as-is for 1–12 reps. Epley
   and its relatives overestimate as reps climb, since a long set is limited by
   endurance as much as strength, so a trend reads a set of 13–20 reps as if it
   were 12 reps (the estimate stops rising rather than inflating), and a set of
-  more than 20 reps counts for volume only (`kEpleyMaxReps`,
+  more than 20 reps counts for volume only there (`kEpleyMaxReps`,
   `kEstimateMaxReps`). Trends, block gains and the Coach's estimates
   use this (`estimatedOneRepMax`). Stats shows an estimate, and a change in
   one, to one decimal at most in either unit (`formatEstimatedWeight`), since
   it is a calculation rather than a load on the bar; a weight that was lifted
-  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds). **Records never use sets above 12 reps**
-  (`recordOneRepMax`): before long sets counted, they had no estimate, and a
-  record judged over history must not change when a trend rule does. Otherwise
-  a 15-rep set in an old workout would become a new estimated-1RM record
-  and raise the bar for every workout after it. Long sets still earn the
-  records that never ignored them: set volume and rep bests.
+  keeps its logged value (`formatLiftedWeight`, quarter pounds in pounds).
+  **A record counts a set of more than 12 reps as its first 12, at any length**
+  (`recordOneRepMax`): whoever lifts 70 kg 25 times has also lifted it 12 times,
+  so one more rep never loses a record. The long set raises the bar for later
+  workouts just the same, or repeating it would be a record every time.
 - A set of N reps at weight W is an *N-rep best* when W beats the heaviest
   weight previously lifted for N or more reps, and no other set in the workout
   matched it with as many reps and as much weight. 70 kg × 5 after 70 kg × 8 is
   not a record; 75 kg × 5 is. With no earlier set of N or more reps there is
-  nothing to beat.
-- Set volume, rep bests and estimated 1RM come only from weighted sets (weight
-  above 0), so the first loaded set after bodyweight-only workouts sets their
-  baseline. Heaviest weight treats earlier performed bodyweight sets as a
+  no such best to beat, and *most reps* judges the set instead.
+- A weighted set is a *most reps* record when it has more reps than the lift's
+  longest earlier weighted set, at no less than the heaviest weight lifted for
+  that rep count. 70 kg × 13 after 70 kg × 12 is one; 40 kg × 14 after
+  70 kg × 13 is not, being the easier set. The longest set that qualifies
+  takes it (then the heavier, then the first logged), so 60 kg × 20 in the same
+  workout doesn't hide the 70 kg × 13.
+- Rep bests and estimated 1RM come only from weighted sets (weight above 0),
+  so the first loaded set after bodyweight-only workouts sets their baseline.
+  Heaviest weight treats earlier performed bodyweight sets as a
   baseline of 0, so the first added load after them is a record, as the live
   mark has always shown. A set at weight 0 with reps is a bodyweight set
-  (decided by the data, for library and custom lifts alike); its best is *most
-  reps*, against the most reps in an earlier bodyweight set.
+  (decided by the data, for library and custom lifts alike); its best is also
+  *most reps*, against the most reps in an earlier bodyweight set.
 - **Assisted lifts.** Assistance (an assisted pull-up on a counterweight) is a
   negative weight in kg. Choose *Assisted* under *Load type* and enter a
   positive amount of help. For example, 20 kg of help is stored as -20 kg. Less assistance at the same reps is
@@ -418,8 +444,12 @@ after logging all read it, so they cannot disagree.
   - Records: an assisted set is an N-rep best when its weight (-10 beats -20)
     beats the best for N or more reps. Once the lift has assisted history,
     every earlier unassisted set counts too, bodyweight or weighted, so going
-    back to assistance never breaks a record. Assisted sets never earn heaviest
-    weight, estimated 1RM or set volume, and stay out of *most reps*.
+    back to assistance never breaks a record. By then a set with more reps
+    than any of those, and no more help than the longest of them, is a *most
+    reps* record: -20 kg × 9 after -20 kg × 8, but not -25 kg × 10. A workout
+    that already earned *most reps* at bodyweight doesn't list it again.
+    Assisted sets never earn heaviest weight or estimated 1RM, and never count
+    towards the bodyweight *most reps*.
   - Volume treats assistance as no load: it adds 0, never a negative amount.
   - Display: assistance is never shown as a minus sign: `20 kg assist`
     (`formatAssistance`). Storage stays kg and conversion stays in
@@ -429,15 +459,20 @@ after logging all read it, so they cannot disagree.
   every total reads), volume load, estimated 1RM and block gains, and
   only earns *longest hold*. Volume load stays weight × reps, so bodyweight
   sets add 0.
-- Each record carries the value it beat and the exercise and set index of the
-  set that broke it; a set note that says "PR" is only a note.
-- The logger's live PR mark is the heaviest-weight subset, judged with
-  `StatisticsAnalyticsService.recordJudge` against the split's other logs (a
-  logged workout being edited compares only with earlier ones). One set per
-  lift is marked, never on the lift's first workout and never for a hold.
+- Each best carries the value it beat and the exercise and set index of the set
+  that beat it. A record is known by the one most people recognise first
+  (`RecordEvent.leading`): heaviest weight, then most reps at bodyweight,
+  longest hold, estimated 1RM, most reps with weight or assistance, and rep
+  best. That set wears the trophy in the log and stands for the record in Stats,
+  on the Dashboard and at the head of the summary. When two sets of a workout
+  tie, 70 kg × 12 and × 13 for their estimated 1RM, it is the one with more
+  reps, then the first. A set note that says "PR" is only a note.
+- The trophies in a log and in the Edit workout screen (`LiveRecordTracker`)
+  are judged with `StatisticsAnalyticsService.recordJudge` against the split's
+  other logs; a logged workout being edited compares only with earlier ones.
+  One set per lift is marked, never on the lift's first workout.
 - `WorkoutCompletionService` judges the just-logged workout with the same rules
-  and returns `records`; its `personalRecords` (`PRResult`) is the
-  heaviest-weight subset that the workout summary lists.
+  and returns the `records` its summary shows.
 
 Exercise definitions are shared across splits within one account. Bundled IDs
 are permanent; custom entries are reusable offline. Names and reviewed aliases
@@ -519,10 +554,12 @@ trade places in a quick cross while the sheet eases to the new height, and
 while picking, the chosen block's weeks fold open beneath it as the last
 block's fold away. From the
 workout's block menu they, and Reorder blocks, open as a bottom sheet of their
-own. The form sets the length with one stepper (minus, the week count, plus)
-on a control fill; a key that can't be pressed sinks into the fill. A week
-track beneath it shows the weeks already reached, which can't be removed, in
-the accent and the planned ones in its quiet wash. It cannot
+own. The form shows the length as one bare figure (`SettingFigure`). Choosing it
+docks the tuner in place of Cancel and Save: −1 and +1 step it, and the number
+there can be typed over. The length is always one the block can have, so it has
+no error to show. A week track beneath the figure shows the weeks already
+reached, which can't be removed, in the accent and the planned ones in its quiet
+wash. *Repeat block* sets its starting load the same way. The form cannot
 move the plan to another block or week. Block changes save immediately and are
 shared by every workout in the split, so they are outside the editor's
 Save/Discard. Extending a block while a workout waits at its boundary needs no
@@ -618,6 +655,10 @@ bold for the workout's next set (the only mark of *next*, in weight as well
 as colour), and an accent check in the number's place once done. Nothing is
 drawn round it, no ring, disc or box, and the rows have no column after
 their figures. Tap the check to undo a single set.
+
+The keypad's *Next* goes across the set and then to the next one's weight. It
+stops at RPE only for a lifter who rates, which last time's log or any rating
+in the table says; for anyone else it would be one more tap on every set.
 
 Most sets need no tap of their own. Entering a set's figures is doing it:
 a waiting row whose weight, reps or RPE the lifter changes on the keypad is
@@ -736,8 +777,8 @@ alternative from the preset substitution map or earlier swaps in the split
 straight away) and keeps the original, *Break superset today* unlinks it.
 A set marked done is never thrown away by a menu action: once a row of an
 exercise is done, its menu no longer offers *Skip today* or *Swap for today*
-(the lifter finishes it by leaving the other rows unticked), and *Replace
-exercise* changes nothing and says *Bench Press has sets marked done. Untick
+(the lifter finishes it by leaving the other rows unticked), and *Replace from
+now on* changes nothing and says *Bench Press has sets marked done. Untick
 them to replace it.* `WorkoutSessionEdits` refuses the same three edits for
 any caller. A swapped-in or replacement exercise takes the lifter's latest
 logged sets of the new movement in the split; with none it gets the same
@@ -786,8 +827,8 @@ assistance negative kg), so analytics are unchanged. The next week takes the
 load type its rows were logged with, so a type changed in the workout carries
 on with its numbers. Once the plan is saved after that, the plan's type wins,
 except where it would read loads as help: rows stored as assistance always read
-as assisted, and loads never do. *Replace exercise* starts the new movement with
-no load type of its own, since the old one's says nothing about it.
+as assisted, and loads never do. A replacement starts with no load type of its
+own, since the old one's says nothing about it.
 
 Progression (`LoadProgression.suggest`) is offline and manual by default:
 double progression (reps up the range, then load), linear (load each
@@ -876,8 +917,8 @@ each plan still moves through weeks on its own, with weeks allocated lazily.
 `repeatOf` and start a chosen percentage heavier, under the next name in a
 series (`Strength 3` after `Strength 2`). *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it), headed `Upper A vs Hypertrophy`, as Stats draws volume: under *Weight
-lifted each week*, a bar per week on one scale with its maximum labelled and two
+it), headed `Upper A vs Hypertrophy`, as Stats draws volume: under *Volume
+each week*, a bar per week on one scale with its maximum labelled and two
 gridlines, this block's bar in the accent fill standing in the compared block's
 wider bar in the muted wash, and a square legend naming the two once. Bars
 narrow with the column on a long block and the week numbers thin out, keeping
@@ -1681,16 +1722,18 @@ navigation (below the content beside the desktop rail). It shows the plan's
 colour, the plan name, and the live session clock, and opens that workout in
 one tap, switching split if needed. It shows the running timer, or else a paused
 workout started within the last 12 hours (`LiveSessions.live`), or longer ago
-when its plan has been deleted, which opens in History's editor instead. It
-follows
-the live-session index, which follows the sessions box, so finishing, deleting,
-or a sync pull removes it. Pushed routes such as the workout screen cover it. When it appears
-or goes while the shell is in view, it folds open or closed above the
-navigation (`Collapsible`), and a strip on its way out takes no taps or
-semantics; a change
-made while a route covers the shell or the app is in the background lands at
-rest, so returning never replays it. Inside the strip, running and paused
-change together at once, and the clock ticks without animating.
+when its plan has been deleted, which opens in History's editor instead. Home
+leaves it out while its launcher offers the same workout with the same clock;
+one from another split, or of a deleted plan, still gets the strip there.
+
+The strip follows the live-session index, which follows the sessions box, so
+finishing, deleting, or a sync pull removes it. Pushed routes such as the
+workout screen cover it. When it appears or goes while the shell is in view, it
+folds open or closed above the navigation (`Collapsible`), and a strip on its
+way out takes no taps or semantics. A change made while a route covers the shell
+or the app is in the background lands at rest, so returning never replays it,
+and so does a change of tab. Inside the strip, running and paused change
+together at once, and the clock ticks without animating.
 
 | Tab | Screen |
 | --- | --- |
@@ -1749,15 +1792,17 @@ or timer action to finish, even when no route changes. Deferred opens recheck
 that the session is still live. The observer is replaced along with the
 Navigator when the account changes.
 
-After the intro, a two-step guided tour spotlights the real UI without
-tapping anything or creating data (`GuidedTour`). Step 1 lights Home's way to
-start: both *New plan* and *Browse presets* in the empty state, or *New plan*
-under the plan list. Step 2 lights the navigation as a whole, the bottom bar
-on phones and the rail on wide layouts, and says what History, Stats and
-Settings hold. The card keeps one horizontal position and width on every step
+After the intro, a guided tour spotlights the real UI without tapping anything
+or creating data (`GuidedTour`). It lights the navigation as a whole, the
+bottom bar on phones and the rail on wide layouts, and says what History, Stats
+and Settings hold. How to start is said once, by the empty Home, beside the
+buttons for it, so the intro and the tour leave it out. Where there are plans
+already (*Replay tutorial*, an account that has synced) a first step lights
+*New plan* under the plan list and says where the presets are. The card keeps one horizontal position and width on every step
 (the column inside the page margins, up to 480 wide, centred), so Back, Next
 and Done never move sideways; only its vertical place follows the target, and
-it never covers what it lights. The last step offers Back and Done, not Skip.
+it never covers what it lights. The last step offers Back and Done, not Skip;
+an only step offers Done, with no count.
 
 The tour leaves one hint for the workout log, which teaches what can't be
 guessed from labels: tap a weight or reps to change it, hold a set to delete
@@ -1926,7 +1971,9 @@ signature:
   keeps the accent, since the plan's colour can change while it is open.
   Delete stays in the error role on a neutral ground in every plan's theme,
   so it is told from a red or orange plan's filled buttons by form as well
-  as by colour. On History a plan colour is still only the short bar before
+  as by colour. Every question before a delete, clear or discard is one dialog
+  (`showConfirmDialog`, or `PersistenceDialog` where the work can fail) with
+  that button as its only red. On History a plan colour is still only the short bar before
   each row's name.
 - A ground means tappable. A read-only value is a bold `figures` value in the
   primary text colour with no ground and no border, in rows separated by square
@@ -1958,7 +2005,7 @@ signature:
   second workout on the same day leaves the date out, and the rule between
   the two starts after the date column. The record mark sits at the right,
   centred on the two lines: a trophy and how many exercises set a record
-  (*2 PRs*), as accent ink on no ground, because most workouts in a good
+  (*2 records*), as accent ink on no ground, because most workouts in a good
   month carry one and a filled badge on each shouted down the list. It is
   not the plan's colour: the bar already says which plan, and a red or
   orange count read as a warning. A row with no record
@@ -1970,7 +2017,8 @@ signature:
   logged*. The ledger appears
   with the tab, without an arrival. Searching folds a match count open under
   the field, and the results and *No matching workouts* cross in place; typing
-  more only changes what is shown, and replays nothing. A row opens the
+  more only changes what is shown, and replays nothing. A split with nothing
+  logged has no search field. A row opens the
   workout in its plan's logger at the block and week it was logged in, and
   Back returns to the same place in History.
 - A plan's menu (long press, *…* on a row, or *Plan actions* in Manage) is a
@@ -1990,20 +2038,24 @@ signature:
   places when one is dropped, moved from its menu, or deleted. They take ink
   but don't give under the finger: each carries a grip, and a give would pull
   against the card being lifted.
-- The workout marks records while you lift. The set that would be the
-  workout's heaviest-weight record if logged as entered (see Personal
-  records: one set per lift, judged against earlier logs, never on a lift's
-  first workout or for a hold) gets the PR badge, which pops in as it is
-  earned, and a heavy haptic when the entry closes. A badge the log opens
+- The workout marks records while you lift. A set that would be a record if
+  logged as entered (see Records: one set per lift, judged against earlier
+  logs, never on a lift's first workout) gets a trophy badge, which pops in as
+  it is earned, and a heavy haptic when the entry closes. A badge the log opens
   with, or one on a card scrolled back into view, is simply there, and so is
   one that moves up a row when a set above it is deleted. A set that goes
   past its Previous set (more weight, or
   more reps at the same weight) shows an accent arrow beside Previous.
   Exercises with no history are never marked.
-- The line under the plan's name in the workout header says the block and week
-  until Start. From then until Finish the clock has that line to itself, so it
-  stays readable beside *Finish* on a 360dp phone; the week bar still names the
-  block and week. A finished log shows both.
+- The workout screen names the plan once. In a split with several plans that is
+  the marked plan tab, set a step larger than the week bar's tabs, and the
+  header's title is what the lifter is on (`WorkoutWeekTitle`): the log's week
+  over its block and, from Start until Finish, the session clock at title size
+  over both. A finished log shows its duration beside the block. A split with
+  one plan has nothing to switch to, so it has no tabs and the header keeps the
+  name, over the block and week until Start and the clock from then on. Screen
+  readers hear the plan's name in the title either way. Opened from Home's
+  launcher, the plan's name flies to whichever of the two says it.
 - Finish in the workout header is labelled, not a bare check; large text on a
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
@@ -2017,11 +2069,13 @@ signature:
   block settles in from 0.97 on the spring, its figures count up to what the
   workout took, and the standout lift, the other lifts and the wordmark
   follow, each fading and lifting into place. Screen readers hear the final
-  figures from the first frame. The main figure is a lift, not a total: the standout lift's top
-  set at readout size, in the log's own notation (`125 kg × 10`). The
-  standout is the workout's heaviest personal record, shown in the accent
-  with the weight it replaced; with no record it is the heaviest set (then
-  the most reps, then the longest hold), in primary ink with its label.
+  figures from the first frame. The main figure is a lift, not a total: one set
+  of the standout lift at readout size, in the log's own notation
+  (`125 kg × 10`). The standout is the workout's heaviest record, a heaviest
+  weight before the other kinds. It shows the record's own set in the accent
+  and what that beat, in the words Stats uses (`Up from 120 kg`, `8-rep best,
+  up from 80 kg`). With no record it is the heaviest set (then the most reps,
+  then the longest hold), in primary ink with its label.
   Volume is not shown: a tonnage total says nothing a lifter acts on. Every
   other lift follows as a ledger in the order logged: the lift, how its top
   set moved, and the top set, in columns as wide as their widest entry so
@@ -2031,7 +2085,8 @@ signature:
   plan that had the lift, weight before reps (`+5 kg`, `+1 rep`); a gain is
   in the accent, a loss in secondary ink, and no change says nothing. A lift
   new to the split reads *First time* and is never a record; another record
-  carries a trophy and accent figures. An exercise logged twice in the
+  carries a trophy, and accent figures unless a lighter set than its top one
+  set it. An exercise logged twice in the
   workout is one lift. When the columns would leave a name too little room
   (large text, a narrow phone) each lift stacks. Compact spacing keeps a
   six-lift summary on one phone screen; accessibility text and longer
@@ -2040,7 +2095,11 @@ signature:
   figures at full opacity. The header's
   Share action captures the complete summary as an opaque PNG after pending
   paint finishes, crossing to its progress in place while it works; that
-  cross sits in the header, outside the image. Done returns to the log.
+  cross sits in the header, outside the image. *Done* goes Home, where the
+  week has just gained a day, whichever tab the workout was opened from
+  (`AppNavigationObserver.goHome`); the header's back arrow goes back to the
+  log. At the end of a block the next choice waits for the plan's next visit,
+  which asks before its clock starts.
 - The workout moves sparingly, because it is used mid-set in glances. The
   exception is changing plan, which is swiping between pages and should feel
   like it. During a swipe the log follows the finger one to one with the
@@ -2072,8 +2131,9 @@ signature:
   pushed further that way. Let go, the log is scrolled so the exercise sits
   where it was dropped, and every row travels back onto its title as the
   cards return, the numbers folding away. There is no handle on the cards: a
-  tap on a name or note says *Hold and drag to reorder*, and the first *Move up* or *Move down* from an
-  exercise's menu mentions the drag once in a snackbar. Changing week, the
+  tap on a name or note says *Hold and drag to reorder*, and the first *Move up*
+  or *Move down* from *Edit exercise* mentions the drag once in a snackbar.
+  Changing week, the
   header's timer controls and the clock change in place without motion.
   Under reduced motion every change is immediate: the log doesn't follow a
   swipe, and a switch lands at once.
@@ -2092,13 +2152,14 @@ signature:
   the end of the Exercises heading, so a long plan can be reviewed and
   reordered folded. Add set uses the app accent; Delete exercise stays separate
   in the error role. Holding a set opens its delete action, as in the workout.
-  The shared keypad validates RPE from 1 to 10 and supports clearing it. Wide
-  editor tables scroll at large text sizes. The plan colour palette opens from
-  a compact colour pill (the swatch and a chevron, labelled *Change color* for
-  screen readers and as its tooltip) to leave more room for training targets;
-  Add exercise stays pinned at the bottom as a tonal button. The plan name is
-  the page's title: a large field led by the plan's colour bar and underlined
-  by a hairline, the accent while typing. The starting week (or, when editing,
+  The shared keypad takes RPE from 1 to 10 and can clear it. A rating is a
+  whole number, so typing another digit replaces it and the decimal point's
+  key is *10*. Wide editor tables scroll at large text sizes. The plan colour
+  palette opens from a compact colour pill (the swatch and a chevron, labelled
+  *Change color* for screen readers and as its tooltip) to leave more room for
+  training targets; Add exercise stays pinned at the bottom as a tonal button.
+  The plan name is the page's title: a large field led by the plan's colour
+  bar and underlined by a hairline, the accent while typing. The starting week (or, when editing,
   the training block) and the colour pill share one row beneath it at phone
   width; a split's first plan has only the colour pill there. Save in the
   header is a pill. The line under the Exercises heading
@@ -2207,9 +2268,13 @@ signature:
   and add-set dialogs, the History edit screen, the plan editor previews and the
   Coach diff card show and accept the chosen unit; Stats, History, the
   workout summary and the desktop Dashboard convert through
-  `statistics_format.dart`. The keypad steps by ±2.5/±1 in kilograms and
-  ±5/±2.5 in pounds (reps keep ±1). Values keep full precision in storage and
-  are rounded only for display; retyping the figure a cell showed keeps the
+  `statistics_format.dart`. The keypad steps weight by ±2.5/±1 in kilograms
+  and ±5/±2.5 in pounds. An exercise with its own progression step leads with
+  that, backed by the unit's larger one, as long as it is a round figure in
+  the unit shown. Reps and RPE step by one and a hold by five seconds or one,
+  so no step key is ever dead; the first step on an unrated set fills in the
+  last rating above it, or 8. Values keep full precision in storage and are
+  rounded only for display; retyping the figure a cell showed keeps the
   stored kilograms exactly, so opening a pounds cell never drifts a value.
 - The workout's keypad and an exercise's menu open the *Plate calculator*
   (`showPlateSheet`, `lib/widgets/workout/plate_sheet.dart`): a sheet that
@@ -2316,8 +2381,10 @@ signature:
   minus sign (`formatSignedChange`), and a change that rounds to zero has none.
   Numbers say only what they know: volume, even an average per trained week,
   reads to the whole unit (`formatExactVolume`), and an estimated 1RM to one
-  decimal at most. A chart's guide label is written like the figure above it
-  (`28,087 kg` over a `40,000 kg` guide, never `40 t`). The Lifts plot's axis
+  decimal at most. Volume has that one name and that one format on every
+  screen, in kilograms or pounds and never tonnes, so any two can be compared.
+  A chart's guide label is written like the figure above it (`28,087 kg` over
+  a `40,000 kg` guide). The Lifts plot's axis
   need not start at zero, so its bounds are round in the unit they are read
   in, on the clock for holds and whole for reps (`niceAxisBounds`), and both
   the top and the baseline are labelled.
@@ -2334,15 +2401,15 @@ signature:
   references.
 - The desktop Dashboard (900dp and wider, first in the rail) is drawn as
   Stats and Home are at that width. Four totals (*Total workouts*, *Workouts
-  this week*, *Personal records*, *Plans*) sit on raised cards as Stats sets
+  this week*, *Records*, *Plans*) sit on raised cards as Stats sets
   its figures: a 22px `headlineFigures` value in primary ink over a small
   label.
   Below them, raised panels with sentence-case titles set like *Your plans*
   (`DashboardPanel`): *Last workout*, with its plan, a dot-separated details
   line, the date and how long ago, and *View workout* (or *Resume*) as the
   one secondary button; *Activity*, which is Stats' own `WorkoutHeatmap`
-  with its summary and legend; *Recent records*, each lift's heaviest
-  weight and when it was first reached; *Your plans*, each led by its
+  with its summary and legend; *Recent records*, the newest of the records
+  Stats lists, each with its set and how long ago; *Your plans*, each led by its
   `PlanMarker` and opening that plan's workout; and *Progression*, the most
   logged lift's heaviest weight per workout in Strength's line
   (`TrendLinePainter`) with its lowest, best and change as Stats figures.
@@ -2364,9 +2431,11 @@ signature:
   week being trained now. The seven days are always drawn, one line high,
   so the plans stay on the first screen.
 - Home's launcher is the one raised card on the page. The workout name is
-  the largest type, with *Next up* or *In progress* above it. In a split
-  with several plans, *Workout N of M* gives the position in the rotation
-  alongside the status. Both labels use secondary ink and wrap independently.
+  the largest type, with *Next up* above it and, in a split with several
+  plans, *Workout N of M* for the position in the rotation. Under way, the
+  line reads *In progress* or *Paused* and ends in the session clock, as the
+  workout's own header draws it; a workout begun without the timer has no
+  clock. Both labels use secondary ink and wrap independently.
   The card once also carried the plan's marker and a rotation bar of every
   plan's colour; all three said "this is next" in a different way, and
   together they outweighed the name. The line below the name lists muscle
@@ -2384,22 +2453,21 @@ signature:
   name once. Exercise and set counts line up under the names. Each count
   stays with its unit, with `PhraseLine` wrapping between counts.
 - A neutral check marks a plan trained since the start of the chosen week;
-  screen readers hear “Done this week”. *In progress* takes precedence over
-  a check. A plan can be both next and trained, and keeps its check. Being next
-  is not marked: the launcher above names that plan. *Done* was once success
-  green on every trained row, a column of green ticks louder than the plan
-  names. The status sits before the actions menu and wraps below the counts
-  when space is tight. Tapping the row opens that workout. The *In progress* row
-  resumes the same live session as the launcher, even if it belongs to an
-  earlier week.
+  screen readers hear “Done this week”. A plan can be both next and trained,
+  and keeps its check. Being next or in progress is not marked: the launcher
+  above names that plan. *Done* was once success green on every trained row, a
+  column of green ticks louder than the plan names. The check sits before the
+  actions menu and wraps below the counts when space is tight. Tapping the row
+  opens that workout. The row of a plan under way resumes the same live session
+  as the launcher, even if it belongs to an earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
-  edge of *Your plans*, the launcher and the rules, and the *…* button's icon
-  ends where the *Manage* label does. The press and hover shape keeps its
-  room by reaching 12dp into the page's gutter rather than by insetting the
-  content, and only the column takes taps, so every target stays 48dp.
-  *New plan*'s plus meets the same edge, its inset reaching into the gutter
-  the same way. Manage's cards are raised, so it is their edge that meets the
-  page's.
+  edge of *Your plans*, the launcher and the rules, and on the right the *…*
+  icon, the *Manage* label and the week's chevron all end where the launcher
+  does. The list is laid out 12dp into the page's gutter on both sides
+  (`HomePlanRow.bleed`) and everything but its rows and text buttons is inset
+  by the same amount, so a press or hover shape has room round its text and
+  the whole of it takes taps. Manage's cards are raised, so it is their edge
+  that meets the page's.
 - A pointer hovering over a plan row tints the whole row once, through
   `RaisedCard` with `raised: false`.
 - Home's column stops at 680dp. Header, launcher, week and plans share that
@@ -2418,7 +2486,9 @@ signature:
 - Familiar labels and icons make actions understandable outside a technical
   audience.
 - Pressed, focused, disabled, loading, empty, and error states should feel like
-  parts of the same system.
+  parts of the same system. Home, History, Stats, the Dashboard and the
+  exercise picker share one empty state (`EmptyState`): a quiet icon, what is
+  missing, a line on what fills it, and the buttons for it where there are any.
 
 Broad monospaced typography, square-bracket labels, and all-uppercase copy are
 not part of the product identity. Figures that need to line up or hold their
@@ -2473,7 +2543,7 @@ fixtures are in
   colour mark, the set table's column header, the bare set number, the record
   badge, an empty Previous cell.
 - A set row is one node whose label is its summary, such as *Set 2, 80
-  kilograms, 8 reps, RPE 8, personal record*, followed by what it did last
+  kilograms, 8 reps, RPE 8, record*, followed by what it did last
   time. A set with nothing entered is *empty*, no weight is *bodyweight*, one
   rep is *1 rep*, and assistance (stored negative) is *20 kilograms assist*,
   never a minus. In the live workout the summary also says *done*, *not done

@@ -122,7 +122,7 @@ double _indexWidth(BuildContext context, List<ReviewWeek> weeks) {
   return widest.clamp(scaler.scale(56), scaler.scale(96)).toDouble();
 }
 
-/// `Week 1`, a step smaller than the weight lifted beside it, which leads.
+/// `Week 1`, a step smaller than the volume beside it, which leads.
 TextStyle _weekStyle(BuildContext context) => AppTypography.figures(
   fontSize: AppFontSize.labelLarge,
   fontWeight: FontWeight.w700,
@@ -145,7 +145,7 @@ String _signed(double change) =>
 /// The compared block's bar, behind this block's: the quieter accent step.
 Color _ghostColor(BuildContext context) => accentMutedColor(context);
 
-/// Weight lifted by week on one scale, drawn the way Stats draws weekly
+/// Volume by week on one scale, drawn the way Stats draws weekly
 /// training: what it measures beside the round top guide's value, a baseline
 /// and week numbers under it.
 /// Each week of the compared block is a wide quiet bar, and this block's week
@@ -163,7 +163,7 @@ class _VolumeChart extends StatelessWidget {
     required this.unit,
   });
 
-  static const String _title = 'Weight lifted each week';
+  static const String _title = 'Volume each week';
   static const double _plotHeight = 128;
 
   /// The widest the compared block's bar and, with one, this block's inside
@@ -241,7 +241,7 @@ class _VolumeChart extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
-              Text(formatVolumeLoad(maximum, unit), style: label),
+              Text(formatExactVolume(maximum, unit), style: label),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -444,7 +444,7 @@ class _ReviewWeekSection extends StatelessWidget {
         _unlogged
       else
         '$blockName: ${_sets(week.sets)}, '
-            '${formatVolumeLoad(week.volume, unit)}'
+            '${formatExactVolume(week.volume, unit)}'
             '${switch (week.volumeChange) {
               final change? => ', ${formatAnalyticsNumber(change.abs())}% '
                   '${change >= 0 ? 'more' : 'less'} than $comparedName',
@@ -452,7 +452,7 @@ class _ReviewWeekSection extends StatelessWidget {
             }}',
       if (before != null && before.logged)
         '$comparedName: ${_sets(before.sets)}, '
-            '${formatVolumeLoad(before.volume, unit)}',
+            '${formatExactVolume(before.volume, unit)}',
       if (lifts.compared > 0)
         '${lifts.better} of ${lifts.compared} lifts stronger',
       for (final (name, status) in _notImproved)
@@ -469,7 +469,7 @@ class _ReviewWeekSection extends StatelessWidget {
     final details = _detailStyle(context);
     final before = week.equivalent;
     final was = before != null && before.logged
-        ? 'was ${formatVolumeLoad(before.volume, unit)}'
+        ? 'was ${formatExactVolume(before.volume, unit)}'
         : null;
     final change = week.volumeChange;
     final lifts = week.liftsBetter;
@@ -490,7 +490,7 @@ class _ReviewWeekSection extends StatelessWidget {
             TextSpan(
               children: [
                 TextSpan(
-                  text: formatVolumeLoad(week.volume, unit),
+                  text: formatExactVolume(week.volume, unit),
                   style: AppTypography.figures(
                     fontSize: AppFontSize.titleMedium,
                     fontWeight: FontWeight.w700,

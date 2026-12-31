@@ -9,8 +9,11 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 import '../../utils/statistics_format.dart';
-import '../app_button.dart';
+import '../action_sheet.dart';
+import '../confirm_dialog.dart';
 import '../motion/app_modals.dart';
+import '../persistence_dialog.dart';
+import '../sheet_kit.dart';
 import 'set_entry_table.dart';
 
 class WorkoutDialogs {
@@ -210,197 +213,75 @@ class WorkoutDialogs {
     );
   }
 
-  /// Edits an exercise's note. A tap outside or Back keeps what was typed, as
-  /// Save does, since both are easy to do by accident with a keyboard up; only
-  /// Cancel drops it.
-  static Future<void> showExerciseNoteDialog(
+  /// Edits [exerciseName]'s note. A tap outside or Back keeps what was typed,
+  /// as Save does, since both are easy to do by accident with a keyboard up;
+  /// only Cancel drops it.
+  static Future<void> showExerciseNoteSheet(
     BuildContext context, {
+    required String exerciseName,
     String? currentNote,
     required void Function(String? note) onSave,
   }) async {
-    final noteController = TextEditingController(text: currentNote ?? '');
-
-    final cancelled = await showAppDialog<bool>(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: surfaceColor(context),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Note',
-                    style: Theme.of(context).dialogTheme.titleTextStyle,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: noteController,
-                    decoration: const InputDecoration(
-                      labelText: 'Note',
-                      hintText: 'Add a note...',
-                    ),
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 16),
-                  OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentFillColor(context),
-                          foregroundColor: onAccentColor(context),
-                        ),
-                        child: const Text('Save'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+    final typed = TextEditingController(text: currentNote ?? '');
+    final cancelled = await showFormSheet<bool>(
+      context,
+      (sheet) => SheetFrame(
+        header: SheetHeader(title: 'Exercise note', description: exerciseName),
+        body: TextField(
+          controller: typed,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 6,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Seat height, grip, a cue to remember',
           ),
-        );
-      },
+        ),
+        actions: SheetActions(
+          secondary: OutlinedButton(
+            onPressed: () => Navigator.pop(sheet, true),
+            child: const Text('Cancel'),
+          ),
+          primary: ElevatedButton(
+            onPressed: () => Navigator.pop(sheet),
+            child: const Text('Save'),
+          ),
+        ),
+      ),
     );
-    final note = noteController.text;
+    final note = typed.text;
     if (cancelled == true || note == (currentNote ?? '')) return;
     onSave(note.isEmpty ? null : note);
   }
 
-  /// A held week tab's menu, shaped like a plan's: a header naming the week,
-  /// then Delete week under a rule in the error colour.
+  /// A held week tab's menu.
   static void showWeekActions(
     BuildContext context, {
     required int week,
     required String blockName,
     VoidCallback? onRepeat,
     required VoidCallback onDelete,
-  }) {
-    final error = errorColor(context);
-    showAppSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder:
-          (sheet) => SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.paddingOf(sheet).bottom + AppSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Week $week',
-                          style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                            color: textPrimaryColor(sheet),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          blockName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(sheet).textTheme.bodySmall?.copyWith(
-                            color: textSecondaryColor(sheet),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, thickness: 1, color: hairlineColor(sheet)),
-                  if (onRepeat != null)
-                    InkWell(
-                      onTap: () {
-                        Navigator.pop(sheet);
-                        onRepeat();
-                      },
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.md,
-                            horizontal: AppSpacing.lg,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                LucideIcons.repeat,
-                                size: 16,
-                                color: textSecondaryColor(sheet),
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: Text(
-                                  'Repeat week',
-                                  style: Theme.of(
-                                    sheet,
-                                  ).textTheme.bodyMedium?.copyWith(
-                                    color: textPrimaryColor(sheet),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  InkWell(
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      onDelete();
-                    },
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(LucideIcons.trash2, size: 16, color: error),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Text(
-                                'Delete week',
-                                style: Theme.of(
-                                  sheet,
-                                ).textTheme.bodyMedium?.copyWith(color: error),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  }) => showActionSheet(
+    context,
+    (_) => ActionSheet(
+      title: 'Week $week',
+      detail: blockName,
+      actions: [
+        if (onRepeat != null)
+          ActionSheetRow(
+            icon: LucideIcons.repeat,
+            label: 'Repeat week',
+            onTap: onRepeat,
           ),
-    );
-  }
+      ],
+      destructive: ActionSheetRow(
+        icon: LucideIcons.trash2,
+        label: 'Delete week',
+        destructive: true,
+        onTap: onDelete,
+      ),
+    ),
+  );
 
   /// [logged] picks the wording: a logged workout also leaves History and
   /// records, while an unlogged one only loses the sets entered so far.
@@ -408,16 +289,17 @@ class WorkoutDialogs {
     BuildContext context, {
     required int week,
     bool logged = true,
-  }) => _showDestructiveConfirmation(
+  }) => showConfirmDialog(
     context,
     title: 'Delete week?',
     message:
         logged
             ? 'Week $week\'s logged workout will be removed from History, '
-                'Stats and personal records.'
+                'Stats and records.'
             : 'The sets entered for week $week will be removed. This workout '
                 'hasn\'t been logged, so History and records won\'t change.',
-    confirmLabel: 'Delete',
+    action: 'Delete',
+    destructive: true,
   );
 
   static Future<bool> showDeleteExerciseDialog(
@@ -426,25 +308,14 @@ class WorkoutDialogs {
 
     /// The workout being trained now: the next week starts from its lineup.
     bool carriesOver = false,
-  }) => _showDestructiveConfirmation(
+  }) => showConfirmDialog(
     context,
     title: 'Delete exercise?',
     message:
-        'This will permanently delete "$exerciseName" and all its sets.'
+        '“$exerciseName” and all its sets will be removed.'
         '${carriesOver ? ' Next week will start without it too.' : ''}',
-    confirmLabel: 'Delete',
-  );
-
-  /// Confirms removing a plan while retaining logged sessions in History.
-  static Future<bool> showDeletePlanDialog(
-    BuildContext context, {
-    required String planName,
-  }) => _showDestructiveConfirmation(
-    context,
-    title: 'Delete plan?',
-    message:
-        'Removes "${titleCase(planName)}" from your plans. Logged sessions stay in History.',
-    confirmLabel: 'Delete',
+    action: 'Delete',
+    destructive: true,
   );
 
   /// Confirms deleting a logged workout and runs [delete] from the dialog, so
@@ -455,176 +326,58 @@ class WorkoutDialogs {
     required String planName,
     required DateTime date,
     required Future<void> Function() delete,
-  }) async {
-    var deleting = false;
-    var deleted = false;
-    String? error;
-    await showAppDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder:
-          (dialogContext) => StatefulBuilder(
-            builder:
-                (context, setDialogState) => PopScope(
-                  canPop: !deleting,
-                  child: AlertDialog(
-                    title: const Text('Delete workout?'),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Delete “${titleCase(planName)}” from ${formatStatisticsDate(date)}? '
-                          'It will be removed from History, Stats and personal '
-                          'records.',
-                        ),
-                        if (error != null) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            error!,
-                            key: const ValueKey('delete-workout-error'),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: errorColor(context)),
-                          ),
-                        ],
-                      ],
-                    ),
-                    actions: [
-                      AppButton.text(
-                        label: 'Cancel',
-                        onPressed:
-                            deleting
-                                ? null
-                                : () => Navigator.pop(dialogContext),
-                      ),
-                      AppButton.destructive(
-                        label: 'Delete',
-                        onPressed:
-                            deleting
-                                ? null
-                                : () async {
-                                  setDialogState(() {
-                                    deleting = true;
-                                    error = null;
-                                  });
-                                  try {
-                                    await delete();
-                                    deleted = true;
-                                    if (dialogContext.mounted) {
-                                      Navigator.pop(dialogContext);
-                                    }
-                                  } catch (exception) {
-                                    debugPrint(
-                                      'Failed to delete workout: $exception',
-                                    );
-                                    if (!dialogContext.mounted) return;
-                                    setDialogState(() {
-                                      deleting = false;
-                                      error =
-                                          'Could not delete the workout. Check your data and try again.';
-                                    });
-                                  }
-                                },
-                        child:
-                            deleting
-                                ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                                : null,
-                      ),
-                    ],
-                  ),
-                ),
-          ),
-    );
-    return deleted;
-  }
+  }) async =>
+      await showAppDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder:
+            (_) => PersistenceDialog(
+              title: 'Delete workout?',
+              content: Text(
+                '“${titleCase(planName)}” from ${formatStatisticsDate(date)} '
+                'will be removed from History, Stats and records.',
+              ),
+              actionLabel: 'Delete',
+              progressLabel: 'Deleting',
+              failureMessage: 'Could not delete the workout. Try again.',
+              onPersist: delete,
+              destructive: true,
+            ),
+      ) ??
+      false;
 
   static Future<bool> showDiscardChangesDialog(BuildContext context) =>
-      _showDestructiveConfirmation(
+      showConfirmDialog(
         context,
         title: 'Discard changes?',
         message: 'This plan has unsaved edits. Leaving now throws them away.',
-        cancelLabel: 'Keep editing',
-        confirmLabel: 'Discard',
+        cancel: 'Keep editing',
+        action: 'Discard',
+        destructive: true,
       );
 
   /// Another device's version of the plan arrived while it was being edited.
   static Future<bool> showPlanChangedElsewhereDialog(BuildContext context) =>
-      _showDestructiveConfirmation(
+      showConfirmDialog(
         context,
         title: 'Plan changed on another device',
         message:
             'A newer version synced while you were editing. Saving yours '
             'replaces it. To keep it, leave without saving.',
-        cancelLabel: 'Keep editing',
-        confirmLabel: 'Save mine',
+        cancel: 'Keep editing',
+        action: 'Save mine',
+        destructive: true,
       );
 
   /// The plan was deleted on another device while it was being edited here.
-  static Future<bool> showPlanDeletedElsewhereDialog(
-    BuildContext context,
-  ) async {
-    final result = await showAppDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: const Text('Plan deleted on another device'),
-            content: const Text(
-              'You can still save your version as a new plan.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Keep editing'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Save as new plan'),
-              ),
-            ],
-          ),
-    );
-    return result ?? false;
-  }
-
-  static Future<bool> _showDestructiveConfirmation(
-    BuildContext context, {
-    required String title,
-    required String message,
-    required String confirmLabel,
-    String cancelLabel = 'Cancel',
-  }) async {
-    final result = await showAppDialog<bool>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text(
-              title,
-              style: TextStyle(color: errorColor(dialogContext)),
-            ),
-            content: Text(message),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(cancelLabel),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: errorColor(dialogContext),
-                  foregroundColor: onColor(errorColor(dialogContext)),
-                ),
-                child: Text(confirmLabel),
-              ),
-            ],
-          ),
-    );
-    return result ?? false;
-  }
+  static Future<bool> showPlanDeletedElsewhereDialog(BuildContext context) =>
+      showConfirmDialog(
+        context,
+        title: 'Plan deleted on another device',
+        message: 'You can still save your version as a new plan.',
+        cancel: 'Keep editing',
+        action: 'Save as new plan',
+      );
 }
 
 /// Numeric drafts use the same keypad as the inline rows; notes can still use

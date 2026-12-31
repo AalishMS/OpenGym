@@ -17,6 +17,7 @@ import 'package:gymapp/screens/home_screen.dart';
 import 'package:gymapp/screens/stats_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_button.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -284,15 +285,15 @@ void main() {
     await tester.tap(find.byTooltip('Delete Push Pull Legs'));
     await tester.pumpAndSettle();
     expect(find.text('Delete split?'), findsOneWidget);
-    expect(find.textContaining('removes 1 plan and 1 session'), findsOneWidget);
+    expect(find.textContaining('1 plan and 1 workout'), findsOneWidget);
     expect(
       tester
-          .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Delete'))
+          .widget<AppButton>(find.widgetWithText(AppButton, 'Delete'))
           .onPressed,
       isNull,
     );
 
-    await tester.tap(find.text('Select'));
+    await tester.tap(find.text('UL').last);
     await tester.pump();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();

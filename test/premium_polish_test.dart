@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/screens/workout_summary_screen.dart';
-import 'package:gymapp/services/pr_tracking_service.dart';
+import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
-import 'package:gymapp/widgets/workout/exercise_card.dart';
 
 import 'support/test_fonts.dart';
 
@@ -19,22 +19,13 @@ void main() {
     home: Scaffold(body: child),
   );
 
-  test('a live record needs reps, history and more weight than before', () {
-    for (final (weight, reps, best, record) in [
-      (101.0, 1, 100.0, true),
-      (100.0, 5, 100.0, false),
-      (120.0, 0, 100.0, false),
-      (120.0, 5, null, false),
-      // Added weight beats a bodyweight baseline.
-      (10.0, 8, 0.0, true),
-    ]) {
-      expect(
-        ExerciseCard.isRecord(gym.Set(weight: weight, reps: reps), best),
-        record,
-        reason: '$weight kg × $reps against $best',
-      );
-    }
-  });
+  /// What Finish finds [session] set against [history].
+  List<RecordEvent> recordsOf(
+    WorkoutSession session,
+    List<WorkoutSession> history,
+  ) => const StatisticsAnalyticsService()
+      .recordJudge(history)
+      .recordsFor(session);
 
   group('workout summary', () {
     final date = DateTime(2026, 11, 5, 18);
@@ -63,28 +54,22 @@ void main() {
       tester.view.physicalSize = const Size(390, 900);
       addTearDown(tester.view.reset);
       final pushSession = push('now', date, 105);
+      final session = pushSession.copyWith(
+        exercises: [
+          ...pushSession.exercises,
+          Exercise(name: 'Curl', sets: [gym.Set(weight: 0, reps: 10)]),
+        ],
+      );
+      final history = [
+        push('last', date.subtract(const Duration(days: 7)), 100),
+        push('tuesday', date.subtract(const Duration(days: 2)), 90),
+      ];
       await tester.pumpWidget(
         app(
           WorkoutSummaryScreen(
-            session: pushSession.copyWith(
-              exercises: [
-                ...pushSession.exercises,
-                Exercise(name: 'Curl', sets: [gym.Set(weight: 0, reps: 10)]),
-              ],
-            ),
-            history: [
-              push('last', date.subtract(const Duration(days: 7)), 100),
-              push('tuesday', date.subtract(const Duration(days: 2)), 90),
-            ],
-            records: [
-              if (record)
-                PRResult(
-                  exerciseName: 'Bench press',
-                  previousPR: 100,
-                  newPR: 105,
-                  reps: 5,
-                ),
-            ],
+            session: session,
+            history: history,
+            records: record ? recordsOf(session, history) : const [],
           ),
         ),
       );
@@ -98,8 +83,8 @@ void main() {
       // Tuesday's Push and this one: the second workout this week.
       expect(find.textContaining('Workout 2 this week'), findsOneWidget);
       expect(find.text('105 kg × 5'), findsOneWidget);
-      expect(find.text('Personal record'), findsOneWidget);
-      expect(find.text('was 100 kg'), findsOneWidget);
+      expect(find.text('New record'), findsOneWidget);
+      expect(find.text('Up from 100 kg'), findsOneWidget);
       // A first log is a lift like any other, never a record.
       expect(find.text('Curl'), findsOneWidget);
       expect(find.text('10 reps'), findsOneWidget);
@@ -112,13 +97,56 @@ void main() {
     testWidgets('without a record the heaviest set leads, against the last '
         'time the plan had the lift', (tester) async {
       await pumpSummary(tester, record: false);
-      expect(find.text('Personal record'), findsNothing);
+      expect(find.text('New record'), findsNothing);
       expect(find.text('Bench press'), findsOneWidget);
       expect(find.text('105 kg × 5'), findsOneWidget);
       expect(find.text('Heaviest set'), findsOneWidget);
       // Compared with the most recent earlier Push (90 kg), not the older one.
       expect(find.text('+15 kg vs last time'), findsOneWidget);
-      expect(find.text('was 100 kg'), findsNothing);
+      expect(find.text('Up from 100 kg'), findsNothing);
+    });
+
+    testWidgets('a record on a lighter set shows that set, not the top one', (
+      tester,
+    ) async {
+      WorkoutSession log(String id, DateTime date, double eight, int hold) =>
+          push(id, date, 0).copyWith(
+            exercises: [
+              Exercise(
+                name: 'Bench press',
+                sets: [
+                  gym.Set(weight: 100, reps: 5),
+                  gym.Set(weight: eight, reps: 8),
+                ],
+              ),
+              Exercise(name: 'Plank', sets: [gym.Set(weight: 0, reps: hold)]),
+            ],
+          );
+      final history = [
+        log('last', date.subtract(const Duration(days: 7)), 80, 45),
+      ];
+      // The longer hold is a record too, and follows the loaded lift.
+      final session = log('now', date, 85, 60);
+      await tester.pumpWidget(
+        app(
+          WorkoutSummaryScreen(
+            session: session,
+            history: history,
+            records: recordsOf(session, history),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('85 kg × 8'), findsOneWidget);
+      expect(find.text('100 kg × 5'), findsNothing);
+      expect(find.text('New record'), findsOneWidget);
+      expect(find.text('8-rep best, up from 80 kg'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          'Plank: 60 seconds, new record, Up from 45 s, +15 s vs last time',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('every other lift shows its top set and how it moved', (
@@ -177,11 +205,18 @@ void main() {
             session: session,
             history: [previous, session],
             records: [
-              PRResult(
+              RecordEvent(
                 exerciseName: 'Shrug',
-                previousPR: 42.5,
-                newPR: 45,
-                reps: 10,
+                session: session,
+                achievements: const [
+                  RecordAchievement(
+                    type: RecordType.heaviestWeight,
+                    value: 45,
+                    previousValue: 42.5,
+                    setWeight: 45,
+                    setReps: 10,
+                  ),
+                ],
               ),
             ],
           ),
@@ -190,7 +225,7 @@ void main() {
       await tester.pumpAndSettle();
       // The record leads, even though the deadlift is heavier.
       expect(find.text('45 kg × 10'), findsOneWidget);
-      expect(find.text('was 42.5 kg'), findsOneWidget);
+      expect(find.text('Up from 42.5 kg'), findsOneWidget);
       expect(find.text('70 kg × 8'), findsOneWidget);
       expect(find.text('\u22122.5 kg'), findsOneWidget);
       expect(find.text('140 kg × 5'), findsOneWidget);
@@ -240,9 +275,7 @@ void main() {
           ),
         ],
       );
-      final records = PRTrackingService.checkAgainstHistory(session.exercises, [
-        previous,
-      ]);
+      final records = recordsOf(session, [previous]);
       expect(records.single.exerciseId, 'pull-up-id');
       await tester.pumpWidget(
         app(
@@ -254,9 +287,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Personal record'), findsOneWidget);
+      expect(find.text('New record'), findsOneWidget);
       expect(find.text('Renamed pull-up'), findsOneWidget);
-      expect(find.text('was 0 kg'), findsOneWidget);
+      expect(find.text('Up from 0 kg'), findsOneWidget);
       expect(find.text('First time'), findsNothing);
     });
 
@@ -289,10 +322,7 @@ void main() {
           app(
             WorkoutSummaryScreen(
               session: session,
-              records: PRTrackingService.checkAgainstHistory(
-                session.exercises,
-                [],
-              ),
+              records: recordsOf(session, const []),
               history: history,
             ),
           ),
@@ -306,7 +336,7 @@ void main() {
         // The loaded curl leads over the bodyweight push-ups.
         expect(find.text('Heaviest set'), findsOneWidget);
         expect(find.text('20 kg × 10'), findsOneWidget);
-        expect(find.text('Personal record'), findsNothing);
+        expect(find.text('New record'), findsNothing);
       },
     );
   });

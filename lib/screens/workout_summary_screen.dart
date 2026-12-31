@@ -10,11 +10,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/exercise.dart';
 import '../models/set.dart' as gym;
+import '../models/statistics.dart';
 import '../models/workout_session.dart';
+import '../navigation/app_navigation_observer.dart';
 import '../providers/settings_provider.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
-import '../services/pr_tracking_service.dart';
 import '../services/statistics_analytics_service.dart';
 import '../services/summary_achievements.dart';
 import '../theme/app_theme.dart';
@@ -40,12 +41,13 @@ import '../widgets/sheet_kit.dart';
 /// its top set and how that moved since the plan last had it.
 ///
 /// The open summary is exactly what Share sends. Figures show their final
-/// values from the first frame, including when shared immediately. Records
-/// come from the same check Finish has always made (heaviest weight per
-/// exercise); a first-time exercise is marked as that, never as a record.
+/// values from the first frame, including when shared immediately. A
+/// first-time exercise is marked as that, never as a record.
 class WorkoutSummaryScreen extends StatefulWidget {
   final WorkoutSession session;
-  final List<PRResult> records;
+
+  /// What Finish found, by the rules History and Stats count records by.
+  final List<RecordEvent> records;
 
   /// For tests; defaults to the account's completed sessions in this split.
   final List<WorkoutSession>? history;
@@ -63,7 +65,7 @@ class WorkoutSummaryScreen extends StatefulWidget {
   /// as the workout did.
   static Route<void> route({
     required WorkoutSession session,
-    required List<PRResult> records,
+    required List<RecordEvent> records,
     int? planColor,
   }) => MaterialPageRoute<void>(
     fullscreenDialog: true,
@@ -95,6 +97,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
     final all = _achievements ?? const [];
     if (_headlineId == '') return null;
     return all.where((a) => a.id == _headlineId).firstOrNull ?? all.firstOrNull;
+  }
+
+  /// Home, where the week has just gained a day. The header's back arrow is
+  /// the way to the log.
+  void _done() {
+    final navigation = AppNavigationObserver.maybeOf(context);
+    navigation == null ? Navigator.pop(context) : navigation.goHome();
   }
 
   /// Asks which achievement the shared image leads with, then shares. A
@@ -338,7 +347,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen>
                     child: PressGive(
                       child: FilledButton(
                         key: const ValueKey('summary-done'),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: _done,
                         style: FilledButton.styleFrom(
                           backgroundColor: accentFillColor(context),
                           foregroundColor: onAccentColor(context),
@@ -371,13 +380,12 @@ class _Lift {
   final bool timed;
 
   /// The lift's top set: the longest hold of a timed exercise, otherwise the
-  /// heaviest set (the least assisted), then the one with the most reps. A
-  /// record's own set when the lift set one.
-  final double weight;
-  final int reps;
+  /// heaviest set (the least assisted), then the one with the most reps.
+  final gym.Set top;
 
-  /// The heaviest-weight record this workout set on the lift.
-  final PRResult? record;
+  /// The record this workout set on the lift. Its set need not be [top]: a
+  /// lighter set can be a best for its reps.
+  final RecordAchievement? record;
 
   /// Never performed in this split before this workout.
   final bool firstTime;
@@ -390,33 +398,51 @@ class _Lift {
     required this.name,
     required this.identity,
     required this.timed,
-    required this.weight,
-    required this.reps,
+    required this.top,
     required this.record,
     required this.firstTime,
     required this.previous,
   });
 
-  /// The top set in the log's notation: `80 kg × 5`, `12 reps`, `45 s`.
-  String figure(String unit) =>
-      formatSetSummary(weight, reps, unit, timed: timed);
+  /// The set the lift is known by when it leads the summary: the one that set
+  /// its record, or with no record its top set.
+  gym.Set get lead =>
+      record == null
+          ? top
+          : gym.Set(weight: record!.setWeight, reps: record!.setReps);
+
+  /// Whether [top] holds the record too, so its figure can say so.
+  bool get topIsRecord =>
+      record != null && (timed || record!.setWeight == top.weight);
+
+  /// [set] in the log's notation: `80 kg × 5`, `12 reps`, `45 s`.
+  String figure(gym.Set set, String unit) =>
+      formatSetSummary(set.weight, set.reps, unit, timed: timed);
 
   /// [figure] for a screen reader, which reads `×` as a symbol.
-  String spoken(String unit) {
+  String spoken(gym.Set set, String unit) {
     if (timed) {
-      final hold = formatHoldTimeSpoken(reps);
-      return weight > 0 ? '${formatLiftedWeight(weight, unit)}, $hold' : hold;
+      final hold = formatHoldTimeSpoken(set.reps);
+      return set.weight > 0
+          ? '${formatLiftedWeight(set.weight, unit)}, $hold'
+          : hold;
     }
-    return weight > 0
-        ? '${formatLiftedWeight(weight, unit)} for ${formatRepCount(reps)}'
-        : figure(unit);
+    return set.weight > 0
+        ? '${formatLiftedWeight(set.weight, unit)} for '
+            '${formatRepCount(set.reps)}'
+        : figure(set, unit);
   }
+
+  /// What [record] beat, for the line under its set and for a screen reader.
+  String? gain(String unit) =>
+      record == null ? null : formatRecordGain(record!, unit);
 
   /// How the top set moved since [previous], or null when there is nothing
   /// to compare or nothing changed. Weight decides before reps do.
   ({String text, bool up})? change(String unit) {
     final before = previous;
     if (before == null) return null;
+    final gym.Set(:weight, :reps) = top;
     if (timed) {
       final seconds = reps - before.reps;
       if (seconds == 0) return null;
@@ -459,55 +485,53 @@ class _Lift {
   String get standoutLabel =>
       timed
           ? 'Longest hold'
-          : weight > 0
+          : top.weight > 0
           ? 'Heaviest set'
-          : weight == 0
+          : top.weight == 0
           ? 'Most reps'
           : 'Least assistance';
 
-  /// Records lead, then loaded lifts, bodyweight, assisted and holds.
-  int get _rank =>
-      record != null
-          ? 4
-          : timed
-          ? 0
-          : weight > 0
-          ? 3
-          : weight == 0
-          ? 2
-          : 1;
+  /// Records lead, a heaviest weight before the others. Within each, loaded
+  /// sets come before bodyweight, assisted ones and holds.
+  int get _rank {
+    final record = switch (this.record?.type) {
+      null => 0,
+      RecordType.heaviestWeight => 8,
+      _ => 4,
+    };
+    final kind =
+        timed
+            ? 0
+            : lead.weight > 0
+            ? 3
+            : lead.weight == 0
+            ? 2
+            : 1;
+    return record + kind;
+  }
 }
 
-/// Whether one set outdoes another: a longer hold for a timed exercise,
+/// Whether [set] outdoes [other]: a longer hold for a timed exercise,
 /// otherwise more weight (less assistance), then more reps.
-bool _outdoes(
-  double weight,
-  int reps,
-  double otherWeight,
-  int otherReps, {
-  required bool timed,
-}) =>
+bool _outdoes(gym.Set set, gym.Set other, {required bool timed}) =>
     timed
-        ? reps > otherReps || (reps == otherReps && weight > otherWeight)
-        : weight > otherWeight || (weight == otherWeight && reps > otherReps);
+        ? set.reps > other.reps ||
+            (set.reps == other.reps && set.weight > other.weight)
+        : set.weight > other.weight ||
+            (set.weight == other.weight && set.reps > other.reps);
 
-gym.Set _topSet(Iterable<gym.Set> sets, {required bool timed}) => sets.reduce(
-  (best, set) =>
-      _outdoes(set.weight, set.reps, best.weight, best.reps, timed: timed)
-          ? set
-          : best,
-);
+gym.Set _topSet(Iterable<gym.Set> sets, {required bool timed}) =>
+    sets.reduce((best, set) => _outdoes(set, best, timed: timed) ? set : best);
 
 /// The lifts [session] performed, in the order it logged them.
 ///
-/// [history] is the split's completed workouts. A record counts only for a
-/// lift the split had before: zero added weight can be a performed bodyweight
-/// exercise, so a first log depends on exercise identity and performed sets,
-/// not on a positive weight.
+/// [history] is the split's completed workouts. Zero added weight can be a
+/// performed bodyweight exercise, so a first log depends on exercise identity
+/// and performed sets, not on a positive weight.
 List<_Lift> _liftsOf(
   WorkoutSession session,
   List<WorkoutSession> history,
-  List<PRResult> records,
+  List<RecordEvent> records,
 ) {
   String identityOf(Exercise exercise) =>
       ExerciseCatalog.identity(exercise.name, exercise.exerciseId);
@@ -537,7 +561,8 @@ List<_Lift> _liftsOf(
   ]..sort((a, b) => b.date.compareTo(a.date));
   final recordOf = {
     for (final record in records)
-      ExerciseCatalog.identity(record.exerciseName, record.exerciseId): record,
+      ExerciseCatalog.identity(record.exerciseName, record.exerciseId):
+          record.leading,
   };
 
   final performed = <String, (Exercise, List<gym.Set>)>{};
@@ -554,9 +579,6 @@ List<_Lift> _liftsOf(
   for (final MapEntry(key: identity, value: (exercise, sets))
       in performed.entries) {
     final timed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
-    final firstTime = !known.contains(identity);
-    final record = firstTime ? null : recordOf[identity];
-    final top = _topSet(sets, timed: timed);
     gym.Set? previous;
     for (final other in samePlan) {
       final sets = [
@@ -572,10 +594,9 @@ List<_Lift> _liftsOf(
         name: exercise.name,
         identity: identity,
         timed: timed,
-        weight: record?.newPR ?? top.weight,
-        reps: record?.reps ?? top.reps,
-        record: record,
-        firstTime: firstTime,
+        top: _topSet(sets, timed: timed),
+        record: recordOf[identity],
+        firstTime: !known.contains(identity),
         previous: previous,
       ),
     );
@@ -640,13 +661,7 @@ _Lift? _standoutOf(List<_Lift> lifts) {
     if (best == null ||
         lift._rank > best._rank ||
         (lift._rank == best._rank &&
-            _outdoes(
-              lift.weight,
-              lift.reps,
-              best.weight,
-              best.reps,
-              timed: lift.timed,
-            ))) {
+            _outdoes(lift.lead, best.lead, timed: lift.timed))) {
       best = lift;
     }
   }
@@ -1016,7 +1031,8 @@ class _SummaryFact extends StatelessWidget {
   );
 }
 
-/// The lift the summary leads with, its top set at readout size.
+/// The lift the summary leads with, its record's set (or with no record its
+/// top set) at readout size.
 class _StandoutLift extends StatelessWidget {
   final _Lift lift;
   final String unit;
@@ -1027,15 +1043,14 @@ class _StandoutLift extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final secondary = textSecondaryColor(context);
-    final record = lift.record;
+    final gain = lift.gain(unit);
     final change = lift.change(unit);
-    final was =
-        record == null ? null : formatLiftedWeight(record.previousPR, unit);
     final spoken = [
-      '${lift.name}: ${lift.spoken(unit)}',
-      if (record != null)
-        'personal record, was $was'
-      else ...[
+      '${lift.name}: ${lift.spoken(lift.lead, unit)}',
+      if (gain != null) ...[
+        'new record',
+        gain,
+      ] else ...[
         lift.standoutLabel.toLowerCase(),
         if (change != null)
           '${change.text} vs last time'
@@ -1054,7 +1069,7 @@ class _StandoutLift extends StatelessWidget {
           Text.rich(
             TextSpan(
               children: _figureSpans(
-                lift.figure(unit),
+                lift.figure(lift.lead, unit),
                 figure: AppTypography.headlineFigures(
                   fontSize: AppFontSize.readoutLarge,
                   height: 1.05,
@@ -1062,7 +1077,7 @@ class _StandoutLift extends StatelessWidget {
                   letterSpacing: -2,
                   // The accent is the record's alone.
                   color:
-                      record != null
+                      gain != null
                           ? accentColor(context)
                           : textPrimaryColor(context),
                 ),
@@ -1084,7 +1099,7 @@ class _StandoutLift extends StatelessWidget {
             runSpacing: AppSpacing.xs,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (record != null) ...[
+              if (gain != null) ...[
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1095,14 +1110,11 @@ class _StandoutLift extends StatelessWidget {
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Flexible(
-                      child: Text(
-                        'Personal record',
-                        style: textTheme.titleSmall,
-                      ),
+                      child: Text('New record', style: textTheme.titleSmall),
                     ),
                   ],
                 ),
-                Text('was $was', style: textTheme.bodySmall),
+                Text(gain, style: textTheme.bodySmall),
               ] else ...[
                 Text(
                   lift.standoutLabel,
@@ -1164,9 +1176,7 @@ class _OtherLifts extends StatelessWidget {
       fontSize: AppFontSize.bodyMedium,
       fontWeight: FontWeight.w600,
       color:
-          lift.record != null
-              ? accentColor(context)
-              : textPrimaryColor(context),
+          lift.topIsRecord ? accentColor(context) : textPrimaryColor(context),
     );
     TextStyle noteStyle({required bool up}) => AppTypography.figures(
       fontSize: AppFontSize.bodySmall,
@@ -1222,12 +1232,13 @@ class _OtherLifts extends StatelessWidget {
 
     String spoken(int index) {
       final lift = lifts[index];
-      final record = lift.record;
       return [
-        '${lift.name}: ${lift.spoken(unit)}',
-        if (record != null)
-          'personal record, was '
-              '${formatLiftedWeight(record.previousPR, unit)}',
+        '${lift.name}: ${lift.spoken(lift.top, unit)}',
+        if (lift.gain(unit) case final gain?) ...[
+          'new record',
+          if (!lift.topIsRecord) lift.spoken(lift.lead, unit),
+          gain,
+        ],
         if (changes[index] != null)
           '${changes[index]!.text} $_since'
         else if (lift.firstTime)
@@ -1239,7 +1250,7 @@ class _OtherLifts extends StatelessWidget {
       builder: (context, constraints) {
         final figureWidth = widest([
           'Top set',
-          for (final lift in lifts) lift.figure(unit),
+          for (final lift in lifts) lift.figure(lift.top, unit),
         ], figureStyle(lifts.first));
         final noteWidth =
             hasNotes
@@ -1278,7 +1289,10 @@ class _OtherLifts extends StatelessWidget {
                           spacing: AppSpacing.md,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(lift.figure(unit), style: figureStyle(lift)),
+                            Text(
+                              lift.figure(lift.top, unit),
+                              style: figureStyle(lift),
+                            ),
                             if (notes[index] != null)
                               Text(
                                 changes[index] == null
@@ -1350,7 +1364,7 @@ class _OtherLifts extends StatelessWidget {
                               style: noteStyle(up: changes[index]?.up ?? false),
                             ),
                     figure: Text(
-                      lift.figure(unit),
+                      lift.figure(lift.top, unit),
                       textAlign: TextAlign.end,
                       style: figureStyle(lift),
                     ),

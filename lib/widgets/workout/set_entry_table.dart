@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
@@ -35,8 +36,8 @@ class SetEntry {
   final String? annotation;
   final int? rpe;
 
-  /// The entered values are heavier than anything logged for this exercise
-  /// before, so the live log marks the set as a record while you lift.
+  /// The set beat an earlier best of the exercise, so it wears the record's
+  /// mark. The app's one record rule decides it, never what a note says.
   final bool record;
 
   /// The entered values go past the set shown in Previous.
@@ -60,15 +61,6 @@ class SetEntry {
     this.pending = false,
     this.next = false,
   });
-
-  bool get isPrMarker {
-    if (record) return true;
-    final note = annotation?.trim().toLowerCase().replaceAll(
-      RegExp(r'[.!]+$'),
-      '',
-    );
-    return note == 'pr' || note == 'new pr' || note == 'pr attempt';
-  }
 }
 
 /// A figure at set-table precision, with no unit conversion. Weights that
@@ -106,14 +98,6 @@ double _numberWidth(BuildContext context, bool numberIsAction) => [
   numberIsAction ? 48.0 : _kSetNumberWidth,
   readableTextWidth(context, 'Set', Theme.of(context).textTheme.titleSmall!),
   readableTextWidth(context, '999', Theme.of(context).textTheme.titleMedium!),
-  readableTextWidth(
-        context,
-        'PR',
-        Theme.of(
-          context,
-        ).textTheme.labelSmall!.copyWith(fontWeight: FontWeight.w700),
-      ) +
-      8,
 ].reduce(math.max);
 
 double _detailsWidth(BuildContext context) => math.max(
@@ -325,6 +309,15 @@ class SetEntryTable extends StatefulWidget {
   /// added-load exercises (`Assist kg`, `+kg`).
   final String? weightLabel;
 
+  /// The exercise's own progression step in kilograms, which leads the
+  /// keypad's steps for weight. Null keeps the unit's own.
+  final double? stepKg;
+
+  /// The lifter rated this exercise last time, so the keypad's *Next* stops
+  /// at RPE on its way to the next set. A set rated in this table says the
+  /// same; for anyone else it would be one more tap on every set.
+  final bool ratesSets;
+
   const SetEntryTable({
     super.key,
     required this.sets,
@@ -344,6 +337,8 @@ class SetEntryTable extends StatefulWidget {
     this.onToggleDone,
     this.onEntered,
     this.weightLabel,
+    this.stepKg,
+    this.ratesSets = false,
   });
 
   @override
@@ -744,6 +739,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
                           key: owner._keyboardKey,
                           weightUnit: owner._weightUnit,
                           isTimed: owner.widget.isTimed,
+                          stepKg: owner.widget.stepKg,
+                          ratesSets: owner.widget.ratesSets,
                           sets: List.of(owner.sets),
                           initialIndex: session.index,
                           initialField: session.field,
@@ -885,7 +882,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.delete_outline, size: 18, color: errorColor(context)),
+              Icon(LucideIcons.trash2, size: 18, color: errorColor(context)),
               const SizedBox(width: AppSpacing.sm),
               Text('Delete set', style: TextStyle(color: errorColor(context))),
             ],
@@ -938,7 +935,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
             weight: _shownWeight(entry, weightUnit),
             reps: '${entry.reps}',
             rpe: entry.rpe,
-            isPrMarker: entry.isPrMarker,
+            record: entry.record,
             beatsPrevious: entry.beatsPrevious,
             onDetails: detailsNumber ? inert : null,
             onToggle: widget.onToggleDone == null ? null : inert,
@@ -949,8 +946,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
             onRpe: onRpeChanged == null ? null : inert,
             trailing: showTrailing ? const SizedBox() : null,
           ),
-          if ((entry.annotation?.trim().isNotEmpty ?? false) &&
-              !entry.isPrMarker)
+          if (entry.annotation?.trim().isNotEmpty ?? false)
             Padding(
               padding: const EdgeInsets.only(left: 40, top: 6),
               child: Text(entry.annotation!, style: _quiet(context)),
@@ -961,7 +957,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
   }
 
   /// What a screen reader says for a whole row: `Set 2, 80 kilograms, 8 reps,
-  /// RPE 8, personal record`. Effort and the record are left out when unset,
+  /// RPE 8, record`. Effort and the record are left out when unset,
   /// and a set with nothing entered says so.
   String _rowSummary(int index, String weightUnit) {
     final entry = sets[index];
@@ -982,7 +978,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
       _spokenWeight(weight, weightUnit),
       '${entry.reps} $unit${entry.reps == 1 ? '' : 's'}',
       if (onRpeChanged != null && entry.rpe != null) 'RPE ${entry.rpe}',
-      if (entry.isPrMarker) 'personal record',
+      if (entry.record) 'record',
     ].join(', ');
   }
 
@@ -1096,7 +1092,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
                               weight: _shownWeight(sets[index], weightUnit),
                               reps: '${sets[index].reps}',
                               rpe: sets[index].rpe,
-                              isPrMarker: sets[index].isPrMarker,
+                              record: sets[index].record,
                               liveRecord: earnedNow(index),
                               beatsPrevious: sets[index].beatsPrevious,
                               weightLabel: widget.weightLabel,
@@ -1160,8 +1156,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
                                                   )
                                                   : Icon(
                                                     onDelete != null
-                                                        ? Icons.close
-                                                        : Icons.more_horiz,
+                                                        ? LucideIcons.x
+                                                        : LucideIcons.ellipsis,
                                                     size: 18,
                                                     color:
                                                         onDelete != null
@@ -1179,8 +1175,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
                           ),
                         ),
                   ),
-                  if ((sets[index].annotation?.trim().isNotEmpty ?? false) &&
-                      !sets[index].isPrMarker)
+                  if (sets[index].annotation?.trim().isNotEmpty ?? false)
                     Padding(
                       padding: const EdgeInsets.only(left: 40, top: 6),
                       child: Text(
@@ -1379,9 +1374,9 @@ class _EntryRow extends StatelessWidget {
   final String weight;
   final String reps;
   final int? rpe;
-  final bool isPrMarker;
+  final bool record;
 
-  /// The PR mark was earned by values entered just now, so it pops in.
+  /// The record was earned by values entered just now, so its mark pops in.
   final bool liveRecord;
   final bool beatsPrevious;
   final VoidCallback? onDetails;
@@ -1409,7 +1404,7 @@ class _EntryRow extends StatelessWidget {
     required this.weight,
     required this.reps,
     this.rpe,
-    this.isPrMarker = false,
+    this.record = false,
     this.liveRecord = false,
     this.beatsPrevious = false,
     this.onDetails,
@@ -1487,7 +1482,7 @@ class _EntryRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.arrow_upward_rounded,
+              LucideIcons.arrowUp,
               key: ValueKey('beats-previous-$index'),
               size: MediaQuery.textScalerOf(context).scale(13),
               color: accentColor(context),
@@ -1500,29 +1495,25 @@ class _EntryRow extends StatelessWidget {
     );
   }
 
-  /// The PR mark under a set's number.
-  Widget _recordBadge(BuildContext context) => Semantics(
-    label: 'Personal record',
-    excludeSemantics: true,
-    child: _PopIn(
-      key: ValueKey('live-record-$index'),
-      enabled: liveRecord,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.xxs,
-        ),
-        decoration: BoxDecoration(
-          color: accentFillColor(context),
-          borderRadius: AppRadius.badge,
-        ),
-        child: Text(
-          'PR',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: onAccentColor(context),
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+  /// The record's trophy under a set's number, the mark History and the
+  /// summary give a record too.
+  Widget _recordBadge(BuildContext context) => _PopIn(
+    key: ValueKey('live-record-$index'),
+    enabled: liveRecord,
+    child: Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xs,
+        vertical: AppSpacing.xxs,
+      ),
+      decoration: BoxDecoration(
+        color: accentFillColor(context),
+        borderRadius: AppRadius.badge,
+      ),
+      child: Icon(
+        LucideIcons.trophy,
+        size: MediaQuery.textScalerOf(context).scale(AppFontSize.labelSmall),
+        color: onAccentColor(context),
+        semanticLabel: 'Record',
       ),
     ),
   );
@@ -1536,7 +1527,7 @@ class _EntryRow extends StatelessWidget {
           done: !pending,
           next: next,
           onTap: onToggle,
-          badge: isPrMarker ? _recordBadge(context) : null,
+          badge: record ? _recordBadge(context) : null,
         ),
       );
     }
@@ -1551,7 +1542,7 @@ class _EntryRow extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        if (isPrMarker) ...[
+        if (record) ...[
           const SizedBox(height: AppSpacing.xxs),
           _recordBadge(context),
         ],
@@ -1778,6 +1769,8 @@ class _PopInState extends State<_PopIn> with SingleTickerProviderStateMixin {
 class _SetKeyboard extends StatefulWidget {
   final List<SetEntry> sets;
   final bool isTimed;
+  final double? stepKg;
+  final bool ratesSets;
   final String weightUnit;
   final int initialIndex;
   final _SetField initialField;
@@ -1798,6 +1791,8 @@ class _SetKeyboard extends StatefulWidget {
     super.key,
     required this.sets,
     this.isTimed = false,
+    this.stepKg,
+    this.ratesSets = false,
     required this.weightUnit,
     required this.initialIndex,
     required this.initialField,
@@ -1955,7 +1950,10 @@ class _SetKeyboardState extends State<_SetKeyboard> {
     }
     final value = double.tryParse(next) ?? 0;
     if (_field == _SetField.rpe) {
-      if (key != 'delete' && (value < 1 || value > 10)) return;
+      // A rating is one figure, so the next key typed is a new one rather
+      // than a second digit, except in 10.
+      if (value > 10) next = key;
+      if (key != 'delete' && (double.tryParse(next) ?? 0) < 1) return;
     } else if (next.length > 6 || value > 999) {
       return;
     }
@@ -1972,36 +1970,51 @@ class _SetKeyboardState extends State<_SetKeyboard> {
   });
 
   void _adjust(double delta) => setState(() {
-    if (_field == _SetField.rpe ||
-        (_field == _SetField.reps && delta.abs() != 1)) {
-      return;
-    }
     _nudges++;
     _nudgeUp = delta > 0;
-    if (_field == _SetField.weight) {
+    _input = switch (_field) {
       // Step from the figure on screen, so 226 + 5 reads 231, not 230.97.
-      final shown = roundShownWeight(
-        kilogramsToUnit(_set.weight ?? 0, _unit),
-        _unit,
-      );
-      _input = formatEntryValue((shown + delta).clamp(0, 999).toDouble());
-    } else {
-      _input = (_set.reps + delta.toInt()).clamp(0, 999).toString();
-    }
+      _SetField.weight => formatEntryValue(
+        (roundShownWeight(kilogramsToUnit(_set.weight ?? 0, _unit), _unit) +
+                delta)
+            .clamp(0, 999)
+            .toDouble(),
+      ),
+      _SetField.reps => '${(_set.reps + delta.toInt()).clamp(0, 999)}',
+      _SetField.rpe => '${_steppedRpe(delta.toInt())}',
+    };
     _replace = true;
     _publish();
   });
 
-  void _next() {
-    if (_field == _SetField.weight) {
-      _select(_index, _SetField.reps);
-    } else if (_index + 1 < widget.sets.length) {
-      _select(_index + 1, _SetField.weight);
+  /// The first step on a set with no rating fills in the last one given above
+  /// it, the likeliest answer, or 8; the next ones move from there.
+  int _steppedRpe(int delta) {
+    if (_set.rpe case final rpe?) return (rpe + delta).clamp(1, 10);
+    for (var i = _index - 1; i >= 0; i--) {
+      if (widget.sets[i].rpe case final rpe?) return rpe;
     }
+    return 8;
   }
 
-  bool get _hasNext =>
-      _field == _SetField.weight || _index + 1 < widget.sets.length;
+  bool get _ratesSets =>
+      widget.onRpeChanged != null &&
+      (widget.ratesSets || widget.sets.any((set) => set.rpe != null));
+
+  /// Where *Next* goes: across the set, then to the next one's weight. Null
+  /// on the last field.
+  (int, _SetField)? get _following => switch (_field) {
+    _SetField.weight => (_index, _SetField.reps),
+    _SetField.reps when _ratesSets => (_index, _SetField.rpe),
+    _ when _index + 1 < widget.sets.length => (_index + 1, _SetField.weight),
+    _ => null,
+  };
+
+  void _next() {
+    if (_following case (final index, final field)) _select(index, field);
+  }
+
+  bool get _hasNext => _following != null;
 
   void _copy() {
     if (_index + 1 >= widget.sets.length) return;
@@ -2029,14 +2042,14 @@ class _SetKeyboardState extends State<_SetKeyboard> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final keyHeight = _keyHeight(context);
-          // '−2.5' is in every unit's set, so the width holds steady while
-          // the lower pair's labels follow the selected field.
+          // Measured on weight's labels, the widest, so the keys hold still
+          // while the steps follow the selected field.
           final minimumKeyWidth = [
             48.0,
-            for (final label in {'−2.5', for (final (l, _) in _adjustments) l})
+            for (final step in _weightSteps)
               readableTextWidth(
                     context,
-                    label,
+                    '−${formatEntryValue(step)}',
                     Theme.of(context).textTheme.labelLarge!,
                   ) +
                   8,
@@ -2168,7 +2181,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                   child: Semantics(
                     label: 'Copy to set ${_index + 2}',
                     excludeSemantics: true,
-                    child: const Icon(Icons.content_copy_outlined, size: 18),
+                    child: const Icon(LucideIcons.copy, size: 18),
                   ),
                 ),
               )
@@ -2188,7 +2201,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                   ),
                   textStyle: style.copyWith(fontWeight: FontWeight.w600),
                 ),
-                icon: const Icon(Icons.content_copy_outlined, size: 18),
+                icon: const Icon(LucideIcons.copy, size: 18),
                 label: Text('Copy to set ${_index + 2}'),
               ),
             SizedBox(
@@ -2215,7 +2228,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                         borderRadius: AppRadius.button,
                       ),
                     ),
-                    child: const Icon(Icons.check_rounded, size: 28),
+                    child: const Icon(LucideIcons.check, size: 24),
                   ),
                 ),
               ),
@@ -2247,8 +2260,8 @@ class _SetKeyboardState extends State<_SetKeyboard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         column([
-          for (final (label, delta) in _adjustments)
-            (1, _incrementKey(context, label: label, delta: delta)),
+          for (final delta in _adjustments)
+            (4 ~/ _adjustments.length, _incrementKey(context, delta)),
         ]),
         for (final keys in const [
           ['1', '4', '7', '.'],
@@ -2281,12 +2294,13 @@ class _SetKeyboardState extends State<_SetKeyboard> {
               tone: _KeyTone.primary,
               onPressed: _hasNext ? _next : widget.onClose,
               semanticLabel: _hasNext ? 'Next' : 'Done',
-              semanticHint:
-                  _hasNext
-                      ? (_field == _SetField.weight
-                          ? 'Moves to reps'
-                          : 'Moves to the next set')
-                      : 'Closes the keypad',
+              semanticHint: switch (_following?.$2) {
+                _SetField.reps =>
+                  widget.isTimed ? 'Moves to seconds' : 'Moves to reps',
+                _SetField.rpe => 'Moves to RPE',
+                _SetField.weight => 'Moves to the next set',
+                null => 'Closes the keypad',
+              },
               child: _KeyLabel(_hasNext ? 'Next' : 'Done'),
             ),
           ),
@@ -2317,7 +2331,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                   context,
                   tone: _KeyTone.action,
                   onPressed: widget.onClose,
-                  child: const Icon(Icons.keyboard_hide_outlined, size: 22),
+                  child: const Icon(LucideIcons.chevronDown, size: 24),
                 ),
               ),
             ),
@@ -2326,52 +2340,53 @@ class _SetKeyboardState extends State<_SetKeyboard> {
     );
   }
 
-  /// The adjustment column, top to bottom: the unit's large weight step, then
-  /// its small one. Reps always step by one, so in pounds the lower pair
-  /// reads ±1 while reps are selected and ±2.5 for weight; in kilograms the
-  /// small weight step is already 1.
-  List<(String, double)> get _adjustments {
-    final steps = weightSteps(_unit);
-    final small = _field == _SetField.reps ? 1.0 : steps.small;
-    return [
-      for (final step in [steps.large, small]) ...[
-        ('+${formatEntryValue(step)}', step),
-        ('−${formatEntryValue(step)}', -step),
-      ],
-    ];
+  /// Weight's two steps, the one to reach for first: the exercise's own when
+  /// its plan has one, backed by the unit's larger step. A step set in the
+  /// other unit isn't a round figure in this one, so it gives way to the
+  /// unit's own.
+  List<double> get _weightSteps {
+    final (:large, :small) = weightSteps(_unit);
+    final own = kilogramsToUnit(widget.stepKg ?? 0, _unit);
+    final shown = roundShownWeight(own, _unit);
+    return own <= 0 || shown == large || (own - shown).abs() > 0.005
+        ? [large, small]
+        : [shown, large];
   }
 
-  bool _adjustmentEnabled(double delta) => switch (_field) {
-    _SetField.weight => true,
-    _SetField.reps => delta.abs() == 1,
-    _SetField.rpe => false,
-  };
+  /// The adjustment column, top to bottom, up before down. Reps and RPE step
+  /// by one, on two double-height keys; a hold also steps by five seconds.
+  List<double> get _adjustments => [
+    for (final step in switch (_field) {
+      _SetField.weight => _weightSteps,
+      _SetField.reps => widget.isTimed ? const [5.0, 1.0] : const [1.0],
+      _SetField.rpe => const [1.0],
+    }) ...[step, -step],
+  ];
 
-  Widget _incrementKey(
-    BuildContext context, {
-    required String label,
-    required double delta,
-  }) {
-    final enabled = _adjustmentEnabled(delta);
-    final emphasized =
-        enabled &&
-        ((_field == _SetField.weight &&
-                delta.abs() == weightSteps(_unit).large) ||
-            (_field == _SetField.reps && delta.abs() == 1));
-    final unit =
-        _field == _SetField.reps
-            ? (widget.isTimed ? 'seconds' : 'reps')
-            : weightUnitSpoken(_unit);
+  Widget _incrementKey(BuildContext context, double delta) {
+    final label = '${delta < 0 ? '−' : '+'}${formatEntryValue(delta.abs())}';
+    final noun = switch (_field) {
+      _SetField.weight => weightUnitSpoken(_unit),
+      _SetField.reps => widget.isTimed ? 'seconds' : 'reps',
+      _SetField.rpe => 'RPE',
+    };
     return _key(
       context,
-      tone: emphasized ? _KeyTone.emphasized : _KeyTone.action,
-      onPressed: enabled ? () => _adjust(delta) : null,
-      semanticLabel: '$label $unit',
+      // The first pair is the step to reach for.
+      tone:
+          delta.abs() == _adjustments.first
+              ? _KeyTone.emphasized
+              : _KeyTone.action,
+      onPressed: () => _adjust(delta),
+      semanticLabel: '$label $noun',
       child: Text(label),
     );
   }
 
   Widget _digitKey(BuildContext context, String key) {
+    // RPE is a whole number, so the decimal point's key is its one rating
+    // with two digits.
+    if (key == '.' && _field == _SetField.rpe) key = '10';
     final isDelete = key == 'delete';
     final enabled = key != '.' || _field == _SetField.weight;
     return _key(
@@ -2386,8 +2401,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
               ? 'Decimal point'
               : null,
       semanticHint: isDelete ? 'Long press to clear' : null,
-      child:
-          isDelete ? const Icon(Icons.backspace_outlined, size: 22) : Text(key),
+      child: isDelete ? const Icon(LucideIcons.delete, size: 20) : Text(key),
     );
   }
 

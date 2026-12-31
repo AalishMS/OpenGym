@@ -293,7 +293,7 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
           Navigator.of(context).push(
             WorkoutSummaryScreen.route(
               session: result.session,
-              records: result.personalRecords,
+              records: result.records,
               planColor: _c.plan.planColor,
             ),
           ),

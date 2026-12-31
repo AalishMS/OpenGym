@@ -60,6 +60,10 @@ class ProgressionRule {
 
   static const manual = ProgressionRule();
 
+  /// The step the lifter chose for this exercise; null when the rule is
+  /// manual and there is none.
+  double? get stepKg => model == ProgressionModel.manual ? null : incrementKg;
+
   /// A sensible step in the lifter's unit: 2.5 kg, or 5 lb.
   static double defaultIncrement(String unit) =>
       isPounds(unit) ? unitToKilograms(5, unit) : 2.5;

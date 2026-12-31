@@ -289,6 +289,40 @@ class _GuidedTourState extends State<GuidedTour>
         math.max(kMinInteractiveDimension, line(textTheme.labelLarge));
   }
 
+  Widget _count(BuildContext context) => Text(
+    '${_visibleIndex + 1} of ${widget.steps.length}',
+    style: Theme.of(
+      context,
+    ).textTheme.labelMedium?.copyWith(color: accentColor(context)),
+  );
+
+  Widget _progressBar(BuildContext context) => ExcludeSemantics(
+    child: Row(
+      children: [
+        for (var i = 0; i < widget.steps.length; i++)
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                right: i == widget.steps.length - 1 ? 0 : AppSpacing.xs,
+              ),
+              child: AnimatedContainer(
+                duration: AppMotion.of(context, AppMotion.quick),
+                curve: AppMotion.curve,
+                height: _progressHeight,
+                decoration: BoxDecoration(
+                  color:
+                      i <= _visibleIndex
+                          ? accentFillColor(context)
+                          : borderColor(context),
+                  borderRadius: AppRadius.micro,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
   Widget _buildOverlay(BuildContext context) {
     // Keep the current copy and controls with the retained bounds, too. The
     // next card may need more room than the current target leaves available.
@@ -298,6 +332,8 @@ class _GuidedTourState extends State<GuidedTour>
     final radius = _displayedRadius;
     final busy = _preparing || _transition.isAnimating;
     final last = _visibleIndex == widget.steps.length - 1;
+    // One step has no place in a row of them to show.
+    final many = widget.steps.length > 1;
     return Stack(
       key: _overlayKey,
       children: [
@@ -365,7 +401,7 @@ class _GuidedTourState extends State<GuidedTour>
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (!compact)
+                          if (!compact) ...[
                             Row(
                               children: [
                                 Container(
@@ -394,57 +430,19 @@ class _GuidedTourState extends State<GuidedTour>
                                     ),
                                   ),
                                 ),
-                                Text(
-                                  '${_visibleIndex + 1} of ${widget.steps.length}',
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(color: accentColor(context)),
-                                ),
+                                if (many) _count(context),
                               ],
                             ),
-                          if (compact)
-                            Text(
-                              '${_visibleIndex + 1} of ${widget.steps.length}',
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(color: accentColor(context)),
+                            SizedBox(height: many ? AppSpacing.md : 0),
+                          ] else if (many) ...[
+                            _count(context),
+                            const SizedBox(height: AppSpacing.sm),
+                          ],
+                          if (many) _progressBar(context),
+                          if (many || !compact)
+                            SizedBox(
+                              height: compact ? AppSpacing.sm : AppSpacing.lg,
                             ),
-                          SizedBox(
-                            height: compact ? AppSpacing.sm : AppSpacing.md,
-                          ),
-                          ExcludeSemantics(
-                            child: Row(
-                              children: [
-                                for (var i = 0; i < widget.steps.length; i++)
-                                  Expanded(
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        right:
-                                            i == widget.steps.length - 1
-                                                ? 0
-                                                : AppSpacing.xs,
-                                      ),
-                                      child: AnimatedContainer(
-                                        duration: AppMotion.of(
-                                          context,
-                                          AppMotion.quick,
-                                        ),
-                                        curve: AppMotion.curve,
-                                        height: _progressHeight,
-                                        decoration: BoxDecoration(
-                                          color:
-                                              i <= _visibleIndex
-                                                  ? accentFillColor(context)
-                                                  : borderColor(context),
-                                          borderRadius: AppRadius.micro,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(
-                            height: compact ? AppSpacing.sm : AppSpacing.lg,
-                          ),
                           Flexible(
                             child: SingleChildScrollView(
                               child: Column(
@@ -473,7 +471,11 @@ class _GuidedTourState extends State<GuidedTour>
                           ),
                           const SizedBox(height: AppSpacing.md),
                           OverflowBar(
-                            alignment: MainAxisAlignment.spaceBetween,
+                            // Done keeps its corner with nothing beside it.
+                            alignment:
+                                many
+                                    ? MainAxisAlignment.spaceBetween
+                                    : MainAxisAlignment.end,
                             overflowAlignment: OverflowBarAlignment.end,
                             spacing: AppSpacing.sm,
                             overflowSpacing: AppSpacing.xs,

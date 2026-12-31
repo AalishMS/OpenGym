@@ -85,63 +85,21 @@ class RecordEventRow extends StatefulWidget {
 }
 
 class _RecordEventRowState extends State<RecordEventRow> {
-  /// The order of a row's tags: the record most people recognise first.
-  static int _priority(RecordType type) => switch (type) {
-    RecordType.heaviestWeight => 0,
-    RecordType.mostReps => 1,
-    RecordType.longestHold => 2,
-    RecordType.estimatedOneRepMax => 3,
-    RecordType.repBest => 4,
-    RecordType.setVolume => 5,
-  };
-
   bool _expanded = false;
 
   void _toggle() => setState(() => _expanded = !_expanded);
-
-  /// What the leading record beat. The row already shows the set, so only an
-  /// amount the set doesn't say is repeated here.
-  static String _summary(
-    RecordAchievement leading,
-    String label,
-    String weightUnit,
-  ) {
-    final beaten = formatRecordPreviousValue(leading, weightUnit);
-    if (beaten == null) return label;
-    return switch (leading.type) {
-      RecordType.heaviestWeight ||
-      RecordType.mostReps ||
-      RecordType.longestHold => 'Up from $beaten',
-      RecordType.repBest => '${formatRecordTitle(leading)}, up from $beaten',
-      RecordType.estimatedOneRepMax || RecordType.setVolume => label,
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
     final event = widget.event;
     final weightUnit = widget.weightUnit;
-    // A stable sort keeps rep bests in their rep order.
-    final achievements = [
-      for (final (index, achievement) in event.achievements.indexed)
-        (index, achievement),
-    ]..sort((a, b) {
-      final type = _priority(a.$2.type).compareTo(_priority(b.$2.type));
-      return type != 0 ? type : a.$1.compareTo(b.$1);
-    });
-    final labels = <String>[];
-    for (final (_, achievement) in achievements) {
-      final previous = formatRecordPreviousValue(achievement, weightUnit);
-      final label =
-          '${formatRecordTitle(achievement)} · '
-          '${formatRecordValue(achievement, weightUnit)}'
-          '${previous == null ? '' : ', up from $previous'}';
-      if (!labels.contains(label)) labels.add(label);
-    }
+    final labels = [
+      for (final achievement in event.achievements)
+        formatRecord(achievement, weightUnit),
+    ];
     final more = labels.length - 1;
-    // The set shown is the one behind the leading record.
-    final leading = achievements.first.$2;
-    final summary = _summary(leading, labels.first, weightUnit);
+    final leading = event.leading;
+    final summary = formatRecordGain(leading, weightUnit);
     final performed = formatSetSummary(
       leading.setWeight,
       leading.setReps,
@@ -238,7 +196,7 @@ class _RecordEventRowState extends State<RecordEventRow> {
             ...labels
           else ...[
             summary,
-            if (more > 0) countOf(more, 'more record'),
+            if (more > 0) countOf(more, 'more best'),
           ],
         ].join(', '),
         onTap: more > 0 ? _toggle : null,

@@ -26,11 +26,28 @@ behind these rules.
   `SheetFrame` (scrolling header and body, pinned actions), `SheetHeader`,
   `SettingGroup` (a hairline ledger, no card) with `SettingSwitch` and
   `ChoiceRow`, and `SheetActions` (Cancel and the answer). Numbers to tune
-  are bare `FigureCell`s, as the set table shows them; the chosen one docks a
-  `FigureDock` (the keypad's pattern) through `SheetFrame.dock`, and back
-  closes the dock first. Not grey group cards or round plus and minus
-  steppers. One short description line at most; a setting's label says what
-  it does without a subtitle
+  are bare `FigureCell`s, as the set table shows them, or one `SettingFigure`
+  on a line of its own; the chosen one docks a `FigureDock` (the keypad's
+  pattern) through `SheetFrame.dock`, and back closes the dock first. Not grey
+  group cards or round plus and minus steppers. One short description line at
+  most; a setting's label says what it does without a subtitle, and a field
+  says nothing about its limits until one is broken
+- A menu that rises from the foot of the screen (a plan's, a week's, an
+  exercise's) is an `ActionSheet` (`lib/widgets/action_sheet.dart`)
+- Ask before a delete, clear or discard with `showConfirmDialog`
+  (`lib/widgets/confirm_dialog.dart`), or with `PersistenceDialog` when the
+  answer runs work that can fail. The title is a short question in the usual
+  ink (*Delete week?*), the message says what goes and what stays, and the
+  button names what it does, never *OK* or *Yes*. `destructive: true` puts that
+  one label in error ink on the neutral ground; nothing is filled with red.
+  Three answers or more stack in `StackedAnswers`, the default first and
+  *Cancel* last
+- A screen or view with nothing to show yet is an `EmptyState`
+  (`lib/widgets/empty_state.dart`): a quiet icon, what is missing, one line on
+  what fills it and, where there is something to do about it, the buttons for
+  it. A control with nothing to act on, such as a search field, stays away too
+- Icons are `LucideIcons`, never Material's `Icons`: the two are drawn at
+  different weights
 - A row's menu opens from `LucideIcons.ellipsis` (`…`) in secondary ink, and a
   header's from `LucideIcons.ellipsisVertical` (`⋮`). Always give a
   `PopupMenuButton` its `icon`; without one it draws Material's own dots
@@ -62,7 +79,7 @@ behind these rules.
   everything under it that reads the theme rebuilds every frame. Everywhere
   else the accent is the app's. Home shows a plan's colour
   only in the number beside each plan; History keeps the short plan bar
-  on each row and its PR count in accent ink
+  on each row and its record count in accent ink
 
 ## Figures
 - Numbers that line up or change in place use `AppTypography.figures(...)`:
@@ -101,6 +118,10 @@ Action labels should say what happens in familiar, concise language:
   unexplained glyph
 - Use `Delete` unless space forces a shorter label, and keep destructive actions
   visually distinct
+- One name for one thing. A best that was beaten is a *record*, marked with
+  `LucideIcons.trophy`: not a PR, personal best or personal record. Weight ×
+  reps is *volume*, in the user's own unit through `formatExactVolume`: not
+  weight lifted, and never tonnes
 
 ## Theme & Colors
 - Use theme-aware color functions from `app_theme.dart`:

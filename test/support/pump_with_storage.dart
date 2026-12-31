@@ -10,17 +10,21 @@ import 'package:flutter_test/flutter_test.dart';
 /// doesn't mean the screen is done: it has to stay quiet for two. To wait for
 /// something in particular, use [pumpUntil].
 Future<void> pumpWithStorage(WidgetTester tester) async {
-  var quiet = 0;
-  for (var attempt = 0; attempt < 100; attempt++) {
+  final waited = Stopwatch()..start();
+  for (var quiet = 0; quiet < 2;) {
+    if (waited.elapsed > _patience) {
+      fail('The screen did not settle after ${_patience.inSeconds}s.');
+    }
     await _round(tester);
     quiet = tester.binding.hasScheduledFrame ? 0 : quiet + 1;
-    if (quiet == 2) return;
   }
-  fail('The screen did not settle after allowing storage writes to finish.');
 }
 
-/// Pumps frames and real I/O until [done], however slow the machine. The limit
-/// only ends a test that would never finish.
+/// How long a wait goes on, however slow the machine: it only ends a test that
+/// would never finish.
+const _patience = Duration(seconds: 60);
+
+/// Pumps frames and real I/O until [done].
 Future<void> pumpUntil(
   WidgetTester tester,
   bool Function() done, {
@@ -28,7 +32,7 @@ Future<void> pumpUntil(
 }) async {
   final waited = Stopwatch()..start();
   while (!done()) {
-    if (waited.elapsed > const Duration(seconds: 60)) {
+    if (waited.elapsed > _patience) {
       fail(reason ?? 'Gave up waiting after ${waited.elapsed.inSeconds}s.');
     }
     await _round(tester);

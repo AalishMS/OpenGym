@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import 'models/workout_plan.dart';
 import 'models/workout_session.dart';
+import 'navigation/app_navigation_observer.dart';
 import 'navigation/open_workout.dart';
 import 'navigation/tab_swipe_recognizer.dart';
 import 'navigation/workout_destination.dart';
@@ -85,6 +87,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int? _handledTimerIntentRevision;
   Future<void> _timerEvents = Future<void>.value();
 
+  AppNavigationObserver? _navigation;
+
   List<Widget> _screens({required bool coachShown, required int showing}) => [
     DashboardScreen(active: showing == 0),
     CoachHost(
@@ -146,18 +150,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _currentIndex = 1;
       _coachOpen = false;
       _tourSteps = [
-        GuidedTourStep(
-          target: _planTourKey,
-          icon: LucideIcons.clipboardList,
-          label: 'Your plans',
-          title: hasPlans ? 'Make a plan' : 'Plan your first workout',
-          body:
-              hasPlans
-                  ? 'Use New plan to group your exercises into a workout you can repeat. To start from a ready-made split, choose Browse presets in the split menu.'
-                  : 'Tap New plan to pick your exercises, or Browse presets to start from a ready-made split.',
-          scrollController: _homeScrollController,
-          scrollToEnd: hasPlans,
-        ),
+        // A Home with no plans says how to start one itself, beside the
+        // buttons for it.
+        if (hasPlans)
+          GuidedTourStep(
+            target: _planTourKey,
+            icon: LucideIcons.clipboardList,
+            label: 'Your plans',
+            title: 'Make a plan',
+            body:
+                'Use New plan to group your exercises into a workout you can repeat. To start from a ready-made split, choose Browse presets in the split menu.',
+            scrollController: _homeScrollController,
+            scrollToEnd: true,
+          ),
         GuidedTourStep(
           target: _navTourKey,
           icon: LucideIcons.compass,
@@ -209,6 +214,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_coachOpen) setState(() => _coachOpen = false);
   }
 
+  /// Where a logged workout's *Done* lands. The Dashboard is a wide window's
+  /// own front page, so a workout started there goes back to it.
+  void _showHome() => setState(() {
+    _coachOpen = false;
+    _homeResetRequest++;
+    if (_currentIndex > 1) _currentIndex = 1;
+  });
+
   /// A tap on the tab that is already showing closes the Coach over Home and
   /// scrolls that tab back to the top.
   void _selectTab(int index, {required int showing}) {
@@ -249,7 +262,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   /// The resume strip, rebuilt on every session write so it appears when a
   /// timer starts and disappears when the workout is finished or deleted.
-  Widget _liveWorkoutStrip() => _ResumeStrip(onResume: _resumeWorkout);
+  Widget _liveWorkoutStrip({required bool homeShown}) =>
+      _ResumeStrip(homeShown: homeShown, onResume: _resumeWorkout);
 
   void _finishTabSwipe(DragEndDetails details, {required int showing}) {
     final distance = _tabDragDistance;
@@ -363,7 +377,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _navigation = AppNavigationObserver.maybeOf(context)?..onGoHome = _showHome;
+  }
+
+  @override
   void dispose() {
+    if (_navigation?.onGoHome == _showHome) _navigation?.onGoHome = null;
     WidgetsBinding.instance.removeObserver(this);
     _timerSubscription?.cancel();
     _updateOpenSubscription?.cancel();
@@ -546,6 +567,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           (coach) => coach?.available ?? false,
         );
     final coachInView = coachShown && effectiveIndex == 1;
+    final strip = _liveWorkoutStrip(
+      homeShown: effectiveIndex == 1 && !coachInView,
+    );
 
     // A tab change fades the new tab in, so a tap or swipe reads as a move
     // rather than a cut, while the IndexedStack keeps every tab's state.
@@ -576,9 +600,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 ),
               ),
               Expanded(
-                child: Column(
-                  children: [Expanded(child: stack), _liveWorkoutStrip()],
-                ),
+                child: Column(children: [Expanded(child: stack), strip]),
               ),
             ],
           ),
@@ -616,7 +638,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _liveWorkoutStrip(),
+            strip,
             KeyedSubtree(
               key: _navTourKey,
               child: AppBottomNav(
@@ -776,15 +798,21 @@ class _CoachTransition extends AnimatedWidget {
 /// The resume strip opens and closes as a region ([Collapsible]), rising out
 /// from behind the navigation instead of shoving it and the content.
 ///
+/// Home has no need of it while its launcher offers the same workout, with
+/// its clock. It still shows there for a workout the launcher can't: one of
+/// another split, or whose plan was deleted.
+///
 /// It moves only for a change the user can see: one made while a workout or
 /// another route covers the shell, or while the app is in the background,
 /// lands at rest, so returning to the shell never replays it. While it folds
 /// away it keeps showing the workout that just ended, and like any closing
 /// [Collapsible] it takes no taps and says nothing to screen readers.
 class _ResumeStrip extends StatefulWidget {
+  /// Home is the tab on show, and nothing covers it.
+  final bool homeShown;
   final ValueChanged<WorkoutSession> onResume;
 
-  const _ResumeStrip({required this.onResume});
+  const _ResumeStrip({required this.homeShown, required this.onResume});
 
   @override
   State<_ResumeStrip> createState() => _ResumeStripState();
@@ -792,11 +820,18 @@ class _ResumeStrip extends StatefulWidget {
 
 class _ResumeStripState extends State<_ResumeStrip> {
   WorkoutSession? _last;
-  bool? _wasLive;
+  bool? _wasOpen;
 
   /// A new [Collapsible] starts at rest, so a change made out of view swaps
-  /// in a fresh one rather than animating the old.
+  /// in a fresh one rather than animating the old. So does another tab: the
+  /// strip belongs to the page that comes in with it.
   int _generation = 0;
+
+  @override
+  void didUpdateWidget(_ResumeStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.homeShown != oldWidget.homeShown) _generation++;
+  }
 
   bool _inView(BuildContext context) {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -807,6 +842,9 @@ class _ResumeStripState extends State<_ResumeStrip> {
 
   @override
   Widget build(BuildContext context) {
+    final plans = context.select<WorkoutPlanProvider, List<WorkoutPlan>>(
+      (provider) => provider.plans,
+    );
     // The live-session index follows the box a row at a time, so the strip
     // does not rescan every session for each write.
     final index = HiveService.liveSessionIndex();
@@ -814,16 +852,18 @@ class _ResumeStripState extends State<_ResumeStrip> {
       listenable: index,
       builder: (context, _) {
         final live = index.live;
-        final isLive = live != null;
-        if (_wasLive != null && _wasLive != isLive && !_inView(context)) {
+        final open =
+            live != null &&
+            !(widget.homeShown && plans.any((plan) => plan.id == live.planId));
+        if (_wasOpen != null && _wasOpen != open && !_inView(context)) {
           _generation++;
         }
-        _wasLive = isLive;
+        _wasOpen = open;
         if (live != null) _last = live;
         final shown = live ?? _last;
         return Collapsible(
           key: ValueKey(_generation),
-          open: isLive,
+          open: open,
           child:
               shown == null
                   ? const SizedBox.shrink()

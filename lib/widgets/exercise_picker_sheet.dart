@@ -13,7 +13,9 @@ import '../theme/app_typography.dart';
 import '../theme/motion.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
+import 'app_button.dart';
 import 'app_header.dart';
+import 'empty_state.dart';
 import 'motion/app_modals.dart';
 import 'motion/page_switcher.dart';
 import 'motion/press_scale.dart';
@@ -738,11 +740,14 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
       );
       void create() => _createCustomExercise(initialName: name);
       if (closest.isEmpty) {
-        return _EmptyState(
+        return EmptyState.screen(
+          icon: LucideIcons.searchX,
           title: 'No exercises found',
-          body: 'Try another name or create a custom exercise.',
-          actionLabel: 'Create “$name”',
-          onAction: create,
+          message: 'Try another name or create a custom exercise.',
+          action: AppButton.secondary(
+            label: 'Create “$name”',
+            onPressed: create,
+          ),
         );
       }
       return Column(
@@ -808,9 +813,10 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
         Expanded(
           child:
               results.isEmpty
-                  ? const _EmptyState(
+                  ? const EmptyState.screen(
+                    icon: LucideIcons.dumbbell,
                     title: 'No exercises selected',
-                    body: 'Choose exercises from a muscle group or search.',
+                    message: 'Choose exercises from a muscle group or search.',
                   )
                   : _ExerciseList(
                     results: results,
@@ -1584,53 +1590,6 @@ class _ExerciseRow extends StatelessWidget {
                 ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  final String title;
-  final String body;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _EmptyState({
-    required this.title,
-    required this.body,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      child: Center(
-        child: Column(
-          children: [
-            const SizedBox(height: AppSpacing.xl),
-            Icon(
-              LucideIcons.searchX,
-              size: 28,
-              color: textSecondaryColor(context),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              body,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: textSecondaryColor(context),
-              ),
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: AppSpacing.lg),
-              OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
-          ],
         ),
       ),
     );

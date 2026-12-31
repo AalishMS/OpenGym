@@ -8,6 +8,7 @@ import '../../theme/motion.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
+import 'home_plan_row.dart';
 
 /// The days trained this week, with a dot under today's letter.
 ///
@@ -17,6 +18,9 @@ import '../../utils/format.dart';
 /// The seven days are always drawn, one line high, so the week keeps its
 /// frame and today stays marked before anything is logged, and the plans
 /// below stay on the first screen.
+///
+/// Laid out [HomePlanRow.bleed] wider than the page's content on both sides,
+/// as a plan's row is, so the link's press shape has room round its text.
 class TrainingSnapshot extends StatelessWidget {
   final List<WorkoutPlan> plans;
   final List<WorkoutSession> sessions;
@@ -84,7 +88,14 @@ class TrainingSnapshot extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            // Less at the end, where the chevron fills only the middle of its
+            // box: its point is what meets the page's edge.
+            padding: EdgeInsetsDirectional.fromSTEB(
+              HomePlanRow.bleed,
+              AppSpacing.sm,
+              onOpenWeeklyTraining == null ? HomePlanRow.bleed : AppSpacing.sm,
+              AppSpacing.sm,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -132,46 +143,51 @@ class TrainingSnapshot extends StatelessWidget {
             // Sunday never scrolls off a phone: 48dp each from a 390dp phone,
             // about 47dp at 360dp, never under the 24dp minimum. The circles
             // are inset inside their targets instead of gapped between them.
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var index = 0; index < 7; index++)
-                  Expanded(
-                    child: Semantics(
-                      label:
-                          '${names[index]}: '
-                          '${countOf(dailyWorkouts[index], 'workout')}, '
-                          '${countOf(dailySets[index], 'set')}'
-                          '${index == todayIndex ? ', today' : ''}',
-                      button:
-                          latestByDay[index] != null &&
-                          onOpenLastWorkout != null,
-                      child: Tooltip(
-                        message:
-                            '${names[index]} · '
-                            '${countOf(dailyWorkouts[index], 'workout')} · '
-                            '${countOf(dailySets[index], 'set')}',
-                        child: InkWell(
-                          key: ValueKey('training-day-$index'),
-                          onTap:
-                              latestByDay[index] == null ||
-                                      onOpenLastWorkout == null
-                                  ? null
-                                  : () =>
-                                      onOpenLastWorkout!(latestByDay[index]!),
-                          borderRadius: AppRadius.control,
-                          child: ExcludeSemantics(
-                            child: _DayColumn(
-                              letter: weekdayLetter(weekdays[index]),
-                              trained: dailyWorkouts[index] > 0,
-                              today: index == todayIndex,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HomePlanRow.bleed,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var index = 0; index < 7; index++)
+                    Expanded(
+                      child: Semantics(
+                        label:
+                            '${names[index]}: '
+                            '${countOf(dailyWorkouts[index], 'workout')}, '
+                            '${countOf(dailySets[index], 'set')}'
+                            '${index == todayIndex ? ', today' : ''}',
+                        button:
+                            latestByDay[index] != null &&
+                            onOpenLastWorkout != null,
+                        child: Tooltip(
+                          message:
+                              '${names[index]} · '
+                              '${countOf(dailyWorkouts[index], 'workout')} · '
+                              '${countOf(dailySets[index], 'set')}',
+                          child: InkWell(
+                            key: ValueKey('training-day-$index'),
+                            onTap:
+                                latestByDay[index] == null ||
+                                        onOpenLastWorkout == null
+                                    ? null
+                                    : () =>
+                                        onOpenLastWorkout!(latestByDay[index]!),
+                            borderRadius: AppRadius.control,
+                            child: ExcludeSemantics(
+                              child: _DayColumn(
+                                letter: weekdayLetter(weekdays[index]),
+                                trained: dailyWorkouts[index] > 0,
+                                today: index == todayIndex,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

@@ -101,7 +101,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('Set 1 Kg').last);
       await tester.pumpAndSettle();
-      for (final key in ['5', '0', 'Next', '6', 'Next', '4', '5']) {
+      // The set is rated, so Next passes its RPE on the way to set 2.
+      for (final key in ['5', '0', 'Next', '6', 'Next', 'Next', '4', '5']) {
         await tester.tap(find.text(key).last);
         await pumpWithStorage(tester);
       }

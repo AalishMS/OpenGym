@@ -126,7 +126,7 @@ enum HistoryRowRule {
 /// column, set no larger than the details so the workout's name leads: the
 /// day sits on the name's baseline and the weekday on the details'. The name
 /// leads with a short bar in its plan's colour, the mark the workout's own
-/// header carries, and the PR mark sits at the right, centred on the two
+/// header carries, and the record mark sits at the right, centred on the two
 /// lines, in the accent.
 /// A second workout on the same day leaves its date out, and the rule
 /// between the two starts after the date column.
@@ -398,9 +398,9 @@ class _WorkoutDetails extends StatelessWidget {
   }
 }
 
-/// How many exercises set a personal record, as accent ink on no ground:
-/// most workouts in a good month carry one, so the mark stays quiet down a
-/// list, and the count still tells one row from the next. The plan's colour
+/// How many exercises set a record, as accent ink on no ground: most workouts
+/// in a good month carry one, so the mark stays quiet down a list, and the
+/// count still tells one row from the next. The plan's colour
 /// is the bar before the name; a red or orange count would read as a warning.
 class HistoryRecordMark extends StatelessWidget {
   final int count;
@@ -410,75 +410,26 @@ class HistoryRecordMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = accentColor(context);
-    return Semantics(
-      label: '$count personal record${count == 1 ? '' : 's'}',
-      excludeSemantics: true,
-      child: Row(
-        key: const ValueKey('history-record-mark'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(LucideIcons.trophy, size: 13, color: color),
-          const SizedBox(width: AppSpacing.xs),
-          Text(
-            '$count PR${count == 1 ? '' : 's'}',
-            style: AppTypography.figures(
-              fontSize: AppFontSize.labelMedium,
-              fontWeight: FontWeight.w700,
-              height: 1.45,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class HistoryEmptyState extends StatelessWidget {
-  final bool isSearching;
-  final VoidCallback onClearSearch;
-
-  const HistoryEmptyState({
-    required this.isSearching,
-    required this.onClearSearch,
-    super.key,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSearching ? LucideIcons.searchX : LucideIcons.history,
-              size: 36,
-              color: textSecondaryColor(context),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              isSearching ? 'No matching workouts' : 'No completed workouts',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            if (isSearching) ...[
-              const SizedBox(height: AppSpacing.md),
-              AppButton.text(label: 'Clear search', onPressed: onClearSearch),
-            ] else ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Finish and log a workout to see it here.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: textSecondaryColor(context),
-                ),
-              ),
-            ],
-          ],
+    return Row(
+      key: const ValueKey('history-record-mark'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          LucideIcons.trophy,
+          size: MediaQuery.textScalerOf(context).scale(13),
+          color: color,
         ),
-      ),
+        const SizedBox(width: AppSpacing.xs),
+        Text(
+          countOf(count, 'record'),
+          style: AppTypography.figures(
+            fontSize: AppFontSize.labelMedium,
+            fontWeight: FontWeight.w700,
+            height: 1.45,
+            color: color,
+          ),
+        ),
+      ],
     );
   }
 }

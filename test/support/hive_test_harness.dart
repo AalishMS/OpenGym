@@ -80,6 +80,10 @@ class HiveTestHarness {
       await Hive.openBox<Split>(HiveService.splitsBox);
       await Hive.openBox<SplitPreference>(HiveService.splitPreferencesBox);
     }
+    // One for as long as the box is open, with a timer for when a paused
+    // workout grows too old to show. Left to the first test that builds Home,
+    // that timer would count as the test's own, still pending at its end.
+    HiveService.liveSessionIndex();
   }
 
   /// Gives older widget fixtures explicit supplied structure before mounting

@@ -17,7 +17,6 @@ import 'package:gymapp/services/backup_service.dart';
 import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/exercise_identity_migration.dart';
 import 'package:gymapp/services/hive_service.dart';
-import 'package:gymapp/services/pr_tracking_service.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/services/training_block_graph.dart';
 import 'package:gymapp/services/training_block_migration.dart';
@@ -256,13 +255,9 @@ void main() {
       );
       expect(previousExerciseSets(sessions, pressId).single.weight, 25);
       expect(
-        PRTrackingService.checkAgainstHistory([
-          Exercise(
-            name: 'Dumbbell Press',
-            exerciseId: pressId,
-            sets: [set(19)],
-          ),
-        ], sessions),
+        analytics
+            .recordJudge(sessions)
+            .recordsFor(session('Dumbbell Press', 19, 3, exerciseId: pressId)),
         isEmpty,
       );
       expect(sessions.first.exercises.single.name, 'DB Press');

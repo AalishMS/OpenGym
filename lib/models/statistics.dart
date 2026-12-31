@@ -77,9 +77,9 @@ enum RecordType {
   estimatedOneRepMax,
   heaviestWeight,
   repBest,
-  setVolume,
 
-  /// The most reps in one bodyweight set (weight 0).
+  /// The most reps in one set: at bodyweight, or with weight or assistance at
+  /// no easier a load than the longest set before it.
   mostReps,
 
   /// The longest hold of a timed exercise, in seconds.
@@ -92,7 +92,6 @@ extension RecordTypeLabel on RecordType {
     RecordType.estimatedOneRepMax => 'Estimated 1RM',
     RecordType.heaviestWeight => 'Heaviest weight',
     RecordType.repBest => reps == null ? 'Rep-count best' : '$reps-rep best',
-    RecordType.setVolume => 'Best set volume',
     RecordType.mostReps => 'Most reps',
     RecordType.longestHold => 'Longest hold',
   };
@@ -137,14 +136,13 @@ class WeeklyTrainingValue {
   });
 }
 
-/// One record a set broke. See `StatisticsAnalyticsService.recordEvents` for
-/// the rules that decide what counts.
+/// One best a set beat. See `StatisticsAnalyticsService.recordEvents` for the
+/// rules that decide what counts.
 class RecordAchievement {
   final RecordType type;
 
-  /// The new best: kilograms for the weight records, kilograms for set
-  /// volume, reps for [RecordType.mostReps] and seconds for
-  /// [RecordType.longestHold].
+  /// The new best: kilograms for the weight records, reps for
+  /// [RecordType.mostReps] and seconds for [RecordType.longestHold].
   final double value;
   final double setWeight;
   final int setReps;
@@ -153,9 +151,10 @@ class RecordAchievement {
   final int? reps;
 
   /// The best this record beat, in the same unit as [value]: the heaviest
-  /// weight, estimated 1RM, set volume, most bodyweight reps or longest hold
-  /// before this workout, or for a rep best the heaviest weight lifted for
-  /// [reps] or more reps. Null when the producer did not supply one.
+  /// weight, estimated 1RM, most reps or longest hold before this workout, or
+  /// for a rep best the heaviest weight lifted for [reps] or more reps. Most
+  /// reps compares with sets of its own kind: bodyweight, weighted or
+  /// assisted. Null when the producer did not supply one.
   final double? previousValue;
 
   /// Where the set that broke the record sits in its workout: the index into
@@ -176,12 +175,17 @@ class RecordAchievement {
   });
 }
 
-/// The records one exercise set in one workout. An exercise logged twice in a
-/// workout under the same name still yields one event.
+/// One record: a lift that beat an earlier best in one workout, however many
+/// of its bests that was. Every screen counts these, so a lift adds one to a
+/// workout's records. An exercise logged twice in a workout is one lift.
 class RecordEvent {
   final String exerciseName;
   final String? exerciseId;
   final WorkoutSession session;
+
+  /// Every best the lift beat, the most recognisable first: heaviest weight,
+  /// most reps at bodyweight, longest hold, estimated 1RM, most reps with
+  /// weight or assistance, then its rep bests.
   final List<RecordAchievement> achievements;
 
   const RecordEvent({
@@ -190,6 +194,10 @@ class RecordEvent {
     required this.session,
     required this.achievements,
   });
+
+  /// What the record is known by. Its set carries the mark in the log, and is
+  /// the one Records and the workout summary show.
+  RecordAchievement get leading => achievements.first;
 }
 
 class ExerciseProgressPoint {

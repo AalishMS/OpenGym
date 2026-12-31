@@ -20,6 +20,7 @@ import 'package:gymapp/screens/settings_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_button.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
@@ -266,7 +267,7 @@ void main() {
       await tester.ensureVisible(find.text('Clear current split data'));
       await tester.tap(find.text('Clear current split data'));
       await tester.pumpAndSettle();
-      final button = find.widgetWithText(FilledButton, 'Clear split data');
+      final button = find.widgetWithText(AppButton, 'Clear split data');
       final reloadsBefore = plans.reloads;
       await tester.tap(button);
       await tester.tap(button);
@@ -282,7 +283,7 @@ void main() {
       expect(calls, 2);
       pending.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Data cleared for "Strength split"'), findsOneWidget);
+      expect(find.text('Data cleared for “Strength split”'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

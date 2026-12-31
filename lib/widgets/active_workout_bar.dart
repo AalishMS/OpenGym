@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -11,13 +9,14 @@ import '../theme/app_typography.dart';
 import '../theme/radii.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
+import 'workout/session_clock.dart';
 
 /// A slim strip above the navigation that leads back to the workout in
 /// progress, so leaving it to check History or Stats is never a dead end.
 ///
 /// It paints the plan's colour as a marker and ticks the session clock while
 /// the timer runs. The whole strip is one tap target.
-class ActiveWorkoutBar extends StatefulWidget {
+class ActiveWorkoutBar extends StatelessWidget {
   final WorkoutSession session;
   final VoidCallback onTap;
 
@@ -28,56 +27,16 @@ class ActiveWorkoutBar extends StatefulWidget {
   });
 
   @override
-  State<ActiveWorkoutBar> createState() => _ActiveWorkoutBarState();
-}
+  Widget build(BuildContext context) =>
+      SessionTicker(session: session, builder: _build);
 
-class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
-  Timer? _ticker;
-
-  /// False behind the workout screen, where a clock nobody sees need not tick.
-  /// Coming back rebuilds the strip, so it never shows an old time.
-  bool _inView = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncTicker();
-  }
-
-  @override
-  void didUpdateWidget(covariant ActiveWorkoutBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncTicker();
-  }
-
-  void _syncTicker() {
-    if (widget.session.isTimerRunning) {
-      _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted && _inView) setState(() {});
-      });
-    } else {
-      _ticker?.cancel();
-      _ticker = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    _inView = TickerMode.valuesOf(context).enabled;
-    final session = widget.session;
+  Widget _build(BuildContext context, String elapsed) {
     final running = session.isTimerRunning;
     final planId = session.planId;
     final plan = planId == null ? null : HiveService.getPlanById(planId);
     final marker = planColorOf(plan?.planColor, context);
     final primary = textPrimaryColor(context);
     final secondary = textSecondaryColor(context);
-    final elapsed = formatDuration(session.elapsedSeconds());
     final status = running ? 'Workout in progress' : 'Workout paused';
     final textTheme = Theme.of(context).textTheme;
 
@@ -92,7 +51,7 @@ class _ActiveWorkoutBarState extends State<ActiveWorkoutBar> {
         color: backgroundColor(context),
         child: InkWell(
           key: const ValueKey('active-workout-bar'),
-          onTap: widget.onTap,
+          onTap: onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 56),
             decoration: BoxDecoration(

@@ -8,7 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/spacing.dart';
 import '../../utils/statistics_format.dart';
 import '../app_button.dart';
-import '../motion/app_modals.dart';
+import '../confirm_dialog.dart';
 import '../sheet_kit.dart';
 
 /// Earlier chats about this split, to open or delete.
@@ -29,32 +29,16 @@ class CoachChatsSheet extends StatelessWidget {
   Future<void> _deleteAll(BuildContext context) async {
     final coach = context.read<CoachProvider>();
     final navigator = Navigator.of(context);
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder:
-          (dialog) => AlertDialog(
-            title: const Text('Delete all chats?'),
-            content: const Text(
-              'This deletes your chats with the Coach in every split. Your '
-              'plans and what you wrote in About you stay.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialog).pop(false),
-                child: const Text('Cancel'),
-              ),
-              TextButton(
-                key: const ValueKey('coach-chats-delete-confirm'),
-                onPressed: () => Navigator.of(dialog).pop(true),
-                style: TextButton.styleFrom(
-                  foregroundColor: errorColor(dialog),
-                ),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete all chats?',
+      message:
+          'Your chats with the Coach in every split will be deleted. Your '
+          'plans and what you wrote in About you stay.',
+      action: 'Delete',
+      destructive: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
     await coach.deleteAllChats();
     navigator.pop();
   }

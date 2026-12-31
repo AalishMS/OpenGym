@@ -13,6 +13,7 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/statistics_format.dart';
 import 'package:gymapp/widgets/history/history_journal_data.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -378,7 +379,7 @@ void main() {
   });
 
   testWidgets(
-    'editor has compact PRs, set details, and confirmed set deletion',
+    'editor marks real records, and has set details and confirmed deletion',
     (tester) async {
       final original = session(
         id: 'set-delete',
@@ -389,20 +390,33 @@ void main() {
           Exercise(
             name: 'Bench Press',
             sets: [
-              Set(weight: 80, reps: 5, rpe: 9, note: 'New PR!'),
-              Set(weight: 60, reps: 8, rpe: 7, note: 'Controlled tempo'),
+              Set(weight: 80, reps: 5, rpe: 9),
+              Set(weight: 60, reps: 8, rpe: 7, note: 'New PR!'),
             ],
           ),
         ],
       );
-      final provider = await pumpHistory(tester, [original]);
+      final provider = await pumpHistory(tester, [
+        original,
+        session(
+          id: 'earlier',
+          name: 'Bench',
+          date: DateTime(2026, 9, 4),
+          weight: 75,
+        ),
+      ]);
+      Exercise saved() =>
+          provider.sessions
+              .firstWhere((session) => session.id == original.id)
+              .exercises
+              .single;
       await tester.tap(find.text('Push'));
       await tester.pumpAndSettle();
-      expect(find.text('New PR!'), findsNothing);
-      expect(find.text('PR'), findsOneWidget);
-      expect(find.text('Controlled tempo'), findsOneWidget);
+      // 80 kg beat 75. What a note says is only a note.
+      expect(find.byIcon(LucideIcons.trophy), findsOneWidget);
+      expect(find.text('New PR!'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Set 1 details'));
+      await tester.tap(find.byTooltip('Set 2 details'));
       await tester.pumpAndSettle();
       expect(find.text('Edit set'), findsOneWidget);
       expect(
@@ -423,15 +437,15 @@ void main() {
       await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete set'), findsOneWidget);
-      expect(find.text('PR'), findsNothing);
-      expect(provider.sessions.single.exercises.single.sets, hasLength(2));
+      expect(find.byIcon(LucideIcons.trophy), findsNothing);
+      expect(saved().sets, hasLength(2));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      final remaining = provider.sessions.single.exercises.single.sets.single;
+      final remaining = saved().sets.single;
       expect(remaining.weight, 60);
       expect(remaining.reps, 8);
       expect(remaining.rpe, 7);
-      expect(remaining.note, 'Controlled tempo');
+      expect(remaining.note, 'New PR!');
       expect(original.exercises.single.sets, hasLength(2));
     },
   );
@@ -512,7 +526,7 @@ void main() {
     await tester.tap(find.text('Delete workout'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('Delete “Delete Me” from 11 Sep 2026?'),
+      find.textContaining('“Delete Me” from 11 Sep 2026 will be removed'),
       findsOneWidget,
     );
     await tester.tap(find.text('Cancel'));
@@ -526,13 +540,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('delete-workout-error')), findsOneWidget);
+    expect(find.textContaining('Could not delete'), findsOneWidget);
     expect(find.text('Delete workout?'), findsOneWidget);
 
     provider.failDelete = false;
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
     await tester.pumpAndSettle();
-    expect(find.text('No completed workouts'), findsOneWidget);
+    expect(find.text('No workouts yet'), findsOneWidget);
   });
 
   testWidgets('journal, editor and empty state fit at large text', (
@@ -559,7 +573,7 @@ void main() {
 
     await tester.pumpWidget(host(_Sessions([]), textScale: 2));
     await tester.pump();
-    expect(find.text('No completed workouts'), findsOneWidget);
+    expect(find.text('No workouts yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

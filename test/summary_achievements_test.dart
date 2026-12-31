@@ -110,4 +110,36 @@ void main() {
       contains('Same work, less effort'),
     );
   });
+
+  test('most reps at bodyweight and with weight are two achievements', () {
+    final found = summaryAchievements(
+      log('b', 2, [
+        lift('Pull-ups', 'builtin:pull-ups', [
+          gym.Set(weight: 0, reps: 16),
+          gym.Set(weight: 10, reps: 13),
+        ]),
+      ]),
+      [
+        log('a', 1, [
+          lift('Pull-ups', 'builtin:pull-ups', [
+            gym.Set(weight: 0, reps: 15),
+            gym.Set(weight: 10, reps: 8),
+          ]),
+        ]),
+      ],
+      unit: 'kg',
+    );
+    expect(found.map((a) => a.id).toSet(), hasLength(found.length));
+    expect(
+      [
+        for (final a in found)
+          if (a.title.startsWith('New')) (a.title, a.detail, a.rank),
+      ],
+      [
+        ('New estimated 1RM', 'Pull-ups · 10\u00A0kg\u00A0×\u00A013', 80),
+        ('New most reps', 'Pull-ups · 10\u00A0kg\u00A0×\u00A013', 75),
+        ('New most reps', 'Pull-ups · 16\u00A0reps', 65),
+      ],
+    );
+  });
 }

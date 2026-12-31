@@ -1,7 +1,7 @@
 # Split Workspaces
 
 OpenGym treats a split as an independent training workspace. Plans, completed
-sessions, history, statistics, personal records, progression suggestions, and
+sessions, history, statistics, records, progression suggestions, and
 previous-set lookups, shared blocks/weeks and independent plan progress are scoped to the active split.
 
 ## Using splits
@@ -13,7 +13,7 @@ previous-set lookups, shared blocks/weeks and independent plan progress are scop
 - Up to five active splits are supported. Names are 1–24 characters and must be
   unique for the account, ignoring letter case.
 - Deleting the active split requires choosing its replacement first. The dialog
-  shows how many plans and sessions will be removed.
+  shows how many plans and workouts go with it.
 
 The active selection is synchronized across the account on the normal sync
 cadence. Every split remains cached locally, so switching works offline.

@@ -6,8 +6,8 @@ import '../models/set_template.dart';
 import '../models/workout_plan.dart';
 import 'exercise_catalog.dart';
 
-/// Carries a workout's *Replace exercise* into its plan, when the user asks
-/// for that.
+/// Carries a workout's *Replace from now on* into its plan, when the user
+/// asks for that.
 ///
 /// A swap made in a workout stays in that workout and the weeks that carry
 /// it over; the plan keeps its own lineup. After a swap the logger offers to

@@ -31,7 +31,7 @@ class WorkoutExerciseList extends StatelessWidget {
   final List<gym.Set> Function(String identity) previousSetsFor;
   final VoidCallback onAddExercise;
 
-  /// Move up or Move down from an exercise's menu.
+  /// Move up or Move down from Edit exercise.
   final void Function(int oldIndex, int newIndex) onMove;
   final void Function(int exercise, int index, double? weight, int reps)
   onSetChanged;

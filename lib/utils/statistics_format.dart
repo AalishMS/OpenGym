@@ -41,16 +41,6 @@ String formatAssistance(double kilograms, String weightUnit) => kilograms <= 0
     ? 'Bodyweight'
     : '${formatLiftedWeight(kilograms, weightUnit)} assist';
 
-String formatVolumeLoad(double kilograms, String weightUnit) {
-  if (weightUnit == 'kg' && kilograms >= 1000) {
-    final tonnes = kilograms / 1000;
-    final decimals = tonnes >= 10 ? 0 : 1;
-    return '${tonnes.toStringAsFixed(decimals)} t';
-  }
-  final converted = displayWeight(kilograms, weightUnit);
-  return '${formatAnalyticsNumber(converted)} $weightUnit';
-}
-
 /// A recorded duration worth showing, or null when it is unknown. Sessions
 /// start at 0 seconds, so anything under a minute means the timer never ran
 /// and would only print as "0m".
@@ -126,8 +116,9 @@ String formatChartNumber(double value) {
 
 /// A volume load (weight × reps, summed) in [unit], to the whole unit and
 /// never compacted into tonnes: `28,087 kg`, even when it is an average such
-/// as volume per trained week. A fraction of a kilogram of volume says
-/// nothing anyone can act on.
+/// as volume per trained week. Every volume in the app reads this way, so two
+/// screens can be compared. A fraction of a kilogram of volume says nothing
+/// anyone can act on.
 String formatExactVolume(double kilograms, String unit) =>
     '${formatAnalyticsNumber(displayWeight(kilograms, unit))} $unit';
 
@@ -232,7 +223,6 @@ String _recordAmount(RecordType type, double value, String weightUnit) =>
       RecordType.estimatedOneRepMax => formatEstimatedWeight(value, weightUnit),
       RecordType.heaviestWeight ||
       RecordType.repBest => formatLiftedWeight(value, weightUnit),
-      RecordType.setVolume => formatVolumeLoad(value, weightUnit),
       RecordType.mostReps => formatRepCount(value.round()),
       RecordType.longestHold => formatHoldTime(value.round()),
     };
@@ -251,6 +241,42 @@ String? formatRecordPreviousValue(
   return previous == null
       ? null
       : _recordAmount(achievement.type, previous, weightUnit);
+}
+
+/// A record in full: `Heaviest weight · 100 kg, up from 95 kg`. Most reps with
+/// weight names its set, `Most reps · 70 kg × 13, up from 12 reps`, since the
+/// record it is listed under can show another.
+String formatRecord(RecordAchievement achievement, String weightUnit) {
+  final previous = formatRecordPreviousValue(achievement, weightUnit);
+  final loadedReps =
+      achievement.type == RecordType.mostReps && achievement.setWeight > 0;
+  final best =
+      loadedReps
+          ? formatSetSummary(
+            achievement.setWeight,
+            achievement.setReps,
+            weightUnit,
+            timed: false,
+          )
+          : formatRecordValue(achievement, weightUnit);
+  return '${formatRecordTitle(achievement)} · $best'
+      '${previous == null ? '' : ', up from $previous'}';
+}
+
+/// A record beside the set that broke it, which already says the weight, reps
+/// or time: `Up from 95 kg`, `5-rep best, up from 90 kg`. No set says its
+/// estimated 1RM, so that one is told in full.
+String formatRecordGain(RecordAchievement achievement, String weightUnit) {
+  final previous = formatRecordPreviousValue(achievement, weightUnit);
+  if (previous == null) return formatRecord(achievement, weightUnit);
+  return switch (achievement.type) {
+    RecordType.heaviestWeight ||
+    RecordType.mostReps ||
+    RecordType.longestHold => 'Up from $previous',
+    RecordType.repBest =>
+      '${formatRecordTitle(achievement)}, up from $previous',
+    RecordType.estimatedOneRepMax => formatRecord(achievement, weightUnit),
+  };
 }
 
 /// What an Exercise progress value measures, for headings and screen

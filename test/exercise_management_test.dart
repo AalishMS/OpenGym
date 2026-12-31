@@ -10,6 +10,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/services/sync_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/app_button.dart';
 import 'package:gymapp/widgets/exercise_picker_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -112,7 +113,7 @@ void main() {
 
   Future<void> submit(WidgetTester tester, String label) async {
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(FilledButton, label));
+      await tester.tap(find.widgetWithText(AppButton, label));
       await SyncService.instance.runExclusiveLocalMutation(() async {});
     });
     await tester.pumpAndSettle();
@@ -147,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('rename-merge-note')), findsOneWidget);
     expect(find.text('Dumbbell Press is already an exercise'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Rename'), findsNothing);
+    expect(find.widgetWithText(AppButton, 'Rename'), findsNothing);
     // Changing the name back to a free one returns to renaming.
     await tester.enterText(find.byType(TextField).last, 'DB press flat');
     await tester.pumpAndSettle();
@@ -201,7 +202,7 @@ void main() {
     await openRename(tester, 'DB Press');
     await tester.enterText(find.byType(TextField).last, 'Hammer press');
     await tester.pumpAndSettle();
-    final rename = find.widgetWithText(FilledButton, 'Rename');
+    final rename = find.widgetWithText(AppButton, 'Rename');
     expect(rename, findsOneWidget);
 
     // A sync delivers another exercise with that name, and the button is
@@ -223,7 +224,7 @@ void main() {
     expect(unchanged.name, 'DB Press');
     // The dialog now shows what pressing would do, and waits to be asked.
     expect(find.text('Hammer press is already an exercise'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Merge'), findsOneWidget);
+    expect(find.widgetWithText(AppButton, 'Merge'), findsOneWidget);
     expect(rename, findsNothing);
     expect(tester.takeException(), isNull);
   });

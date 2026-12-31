@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/set.dart' as gym;
+import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/screens/workout_summary_screen.dart';
-import 'package:gymapp/services/pr_tracking_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
 
 import 'support/test_fonts.dart';
@@ -53,17 +53,18 @@ void main() {
             ),
           ],
           records: [
-            PRResult(
+            RecordEvent(
               exerciseName: 'Leg press',
-              previousPR: 150,
-              newPR: 160,
-              reps: 8,
-            ),
-            PRResult(
-              exerciseName: 'Lateral raise',
-              previousPR: 0,
-              newPR: 10,
-              reps: 10,
+              session: session,
+              achievements: const [
+                RecordAchievement(
+                  type: RecordType.heaviestWeight,
+                  value: 160,
+                  previousValue: 150,
+                  setWeight: 160,
+                  setReps: 8,
+                ),
+              ],
             ),
           ],
         ),
@@ -77,9 +78,9 @@ void main() {
   ) async {
     addTearDown(tester.view.reset);
     await openSummary(tester);
-    await tester.ensureVisible(find.text('was 150 kg'));
+    await tester.ensureVisible(find.text('Up from 150 kg'));
     await tester.pumpAndSettle();
-    expect(find.text('was 150 kg').hitTestable(), findsOneWidget);
+    expect(find.text('Up from 150 kg').hitTestable(), findsOneWidget);
     await tester.ensureVisible(find.text('10 kg × 10'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
