@@ -1,0 +1,74 @@
+# The analyzer and the Flutter tests, for ci.yml and release.yml to share. It
+# never sees a secret.
+#
+# Actions are pinned to a full commit, as in release.yml.
+name: Tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Keep in step with the job below and release.yml.
+      - name: Set up Flutter 3.47.8
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+  # Nearly all the time goes into compiling the test files one after another, so
+  # each machine takes its own share of the files. `flutter test --total-shards`
+  # would not help: it divides the tests inside each file, and every machine
+  # still compiles them all.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # One machine each. The split below counts them, so adding or removing
+        # one is all it takes.
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Flutter 3.47.8
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests
+        env:
+          INDEX: ${{ strategy.job-index }}
+          TOTAL: ${{ strategy.job-total }}
+        run: |
+          set -euo pipefail
+          find test -name '*_test.dart' | LC_ALL=C sort \
+            | awk -v n="$TOTAL" -v i="$INDEX" 'NR % n == i' > "$RUNNER_TEMP/files"
+          echo "$(wc -l < "$RUNNER_TEMP/files") test files"
+          # By default half the cores sit idle.
+          xargs flutter test -j "$(nproc)" < "$RUNNER_TEMP/files"

@@ -49,14 +49,22 @@ git tag --list 'v*' --sort=-v:refname | head -5
 
 ## 2. Verify
 
+Don't run the full test suite here: CI has just run it on GitHub. Check its
+result for the commit you are about to release:
+
 ```bash
-flutter analyze
-flutter test
+gh run list --workflow=ci.yml --branch=main --event=push --limit 5 \
+  --json headSha,status,conclusion,url
 ```
 
-CI runs `flutter test` before building, and a failure there leaves a pushed
-tag with no release. If either command fails, stop and report the failures.
-Don't bump anything.
+- **Passed** for `HEAD`: go on.
+- **Still running**: wait for it. It takes about two minutes.
+- **Failed**: stop and report the failures. Don't bump anything. The release
+  workflow runs the same tests, so it would only leave a pushed tag with no
+  release.
+- **No run** for `HEAD`: CI skips a commit that changes nothing but Markdown and
+  screenshots. If that is all that changed since the newest commit that passed,
+  go on. Otherwise run `flutter analyze` and `flutter test` here.
 
 ## 3. Bump
 
@@ -72,8 +80,8 @@ git diff pubspec.yaml
 Invoking this skill is the user's go-ahead to publish. Don't ask for
 confirmation again before pushing; go straight from a clean preflight, passing
 checks and a clean bump to the push. Only stop for the problems the earlier
-steps name (wrong branch, behind upstream, build number mismatch, failing
-analyze or tests, unexpected pubspec diff).
+steps name (wrong branch, behind upstream, build number mismatch, failed CI,
+unexpected pubspec diff).
 
 Stage `pubspec.yaml` explicitly. Never use `git commit -am` or `git add -A`.
 Don't add co-author or generated-by trailers.

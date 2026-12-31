@@ -130,7 +130,10 @@ server refuses is set aside and retried while the rest sync.
 ## Checks
 
 CI runs `flutter analyze`, `flutter test` and the SQL tests on every pull request
-and on `main`. A release build runs `flutter test` again.
+and on `main`, except for a change to nothing but Markdown and screenshots. It
+splits the test files over several machines and takes about two minutes, so run
+the tests your change touches here and leave the full suite to CI. A release runs
+the analyzer and the Flutter tests again beside its builds.
 
 - `test/support/hive_test_harness.dart` opens real Hive boxes in a temp folder.
   Use `open(includeSplits: true)` for split-aware code and `prepareTraining(...)`
