@@ -1766,15 +1766,17 @@ or timer action to finish, even when no route changes. Deferred opens recheck
 that the session is still live. The observer is replaced along with the
 Navigator when the account changes.
 
-After the intro, a two-step guided tour spotlights the real UI without
-tapping anything or creating data (`GuidedTour`). Step 1 lights Home's way to
-start: both *New plan* and *Browse presets* in the empty state, or *New plan*
-under the plan list. Step 2 lights the navigation as a whole, the bottom bar
-on phones and the rail on wide layouts, and says what History, Stats and
-Settings hold. The card keeps one horizontal position and width on every step
+After the intro, a guided tour spotlights the real UI without tapping anything
+or creating data (`GuidedTour`). It lights the navigation as a whole, the
+bottom bar on phones and the rail on wide layouts, and says what History, Stats
+and Settings hold. How to start is said once, by the empty Home, beside the
+buttons for it, so the intro and the tour leave it out. Where there are plans
+already (*Replay tutorial*, an account that has synced) a first step lights
+*New plan* under the plan list and says where the presets are. The card keeps one horizontal position and width on every step
 (the column inside the page margins, up to 480 wide, centred), so Back, Next
 and Done never move sideways; only its vertical place follows the target, and
-it never covers what it lights. The last step offers Back and Done, not Skip.
+it never covers what it lights. The last step offers Back and Done, not Skip;
+an only step offers Done, with no count.
 
 The tour leaves one hint for the workout log, which teaches what can't be
 guessed from labels: tap a weight or reps to change it, hold a set to delete

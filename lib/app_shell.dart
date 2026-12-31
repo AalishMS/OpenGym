@@ -150,18 +150,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _currentIndex = 1;
       _coachOpen = false;
       _tourSteps = [
-        GuidedTourStep(
-          target: _planTourKey,
-          icon: LucideIcons.clipboardList,
-          label: 'Your plans',
-          title: hasPlans ? 'Make a plan' : 'Plan your first workout',
-          body:
-              hasPlans
-                  ? 'Use New plan to group your exercises into a workout you can repeat. To start from a ready-made split, choose Browse presets in the split menu.'
-                  : 'Tap New plan to pick your exercises, or Browse presets to start from a ready-made split.',
-          scrollController: _homeScrollController,
-          scrollToEnd: hasPlans,
-        ),
+        // A Home with no plans says how to start one itself, beside the
+        // buttons for it.
+        if (hasPlans)
+          GuidedTourStep(
+            target: _planTourKey,
+            icon: LucideIcons.clipboardList,
+            label: 'Your plans',
+            title: 'Make a plan',
+            body:
+                'Use New plan to group your exercises into a workout you can repeat. To start from a ready-made split, choose Browse presets in the split menu.',
+            scrollController: _homeScrollController,
+            scrollToEnd: true,
+          ),
         GuidedTourStep(
           target: _navTourKey,
           icon: LucideIcons.compass,

@@ -306,8 +306,7 @@ class _HomeScreenState extends State<HomeScreen> {
     icon: LucideIcons.clipboardList,
     title: 'No plans yet',
     message: 'Build your own, or start from a preset and make it yours.',
-    // The tour spotlights every way to start, since it names them.
-    action: StartPlanActions(key: widget.tutorialPlanKey),
+    action: const StartPlanActions(),
   );
 
   Widget _buildPlanSection(
