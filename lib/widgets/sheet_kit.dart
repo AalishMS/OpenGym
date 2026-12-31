@@ -169,7 +169,14 @@ class SheetFrame extends StatelessWidget {
       children: [
         Flexible(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
+            padding: EdgeInsets.fromLTRB(
+              kSheetGutter,
+              0,
+              kSheetGutter,
+              // The dock has a ground of its own, which the last line would
+              // otherwise touch.
+              dock == null ? 0 : AppSpacing.md,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [header, const SizedBox(height: AppSpacing.xl), body],
@@ -209,27 +216,6 @@ class SheetFrame extends StatelessWidget {
     ),
   );
 }
-
-/// The steppers' own ground: a step lighter than the control fill they sit
-/// in, white on light grey and lifted grey on dark.
-Color stepperKeyColor(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark
-        ? Color.lerp(controlFillColor(context), textPrimaryColor(context), .08)!
-        : surfaceColor(context);
-
-/// A round stepper key. One that can't be pressed sinks into its ground: no
-/// disc and a faded glyph, so a dead key never looks as live as its partner.
-ButtonStyle stepperKeyStyle(BuildContext context, {double size = 48}) =>
-    IconButton.styleFrom(
-      minimumSize: Size(size, size),
-      fixedSize: Size(size, size),
-      padding: EdgeInsets.zero,
-      backgroundColor: stepperKeyColor(context),
-      foregroundColor: textPrimaryColor(context),
-      disabledBackgroundColor: Colors.transparent,
-      disabledForegroundColor: textSecondaryColor(context).withAlpha(120),
-      shape: const CircleBorder(),
-    );
 
 /// Rows as a ledger, a hairline between them and no ground of their own, the
 /// way History and Home list things: rows on the sheet, not boxes on it.
@@ -386,8 +372,11 @@ class FigureCell extends StatefulWidget {
   final String semanticLabel;
   final AlignmentGeometry alignment;
 
-  /// The room inside the wash; a heading over a start-aligned column moves
-  /// in by the same so the two line up.
+  /// The room inside the wash, beside the figure.
+  final double padding;
+
+  /// [padding] unless told otherwise; a heading over a start-aligned column
+  /// moves in by the same so the two line up.
   static const double inset = AppSpacing.sm;
 
   const FigureCell({
@@ -397,6 +386,7 @@ class FigureCell extends StatefulWidget {
     required this.onTap,
     required this.semanticLabel,
     this.alignment = Alignment.center,
+    this.padding = inset,
   });
 
   @override
@@ -451,7 +441,7 @@ class _FigureCellState extends State<FigureCell> {
         duration: AppMotion.of(context, AppMotion.quick),
         curve: AppMotion.curve,
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: FigureCell.inset),
+        padding: EdgeInsets.symmetric(horizontal: widget.padding),
         alignment: widget.alignment,
         decoration: BoxDecoration(
           color:
@@ -463,6 +453,84 @@ class _FigureCellState extends State<FigureCell> {
         child: widget.child,
       ),
     ),
+  );
+}
+
+/// A number in a form: its name, and the bare figure at the end of the line
+/// for a [FigureDock] to tune once it is chosen. A tap anywhere on the line
+/// chooses it.
+class SettingFigure extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// Enough that a single digit's wash is not a sliver.
+  static const double _padding = AppSpacing.md;
+
+  const SettingFigure({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        // The figure says its name with its value.
+        child: ExcludeSemantics(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: textPrimaryColor(context),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      // The cell's own room reaches into the margin, so the figure ends where
+      // the fields above it do.
+      Transform.translate(
+        offset: Offset(
+          Directionality.of(context) == TextDirection.rtl
+              ? -_padding
+              : _padding,
+          0,
+        ),
+        child: FigureCell(
+          padding: _padding,
+          selected: selected,
+          onTap: onTap,
+          semanticLabel: '$label, $value',
+          child: Text(
+            value,
+            maxLines: 1,
+            style: AppTypography.figures(
+              fontSize: AppFontSize.headlineSmall,
+              fontWeight: FontWeight.w700,
+              color:
+                  selected
+                      ? accentOnMutedColor(context)
+                      : textPrimaryColor(context),
+            ),
+          ),
+        ),
+      ),
+    ],
   );
 }
 

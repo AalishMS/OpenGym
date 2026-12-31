@@ -528,10 +528,12 @@ trade places in a quick cross while the sheet eases to the new height, and
 while picking, the chosen block's weeks fold open beneath it as the last
 block's fold away. From the
 workout's block menu they, and Reorder blocks, open as a bottom sheet of their
-own. The form sets the length with one stepper (minus, the week count, plus)
-on a control fill; a key that can't be pressed sinks into the fill. A week
-track beneath it shows the weeks already reached, which can't be removed, in
-the accent and the planned ones in its quiet wash. It cannot
+own. The form shows the length as one bare figure (`SettingFigure`). Choosing it
+docks the tuner in place of Cancel and Save: −1 and +1 step it, and the number
+there can be typed over. The length is always one the block can have, so it has
+no error to show. A week track beneath the figure shows the weeks already
+reached, which can't be removed, in the accent and the planned ones in its quiet
+wash. *Repeat block* sets its starting load the same way. The form cannot
 move the plan to another block or week. Block changes save immediately and are
 shared by every workout in the split, so they are outside the editor's
 Save/Discard. Extending a block while a workout waits at its boundary needs no

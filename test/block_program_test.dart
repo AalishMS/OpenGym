@@ -13,6 +13,7 @@ import 'package:gymapp/services/exercise_catalog.dart';
 import 'package:gymapp/services/load_progression.dart';
 import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/utils/weight_units.dart';
+import 'package:gymapp/widgets/sheet_kit.dart';
 import 'package:gymapp/widgets/workout/block_program_sheets.dart';
 import 'package:gymapp/widgets/workout/block_review_sheet.dart';
 
@@ -557,8 +558,15 @@ void main() {
     testWidgets('returns the trimmed name and the chosen load', (tester) async {
       final choice = await open(tester, () async {
         await tester.enterText(find.byType(TextFormField), '  Block B  ');
-        await tapShown(tester, find.byTooltip('Heavier start'));
-        await tapShown(tester, find.text('Repeat'));
+        for (final next in [
+          find.byType(FigureCell),
+          find.bySemanticsLabel('Heavier start'),
+          find.byTooltip('Done'),
+          find.text('Repeat'),
+        ]) {
+          await tester.pumpAndSettle();
+          await tapShown(tester, next);
+        }
       });
       expect(choice, (name: 'Block B', loadPercent: 5.0));
     });

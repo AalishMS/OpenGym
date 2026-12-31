@@ -367,69 +367,7 @@ Future<T?> _showBlockSheet<T>(BuildContext context, Widget child) =>
           ),
     );
 
-/// Header, body, error and actions laid out as a sheet's content.
-class _SheetFrame extends StatelessWidget {
-  final String title;
-  final String description;
-  final Widget body;
-  final String? error;
-  final Widget secondaryAction;
-  final Widget primaryAction;
-
-  const _SheetFrame({
-    required this.title,
-    required this.description,
-    required this.body,
-    required this.secondaryAction,
-    required this.primaryAction,
-    this.error,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .85,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: kSheetGutter),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SheetHeader(title: title, description: description),
-                  const SizedBox(height: AppSpacing.xl),
-                  body,
-                  if (error != null) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _ErrorLine(error!),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              kSheetGutter,
-              AppSpacing.lg,
-              kSheetGutter,
-              kSheetGutter + MediaQuery.paddingOf(context).bottom,
-            ),
-            child: SheetActions(
-              secondary: secondaryAction,
-              primary: primaryAction,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// A form's error, under what it is about.
 class _ErrorLine extends StatelessWidget {
   final String message;
   const _ErrorLine(this.message);
@@ -533,7 +471,12 @@ class _BlockForm extends StatefulWidget {
 class _BlockFormState extends State<_BlockForm> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.initialName ?? '');
-  late final _count = TextEditingController(text: '${widget.initialWeekCount}');
+  late int _weeks = widget.initialWeekCount;
+
+  /// Whether the dock is open on the weeks, and what its field shows. The
+  /// length itself is always one the block can have.
+  bool _tuning = false;
+  final _typed = TextEditingController();
   bool _saving = false;
   bool _deleting = false;
   String? _error;
@@ -550,12 +493,11 @@ class _BlockFormState extends State<_BlockForm> {
       widget.initialWeekCount > kMaxBlockWeeks
           ? widget.initialWeekCount
           : kMaxBlockWeeks;
-  int? get _weeks => int.tryParse(_count.text);
 
   @override
   void dispose() {
     _name.dispose();
-    _count.dispose();
+    _typed.dispose();
     super.dispose();
   }
 
@@ -568,10 +510,26 @@ class _BlockFormState extends State<_BlockForm> {
     }
   }
 
-  void _step(int delta) {
-    final next = ((_weeks ?? _minWeeks) + delta).clamp(_minWeeks, _maxWeeks);
-    setState(() => _count.text = '$next');
-    _form.currentState?.validate();
+  void _tune(bool tuning) {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tuning = tuning;
+      _typed.text = '$_weeks';
+    });
+  }
+
+  void _step(int delta) => setState(() {
+    _weeks = (_weeks + delta).clamp(_minWeeks, _maxWeeks);
+    _typed.text = '$_weeks';
+  });
+
+  /// A number below the shortest it can be is on its way to a longer one, as
+  /// `1` is to `12`, so the field keeps it and the length waits at the floor.
+  void _type(String text) {
+    final typed = int.tryParse(text);
+    if (typed == null) return;
+    setState(() => _weeks = typed.clamp(_minWeeks, _maxWeeks));
   }
 
   Future<void> _save() async {
@@ -581,13 +539,12 @@ class _BlockFormState extends State<_BlockForm> {
       _error = null;
     });
     try {
-      final weeks = int.parse(_count.text);
       // Creating always sends a length. Editing sends one only when the user
       // changed it from what the dialog opened with, so a rename alone never
       // writes the length.
       final result = await widget.onSave(
         _name.text.trim(),
-        _creating || weeks != widget.initialWeekCount ? weeks : null,
+        _creating || _weeks != widget.initialWeekCount ? _weeks : null,
       );
       if (mounted) _close(_creating ? result : TrainingBlockSaved(result));
     } on ArgumentError {
@@ -656,50 +613,101 @@ class _BlockFormState extends State<_BlockForm> {
     };
   }
 
-  String get _description {
-    if (_creating) {
-      return 'A block is a phase of training, like four weeks of strength '
-          'work. Each workout moves to its next week when you log it.';
+  /// Why the block can't be shorter, while anything stops it.
+  String? get _floorNote {
+    if (_creating) return null;
+    if (!widget.lifecycle) return 'Weeks can be added but not removed.';
+    if (!_canShorten) {
+      return 'Every week has been reached, so none can be removed.';
     }
-    if (_canShorten) {
-      return 'Remove planned weeks no workout has reached, or add more. '
-          'Logged workouts stay in this block.';
-    }
-    if (widget.lifecycle) {
-      return 'Rename this block or add weeks. Logged workouts stay in this '
-          'block.';
-    }
-    return 'You can add weeks but not remove them. Weeks and logged '
-        'workouts stay in this block.';
+    if (_minWeeks == 1) return null;
+    return 'Weeks 1–$_minWeeks have been reached, so they stay.';
   }
+
+  Widget _dock() => FigureDock(
+    subject: 'Weeks',
+    field: '$_minWeeks to $_maxWeeks',
+    onDone: () => _tune(false),
+    editor: TextField(
+      key: const ValueKey('block-weeks-field'),
+      controller: _typed,
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        // Past the longest it can be, the field shows that length instead.
+        TextInputFormatter.withFunction(
+          (_, next) =>
+              (int.tryParse(next.text) ?? 0) <= _maxWeeks
+                  ? next
+                  : TextEditingValue(
+                    text: '$_maxWeeks',
+                    selection: TextSelection.collapsed(
+                      offset: '$_maxWeeks'.length,
+                    ),
+                  ),
+        ),
+      ],
+      onChanged: _type,
+      onSubmitted: (_) => _tune(false),
+      style: AppTypography.figures(
+        fontSize: AppFontSize.displayMedium,
+        fontWeight: FontWeight.w700,
+        color: textPrimaryColor(context),
+      ),
+      decoration: const InputDecoration(
+        filled: false,
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+      ),
+    ),
+    keys: [
+      DockKey(
+        '−1',
+        semanticLabel: 'Fewer weeks',
+        tone: DockKeyTone.step,
+        onPressed: _weeks <= _minWeeks ? null : () => _step(-1),
+      ),
+      DockKey(
+        '+1',
+        semanticLabel: 'More weeks',
+        tone: DockKeyTone.step,
+        onPressed: _weeks >= _maxWeeks ? null : () => _step(1),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
-    final weeks = _weeks;
     final textTheme = Theme.of(context).textTheme;
-    final secondary = textSecondaryColor(context);
-    // A key that can't be pressed sinks into the track: no raised disc, a
-    // faded glyph. Keeping the disc made a dead "−" look exactly as live as
-    // the "+" beside it.
-    final stepStyle = IconButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      backgroundColor: stepperKeyColor(context),
-      foregroundColor: textPrimaryColor(context),
-      disabledBackgroundColor: Colors.transparent,
-      disabledForegroundColor: textSecondaryColor(context).withAlpha(120),
-      shape: const CircleBorder(),
+    final quiet = textTheme.bodySmall?.copyWith(
+      color: textSecondaryColor(context),
     );
+    final note = _floorNote;
     final embedded = widget.onClose != null;
     return PopScope(
-      // Inside the block sheet, back steps out to the block list.
-      canPop: !embedded && !_busy,
+      // Back closes the dock first. Then, inside the block sheet, it steps out
+      // to the block list.
+      canPop: !embedded && !_busy && !_tuning,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && embedded && !_busy) _close(null);
+        if (didPop || _busy) return;
+        if (_tuning) {
+          _tune(false);
+        } else {
+          _close(null);
+        }
       },
-      child: _SheetFrame(
-        title: _creating ? 'Create block' : 'Edit block',
-        description: _description,
-        error: _error,
+      child: SheetFrame(
+        header: SheetHeader(
+          title: _creating ? 'Create block' : 'Edit block',
+          description:
+              _creating
+                  ? 'A phase of training, like four weeks of strength.'
+                  : null,
+        ),
+        dock: _tuning ? _dock() : null,
         body: Form(
           key: _form,
           child: Column(
@@ -711,15 +719,16 @@ class _BlockFormState extends State<_BlockForm> {
                 enabled: !_busy,
                 maxLength: 40,
                 autofocus: _creating,
+                // The name is typed with the answer in reach, not the dock.
+                onTap: _tuning ? () => setState(() => _tuning = false) : null,
                 textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
+                textInputAction: TextInputAction.done,
                 style: textTheme.bodyLarge?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: textPrimaryColor(context),
                 ),
                 decoration: const InputDecoration(
                   labelText: 'Block name',
-                  helperText: '1–40 characters',
                   counterText: '',
                 ),
                 validator:
@@ -728,107 +737,24 @@ class _BlockFormState extends State<_BlockForm> {
                             ? 'Enter a block name.'
                             : null,
               ),
-              const SizedBox(height: AppSpacing.lg),
-              // One control, not three boxes: the steppers sit inside the
-              // same fill as the figure they change.
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: controlFillColor(context),
-                  borderRadius: AppRadius.card,
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Fewer weeks',
-                      style: stepStyle,
-                      onPressed:
-                          _busy || weeks == null || weeks <= _minWeeks
-                              ? null
-                              : () => _step(-1),
-                      icon: const Icon(LucideIcons.minus, size: 20),
-                    ),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _count,
-                        enabled: !_busy,
-                        textAlign: TextAlign.center,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        onChanged: (_) => setState(() {}),
-                        style: AppTypography.figures(
-                          fontSize: AppFontSize.displayLarge,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                          color: textPrimaryColor(context),
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Weeks',
-                          isDense: true,
-                          filled: false,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          floatingLabelAlignment: FloatingLabelAlignment.center,
-                          floatingLabelBehavior: FloatingLabelBehavior.always,
-                          floatingLabelStyle: textTheme.labelMedium?.copyWith(
-                            color: secondary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          errorMaxLines: 3,
-                        ),
-                        validator: (value) {
-                          final count = int.tryParse(value ?? '');
-                          if (count != null &&
-                              count >= _minWeeks &&
-                              count <= _maxWeeks) {
-                            return null;
-                          }
-                          if (_creating || _canShorten) {
-                            return 'Choose $_minWeeks–$_maxWeeks weeks.';
-                          }
-                          return 'Weeks can only be added. Choose '
-                              '$_minWeeks–$_maxWeeks.';
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'More weeks',
-                      style: stepStyle,
-                      onPressed:
-                          _busy || (weeks != null && weeks >= _maxWeeks)
-                              ? null
-                              : () => _step(1),
-                      icon: const Icon(LucideIcons.plus, size: 20),
-                    ),
-                  ],
-                ),
+              const SizedBox(height: AppSpacing.md),
+              SettingFigure(
+                label: 'Weeks',
+                value: '$_weeks',
+                selected: _tuning,
+                onTap: () => _tune(!_tuning),
               ),
-              if (weeks != null && weeks >= 1 && weeks <= _maxWeeks) ...[
-                const SizedBox(height: AppSpacing.md),
+              if (_weeks <= _WeekTrack.most) ...[
+                const SizedBox(height: AppSpacing.sm),
                 _WeekTrack(
-                  count: weeks,
+                  count: _weeks,
                   // Only an edit knows which weeks are spoken for.
                   fixed: _creating ? 0 : _minWeeks,
                 ),
               ],
-              if (!_creating && widget.lifecycle && !_canShorten) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Every week here has been reached, so this block can\'t '
-                  'be shorter.',
-                  style: textTheme.bodySmall?.copyWith(color: secondary),
-                ),
-              ] else if (_canShorten && _minWeeks > 1) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Weeks 1–$_minWeeks have been reached, so $_minWeeks is the '
-                  'shortest it can be.',
-                  style: textTheme.bodySmall?.copyWith(color: secondary),
-                ),
+              if (note != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(note, style: quiet),
               ],
               if (_canDelete) ...[
                 const SizedBox(height: AppSpacing.lg),
@@ -846,23 +772,26 @@ class _BlockFormState extends State<_BlockForm> {
                     padding: const EdgeInsets.only(
                       left: AppSpacing.sm + 18 + AppSpacing.sm,
                     ),
-                    child: Text(
-                      widget.deleteUnavailableReason!,
-                      style: textTheme.bodySmall?.copyWith(color: secondary),
-                    ),
+                    child: Text(widget.deleteUnavailableReason!, style: quiet),
                   ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                _ErrorLine(_error!),
               ],
             ],
           ),
         ),
-        secondaryAction: OutlinedButton(
-          onPressed: _busy ? null : () => _close(null),
-          child: const Text('Cancel'),
-        ),
-        primaryAction: _SaveButton(
-          label: _creating ? 'Create' : 'Save',
-          saving: _saving,
-          onPressed: _busy ? null : _save,
+        actions: SheetActions(
+          secondary: OutlinedButton(
+            onPressed: _busy ? null : () => _close(null),
+            child: const Text('Cancel'),
+          ),
+          primary: _SaveButton(
+            label: _creating ? 'Create' : 'Save',
+            saving: _saving,
+            onPressed: _busy ? null : _save,
+          ),
         ),
       ),
     );
@@ -880,12 +809,13 @@ class _WeekTrack extends StatelessWidget {
   /// How many leading weeks can't be removed.
   final int fixed;
 
+  /// Past this many the bars get too thin to read as weeks.
+  static const int most = 16;
+
   const _WeekTrack({required this.count, required this.fixed});
 
   @override
   Widget build(BuildContext context) {
-    // Past a dozen weeks the bars get too thin to read as weeks.
-    if (count > 16) return const SizedBox.shrink();
     final secondary = textSecondaryColor(context);
     return ExcludeSemantics(
       child: Row(
@@ -1044,80 +974,92 @@ class _BlockOrderState extends State<_BlockOrder> {
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_saving,
-      child: _SheetFrame(
-        title: 'Reorder blocks',
-        description:
-            'Hold and drag a block, or use the arrows. Its weeks and logs '
-            'move with it.',
-        error: _error,
-        body: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .45,
-          ),
-          child: ReorderableListView.builder(
-            shrinkWrap: true,
-            buildDefaultDragHandles: false,
-            itemCount: _blocks.length,
-            onReorderItem: _move,
-            proxyDecorator:
-                (child, _, animation) => AnimatedBuilder(
-                  animation: animation,
-                  builder:
-                      (context, child) => Material(
-                        elevation: 6 * animation.value,
-                        color: surfaceColor(context),
-                        shadowColor: Theme.of(context).colorScheme.shadow,
-                        borderRadius: AppRadius.control,
-                        child: child,
-                      ),
-                  child: child,
-                ),
-            itemBuilder: (context, index) {
-              final block = _blocks[index];
-              return ReorderableDelayedDragStartListener(
-                key: ValueKey(block.id),
-                index: index,
-                enabled: !_saving,
-                child: AnimatedContainer(
-                  duration: AppMotion.of(context, AppMotion.quick),
-                  curve: AppMotion.curve,
-                  decoration: BoxDecoration(
-                    border:
-                        index == _blocks.length - 1
-                            ? null
-                            : Border(
-                              bottom: BorderSide(color: hairlineColor(context)),
-                            ),
-                  ),
-                  child: _OrderRow(
-                    position: index + 1,
-                    name: block.name,
-                    onUp:
-                        _saving || index == 0
-                            ? null
-                            : () => _move(index, index - 1),
-                    onDown:
-                        _saving || index == _blocks.length - 1
-                            ? null
-                            : () => _move(index, index + 1),
-                  ),
-                ),
-              );
-            },
-          ),
+      child: SheetFrame(
+        header: const SheetHeader(
+          title: 'Reorder blocks',
+          description:
+              'Hold and drag a block, or use the arrows. Its weeks and logs '
+              'move with it.',
         ),
-        secondaryAction: OutlinedButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _list(context),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              _ErrorLine(_error!),
+            ],
+          ],
         ),
-        primaryAction: _SaveButton(
-          label: 'Save',
-          saving: _saving,
-          onPressed: _changed ? _save : null,
+        actions: SheetActions(
+          secondary: OutlinedButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          primary: _SaveButton(
+            label: 'Save',
+            saving: _saving,
+            onPressed: _changed ? _save : null,
+          ),
         ),
       ),
     );
   }
+
+  Widget _list(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * .45,
+    ),
+    child: ReorderableListView.builder(
+      shrinkWrap: true,
+      buildDefaultDragHandles: false,
+      itemCount: _blocks.length,
+      onReorderItem: _move,
+      proxyDecorator:
+          (child, _, animation) => AnimatedBuilder(
+            animation: animation,
+            builder:
+                (context, child) => Material(
+                  elevation: 6 * animation.value,
+                  color: surfaceColor(context),
+                  shadowColor: Theme.of(context).colorScheme.shadow,
+                  borderRadius: AppRadius.control,
+                  child: child,
+                ),
+            child: child,
+          ),
+      itemBuilder: (context, index) {
+        final block = _blocks[index];
+        return ReorderableDelayedDragStartListener(
+          key: ValueKey(block.id),
+          index: index,
+          enabled: !_saving,
+          child: AnimatedContainer(
+            duration: AppMotion.of(context, AppMotion.quick),
+            curve: AppMotion.curve,
+            decoration: BoxDecoration(
+              border:
+                  index == _blocks.length - 1
+                      ? null
+                      : Border(
+                        bottom: BorderSide(color: hairlineColor(context)),
+                      ),
+            ),
+            child: _OrderRow(
+              position: index + 1,
+              name: block.name,
+              onUp:
+                  _saving || index == 0 ? null : () => _move(index, index - 1),
+              onDown:
+                  _saving || index == _blocks.length - 1
+                      ? null
+                      : () => _move(index, index + 1),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _OrderRow extends StatelessWidget {

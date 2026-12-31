@@ -90,8 +90,9 @@ void main() {
           builder:
               (context) => TextButton(
                 onPressed:
-                    () => WorkoutDialogs.showExerciseNoteDialog(
+                    () => WorkoutDialogs.showExerciseNoteSheet(
                       context,
+                      exerciseName: 'Leg Press',
                       currentNote: note,
                       onSave: (value) {
                         note = value;

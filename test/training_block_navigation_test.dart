@@ -28,6 +28,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'support/block_form.dart';
 import 'support/hive_test_harness.dart';
 import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
@@ -91,11 +92,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(attempts, 0);
       await tester.enterText(find.bySemanticsLabel('Block name'), ' Strength ');
-      await tester.enterText(find.bySemanticsLabel('Weeks'), '53');
-      await tester.tap(find.text('Create'));
-      await tester.pumpAndSettle();
-      expect(attempts, 0);
-      await tester.enterText(find.bySemanticsLabel('Weeks'), '4');
+      // A block runs to 52 weeks at most.
+      await enterBlockWeeks(tester, '53');
+      expect(blockWeeks(tester), '52');
+      await enterBlockWeeks(tester, '4');
       await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
       expect(find.text('Could not save. Try again.'), findsOneWidget);
@@ -494,7 +494,7 @@ void main() {
 
         await choose('Block 1', 'Create block');
         await tester.enterText(find.bySemanticsLabel('Block name'), 'Strength');
-        await tester.enterText(find.bySemanticsLabel('Weeks'), '3');
+        await enterBlockWeeks(tester, '3');
         await tester.tap(find.text('Create'));
         await pumpWithStorage(tester);
         expect(find.text('Strength · Week 1'), findsOneWidget);
@@ -727,7 +727,7 @@ void main() {
               .onPressed,
           isNull,
         );
-        await tester.enterText(find.bySemanticsLabel('Weeks'), '1');
+        await enterBlockWeeks(tester, '1');
         await tester.runAsync(() => tester.tap(find.text('Save')));
         await pumpUntil(
           tester,

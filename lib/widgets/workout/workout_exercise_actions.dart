@@ -159,8 +159,9 @@ mixin WorkoutExerciseActions<T extends StatefulWidget> on State<T> {
     final exercise = session.exercises[exerciseIndex];
 
     unawaited(
-      WorkoutDialogs.showExerciseNoteDialog(
+      WorkoutDialogs.showExerciseNoteSheet(
         context,
+        exerciseName: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
         currentNote: exercise.note,
         onSave: (note) => workout.setExerciseNote(session, exerciseIndex, note),
       ),

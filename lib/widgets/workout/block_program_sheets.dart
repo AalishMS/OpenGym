@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/training_block.dart';
 import '../../services/block_program.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
-import '../../theme/radii.dart';
 import '../../theme/semantic_colors.dart';
 import '../../theme/spacing.dart';
-import '../../utils/statistics_format.dart';
 import '../motion/state_switcher.dart';
 import '../sheet_kit.dart';
 
@@ -660,6 +657,11 @@ class _RepeatSheetState extends State<_RepeatSheet> {
   );
   double _load = 2.5;
 
+  /// Whether the dock is open on the starting load.
+  bool _tuning = false;
+  int _nudges = 0;
+  bool _nudgeUp = true;
+
   @override
   void dispose() {
     _name.dispose();
@@ -671,110 +673,108 @@ class _RepeatSheetState extends State<_RepeatSheet> {
     return name.isNotEmpty && name.length <= 40;
   }
 
+  void _tune(bool tuning) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tuning = tuning;
+      _nudges = 0;
+    });
+  }
+
+  void _step(double delta) => setState(() {
+    _load += delta;
+    _nudges++;
+    _nudgeUp = delta > 0;
+  });
+
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final stepStyle = stepperKeyStyle(context);
     final weeks = widget.weekCount;
-    return SheetFrame(
-      header: SheetHeader(
-        title: 'Repeat ${widget.block.name}',
-        description: '$weeks ${weeks == 1 ? 'week' : 'weeks'}, same program.',
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextFormField(
-            controller: _name,
-            onChanged: (_) => setState(() {}),
-            maxLength: 40,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Block name',
-              counterText: '',
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: controlFillColor(context),
-              borderRadius: AppRadius.card,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Lighter start',
-                    style: stepStyle,
-                    onPressed:
-                        _load <= -20
-                            ? null
-                            : () => setState(() => _load -= 2.5),
-                    icon: const Icon(LucideIcons.minus, size: 20),
-                  ),
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      label: 'Starting load ${_percent()}',
-                      child: ExcludeSemantics(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Starting load',
-                              style: textTheme.labelMedium?.copyWith(
-                                color: textSecondaryColor(context),
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              _percent(),
-                              maxLines: 1,
-                              style: AppTypography.headlineFigures(
-                                fontSize: AppFontSize.displayLarge,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.5,
-                                color: textPrimaryColor(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+    return PopScope(
+      // Back closes the dock first, as it closes the workout's keypad.
+      canPop: !_tuning,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _tune(false);
+      },
+      child: SheetFrame(
+        header: SheetHeader(
+          title: 'Repeat ${widget.block.name}',
+          description: '$weeks ${weeks == 1 ? 'week' : 'weeks'}, same program.',
+        ),
+        dock:
+            _tuning
+                ? FigureDock(
+                  subject: 'Starting load',
+                  field: 'compared with ${widget.block.name}',
+                  value: _percent(),
+                  nudges: _nudges,
+                  nudgeUp: _nudgeUp,
+                  onDone: () => _tune(false),
+                  keys: [
+                    DockKey(
+                      '−2.5%',
+                      semanticLabel: 'Lighter start',
+                      tone: DockKeyTone.step,
+                      onPressed: _load <= -20 ? null : () => _step(-2.5),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Heavier start',
-                    style: stepStyle,
-                    onPressed:
-                        _load >= 20 ? null : () => setState(() => _load += 2.5),
-                    icon: const Icon(LucideIcons.plus, size: 20),
-                  ),
-                ],
+                    DockKey(
+                      '+2.5%',
+                      semanticLabel: 'Heavier start',
+                      tone: DockKeyTone.step,
+                      onPressed: _load >= 20 ? null : () => _step(2.5),
+                    ),
+                    DockKey(
+                      '0%',
+                      semanticLabel: 'Same start',
+                      onPressed:
+                          _load == 0 ? null : () => setState(() => _load = 0),
+                    ),
+                  ],
+                )
+                : null,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _name,
+              onChanged: (_) => setState(() {}),
+              // The name is typed with the answer in reach, not the dock.
+              onTap: _tuning ? () => setState(() => _tuning = false) : null,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Block name',
+                counterText: '',
               ),
             ),
-          ),
-        ],
-      ),
-      actions: SheetActions(
-        secondary: OutlinedButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+            const SizedBox(height: AppSpacing.md),
+            SettingFigure(
+              label: 'Starting load',
+              value: _percent(),
+              selected: _tuning,
+              onTap: () => _tune(!_tuning),
+            ),
+          ],
         ),
-        primary: ElevatedButton(
-          onPressed:
-              _valid
-                  ? () => Navigator.pop(context, (
-                    name: _name.text.trim(),
-                    loadPercent: _load,
-                  ))
-                  : null,
-          child: const Text('Repeat'),
+        actions: SheetActions(
+          secondary: OutlinedButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          primary: ElevatedButton(
+            onPressed:
+                _valid
+                    ? () => Navigator.pop(context, (
+                      name: _name.text.trim(),
+                      loadPercent: _load,
+                    ))
+                    : null,
+            child: const Text('Repeat'),
+          ),
         ),
       ),
     );
   }
 
-  String _percent() =>
-      '${_load >= 0 ? '+' : '−'}${formatAnalyticsNumber(_load.abs(), decimals: 1)}%';
+  String _percent() => _load == 0 ? '0%' : _signedPercent(_load);
 }

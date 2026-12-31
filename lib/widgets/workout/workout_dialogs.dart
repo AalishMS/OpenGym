@@ -12,6 +12,7 @@ import '../../utils/statistics_format.dart';
 import '../action_sheet.dart';
 import '../app_button.dart';
 import '../motion/app_modals.dart';
+import '../sheet_kit.dart';
 import 'set_entry_table.dart';
 
 class WorkoutDialogs {
@@ -211,68 +212,43 @@ class WorkoutDialogs {
     );
   }
 
-  /// Edits an exercise's note. A tap outside or Back keeps what was typed, as
-  /// Save does, since both are easy to do by accident with a keyboard up; only
-  /// Cancel drops it.
-  static Future<void> showExerciseNoteDialog(
+  /// Edits [exerciseName]'s note. A tap outside or Back keeps what was typed,
+  /// as Save does, since both are easy to do by accident with a keyboard up;
+  /// only Cancel drops it.
+  static Future<void> showExerciseNoteSheet(
     BuildContext context, {
+    required String exerciseName,
     String? currentNote,
     required void Function(String? note) onSave,
   }) async {
-    final noteController = TextEditingController(text: currentNote ?? '');
-
-    final cancelled = await showAppDialog<bool>(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: surfaceColor(context),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Note',
-                    style: Theme.of(context).dialogTheme.titleTextStyle,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: noteController,
-                    decoration: const InputDecoration(
-                      labelText: 'Note',
-                      hintText: 'Add a note...',
-                    ),
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 16),
-                  OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Cancel'),
-                      ),
-                      const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentFillColor(context),
-                          foregroundColor: onAccentColor(context),
-                        ),
-                        child: const Text('Save'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+    final typed = TextEditingController(text: currentNote ?? '');
+    final cancelled = await showFormSheet<bool>(
+      context,
+      (sheet) => SheetFrame(
+        header: SheetHeader(title: 'Exercise note', description: exerciseName),
+        body: TextField(
+          controller: typed,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 6,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Seat height, grip, a cue to remember',
           ),
-        );
-      },
+        ),
+        actions: SheetActions(
+          secondary: OutlinedButton(
+            onPressed: () => Navigator.pop(sheet, true),
+            child: const Text('Cancel'),
+          ),
+          primary: ElevatedButton(
+            onPressed: () => Navigator.pop(sheet),
+            child: const Text('Save'),
+          ),
+        ),
+      ),
     );
-    final note = noteController.text;
+    final note = typed.text;
     if (cancelled == true || note == (currentNote ?? '')) return;
     onSave(note.isEmpty ? null : note);
   }

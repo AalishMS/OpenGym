@@ -8,32 +8,34 @@ import '../../theme/app_theme.dart';
 import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../motion/app_modals.dart';
+import '../sheet_kit.dart';
 
 class SplitDialogs {
   SplitDialogs._();
 
-  static Future<void> showCreate(BuildContext context) => showAppDialog<void>(
-    context: context,
-    builder: (_) => _SplitNameDialog(hostContext: context),
+  static Future<void> showCreate(BuildContext context) => showFormSheet<void>(
+    context,
+    (_) => _SplitNameSheet(hostContext: context),
   );
 
-  static Future<void> showManage(BuildContext context) => showAppDialog<void>(
-    context: context,
-    builder: (_) => _ManageSplitsDialog(hostContext: context),
+  static Future<void> showManage(BuildContext context) => showFormSheet<void>(
+    context,
+    (_) => _ManageSplitsSheet(hostContext: context),
   );
 }
 
-class _SplitNameDialog extends StatefulWidget {
+/// Names a new split, or renames [split].
+class _SplitNameSheet extends StatefulWidget {
   final BuildContext hostContext;
   final gym.Split? split;
 
-  const _SplitNameDialog({required this.hostContext, this.split});
+  const _SplitNameSheet({required this.hostContext, this.split});
 
   @override
-  State<_SplitNameDialog> createState() => _SplitNameDialogState();
+  State<_SplitNameSheet> createState() => _SplitNameSheetState();
 }
 
-class _SplitNameDialogState extends State<_SplitNameDialog> {
+class _SplitNameSheetState extends State<_SplitNameSheet> {
   late final TextEditingController _controller = TextEditingController(
     text: widget.split?.name,
   );
@@ -86,84 +88,43 @@ class _SplitNameDialogState extends State<_SplitNameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final textSecondary = textSecondaryColor(context);
-    return PopScope(
-      canPop: !_saving,
-      child: Dialog(
-        backgroundColor: surfaceColor(context),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _isRename ? 'Rename split' : 'New split',
-                  style: Theme.of(context).dialogTheme.titleTextStyle,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  _isRename
-                      ? 'Only the name changes. Its plans and history stay as they are.'
-                      : 'It starts empty, with its own plans, history and records.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: textSecondary,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                TextField(
-                  key: const ValueKey('split-name-field'),
-                  controller: _controller,
-                  autofocus: true,
-                  enabled: !_saving,
-                  maxLength: 24,
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) {
-                    if (_error != null) setState(() => _error = null);
-                  },
-                  onSubmitted: (_) => _save(),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: InputDecoration(
-                    labelText: 'Split name',
-                    helperText: '1–24 characters',
-                    errorText: _error,
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: _saving ? null : () => Navigator.pop(context),
-                      child: const Text('Cancel'),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    ElevatedButton(
-                      onPressed: _saving ? null : _save,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: accentFillColor(context),
-                        foregroundColor: onAccentColor(context),
-                        elevation: 0,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppRadius.button,
-                        ),
-                      ),
-                      child: Text(_isRename ? 'Save' : 'Create'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: SheetFrame(
+      header: SheetHeader(
+        title: _isRename ? 'Rename split' : 'New split',
+        description:
+            _isRename ? null : 'Starts empty, with its own plans and history.',
+      ),
+      body: TextField(
+        key: const ValueKey('split-name-field'),
+        controller: _controller,
+        autofocus: true,
+        enabled: !_saving,
+        maxLength: 24,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
+        onSubmitted: (_) => _save(),
+        decoration: InputDecoration(
+          labelText: 'Split name',
+          errorText: _error,
+          counterText: '',
         ),
       ),
-    );
-  }
+      actions: SheetActions(
+        secondary: OutlinedButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        primary: ElevatedButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_isRename ? 'Save' : 'Create'),
+        ),
+      ),
+    ),
+  );
 }
 
 /// How many splits there are against the limit: *3 of 5*, or with more than
@@ -192,90 +153,60 @@ String splitLimitMessage(List<String> names) {
       'Delete one to sync $subject.';
 }
 
-class _ManageSplitsDialog extends StatelessWidget {
+/// The account's splits, to rename or delete.
+class _ManageSplitsSheet extends StatelessWidget {
   final BuildContext hostContext;
 
-  const _ManageSplitsDialog({required this.hostContext});
+  const _ManageSplitsSheet({required this.hostContext});
 
   @override
-  Widget build(BuildContext context) {
-    return Consumer<SplitProvider>(
-      builder: (context, provider, _) {
-        final textSecondary = textSecondaryColor(context);
-        return Dialog(
-          backgroundColor: surfaceColor(context),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440, maxHeight: 640),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Manage splits',
-                    style: Theme.of(context).dialogTheme.titleTextStyle,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    splitCountLabel(provider.splits.length, noun: 'splits'),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: textSecondary),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          for (final split in provider.splits) ...[
-                            _ManageSplitRow(
-                              split: split,
-                              isActive: split.id == provider.activeSplitId,
-                              overLimit: provider.isOverSplitLimit(split.id),
-                              canDelete: provider.splits.length > 1,
-                              onRename:
-                                  () => showAppDialog<void>(
-                                    context: context,
-                                    builder:
-                                        (_) => _SplitNameDialog(
-                                          hostContext: hostContext,
-                                          split: split,
-                                        ),
-                                  ),
-                              onDelete:
-                                  () => showAppDialog<void>(
-                                    context: context,
-                                    builder:
-                                        (_) => _DeleteSplitDialog(
-                                          hostContext: hostContext,
-                                          split: split,
-                                        ),
-                                  ),
-                            ),
-                            if (split != provider.splits.last)
-                              const SizedBox(height: AppSpacing.sm),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Done'),
-                    ),
-                  ),
-                ],
-              ),
+  Widget build(BuildContext context) => Consumer<SplitProvider>(
+    builder:
+        (context, provider, _) => SheetFrame(
+          header: SheetHeader(
+            title: 'Manage splits',
+            description: splitCountLabel(
+              provider.splits.length,
+              noun: 'splits',
             ),
           ),
-        );
-      },
-    );
-  }
+          body: SettingGroup(
+            children: [
+              for (final split in provider.splits)
+                _ManageSplitRow(
+                  split: split,
+                  isActive: split.id == provider.activeSplitId,
+                  overLimit: provider.isOverSplitLimit(split.id),
+                  canDelete: provider.splits.length > 1,
+                  onRename:
+                      () => showFormSheet<void>(
+                        context,
+                        (_) => _SplitNameSheet(
+                          hostContext: hostContext,
+                          split: split,
+                        ),
+                      ),
+                  onDelete:
+                      () => showAppDialog<void>(
+                        context: context,
+                        builder:
+                            (_) => _DeleteSplitDialog(
+                              hostContext: hostContext,
+                              split: split,
+                            ),
+                      ),
+                ),
+            ],
+          ),
+          actions: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ),
+        ),
+  );
 }
 
 class _ManageSplitRow extends StatelessWidget {
@@ -299,85 +230,63 @@ class _ManageSplitRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = accentColor(context);
-    final border = borderColor(context);
-    final textPrimary = textPrimaryColor(context);
-    return Container(
-      // Rows are fills, not outlines; the active split takes the accent wash
-      // and keeps an accent edge, so the choice reads without colour alone.
-      decoration: BoxDecoration(
-        color:
-            isActive ? selectedGroundColor(context) : controlFillColor(context),
-        border: isActive ? Border.all(color: accent, width: 1.5) : null,
-        borderRadius: AppRadius.button,
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.xs,
-        AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 28,
-            decoration: BoxDecoration(
-              color: isActive ? accent : border,
-              borderRadius: AppRadius.micro,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  split.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(color: textPrimary),
-                ),
-                if (isActive)
+    final textTheme = Theme.of(context).textTheme;
+    final secondary = textSecondaryColor(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Active',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: accent),
-                  ),
-                if (overLimit)
-                  Text(
-                    "Not synced: your account allows ${SplitProvider.maxSplits} "
-                    'splits. Delete one to sync this split.',
-                    key: ValueKey('split-limit-${split.id}'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: textSecondaryColor(context),
+                    split.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: textPrimaryColor(context),
                     ),
                   ),
-              ],
+                  if (isActive)
+                    Text(
+                      'Active',
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: accentColor(context),
+                      ),
+                    ),
+                  if (overLimit)
+                    Text(
+                      "Not synced: your account allows "
+                      '${SplitProvider.maxSplits} splits. Delete one to sync '
+                      'this split.',
+                      key: ValueKey('split-limit-${split.id}'),
+                      style: textTheme.bodySmall?.copyWith(color: secondary),
+                    ),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Rename ${split.name}',
-            onPressed: onRename,
-            icon: Icon(LucideIcons.pencil, size: 17, color: textPrimary),
-          ),
-          IconButton(
-            tooltip:
-                canDelete
-                    ? 'Delete ${split.name}'
-                    : 'The last split cannot be deleted',
-            onPressed: canDelete ? onDelete : null,
-            icon: Icon(
-              LucideIcons.trash2,
-              size: 17,
-              color:
-                  canDelete ? errorColor(context) : textSecondaryColor(context),
+            IconButton(
+              tooltip: 'Rename ${split.name}',
+              onPressed: onRename,
+              color: secondary,
+              icon: const Icon(LucideIcons.pencilLine, size: 20),
             ),
-          ),
-        ],
+            IconButton(
+              tooltip:
+                  canDelete
+                      ? 'Delete ${split.name}'
+                      : 'The last split cannot be deleted',
+              onPressed: canDelete ? onDelete : null,
+              color: errorColor(context),
+              icon: const Icon(LucideIcons.trash2, size: 20),
+            ),
+          ],
+        ),
       ),
     );
   }

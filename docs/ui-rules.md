@@ -26,11 +26,14 @@ behind these rules.
   `SheetFrame` (scrolling header and body, pinned actions), `SheetHeader`,
   `SettingGroup` (a hairline ledger, no card) with `SettingSwitch` and
   `ChoiceRow`, and `SheetActions` (Cancel and the answer). Numbers to tune
-  are bare `FigureCell`s, as the set table shows them; the chosen one docks a
-  `FigureDock` (the keypad's pattern) through `SheetFrame.dock`, and back
-  closes the dock first. Not grey group cards or round plus and minus
-  steppers. One short description line at most; a setting's label says what
-  it does without a subtitle
+  are bare `FigureCell`s, as the set table shows them, or one `SettingFigure`
+  on a line of its own; the chosen one docks a `FigureDock` (the keypad's
+  pattern) through `SheetFrame.dock`, and back closes the dock first. Not grey
+  group cards or round plus and minus steppers. One short description line at
+  most; a setting's label says what it does without a subtitle, and a field
+  says nothing about its limits until one is broken
+- A menu that rises from the foot of the screen (a plan's, a week's, an
+  exercise's) is an `ActionSheet` (`lib/widgets/action_sheet.dart`)
 - Icons are `LucideIcons`, never Material's `Icons`: the two are drawn at
   different weights
 - A row's menu opens from `LucideIcons.ellipsis` (`…`) in secondary ink, and a
