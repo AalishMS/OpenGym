@@ -8,6 +8,9 @@ import 'package:gymapp/services/tutorial_preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  // `flutter_test_config.dart` gives tests a device with no region.
+  tearDown(() => SettingsProvider.deviceRegion = () => null);
+
   /// A provider that has finished reading what is stored.
   Future<SettingsProvider> loadSettings() async {
     final settings = SettingsProvider();
@@ -89,6 +92,54 @@ void main() {
       expect(prefs.getInt('theme_mode'), ThemeMode.light.index);
       expect(prefs.getBool('plan_colors_in_workouts'), isTrue);
     }
+  });
+
+  test('a new install takes its unit and week start from the region, and '
+      'keeps them', () async {
+    for (final (region, unit, weekStart) in [
+      ('US', 'lbs', DateTime.sunday),
+      ('GB', 'kg', DateTime.monday),
+      ('CA', 'kg', DateTime.sunday),
+      ('EG', 'kg', DateTime.saturday),
+      (null, 'kg', DateTime.monday),
+    ]) {
+      SharedPreferences.setMockInitialValues({});
+      SettingsProvider.deviceRegion = () => region;
+      expect(await TutorialPreferences.loadIntroPending(), isTrue);
+      await SettingsProvider.preload();
+      final settings = SettingsProvider();
+      expect(settings.weightUnit, unit, reason: '$region');
+      expect(settings.weekStartsOn, weekStart, reason: '$region');
+
+      // Neither finishing the intro nor travelling changes them.
+      await TutorialPreferences.finishIntro();
+      SettingsProvider.deviceRegion = () => region == 'US' ? 'GB' : 'US';
+      final later = await loadSettings();
+      expect(later.weightUnit, unit, reason: '$region, later');
+      expect(later.weekStartsOn, weekStart, reason: '$region, later');
+    }
+  });
+
+  test('an install in use keeps kilograms and Monday, or what it chose, '
+      'wherever it is', () async {
+    SettingsProvider.deviceRegion = () => 'US';
+    for (final used in [
+      {TutorialPreferences.introPendingKey: false},
+      {'idkey_migration_v1_done': true},
+    ]) {
+      SharedPreferences.setMockInitialValues(used);
+      final settings = await loadSettings();
+      expect(settings.weightUnit, 'kg', reason: '$used');
+      expect(settings.weekStartsOn, DateTime.monday, reason: '$used');
+    }
+    SharedPreferences.setMockInitialValues({
+      TutorialPreferences.introPendingKey: true,
+      'weight_unit': 'kg',
+      'week_starts_on': DateTime.saturday,
+    });
+    final chosen = await loadSettings();
+    expect(chosen.weightUnit, 'kg');
+    expect(chosen.weekStartsOn, DateTime.saturday);
   });
 
   test('saved choices win on new and existing installs', () async {

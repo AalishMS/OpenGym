@@ -2189,8 +2189,13 @@ signature:
   their next state. Under reduced motion each simply changes.
 - Settings → Workout → *Weight unit* (Kilograms / Pounds, styled like the theme
   selector) sets `SettingsProvider.weightUnit` (`kg` or `lbs`, stored as
-  `weight_unit`, backed up as `weightUnit`). **Storage is always kilograms**:
-  Hive, sync rows and backups never change.
+  `weight_unit`, backed up as `weightUnit`). A new installation starts on the
+  unit of the device's region (`lib/utils/region_defaults.dart`: pounds in
+  the United States, its territories and Liberia), and one already in use
+  whose user never chose keeps kilograms, since the weights it holds were
+  typed as kilograms. Either answer is stored at the first launch
+  (`SettingsProvider.resolveStoredWeightUnit`), so travelling changes nothing.
+  **Storage is always kilograms**: Hive, sync rows and backups never change.
   The unit only converts at the interface edge, and every conversion goes
   through `lib/utils/weight_units.dart`. The Coach's request and response are
   such an edge: the model reads and writes the chosen unit, and Dart converts. The set table and keypad, the edit-set
@@ -2225,10 +2230,12 @@ signature:
   machines. The bar is remembered per exercise and unit on this device
   (`PlatePreferences`, `plate_bars_v1` in SharedPreferences); it describes
   the gym, not the training, so it is neither synced nor backed up.
-- Settings → Workout → *Week starts on* (Monday / Sunday / Saturday, Monday by
-  default) sets `SettingsProvider.weekStartsOn` (a `DateTime` weekday, stored
-  as `week_starts_on`, backed up as `weekStartsOn`, optional so older backups
-  still import). It decides every calendar week the app shows: Home's week
+- Settings → Workout → *Week starts on* (Monday / Sunday / Saturday) sets
+  `SettingsProvider.weekStartsOn` (a `DateTime` weekday, stored as
+  `week_starts_on`, backed up as `weekStartsOn`, optional so older backups
+  still import). A new installation takes the day its region's calendars start
+  on, and one in use whose user never chose keeps Monday
+  (`resolveStoredWeekStart`), as with the unit. It decides every calendar week the app shows: Home's week
   strip (its letters start on that day), its totals and the plans' *Done*
   marks, the workout summary's weekly count, Stats' periods, weekly bars and
   heatmap rows, and the desktop dashboard. Every week goes through
