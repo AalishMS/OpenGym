@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../models/statistics.dart';
 import '../models/workout_plan.dart';
 import '../models/workout_session.dart';
 import '../navigation/open_workout.dart';
@@ -12,6 +13,7 @@ import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/exercise_catalog.dart';
 import '../services/hive_service.dart';
+import '../services/statistics_analytics_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/breakpoints.dart';
 import '../theme/spacing.dart';
@@ -24,7 +26,7 @@ import '../widgets/dashboard/dashboard_panel.dart';
 import '../widgets/dashboard/last_session_tile.dart';
 import '../widgets/dashboard/plan_status_tile.dart';
 import '../widgets/dashboard/progression_sparkline.dart';
-import '../widgets/dashboard/recent_prs_tile.dart';
+import '../widgets/dashboard/recent_records_tile.dart';
 import '../widgets/dashboard/stat_tile.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/home/start_plan_actions.dart';
@@ -57,10 +59,9 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   /// Each figure is worked out once per change to the sessions, not on every
   /// build. Several of them read the history.
-  final _prEntries = Memo<List<PrEntry>>();
+  final _records = Memo<List<RecordEvent>>();
   final _planStats = Memo<List<PlanStat>>();
   final _thisWeek = Memo<int>();
-  final _prsTracked = Memo<int>();
   final _progression = Memo<Widget>();
 
   @override
@@ -103,9 +104,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     List<WorkoutPlan> plans,
     String? splitId,
   ) {
-    final prEntries = _prEntries([
-      sessions,
-    ], () => PrEntry.fromSessions(sessions));
+    // The records Stats and History count, newest first.
+    final records = _records([sessions, splitId, ExerciseCatalog.revision], () {
+      const analytics = StatisticsAnalyticsService();
+      return analytics.recordEvents(
+        analytics.eligibleSessions(sessions, splitId: splitId),
+      );
+    });
     final planStats = _planStats([
       plans,
       sessions,
@@ -142,10 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         firstDayOfWeek: firstDayOfWeek,
                       ),
                     ),
-                    prsTracked: _prsTracked([
-                      sessions,
-                      splitId,
-                    ], () => HiveService.getAllExercisePRs(splitId).length),
+                    records: records.length,
                     totalPlans: plans.length,
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -166,11 +168,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     right: DashboardPanel(
                       title: 'Recent records',
-                      caption: countOf(prEntries.length, 'lift'),
+                      caption: countOf(records.length, 'record'),
                       child:
-                          prEntries.isEmpty
+                          records.isEmpty
                               ? const DashboardEmptyLine('No records yet')
-                              : RecentPrsTile(entries: prEntries),
+                              : RecentRecordsTile(records: records),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -212,13 +214,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required bool wide,
     required int totalWorkouts,
     required int thisWeek,
-    required int prsTracked,
+    required int records,
     required int totalPlans,
   }) {
     final tiles = [
       StatTile(label: 'Total workouts', value: '$totalWorkouts'),
       StatTile(label: 'Workouts this week', value: '$thisWeek'),
-      StatTile(label: 'Records', value: '$prsTracked'),
+      StatTile(label: 'Records', value: '$records'),
       StatTile(label: 'Plans', value: '$totalPlans'),
     ];
 

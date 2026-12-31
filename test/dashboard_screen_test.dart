@@ -14,7 +14,9 @@ import 'package:gymapp/screens/history_screen.dart';
 import 'package:gymapp/screens/workout_screen.dart';
 import 'package:gymapp/services/hive_service.dart';
 import 'package:gymapp/services/sample_data_seeder.dart';
+import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/theme/app_theme.dart';
+import 'package:gymapp/widgets/dashboard/stat_tile.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -101,6 +103,20 @@ void main() {
       textScale: 2,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('counts the records that Stats and History count', (
+    tester,
+  ) async {
+    final records = const StatisticsAnalyticsService().recordEvents(
+      sampleSessions,
+    );
+    expect(records, isNotEmpty);
+    await pumpDashboard(tester, plans: samplePlans, sessions: sampleSessions);
+    expect(
+      tester.widget<StatTile>(find.widgetWithText(StatTile, 'Records')).value,
+      '${records.length}',
+    );
   });
 
   for (final planDeleted in [false, true]) {

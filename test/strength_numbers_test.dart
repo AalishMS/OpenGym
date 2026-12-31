@@ -186,7 +186,6 @@ void main() {
         for (final type in [
           RecordType.heaviestWeight,
           RecordType.estimatedOneRepMax,
-          RecordType.setVolume,
         ]) {
           expect([for (final s in w) ...types(s, w)], isNot(contains(type)));
         }

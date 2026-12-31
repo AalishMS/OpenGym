@@ -5,6 +5,7 @@ import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/screens/workout_summary_screen.dart';
 import 'package:gymapp/services/load_progression.dart';
+import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/widgets/workout/exercise_day.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -53,6 +54,10 @@ void main() {
     ),
   ];
 
+  final records = const StatisticsAnalyticsService()
+      .recordJudge(history)
+      .recordsFor(today);
+
   for (final brightness in Brightness.values) {
     for (final scale in [1.0, 1.6]) {
       final tag = scale == 1 ? '' : '_large';
@@ -69,7 +74,7 @@ void main() {
                       (_) => WorkoutSummaryScreen(
                         session: today,
                         history: history,
-                        records: const [],
+                        records: records,
                       ),
                 ),
               ),
@@ -89,7 +94,7 @@ void main() {
                     (_) => WorkoutSummaryScreen(
                       session: today,
                       history: history,
-                      records: const [],
+                      records: records,
                     ),
               ),
             );

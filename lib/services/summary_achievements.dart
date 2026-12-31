@@ -84,8 +84,6 @@ List<SummaryAchievement> summaryAchievements(
     final key = ExerciseCatalog.identity(event.exerciseName, event.exerciseId);
     withRecord.add(key);
     for (final a in event.achievements) {
-      // The summary reads lifts by their sets, never by volume.
-      if (a.type == RecordType.setVolume) continue;
       if (a.type == RecordType.heaviestWeight) withHeaviest.add(key);
       found.add(
         SummaryAchievement(
@@ -98,7 +96,6 @@ List<SummaryAchievement> summaryAchievements(
             RecordType.estimatedOneRepMax => 80,
             RecordType.repBest => 70,
             RecordType.mostReps || RecordType.longestHold => 65,
-            RecordType.setVolume => 0,
           },
           lift: key,
         ),

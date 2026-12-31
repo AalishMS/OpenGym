@@ -223,7 +223,6 @@ String _recordAmount(RecordType type, double value, String weightUnit) =>
       RecordType.estimatedOneRepMax => formatEstimatedWeight(value, weightUnit),
       RecordType.heaviestWeight ||
       RecordType.repBest => formatLiftedWeight(value, weightUnit),
-      RecordType.setVolume => formatExactVolume(value, weightUnit),
       RecordType.mostReps => formatRepCount(value.round()),
       RecordType.longestHold => formatHoldTime(value.round()),
     };
@@ -242,6 +241,30 @@ String? formatRecordPreviousValue(
   return previous == null
       ? null
       : _recordAmount(achievement.type, previous, weightUnit);
+}
+
+/// A record in full: `Heaviest weight · 100 kg, up from 95 kg`.
+String formatRecord(RecordAchievement achievement, String weightUnit) {
+  final previous = formatRecordPreviousValue(achievement, weightUnit);
+  return '${formatRecordTitle(achievement)} · '
+      '${formatRecordValue(achievement, weightUnit)}'
+      '${previous == null ? '' : ', up from $previous'}';
+}
+
+/// A record beside the set that broke it, which already says the weight, reps
+/// or time: `Up from 95 kg`, `5-rep best, up from 90 kg`. No set says its
+/// estimated 1RM, so that one is told in full.
+String formatRecordGain(RecordAchievement achievement, String weightUnit) {
+  final previous = formatRecordPreviousValue(achievement, weightUnit);
+  if (previous == null) return formatRecord(achievement, weightUnit);
+  return switch (achievement.type) {
+    RecordType.heaviestWeight ||
+    RecordType.mostReps ||
+    RecordType.longestHold => 'Up from $previous',
+    RecordType.repBest =>
+      '${formatRecordTitle(achievement)}, up from $previous',
+    RecordType.estimatedOneRepMax => formatRecord(achievement, weightUnit),
+  };
 }
 
 /// What an Exercise progress value measures, for headings and screen

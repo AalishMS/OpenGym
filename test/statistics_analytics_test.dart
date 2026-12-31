@@ -196,11 +196,10 @@ void main() {
           RecordType.heaviestWeight,
           RecordType.estimatedOneRepMax,
           RecordType.repBest,
-          RecordType.setVolume,
         ]),
       );
       // Each record is broken at most once per workout.
-      expect(events.single.achievements, hasLength(4));
+      expect(events.single.achievements, hasLength(3));
     });
 
     test(

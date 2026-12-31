@@ -377,9 +377,11 @@ Cancel drops it.
 ### Records
 
 Records are derived, never stored, and have one definition:
-`StatisticsAnalyticsService.recordEvents`. Stats (Records and each block's
-Records figure), History's record count, live workout marks and the summary
-after logging all read it, so they cannot disagree.
+`StatisticsAnalyticsService.recordEvents`. A record is a lift that beat an
+earlier best of its own in a workout, in weight, estimated 1RM, reps or hold
+time, and it is one record however many of those it beat. The trophies in a
+log, its summary, History's record count, Stats (Records and each block's
+Records figure) and the Dashboard all read it, so they cannot disagree.
 
 - Only completed, live workouts in the split count, in date order, and only
   sets with reps above zero. Lifts match by canonical catalog ID; a movement
@@ -389,10 +391,12 @@ after logging all read it, so they cannot disagree.
   workout with that lift.
 - Each later workout is compared with the workouts before it, not with its own
   sets, so it breaks each record at most once. Its best set is a *heaviest
-  weight*, *best set volume* (weight × reps) or *estimated 1RM* record when it
-  beats the previous best. An estimated 1RM needs an earlier one to beat. A gain
-  under 0.001 kg is not one: a weight changed from pounds and back differs that
-  little without anything heavier being lifted.
+  weight* or *estimated 1RM* record when it beats the previous best. An
+  estimated 1RM needs an earlier one to beat. A gain under 0.001 kg is not one:
+  a weight changed from pounds and back differs that little without anything
+  heavier being lifted.
+- More weight × reps than before is not a record by itself: 70 kg × 8 after
+  100 kg × 5 is more volume in one set, but the easier set of the two.
 - **Estimated 1RM.** Trends and records share the formula but not the rep
   range. Epley (`weight × (1 + reps/30)`) is used as-is for 1–12 reps. Epley
   and its relatives overestimate as reps climb, since a long set is limited by
@@ -407,16 +411,16 @@ after logging all read it, so they cannot disagree.
   (`recordOneRepMax`): before long sets counted, they had no estimate, and a
   record judged over history must not change when a trend rule does. Otherwise
   a 15-rep set in an old workout would become a new estimated-1RM record
-  and raise the bar for every workout after it. Long sets still earn the
-  records that never ignored them: set volume and rep bests.
+  and raise the bar for every workout after it. Long sets still earn rep
+  bests, which never ignored them.
 - A set of N reps at weight W is an *N-rep best* when W beats the heaviest
   weight previously lifted for N or more reps, and no other set in the workout
   matched it with as many reps and as much weight. 70 kg × 5 after 70 kg × 8 is
   not a record; 75 kg × 5 is. With no earlier set of N or more reps there is
   nothing to beat.
-- Set volume, rep bests and estimated 1RM come only from weighted sets (weight
-  above 0), so the first loaded set after bodyweight-only workouts sets their
-  baseline. Heaviest weight treats earlier performed bodyweight sets as a
+- Rep bests and estimated 1RM come only from weighted sets (weight above 0),
+  so the first loaded set after bodyweight-only workouts sets their baseline.
+  Heaviest weight treats earlier performed bodyweight sets as a
   baseline of 0, so the first added load after them is a record, as the live
   mark has always shown. A set at weight 0 with reps is a bodyweight set
   (decided by the data, for library and custom lifts alike); its best is *most
@@ -436,7 +440,7 @@ after logging all read it, so they cannot disagree.
     beats the best for N or more reps. Once the lift has assisted history,
     every earlier unassisted set counts too, bodyweight or weighted, so going
     back to assistance never breaks a record. Assisted sets never earn heaviest
-    weight, estimated 1RM or set volume, and stay out of *most reps*.
+    weight or estimated 1RM, and stay out of *most reps*.
   - Volume treats assistance as no load: it adds 0, never a negative amount.
   - Display: assistance is never shown as a minus sign: `20 kg assist`
     (`formatAssistance`). Storage stays kg and conversion stays in
@@ -446,15 +450,18 @@ after logging all read it, so they cannot disagree.
   every total reads), volume load, estimated 1RM and block gains, and
   only earns *longest hold*. Volume load stays weight × reps, so bodyweight
   sets add 0.
-- Each record carries the value it beat and the exercise and set index of the
-  set that broke it; a set note that says "PR" is only a note.
-- The logger's live record mark is the heaviest-weight subset, judged with
-  `StatisticsAnalyticsService.recordJudge` against the split's other logs (a
-  logged workout being edited compares only with earlier ones). One set per
-  lift is marked, never on the lift's first workout and never for a hold.
+- Each best carries the value it beat and the exercise and set index of the set
+  that beat it. A record is known by the one most people recognise first
+  (`RecordEvent.leading`): heaviest weight, then most reps, longest hold,
+  estimated 1RM and rep best. That set wears the trophy in the log and stands
+  for the record in Stats, on the Dashboard and at the head of the summary. A
+  set note that says "PR" is only a note.
+- The trophies in a log and in the Edit workout screen (`LiveRecordTracker`)
+  are judged with `StatisticsAnalyticsService.recordJudge` against the split's
+  other logs; a logged workout being edited compares only with earlier ones.
+  One set per lift is marked, never on the lift's first workout.
 - `WorkoutCompletionService` judges the just-logged workout with the same rules
-  and returns `records`; its `personalRecords` (`PRResult`) is the
-  heaviest-weight subset that the workout summary lists.
+  and returns the `records` its summary shows.
 
 Exercise definitions are shared across splits within one account. Bundled IDs
 are permanent; custom entries are reusable offline. Names and reviewed aliases
@@ -2020,11 +2027,10 @@ signature:
   places when one is dropped, moved from its menu, or deleted. They take ink
   but don't give under the finger: each carries a grip, and a give would pull
   against the card being lifted.
-- The workout marks records while you lift. The set that would be the
-  workout's heaviest-weight record if logged as entered (see
-  Records: one set per lift, judged against earlier logs, never on a lift's
-  first workout or for a hold) gets a trophy badge, which pops in as it is
-  earned, and a heavy haptic when the entry closes. A badge the log opens
+- The workout marks records while you lift. A set that would be a record if
+  logged as entered (see Records: one set per lift, judged against earlier
+  logs, never on a lift's first workout) gets a trophy badge, which pops in as
+  it is earned, and a heavy haptic when the entry closes. A badge the log opens
   with, or one on a card scrolled back into view, is simply there, and so is
   one that moves up a row when a set above it is deleted. A set that goes
   past its Previous set (more weight, or
@@ -2052,11 +2058,13 @@ signature:
   block settles in from 0.97 on the spring, its figures count up to what the
   workout took, and the standout lift, the other lifts and the wordmark
   follow, each fading and lifting into place. Screen readers hear the final
-  figures from the first frame. The main figure is a lift, not a total: the standout lift's top
-  set at readout size, in the log's own notation (`125 kg × 10`). The
-  standout is the workout's heaviest record, shown in the accent
-  with the weight it replaced; with no record it is the heaviest set (then
-  the most reps, then the longest hold), in primary ink with its label.
+  figures from the first frame. The main figure is a lift, not a total: one set
+  of the standout lift at readout size, in the log's own notation
+  (`125 kg × 10`). The standout is the workout's heaviest record, a heaviest
+  weight before the other kinds. It shows the record's own set in the accent
+  and what that beat, in the words Stats uses (`Up from 120 kg`, `8-rep best,
+  up from 80 kg`). With no record it is the heaviest set (then the most reps,
+  then the longest hold), in primary ink with its label.
   Volume is not shown: a tonnage total says nothing a lifter acts on. Every
   other lift follows as a ledger in the order logged: the lift, how its top
   set moved, and the top set, in columns as wide as their widest entry so
@@ -2066,7 +2074,8 @@ signature:
   plan that had the lift, weight before reps (`+5 kg`, `+1 rep`); a gain is
   in the accent, a loss in secondary ink, and no change says nothing. A lift
   new to the split reads *First time* and is never a record; another record
-  carries a trophy and accent figures. An exercise logged twice in the
+  carries a trophy, and accent figures unless a lighter set than its top one
+  set it. An exercise logged twice in the
   workout is one lift. When the columns would leave a name too little room
   (large text, a narrow phone) each lift stacks. Compact spacing keeps a
   six-lift summary on one phone screen; accessibility text and longer
@@ -2388,8 +2397,8 @@ signature:
   (`DashboardPanel`): *Last workout*, with its plan, a dot-separated details
   line, the date and how long ago, and *View workout* (or *Resume*) as the
   one secondary button; *Activity*, which is Stats' own `WorkoutHeatmap`
-  with its summary and legend; *Recent records*, each lift's heaviest
-  weight and when it was first reached; *Your plans*, each led by its
+  with its summary and legend; *Recent records*, the newest of the records
+  Stats lists, each with its set and how long ago; *Your plans*, each led by its
   `PlanMarker` and opening that plan's workout; and *Progression*, the most
   logged lift's heaviest weight per workout in Strength's line
   (`TrendLinePainter`) with its lowest, best and change as Stats figures.

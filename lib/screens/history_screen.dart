@@ -15,6 +15,7 @@ import '../providers/settings_provider.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/exercise_catalog.dart';
+import '../services/live_record_tracker.dart';
 import '../services/statistics_analytics_service.dart';
 import '../services/unfinished_workouts.dart';
 import '../services/workout_today.dart';
@@ -347,6 +348,11 @@ class _EditSessionScreenState extends State<EditSessionScreen>
   late WorkoutSession _session;
   late TextEditingController _planNameController;
   late final String _initialSignature;
+
+  /// Marks the sets that are records, as the workout screen does.
+  late final _records = LiveRecordTracker(
+    splitId: () => widget.session.splitId,
+  );
   bool _isSaving = false;
   bool _isConfirmingLeave = false;
 
@@ -633,6 +639,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final records = _records.marksFor(_session);
     return PopScope(
       canPop: !_isDirty && !_isSaving && !_isConfirmingLeave,
       onPopInvokedWithResult: (didPop, result) {
@@ -722,7 +729,10 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                   _EditableExerciseCard(
                     key: ValueKey('edit-exercise-${entry.$1}-${entry.$2.name}'),
                     exercise: entry.$2,
-                    entries: _entriesFor(entry.$2),
+                    entries: _entriesFor(
+                      entry.$2,
+                      records[entry.$1] ?? const {},
+                    ),
                     enabled: !_isSaving,
                     onRemove: () => _removeExercise(entry.$1),
                     onDeleteSet: (setIndex) => _removeSet(entry.$1, setIndex),
@@ -807,7 +817,8 @@ class _EditSessionScreenState extends State<EditSessionScreen>
           )
           : const {};
 
-  List<SetEntry> _entriesFor(Exercise exercise) {
+  /// [exercise]'s rows. [records] are the sets that set a record.
+  List<SetEntry> _entriesFor(Exercise exercise, Set<int> records) {
     final weightUnit = SettingsProvider.unitOf(context);
     final previous = _previousOf(exercise);
     final missing = _missingWeights(exercise);
@@ -829,6 +840,7 @@ class _EditSessionScreenState extends State<EditSessionScreen>
                   : null,
           annotation: exercise.sets[index].note,
           rpe: exercise.sets[index].rpe,
+          record: records.contains(index),
         ),
     ];
   }

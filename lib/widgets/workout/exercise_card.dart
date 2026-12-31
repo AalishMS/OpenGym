@@ -61,14 +61,9 @@ class ExerciseCard extends StatelessWidget {
   final void Function(int)? onReplace;
   final void Function(int) onDeleteExercise;
 
-  /// The heaviest weight logged for this exercise before this workout, or
-  /// null without history. A set entered above it is marked as a record.
-  final double? recordWeight;
-
-  /// The sets the shared record rules mark as records, by set index. When
-  /// given, it decides the marks instead of [recordWeight], so a live mark
-  /// is exactly what Finish, History and Stats will report.
-  final Set<int>? recordSetIndexes;
+  /// The sets the app's record rules mark, by set index, so a live mark is
+  /// exactly what Finish, History and Stats will report.
+  final Set<int> recordSetIndexes;
 
   /// Today's state in a live workout or a log: guidance, superset, the
   /// suggestion, performed rows and today's changes. Null in other hosts.
@@ -95,16 +90,10 @@ class ExerciseCard extends StatelessWidget {
     required this.onRename,
     this.onReplace,
     required this.onDeleteExercise,
-    this.recordWeight,
-    this.recordSetIndexes,
+    this.recordSetIndexes = const {},
     this.day,
     this.dayActions,
   });
-
-  /// Whether [set] would be a record if logged as entered. Matches Finish:
-  /// the heaviest weight for the exercise, with reps performed.
-  static bool isRecord(gym.Set set, double? recordWeight) =>
-      set.reps > 0 && recordWeight != null && set.weight > recordWeight;
 
   static bool _beats(gym.Set set, gym.Set? previous) =>
       previous != null &&
@@ -522,10 +511,7 @@ class ExerciseCard extends StatelessWidget {
                       next: live && day?.nextSet == i,
                       previous: previousLabel(i),
                       rpe: exercise.sets[i].rpe,
-                      record:
-                          !readOnly &&
-                          (recordSetIndexes?.contains(i) ??
-                              isRecord(exercise.sets[i], recordWeight)),
+                      record: !readOnly && recordSetIndexes.contains(i),
                       beatsPrevious:
                           !readOnly &&
                           exercise.sets[i].performed &&

@@ -217,10 +217,13 @@ class StatisticsAnalyticsService {
     );
   }
 
-  /// Every personal record in [sessions], newest workout first. This is the
-  /// app's one definition of a record: Stats, History, Workout details and
-  /// the result of logging a workout all read it.
+  /// Every record in [sessions], newest workout first. This is the app's one
+  /// definition of a record: the marks in the log, the workout summary,
+  /// History, Stats and the Dashboard all read it.
   ///
+  /// - A record is a lift that beat an earlier best of its own in a workout:
+  ///   one event, however many bests it beat. More weight × reps than before
+  ///   is not a best by itself.
   /// - Only completed, live workouts count, oldest first, and only sets with
   ///   reps above zero.
   /// - Lifts are matched by canonical catalog identity (`ExerciseCatalog`),
@@ -230,11 +233,10 @@ class StatisticsAnalyticsService {
   /// - After that, each workout is compared with the workouts before it, never
   ///   with its own sets, so one workout breaks each record at most once.
   ///   Every record needs an earlier value of its own kind to beat:
-  ///   - heaviest weight, best set volume (weight × reps) and estimated 1RM
-  ///     go to the workout's best weighted set when it beats the previous
-  ///     best. Set volume and estimated 1RM need an earlier weighted set
-  ///     (weight above 0), so the first loaded set after bodyweight-only
-  ///     workouts sets their baseline. The estimated 1RM uses sets of 1–12
+  ///   - heaviest weight and estimated 1RM go to the workout's best weighted
+  ///     set when it beats the previous best. The estimated 1RM needs an
+  ///     earlier weighted set (weight above 0), so the first loaded set after
+  ///     bodyweight-only workouts sets its baseline. It uses sets of 1–12
   ///     reps only ([recordOneRepMax]), and needs an earlier one to beat, so
   ///     a lift trained only above 12 reps has none. Trends estimate from
   ///     longer sets too; records never do, so they can't change when the
@@ -762,7 +764,6 @@ class _PerformedSet {
 
   double get weight => set.weight;
   int get reps => set.reps;
-  double get volume => set.weight * set.reps;
 
   /// The record estimate: 1–12 reps only. See
   /// [StatisticsAnalyticsService.recordOneRepMax].
@@ -799,7 +800,6 @@ class _RecordState {
 
   /// From weighted sets only (weight above 0).
   double? heaviestWeight;
-  double? bestSetVolume;
 
   /// Null until a set of 1–12 reps with weight gives an estimate. Longer sets
   /// never count here, whatever they estimate for a trend.
@@ -873,7 +873,8 @@ class _RecordState {
     num Function(_PerformedSet set) measure,
   ) => sets.reduce((a, b) => measure(b) > measure(a) ? b : a);
 
-  /// What [lift] beat, against the bests before it. Does not update them.
+  /// What [lift] beat, against the bests before it, in the order
+  /// [RecordEvent.achievements] promises. Does not update them.
   List<RecordAchievement> achievements(_PerformedLift lift) {
     if (lift.timed) {
       final held = _top(lift.sets, (set) => set.reps);
@@ -901,7 +902,24 @@ class _RecordState {
           ),
         );
       }
+    }
 
+    final bodyweight = lift.bodyweight;
+    if (bodyweight.isNotEmpty) {
+      final most = _top(bodyweight, (set) => set.reps);
+      final previous = mostReps;
+      if (previous != null && most.reps > previous) {
+        result.add(
+          most.achievement(
+            RecordType.mostReps,
+            most.reps.toDouble(),
+            previous.toDouble(),
+          ),
+        );
+      }
+    }
+
+    if (sets.isNotEmpty) {
       final strongest = _top(sets, (set) => set.estimatedOneRepMax);
       final previousE1rm = estimatedOneRepMax;
       if (previousE1rm != null &&
@@ -925,18 +943,6 @@ class _RecordState {
           ),
         );
       }
-
-      final biggest = _top(sets, (set) => set.volume);
-      final previousVolume = bestSetVolume;
-      if (previousVolume != null && _beats(biggest.volume, previousVolume)) {
-        result.add(
-          biggest.achievement(
-            RecordType.setVolume,
-            biggest.volume,
-            previousVolume,
-          ),
-        );
-      }
     }
 
     // Assisted lifts: less help for the same reps is a rep best, valued as the
@@ -944,7 +950,7 @@ class _RecordState {
     // earlier assisted set to beat.
     final assistedSets = [
       ...lift.assisted,
-      if (assistedRepBests.isNotEmpty) ...lift.bodyweight,
+      if (assistedRepBests.isNotEmpty) ...bodyweight,
     ];
     for (final set in _repBestSets(assistedSets, assistedBestForAtLeast)) {
       result.add(
@@ -955,21 +961,6 @@ class _RecordState {
           reps: set.reps,
         ),
       );
-    }
-
-    final bodyweight = lift.bodyweight;
-    if (bodyweight.isNotEmpty) {
-      final most = _top(bodyweight, (set) => set.reps);
-      final previous = mostReps;
-      if (previous != null && most.reps > previous) {
-        result.add(
-          most.achievement(
-            RecordType.mostReps,
-            most.reps.toDouble(),
-            previous.toDouble(),
-          ),
-        );
-      }
     }
     return result;
   }
@@ -983,7 +974,6 @@ class _RecordState {
     }
     for (final set in lift.weighted) {
       if (set.weight > (heaviestWeight ?? 0)) heaviestWeight = set.weight;
-      if (set.volume > (bestSetVolume ?? 0)) bestSetVolume = set.volume;
       final e1rm = set.estimatedOneRepMax;
       if (e1rm > 0 && e1rm > (estimatedOneRepMax ?? 0)) {
         estimatedOneRepMax = e1rm;
@@ -1003,7 +993,7 @@ class _RecordState {
       if (set.reps > (mostReps ?? 0)) mostReps = set.reps;
       // Performed bodyweight sets are a heaviest-weight baseline of zero, so
       // the first added load after them is a record (weighted dips after
-      // bodyweight dips). Volume, 1RM and rep bests still need a loaded set.
+      // bodyweight dips). 1RM and rep bests still need a loaded set.
       heaviestWeight ??= 0;
     }
     if (assistedRepBests.isNotEmpty) {

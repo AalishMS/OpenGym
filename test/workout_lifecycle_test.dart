@@ -124,8 +124,8 @@ void main() {
       expect(written.isCompleted, isTrue);
       expect(written.timerStartedAt, isNull);
       expect(written.durationSeconds, 300);
-      expect(result.personalRecords.single.previousPR, 90);
-      expect(result.personalRecords.single.newPR, 100);
+      expect(result.records.single.leading.previousValue, 90);
+      expect(result.records.single.leading.value, 100);
     },
   );
 
@@ -217,16 +217,12 @@ void main() {
           result.records.single.achievements.map(describe),
           expected.single.achievements.map(describe),
         );
-        // The legacy dialog shape is the heaviest-weight subset of the same
-        // result: 100 kg, was 90 kg, set 2.
-        final heaviest = result.records.single.achievements.singleWhere(
-          (r) => r.type == RecordType.heaviestWeight,
-        );
-        expect(heaviest.setIndex, 1);
-        expect(heaviest.previousValue, 90);
-        expect(result.personalRecords.single.newPR, 100);
-        expect(result.personalRecords.single.previousPR, 90);
-        expect(result.personalRecords.single.reps, 5);
+        // The summary leads with the heaviest weight: 100 kg over 90, set 2.
+        final leading = result.records.single.leading;
+        expect(leading.type, RecordType.heaviestWeight);
+        expect(leading.setIndex, 1);
+        expect(leading.value, 100);
+        expect(leading.previousValue, 90);
       },
     );
   });

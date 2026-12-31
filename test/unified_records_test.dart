@@ -6,8 +6,9 @@ import 'package:gymapp/models/workout_session.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/utils/weight_units.dart';
 
-/// Live PR marks, logged-workout editing, the summary after Finish, History
-/// and Stats all read one record definition. These tests pin them together.
+/// Live marks, logged-workout editing, the summary after Finish, History,
+/// Stats and the Dashboard all read one record definition. These tests pin
+/// them together.
 void main() {
   const analytics = StatisticsAnalyticsService();
   const bench = 'builtin:bench-press';
@@ -131,6 +132,24 @@ void main() {
           isEmpty,
         );
       }
+    });
+
+    test('more weight × reps without a best', () {
+      expect(
+        after([
+          [Set(weight: 100, reps: 5)],
+          [Set(weight: 70, reps: 8)],
+        ]),
+        isEmpty,
+      );
+      // One more rep at the same weight raises the estimated max.
+      expect(
+        after([
+          [Set(weight: 100, reps: 5)],
+          [Set(weight: 100, reps: 6)],
+        ]).map((r) => r.$1),
+        [RecordType.estimatedOneRepMax],
+      );
     });
 
     test('two sets with the same estimated max', () {

@@ -229,7 +229,6 @@ class WorkoutProgressionService {
           return WorkoutCompletionResult(
             session: draft,
             records: const [],
-            personalRecords: const [],
             progressPending: pending,
           );
         }
@@ -299,11 +298,11 @@ class WorkoutProgressionService {
             for (final event in result.records)
               RecordEvent(
                 exerciseName: event.exerciseName,
+                exerciseId: event.exerciseId,
                 session: saved,
                 achievements: event.achievements,
               ),
           ],
-          personalRecords: result.personalRecords,
           progressPending: pending,
         );
       });

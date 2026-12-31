@@ -379,7 +379,7 @@ void main() {
   });
 
   testWidgets(
-    'editor has record marks, set details, and confirmed set deletion',
+    'editor marks real records, and has set details and confirmed deletion',
     (tester) async {
       final original = session(
         id: 'set-delete',
@@ -390,20 +390,33 @@ void main() {
           Exercise(
             name: 'Bench Press',
             sets: [
-              Set(weight: 80, reps: 5, rpe: 9, note: 'New PR!'),
-              Set(weight: 60, reps: 8, rpe: 7, note: 'Controlled tempo'),
+              Set(weight: 80, reps: 5, rpe: 9),
+              Set(weight: 60, reps: 8, rpe: 7, note: 'New PR!'),
             ],
           ),
         ],
       );
-      final provider = await pumpHistory(tester, [original]);
+      final provider = await pumpHistory(tester, [
+        original,
+        session(
+          id: 'earlier',
+          name: 'Bench',
+          date: DateTime(2026, 9, 4),
+          weight: 75,
+        ),
+      ]);
+      Exercise saved() =>
+          provider.sessions
+              .firstWhere((session) => session.id == original.id)
+              .exercises
+              .single;
       await tester.tap(find.text('Push'));
       await tester.pumpAndSettle();
-      expect(find.text('New PR!'), findsNothing);
+      // 80 kg beat 75. What a note says is only a note.
       expect(find.byIcon(LucideIcons.trophy), findsOneWidget);
-      expect(find.text('Controlled tempo'), findsOneWidget);
+      expect(find.text('New PR!'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Set 1 details'));
+      await tester.tap(find.byTooltip('Set 2 details'));
       await tester.pumpAndSettle();
       expect(find.text('Edit set'), findsOneWidget);
       expect(
@@ -425,14 +438,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Delete set'), findsOneWidget);
       expect(find.byIcon(LucideIcons.trophy), findsNothing);
-      expect(provider.sessions.single.exercises.single.sets, hasLength(2));
+      expect(saved().sets, hasLength(2));
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      final remaining = provider.sessions.single.exercises.single.sets.single;
+      final remaining = saved().sets.single;
       expect(remaining.weight, 60);
       expect(remaining.reps, 8);
       expect(remaining.rpe, 7);
-      expect(remaining.note, 'Controlled tempo');
+      expect(remaining.note, 'New PR!');
       expect(original.exercises.single.sets, hasLength(2));
     },
   );

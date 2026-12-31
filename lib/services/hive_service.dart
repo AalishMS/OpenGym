@@ -1326,20 +1326,6 @@ class HiveService {
     return names.values.toList()..sort();
   }
 
-  /// Records keyed by stable exercise identity, including merged aliases.
-  static Map<String, double> getAllExercisePRs(String? splitId) {
-    final prs = <String, double>{};
-    for (final session in getCompletedSessions(splitId: splitId)) {
-      for (final e in session.exercises) {
-        final id = ExerciseCatalog.identity(e.name, e.exerciseId);
-        for (final set in e.sets.where((s) => s.reps > 0)) {
-          if (set.weight > (prs[id] ?? 0)) prs[id] = set.weight;
-        }
-      }
-    }
-    return prs;
-  }
-
   static List<Map<String, dynamic>> getExerciseProgression(
     String exerciseName,
     String? splitId,

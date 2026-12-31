@@ -1,7 +1,6 @@
 import '../models/statistics.dart';
 import '../models/workout_session.dart';
 import 'hive_service.dart';
-import 'pr_tracking_service.dart';
 import 'statistics_analytics_service.dart';
 import 'workout_today.dart';
 
@@ -12,17 +11,11 @@ class WorkoutCompletionResult {
   /// `StatisticsAnalyticsService.recordEvents` against the split's earlier
   /// workouts, so they match what Stats and History show for it.
   final List<RecordEvent> records;
-
-  /// The heaviest-weight subset of [records], in the shape the workout
-  /// screen's record dialog reads. A later task replaces the dialog and
-  /// removes this field together with `PRResult`.
-  final List<PRResult> personalRecords;
   final bool progressPending;
 
   const WorkoutCompletionResult({
     required this.session,
     required this.records,
-    required this.personalRecords,
     this.progressPending = false,
   });
 }
@@ -39,11 +32,7 @@ class WorkoutCompletionService {
     Future<void> Function(WorkoutSession session)? upsert,
   }) async {
     if (draft.isCompleted) {
-      return WorkoutCompletionResult(
-        session: draft,
-        records: const [],
-        personalRecords: const [],
-      );
+      return WorkoutCompletionResult(session: draft, records: const []);
     }
     if (!WorkoutToday.isBegun(draft)) {
       throw StateError('Mark a set done before logging this workout.');
@@ -73,10 +62,6 @@ class WorkoutCompletionService {
     ], completed);
 
     await (upsert ?? HiveService.upsertSession)(completed);
-    return WorkoutCompletionResult(
-      session: completed,
-      records: records,
-      personalRecords: PRTrackingService.heaviestWeightResults(records),
-    );
+    return WorkoutCompletionResult(session: completed, records: records);
   }
 }

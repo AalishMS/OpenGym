@@ -1,4 +1,3 @@
-import '../models/statistics.dart';
 import '../models/workout_session.dart';
 import 'hive_service.dart';
 import 'statistics_analytics_service.dart';
@@ -53,24 +52,21 @@ class LiveRecordTracker {
     );
   }
 
-  /// Set indexes, by exercise index, that would be heaviest-weight records if
-  /// [session] were logged as entered. Judged by the app's one record
-  /// definition, so a live mark is exactly a record the summary, History and
-  /// Stats will show: none on a lift's first workout, one per lift, and none
-  /// for timed holds.
+  /// Set indexes, by exercise index, that would be records if [session] were
+  /// logged as entered. Judged by the app's one record definition and marked
+  /// on the set each record is known by, so the marks in a workout are the
+  /// records the summary, History and Stats count for it: none on a lift's
+  /// first workout, and one per lift.
   Map<int, Set<int>> marksFor(WorkoutSession session) {
     final marks = <int, Set<int>>{};
     // Only performed rows can be records: a prefilled or suggested value
     // waiting to be confirmed is not work done yet.
     final performed = WorkoutToday.performedView(session);
     for (final event in _judgeFor(session).recordsFor(performed)) {
-      for (final achievement in event.achievements) {
-        if (achievement.type != RecordType.heaviestWeight) continue;
-        final exercise = achievement.exerciseIndex;
-        final set = achievement.setIndex;
-        if (exercise == null || set == null) continue;
-        marks.putIfAbsent(exercise, () => {}).add(set);
-      }
+      final exercise = event.leading.exerciseIndex;
+      final set = event.leading.setIndex;
+      if (exercise == null || set == null) continue;
+      marks.putIfAbsent(exercise, () => {}).add(set);
     }
     return marks;
   }

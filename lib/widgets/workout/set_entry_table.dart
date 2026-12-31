@@ -36,8 +36,8 @@ class SetEntry {
   final String? annotation;
   final int? rpe;
 
-  /// The entered values are heavier than anything logged for this exercise
-  /// before, so the live log marks the set as a record while you lift.
+  /// The set beat an earlier best of the exercise, so it wears the record's
+  /// mark. The app's one record rule decides it, never what a note says.
   final bool record;
 
   /// The entered values go past the set shown in Previous.
@@ -61,15 +61,6 @@ class SetEntry {
     this.pending = false,
     this.next = false,
   });
-
-  bool get isPrMarker {
-    if (record) return true;
-    final note = annotation?.trim().toLowerCase().replaceAll(
-      RegExp(r'[.!]+$'),
-      '',
-    );
-    return note == 'pr' || note == 'new pr' || note == 'pr attempt';
-  }
 }
 
 /// A figure at set-table precision, with no unit conversion. Weights that
@@ -944,7 +935,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
             weight: _shownWeight(entry, weightUnit),
             reps: '${entry.reps}',
             rpe: entry.rpe,
-            isPrMarker: entry.isPrMarker,
+            record: entry.record,
             beatsPrevious: entry.beatsPrevious,
             onDetails: detailsNumber ? inert : null,
             onToggle: widget.onToggleDone == null ? null : inert,
@@ -955,8 +946,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
             onRpe: onRpeChanged == null ? null : inert,
             trailing: showTrailing ? const SizedBox() : null,
           ),
-          if ((entry.annotation?.trim().isNotEmpty ?? false) &&
-              !entry.isPrMarker)
+          if (entry.annotation?.trim().isNotEmpty ?? false)
             Padding(
               padding: const EdgeInsets.only(left: 40, top: 6),
               child: Text(entry.annotation!, style: _quiet(context)),
@@ -967,7 +957,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
   }
 
   /// What a screen reader says for a whole row: `Set 2, 80 kilograms, 8 reps,
-  /// RPE 8, personal record`. Effort and the record are left out when unset,
+  /// RPE 8, record`. Effort and the record are left out when unset,
   /// and a set with nothing entered says so.
   String _rowSummary(int index, String weightUnit) {
     final entry = sets[index];
@@ -988,7 +978,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
       _spokenWeight(weight, weightUnit),
       '${entry.reps} $unit${entry.reps == 1 ? '' : 's'}',
       if (onRpeChanged != null && entry.rpe != null) 'RPE ${entry.rpe}',
-      if (entry.isPrMarker) 'record',
+      if (entry.record) 'record',
     ].join(', ');
   }
 
@@ -1102,7 +1092,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
                               weight: _shownWeight(sets[index], weightUnit),
                               reps: '${sets[index].reps}',
                               rpe: sets[index].rpe,
-                              isPrMarker: sets[index].isPrMarker,
+                              record: sets[index].record,
                               liveRecord: earnedNow(index),
                               beatsPrevious: sets[index].beatsPrevious,
                               weightLabel: widget.weightLabel,
@@ -1185,8 +1175,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
                           ),
                         ),
                   ),
-                  if ((sets[index].annotation?.trim().isNotEmpty ?? false) &&
-                      !sets[index].isPrMarker)
+                  if (sets[index].annotation?.trim().isNotEmpty ?? false)
                     Padding(
                       padding: const EdgeInsets.only(left: 40, top: 6),
                       child: Text(
@@ -1385,7 +1374,7 @@ class _EntryRow extends StatelessWidget {
   final String weight;
   final String reps;
   final int? rpe;
-  final bool isPrMarker;
+  final bool record;
 
   /// The record was earned by values entered just now, so its mark pops in.
   final bool liveRecord;
@@ -1415,7 +1404,7 @@ class _EntryRow extends StatelessWidget {
     required this.weight,
     required this.reps,
     this.rpe,
-    this.isPrMarker = false,
+    this.record = false,
     this.liveRecord = false,
     this.beatsPrevious = false,
     this.onDetails,
@@ -1538,7 +1527,7 @@ class _EntryRow extends StatelessWidget {
           done: !pending,
           next: next,
           onTap: onToggle,
-          badge: isPrMarker ? _recordBadge(context) : null,
+          badge: record ? _recordBadge(context) : null,
         ),
       );
     }
@@ -1553,7 +1542,7 @@ class _EntryRow extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        if (isPrMarker) ...[
+        if (record) ...[
           const SizedBox(height: AppSpacing.xxs),
           _recordBadge(context),
         ],
