@@ -95,7 +95,10 @@ hero illustrations, or independent color themes.
   readout instead of values above every bar. Strength gains show a lift and its
   percentage; tapping reveals the start and end weights. Older block selection
   updates all three sections. The page is deliberately scrollable.
-- Records load twelve events at a time, with more available on demand.
+- Records are listed under the workout they were set in, which names its plan and
+  date once. A row leads with the set and says what it beat; its other records
+  fold open. About twelve load at a time, to the end of a workout, with more
+  available on demand.
 - Motion only says what changed. The views trade places in the direction of
   travel between tabs. Weekly bars ease to their new heights when the
   exercise filter changes, since each bar is still the same week, and block

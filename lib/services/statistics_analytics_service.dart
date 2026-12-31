@@ -259,11 +259,12 @@ class StatisticsAnalyticsService {
   List<RecordEvent> recordEvents(Iterable<WorkoutSession> sessions) {
     final ordered = eligibleSessions(sessions).toList()..sort(_chronological);
     final states = <String, _RecordState>{};
-    final events = <RecordEvent>[
-      for (final session in ordered) ..._judge(states, session, absorb: true),
+    // Judged oldest first and listed newest first. A workout's records stay
+    // together, in the order its lifts were done, so Stats can group them.
+    final byWorkout = [
+      for (final session in ordered) _judge(states, session, absorb: true),
     ];
-    events.sort((a, b) => _chronological(b.session, a.session));
-    return List.unmodifiable(events);
+    return List.unmodifiable(byWorkout.reversed.expand((events) => events));
   }
 
   /// The bests [history] sets, to judge a workout logged after all of it by

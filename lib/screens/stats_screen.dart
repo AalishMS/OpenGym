@@ -300,10 +300,22 @@ class StatsScreenState extends State<StatsScreen> {
     if (mounted && value != null) setState(() => _progressExercise = value);
   }
 
-  void _showEarlierRecords() {
+  /// How many of [records] are on show: up to the limit, then on to the end of
+  /// that workout, so its records are never cut in two.
+  int _recordsShown(List<RecordEvent> records) {
+    if (records.length <= _recordLimit) return records.length;
+    var shown = _recordLimit;
+    while (shown < records.length &&
+        identical(records[shown].session, records[shown - 1].session)) {
+      shown++;
+    }
+    return shown;
+  }
+
+  void _showEarlierRecords(int shown) {
     setState(() {
-      _recordsArrivingFrom = _recordLimit;
-      _recordLimit += 12;
+      _recordsArrivingFrom = shown;
+      _recordLimit = shown + 12;
     });
     // Entrance reads whether to arrive once, on its first build.
     WidgetsBinding.instance.addPostFrameCallback(
@@ -609,6 +621,9 @@ class StatsScreenState extends State<StatsScreen> {
                   weightUnit: unit,
                 );
       case _StatisticsView.records:
+        final shown = _recordsShown(records);
+        bool sameWorkout(int a, int b) =>
+            identical(records[a].session, records[b].session);
         content = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -629,7 +644,7 @@ class StatsScreenState extends State<StatsScreen> {
                 icon: LucideIcons.trophy,
               )
             else ...[
-              for (final (index, event) in records.take(_recordLimit).indexed)
+              for (final (index, event) in records.take(shown).indexed)
                 // Rows revealed by Show earlier records are new to the
                 // screen and arrive; the rest were already there.
                 Entrance(
@@ -645,17 +660,28 @@ class StatsScreenState extends State<StatsScreen> {
                     index - (_recordsArrivingFrom ?? 0),
                     _recordStaggerSteps,
                   ),
-                  child: RecordEventRow(
-                    key: ValueKey(
-                      'record-${event.session.id}-${event.exerciseId ?? event.exerciseName}',
-                    ),
-                    event: event,
-                    weightUnit: unit,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (index == 0 || !sameWorkout(index, index - 1)) ...[
+                        if (index > 0) const SizedBox(height: AppSpacing.xl),
+                        RecordWorkoutHeader(session: event.session),
+                      ],
+                      RecordEventRow(
+                        key: ValueKey(
+                          'record-${event.session.id}-${event.exerciseId ?? event.exerciseName}',
+                        ),
+                        event: event,
+                        weightUnit: unit,
+                        ruled:
+                            index + 1 < shown && sameWorkout(index, index + 1),
+                      ),
+                    ],
                   ),
                 ),
-              if (records.length > _recordLimit)
+              if (records.length > shown)
                 TextButton(
-                  onPressed: _showEarlierRecords,
+                  onPressed: () => _showEarlierRecords(shown),
                   child: const Text('Show earlier records'),
                 ),
             ],
