@@ -174,7 +174,7 @@ class WorkoutController extends ChangeNotifier {
           _loggedIn(currentWeek) != null) ||
       (destination?.sessionId == session.id &&
           session.id != null &&
-          session.hasStarted);
+          WorkoutToday.isBegun(session));
 
   /// Add week is the next step from any week once the block is finished: the
   /// plus goes to the finished week before offering the choices.
@@ -1032,7 +1032,46 @@ class WorkoutController extends ChangeNotifier {
     autoSave();
   }
 
+  /// Rows whose weight the lifter typed as 0, which is a weight: they are
+  /// not asked for another. Only for as long as the screen is open; a set
+  /// done at 0 says the same from then on.
+  final Set<({String week, String exercise, int set})> _typedZeros = {};
+
+  ({String week, String exercise, int set}) _rowOf(int index, int set) {
+    final exercise = currentSession().exercises[index];
+    return (
+      week: currentWeek,
+      exercise: ExerciseCatalog.identity(exercise.name, exercise.exerciseId),
+      set: set,
+    );
+  }
+
+  /// The waiting rows of the exercise at [index] that have no weight yet
+  /// ([WorkoutToday.missingWeights]): marking one done, or finishing with it,
+  /// asks for the weight first.
+  Set<int> missingWeights(int index) {
+    final session = currentSession();
+    if (session.isCompleted) return const {};
+    final exercise = session.exercises[index];
+    final missing = WorkoutToday.missingWeights(
+      exercise,
+      previous: _previousOf(exercise),
+    );
+    return missing.isEmpty || _typedZeros.isEmpty
+        ? missing
+        : {
+          for (final set in missing)
+            if (!_typedZeros.contains(_rowOf(index, set))) set,
+        };
+  }
+
+  List<gym.Set> _previousOf(Exercise e) =>
+      previousFor(ExerciseCatalog.identity(e.name, e.exerciseId));
+
   void deleteSet(int exerciseIndex, int setIndex) {
+    // The rows below move up, so a typed 0 no longer names its row.
+    final exercise = _rowOf(exerciseIndex, setIndex).exercise;
+    _typedZeros.removeWhere((row) => row.exercise == exercise);
     updateSession(
       WorkoutSessionEdits.deleteSet(currentSession(), exerciseIndex, setIndex),
     );
@@ -1042,16 +1081,18 @@ class WorkoutController extends ChangeNotifier {
   void changeSetValues(
     int exerciseIndex,
     int setIndex,
-    double weight,
+    double? weight,
     int reps,
   ) {
     _noteEntering(exerciseIndex);
+    final row = _rowOf(exerciseIndex, setIndex);
+    weight == 0 ? _typedZeros.add(row) : _typedZeros.remove(row);
     updateSession(
       WorkoutSessionEdits.withSetValues(
         currentSession(),
         exerciseIndex,
         setIndex,
-        weight,
+        weight ?? 0,
         reps,
       ),
     );
@@ -1080,11 +1121,16 @@ class WorkoutController extends ChangeNotifier {
       showMessage('Enter reps or seconds before marking this set done.');
       return null;
     }
-    final edited = WorkoutSessionEdits.withSetDone(
-      currentSession(),
-      exerciseIndex,
-      setIndex,
-      done,
+    final before = currentSession();
+    final edited = _datedWhenBegun(
+      before,
+      WorkoutSessionEdits.withSetDone(
+        before,
+        exerciseIndex,
+        setIndex,
+        done,
+        previous: _previousOf(before.exercises[exerciseIndex]),
+      ),
     );
     updateSession(edited);
     autoSave();
@@ -1095,6 +1141,17 @@ class WorkoutController extends ChangeNotifier {
     }
     return null;
   }
+
+  /// [edited] dated now when it begins the workout: its first set was marked
+  /// done and its timer never ran. Start dates a timed workout the same way,
+  /// so a draft first opened days ago is logged on the day it was done.
+  WorkoutSession _datedWhenBegun(
+    WorkoutSession before,
+    WorkoutSession edited,
+  ) =>
+      !WorkoutToday.isBegun(before) && WorkoutToday.isBegun(edited)
+          ? edited.copyWith(date: DateTime.now())
+          : edited;
 
   /// Applies [edit] to the workout and saves; returns the workout as it was,
   /// for an undo.
@@ -1120,7 +1177,16 @@ class WorkoutController extends ChangeNotifier {
   }
 
   WorkoutSession confirmExercise(int index) {
-    final before = _edit((s) => WorkoutSessionEdits.confirmExercise(s, index));
+    final before = _edit(
+      (s) => _datedWhenBegun(
+        s,
+        WorkoutSessionEdits.confirmExercise(
+          s,
+          index,
+          previous: _previousOf(s.exercises[index]),
+        ),
+      ),
+    );
     Haptics.confirm();
     celebrateNewRecords();
     return before;
@@ -1172,8 +1238,9 @@ class WorkoutController extends ChangeNotifier {
 
   /// The lifter changed set [setIndex]'s weight, reps or RPE and the keys
   /// have left it: a set entered is a set done. Only a waiting set with reps
-  /// (or seconds) in a workout that can be logged now is marked, and quietly
-  /// left alone otherwise, so passing through a row never nags. Returns
+  /// (or seconds) and a weight in a workout that can be logged now is marked,
+  /// and quietly left alone otherwise, so passing through a row never nags.
+  /// Returns
   /// where a superset goes next, as [toggleSet] does.
   SetPointer? enterSet(int exerciseIndex, int setIndex) {
     // The keypad closes after a tap has been handled, and that tap may have
@@ -1196,6 +1263,7 @@ class WorkoutController extends ChangeNotifier {
     }
     final set = exercise.sets[setIndex];
     if (set.performed || set.reps <= 0) return null;
+    if (missingWeights(exerciseIndex).contains(setIndex)) return null;
     return toggleSet(exerciseIndex, setIndex, true);
   }
 
@@ -1309,6 +1377,7 @@ class WorkoutController extends ChangeNotifier {
       nextSet: next?.exercise == index ? next!.set : null,
       suggestion: suggestion,
       loadMode: mode,
+      missingWeights: missingWeights(index),
       live: live,
       skipped: skipped,
       deferred: WorkoutToday.isDeferred(e),

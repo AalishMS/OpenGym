@@ -239,19 +239,26 @@ abstract final class WorkoutSessionEdits {
 
   /// Marks set [setIndex] performed, or pending again. A set marked done
   /// says the lifter is past the ones before it, so the exercise's earlier
-  /// rows still waiting with values are marked done too, as planned. Taking
-  /// a set back is that set alone.
+  /// rows still waiting with values are marked done too, as planned, except
+  /// one with no weight yet ([WorkoutToday.missingWeights], which [previous]
+  /// is for). Taking a set back is that set alone.
   static WorkoutSession withSetDone(
     WorkoutSession session,
     int index,
     int setIndex,
-    bool done,
-  ) {
-    final sets = List<gym.Set>.from(session.exercises[index].sets);
+    bool done, {
+    Iterable<gym.Set> previous = const [],
+  }) {
+    final exercise = session.exercises[index];
+    final sets = List<gym.Set>.from(exercise.sets);
     sets[setIndex] = sets[setIndex].copyWith(done: done);
     if (done) {
+      final missing = WorkoutToday.missingWeights(
+        exercise.copyWith(sets: sets),
+        previous: previous,
+      );
       for (var i = 0; i < setIndex; i++) {
-        if (!sets[i].performed && sets[i].reps > 0) {
+        if (!sets[i].performed && sets[i].reps > 0 && !missing.contains(i)) {
           sets[i] = sets[i].copyWith(done: true);
         }
       }
@@ -259,11 +266,20 @@ abstract final class WorkoutSessionEdits {
     return _withSets(session, index, sets);
   }
 
-  /// Confirms every pending row of the exercise at [index] that has values.
-  static WorkoutSession confirmExercise(WorkoutSession session, int index) {
+  /// Confirms every pending row of the exercise at [index] that has values,
+  /// leaving out one with no weight yet as [withSetDone] does.
+  static WorkoutSession confirmExercise(
+    WorkoutSession session,
+    int index, {
+    Iterable<gym.Set> previous = const [],
+  }) {
+    final exercise = session.exercises[index];
+    final missing = WorkoutToday.missingWeights(exercise, previous: previous);
     final sets = [
-      for (final set in session.exercises[index].sets)
-        !set.performed && set.reps > 0 ? set.copyWith(done: true) : set,
+      for (final (i, set) in exercise.sets.indexed)
+        !set.performed && set.reps > 0 && !missing.contains(i)
+            ? set.copyWith(done: true)
+            : set,
     ];
     return _withSets(session, index, sets);
   }

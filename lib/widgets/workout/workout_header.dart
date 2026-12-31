@@ -60,9 +60,10 @@ class WorkoutPlanTitle extends StatelessWidget {
   }
 }
 
-/// The header's second line: where this log sits in the training block, then
-/// the session clock. Before Start there is nothing to time, so the clock is
-/// left out rather than reading 00:00 next to an untouched log.
+/// The header's second line: where this log sits in the training block until
+/// Start, then the session clock, and both on a finished log. Beside *Finish*
+/// a phone has no room for the two at a readable size, and the week bar names
+/// the block and week throughout, so the clock has the line to itself.
 class WorkoutSessionMeta extends StatelessWidget {
   final String label;
   final WorkoutSession session;
@@ -93,6 +94,16 @@ class WorkoutSessionMeta extends StatelessWidget {
     );
     final hasTime = session.hasStarted || (session.durationSeconds ?? 0) > 0;
     if (!hasTime) return where;
+    final clock = ValueListenableBuilder<DateTime>(
+      valueListenable: now,
+      builder:
+          (context, now, _) => _SessionClock(
+            elapsed: formatDuration(session.elapsedSeconds(now)),
+            session: session,
+            style: timerStyle,
+          ),
+    );
+    if (!session.isCompleted) return clock;
     const gap = AppSpacing.sm;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -118,15 +129,7 @@ class WorkoutSessionMeta extends StatelessWidget {
             const SizedBox(width: gap),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: clockWidth),
-              child: ValueListenableBuilder<DateTime>(
-                valueListenable: now,
-                builder:
-                    (context, now, _) => _SessionClock(
-                      elapsed: formatDuration(session.elapsedSeconds(now)),
-                      session: session,
-                      style: timerStyle,
-                    ),
-              ),
+              child: clock,
             ),
           ],
         );
@@ -135,10 +138,9 @@ class WorkoutSessionMeta extends StatelessWidget {
   }
 }
 
-/// The session clock, set inline after the block and week. It is read-only, so
-/// it gets no ground: a running clock leads with an accent dot in primary ink,
-/// a paused one with the pause glyph and a finished log with a timer, both in
-/// secondary ink.
+/// The session clock. It is read-only, so it gets no ground: a running clock
+/// leads with an accent dot in primary ink, a paused one with the pause glyph
+/// and a finished log with a timer, both in secondary ink.
 class _SessionClock extends StatelessWidget {
   final String elapsed;
   final WorkoutSession session;

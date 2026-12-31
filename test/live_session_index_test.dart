@@ -97,7 +97,7 @@ void main() {
   testWidgets('a workout logged without its timer is underway, not live', (
     tester,
   ) async {
-    final now = DateTime(2026, 9, 6, 20, 30);
+    var now = DateTime(2026, 9, 6, 20, 30);
     final index = LiveSessionIndex(
       Hive.box<WorkoutSession>(HiveService.sessionsBox),
       now: () => now,
@@ -134,6 +134,12 @@ void main() {
     await tester.pump();
     expect(index.underway?.id, 'now');
     expect(index.live, isNull, reason: 'the resume strip follows timers only');
+    expect(index.ref.value?.id, 'now', reason: 'Home offers to resume it');
+
+    // Overnight, with nothing written.
+    now = now.add(const Duration(hours: 13));
+    await tester.pump(const Duration(hours: 13));
+    expect(index.ref.value, isNull, reason: 'Home must not show In progress');
 
     await put(tester, draft('timed', startedAt: now, timerStartedAt: now));
     await tester.pump();

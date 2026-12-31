@@ -290,8 +290,7 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
   }
 
   List<_ExerciseResult> get _searchResults => [
-    for (final d in ExerciseCatalog.search(_query))
-      _ExerciseResult(id: d.id, name: d.name, category: d.category),
+    for (final d in ExerciseCatalog.search(_query)) _ExerciseResult.of(d),
   ];
 
   Future<void> _createCustomExercise({String initialName = ''}) async {
@@ -731,11 +730,40 @@ class _ExercisePickerSheetState extends State<_ExercisePickerSheet> {
   Widget _buildSearchResults() {
     final results = _searchResults;
     if (results.isEmpty) {
-      return _EmptyState(
-        title: 'No exercises found',
-        body: 'Try another name or create a custom exercise.',
-        actionLabel: 'Create “${_query.trim()}”',
-        onAction: () => _createCustomExercise(initialName: _query.trim()),
+      final name = _query.trim();
+      final closest = ExerciseCatalog.suggestions(
+        name,
+        limit: 5,
+        likeness: 0.3,
+      );
+      void create() => _createCustomExercise(initialName: name);
+      if (closest.isEmpty) {
+        return _EmptyState(
+          title: 'No exercises found',
+          body: 'Try another name or create a custom exercise.',
+          actionLabel: 'Create “$name”',
+          onAction: create,
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ContextBar(title: 'No exact match', subtitle: 'Closest exercises'),
+          Expanded(
+            child: _ExerciseList(
+              results: [for (final d in closest) _ExerciseResult.of(d)],
+              selectedNames: _selectedNames,
+              alreadyAddedNames: _alreadyAddedNames,
+              onToggle: _toggleExercise,
+              singlePick: widget.singlePick,
+              showCategory: true,
+              footer: OutlinedButton(
+                onPressed: create,
+                child: Text('Create “$name”', textAlign: TextAlign.center),
+              ),
+            ),
+          ),
+        ],
       );
     }
     return Column(
@@ -898,6 +926,13 @@ class _ExerciseResult {
     required this.name,
     required this.category,
   });
+
+  _ExerciseResult.of(ExerciseDefinition definition)
+    : this(
+        id: definition.id,
+        name: definition.name,
+        category: definition.category,
+      );
 }
 
 class _SearchField extends StatelessWidget {
@@ -1410,6 +1445,9 @@ class _ExerciseList extends StatelessWidget {
   final bool showCategory;
   final bool singlePick;
 
+  /// Scrolls with the rows, below the last one.
+  final Widget? footer;
+
   const _ExerciseList({
     required this.results,
     required this.selectedNames,
@@ -1417,10 +1455,12 @@ class _ExerciseList extends StatelessWidget {
     required this.onToggle,
     required this.showCategory,
     this.singlePick = false,
+    this.footer,
   });
 
   @override
   Widget build(BuildContext context) {
+    final footer = this.footer;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1428,7 +1468,7 @@ class _ExerciseList extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.lg,
       ),
-      itemCount: results.length,
+      itemCount: results.length + (footer == null ? 0 : 1),
       separatorBuilder:
           (context, index) => Divider(
             height: 1,
@@ -1437,6 +1477,12 @@ class _ExerciseList extends StatelessWidget {
             color: hairlineColor(context),
           ),
       itemBuilder: (context, index) {
+        if (index == results.length) {
+          return Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.lg),
+            child: Center(child: footer),
+          );
+        }
         final result = results[index];
         final normalizedName = ExerciseCatalog.canonicalId(result.id);
         final selected = selectedNames.containsKey(normalizedName);

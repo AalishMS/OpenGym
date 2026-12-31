@@ -129,6 +129,39 @@ void main() {
     },
   );
 
+  test('a workout done without the timer is logged with no duration', () async {
+    final logged = <WorkoutSession>[];
+    Future<void> complete(WorkoutSession draft) =>
+        WorkoutCompletionService.complete(
+          draft,
+          history: const [],
+          upsert: (session) async => logged.add(session),
+        );
+    WorkoutSession untimed({required bool done}) => WorkoutSession(
+      id: 'untimed',
+      date: DateTime(2026, 9, 5, 10),
+      planName: 'Strength',
+      splitId: 'split-a',
+      isCompleted: false,
+      exercises: [
+        Exercise(
+          name: 'Squat',
+          sets: [gym.Set(reps: 5, weight: 100, done: done)],
+        ),
+      ],
+    );
+
+    // Only opened: nothing says the lifter trained.
+    await expectLater(complete(untimed(done: false)), throwsStateError);
+    expect(logged, isEmpty);
+
+    await complete(untimed(done: true));
+    expect(logged.single.isCompleted, isTrue);
+    expect(logged.single.durationSeconds, isNull);
+    expect(logged.single.startedAt, isNull);
+    expect(logged.single.exercises.single.sets.single.weight, 100);
+  });
+
   group('records at completion', () {
     final start = DateTime(2026, 9, 5, 10);
     WorkoutSession logged(String id, DateTime date, List<gym.Set> sets) =>

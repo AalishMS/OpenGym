@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/data/plan_colors.dart';
 import 'package:gymapp/models/exercise.dart';
@@ -25,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/hive_test_harness.dart';
+import 'support/pump_with_storage.dart';
 import 'support/test_fonts.dart';
 
 void main() {
@@ -233,9 +235,22 @@ void main() {
     expect(find.byIcon(LucideIcons.check), findsNothing);
   });
 
-  testWidgets('up next card and button open the plan after the last trained', (
-    tester,
-  ) async {
+  testWidgets('up next card and button start the plan after the last trained, '
+      'and a plan row only opens it', (tester) async {
+    // The timer notification has no plugin in tests.
+    const notifications = MethodChannel(
+      'com.aalishms.opengym/workout_timer_notification',
+    );
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      notifications,
+      (_) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        notifications,
+        null,
+      ),
+    );
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final plans = rotationPlans();
     await pumpHome(tester, plans: plans, sessions: [pullSession(yesterday)]);
@@ -245,26 +260,44 @@ void main() {
 
     // A tap anywhere on the card does what Start does; Start itself opens
     // the workout once.
-    for (final target in [
-      find.descendant(
-        of: find.byType(UpNextCard),
-        matching: find.text('Next up'),
+    for (final (target, starts) in [
+      (
+        find.descendant(
+          of: find.byType(HomePlanRow),
+          matching: find.text('Leg Day'),
+        ),
+        false,
       ),
-      find.descendant(
-        of: find.byType(UpNextCard),
-        matching: find.text('Leg Day'),
+      (
+        find.descendant(
+          of: find.byType(UpNextCard),
+          matching: find.text('Next up'),
+        ),
+        true,
       ),
-      find.text('Start workout'),
+      (
+        find.descendant(
+          of: find.byType(UpNextCard),
+          matching: find.text('Leg Day'),
+        ),
+        true,
+      ),
+      (find.text('Start workout'), true),
     ]) {
       await tester.tap(target);
-      await tester.pumpAndSettle();
+      await pumpWithStorage(tester);
+      expect(
+        find.byTooltip('Pause workout'),
+        starts ? findsOneWidget : findsNothing,
+        reason: 'the clock runs after $target: $starts',
+      );
       final opened = find.byType(WorkoutScreen, skipOffstage: false);
       expect(opened, findsOneWidget, reason: '$target');
       final workout = tester.widget<WorkoutScreen>(opened);
       expect(workout.plan.name, 'Leg Day');
       expect(workout.planIndex, 2);
       Navigator.of(tester.element(opened)).pop();
-      await tester.pumpAndSettle();
+      await pumpWithStorage(tester);
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(find.byType(WorkoutScreen), findsNothing);
     }

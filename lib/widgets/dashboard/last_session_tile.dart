@@ -43,7 +43,7 @@ class LastSessionTile extends StatelessWidget {
       countOf(session.exercises.length, 'exercise'),
       countOf(sets, 'set'),
       if (volume > 0) '${formatVolumeLoad(volume, weightUnit)} volume',
-      if (topWeight > 0) 'Top ${formatAnalyticsWeight(topWeight, weightUnit)}',
+      if (topWeight > 0) 'Top ${formatLiftedWeight(topWeight, weightUnit)}',
     ];
     final when = [
       formatStatisticsDate(session.date),

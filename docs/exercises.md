@@ -13,7 +13,15 @@ label must not change its ID. Newly created custom movements use UUID4. The
 specific overrides of bundled entries. It is cleared on account handover and
 adopted with other offline data on first sign-in.
 
-Search includes names, aliases, and merged source names. Creating a custom
+Search includes names, aliases, and merged source names. It ignores spaces,
+hyphens, plurals and word order (`ExerciseSearch`), and also knows everyday names
+such as `OHP`, `Military Press` and `Hamstring Curl`
+(`lib/data/exercise_search_names.dart`). Those only find a movement to choose.
+An alias in `ExerciseLibrary.aliasesByName` also decides which movement a name
+*is*, so a synonym never goes there just to be found. When nothing matches, the
+picker lists the closest movements, misspellings included, above *Create*.
+
+Creating a custom
 exercise reuses an exact unambiguous catalog match, and suggests similar
 movements for explicit selection. Suggestions never establish identity. For
 example, `DB Bench Press` is a reviewed alias of `Dumbbell Press`, but `DB Press`

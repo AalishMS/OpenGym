@@ -6,7 +6,7 @@ import 'package:gymapp/widgets/workout/set_entry_table.dart';
 void main() {
   Widget host(
     List<SetEntry> entries,
-    void Function(int, double, int) onChanged, {
+    void Function(int, double?, int) onChanged, {
     void Function(int, int?)? onRpeChanged,
   }) => MaterialApp(
     theme: buildTheme(const Color(0xFF00BCD4), Brightness.light),
@@ -204,7 +204,7 @@ void main() {
   testWidgets('save and back preserve edits without changing untouched sets', (
     tester,
   ) async {
-    final changes = <double>[];
+    final changes = <double?>[];
     await tester.pumpWidget(
       host(const [SetEntry(weight: 1, reps: 0)], (_, w, _) => changes.add(w)),
     );

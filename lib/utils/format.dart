@@ -1,13 +1,3 @@
-/// Small display formatters shared across screens.
-///
-/// Weights are stored as `double` but are almost always whole numbers — showing
-/// `70kg` instead of `70.0kg` keeps columns narrow and reads like a log line
-/// rather than a float dump.
-String formatWeight(double weight) {
-  if (weight == weight.roundToDouble()) return weight.toStringAsFixed(0);
-  return weight.toStringAsFixed(1);
-}
-
 /// Stopwatch-style elapsed time, expanding to hours only when needed.
 String formatDuration(int totalSeconds) {
   final safe = totalSeconds < 0 ? 0 : totalSeconds;

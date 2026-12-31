@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
 
 import '../models/workout_session.dart';
+import 'workout_today.dart';
 
 /// The one definition of "the workout the user is in the middle of".
 ///
@@ -72,14 +73,14 @@ typedef LiveRef = ({String id, String? planId});
 /// it instead of rescanning every session on every write.
 ///
 /// The index notifies when a draft changes, was added or removed. [ref]
-/// notifies only when the live workout itself changes, for a reader that
-/// cares which workout it is rather than its timer.
+/// notifies only when the workout [underway] becomes another one, for a
+/// reader that cares which workout it is rather than its timer.
 class LiveSessionIndex extends ChangeNotifier {
   /// `now` is the clock, replaceable so a test can move past the pause window.
   LiveSessionIndex(this._box, {this._now = DateTime.now, this._isStranded}) {
     _scan();
     _subscription = _box.watch().listen(_onEvent);
-    ref = ValueNotifier<LiveRef?>(_refOf(live));
+    ref = ValueNotifier<LiveRef?>(_refOf(underway));
     _scheduleExpiry();
   }
 
@@ -105,8 +106,8 @@ class LiveSessionIndex extends ChangeNotifier {
 
   /// The workout the user is doing, timed or not: [live], or the one whose
   /// sets were ticked off last without starting its timer, which is optional.
-  /// The Coach answers about this one. The resume strip and the one-timer
-  /// rule stay with [live].
+  /// Home offers to resume this one and the Coach answers about it. The resume
+  /// strip and the one-timer rule stay with [live].
   WorkoutSession? get underway {
     final timed = live;
     if (timed != null) return timed;
@@ -115,10 +116,7 @@ class LiveSessionIndex extends ChangeNotifier {
     for (final session in _open.values) {
       final edited = session.updatedAt;
       if (edited == null || edited.isBefore(cutoff)) continue;
-      final begun = session.exercises.any(
-        (exercise) => exercise.performedSets.any((set) => set.reps > 0),
-      );
-      if (!begun) continue;
+      if (!session.exercises.any(WorkoutToday.hasPerformed)) continue;
       if (latest == null || edited.isAfter(latest.updatedAt!)) latest = session;
     }
     return latest;
@@ -150,21 +148,23 @@ class LiveSessionIndex extends ChangeNotifier {
   }
 
   void _publish() {
-    ref.value = _refOf(live);
+    ref.value = _refOf(underway);
     _scheduleExpiry();
     notifyListeners();
   }
 
-  /// A paused workout stops being live once [LiveSessions.pauseWindow] has
-  /// passed, with no write to say so, so the index wakes itself then.
+  /// A paused workout, or one never timed, stops being the one in progress
+  /// once [LiveSessions.pauseWindow] has passed, with no write to say so, so
+  /// the index wakes itself then.
   void _scheduleExpiry() {
     _expiry?.cancel();
     _expiry = null;
-    final current = live;
-    final startedAt = current?.startedAt;
-    if (current == null || current.isTimerRunning || startedAt == null) return;
-    if (_isStranded?.call(current) ?? false) return;
-    final left = startedAt.add(LiveSessions.pauseWindow).difference(_now());
+    final timed = live;
+    final current = timed ?? underway;
+    final since = timed == null ? current?.updatedAt : timed.startedAt;
+    if (current == null || current.isTimerRunning || since == null) return;
+    if (timed != null && (_isStranded?.call(timed) ?? false)) return;
+    final left = since.add(LiveSessions.pauseWindow).difference(_now());
     _expiry = Timer(
       left.isNegative ? Duration.zero : left + const Duration(milliseconds: 1),
       _publish,

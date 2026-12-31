@@ -27,7 +27,9 @@ import 'set_done_toggle.dart';
 /// hands kilograms back through `onChanged`. [previous] is already formatted,
 /// so callers build it with `formatEntryWeight` in the same unit.
 class SetEntry {
-  final double weight;
+  /// Null when the set has no weight yet, which the table shows as a dash so
+  /// it is not read as 0 kg.
+  final double? weight;
   final int reps;
   final String? previous;
   final String? annotation;
@@ -72,6 +74,14 @@ class SetEntry {
 /// A figure at set-table precision, with no unit conversion. Weights that
 /// came from storage go through `formatEntryWeight` instead.
 String entryWeight(double weight) => formatEntryValue(weight);
+
+/// What a weight cell shows for a set with no weight yet.
+const String _kNoWeight = '–';
+
+String _shownWeight(SetEntry entry, String unit) => switch (entry.weight) {
+  null => _kNoWeight,
+  final weight => formatEntryWeight(weight, unit),
+};
 
 enum _SetField { weight, reps, rpe }
 
@@ -134,7 +144,7 @@ double _minimumTableWidth(
   );
   final weight = widest([
     '999.99',
-    ...sets.map((set) => formatEntryWeight(set.weight, weightUnit)),
+    ...sets.map((set) => _shownWeight(set, weightUnit)),
   ], valueStyle);
   final reps = widest(['999', ...sets.map((set) => '${set.reps}')], valueStyle);
   final previous = widest(
@@ -249,9 +259,30 @@ class SetEntryTable extends StatefulWidget {
   /// Whether a table's keypad is open.
   static bool get keypadOpen => _SetEntryTableState._activeKeyboard != null;
 
+  /// Opens the keypad on set [index]'s weight in the table under [host].
+  static void editWeight(BuildContext host, int index) {
+    _SetEntryTableState? table;
+    void find(Element element) {
+      if (table != null) return;
+      if (element case StatefulElement(:final _SetEntryTableState state)) {
+        table = state;
+      } else {
+        element.visitChildElements(find);
+      }
+    }
+
+    host.visitChildElements(find);
+    final found = table;
+    if (found == null || index >= found.sets.length) return;
+    found._open(found.context, index, _SetField.weight);
+  }
+
   final List<SetEntry> sets;
   final bool isTimed;
-  final void Function(int index, double weight, int reps) onChanged;
+
+  /// The lifter changed a set's weight or reps. The weight is null while its
+  /// cell is empty; a typed 0 is 0.
+  final void Function(int index, double? weight, int reps) onChanged;
   final void Function(int index, int? rpe)? onRpeChanged;
   final ValueChanged<int>? onDetails;
   final ValueChanged<int>? onDelete;
@@ -414,7 +445,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
   /// where it was so the rows below rise into its place instead of jumping.
   _RemovedSet? _removed;
   List<SetEntry> get sets => widget.sets;
-  void Function(int, double, int) get onChanged => widget.onChanged;
+  void Function(int, double?, int) get onChanged => widget.onChanged;
   void Function(int, int?)? get onRpeChanged => widget.onRpeChanged;
   ValueChanged<int>? get onDetails => widget.onDetails;
   ValueChanged<int>? get onDelete => widget.onDelete;
@@ -904,7 +935,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
             index: removed.index,
             previous: entry.previous,
             weightUnit: weightUnit,
-            weight: formatEntryWeight(entry.weight, weightUnit),
+            weight: _shownWeight(entry, weightUnit),
             reps: '${entry.reps}',
             rpe: entry.rpe,
             isPrMarker: entry.isPrMarker,
@@ -934,14 +965,14 @@ class _SetEntryTableState extends State<SetEntryTable> {
   /// and a set with nothing entered says so.
   String _rowSummary(int index, String weightUnit) {
     final entry = sets[index];
-    final weight = formatEntryWeight(entry.weight, weightUnit);
+    final weight = _shownWeight(entry, weightUnit);
     final state =
         widget.onToggleDone == null
             ? null
             : entry.pending
             ? (entry.next ? 'next set, not done yet' : 'not done yet')
             : 'done';
-    if (entry.weight == 0 && entry.reps == 0 && entry.rpe == null) {
+    if ((entry.weight ?? 0) == 0 && entry.reps == 0 && entry.rpe == null) {
       return ['Set ${index + 1}', 'empty', ?state].join(', ');
     }
     final unit = widget.isTimed ? 'second' : 'rep';
@@ -1062,10 +1093,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
                                       : _keyboardKey.currentState,
                               previous: sets[index].previous,
                               weightUnit: weightUnit,
-                              weight: formatEntryWeight(
-                                sets[index].weight,
-                                weightUnit,
-                              ),
+                              weight: _shownWeight(sets[index], weightUnit),
                               reps: '${sets[index].reps}',
                               rpe: sets[index].rpe,
                               isPrMarker: sets[index].isPrMarker,
@@ -1210,8 +1238,9 @@ TextStyle _quiet(BuildContext context) =>
 
 /// A weight as a screen reader says it. Assistance is stored as a negative
 /// weight and is never spoken with a minus, as on screen elsewhere: `20
-/// kilograms assist`. No weight at all is bodyweight.
+/// kilograms assist`. A weight of 0 is bodyweight, and none yet says so.
 String _spokenWeight(String shown, String weightUnit) {
+  if (shown == _kNoWeight) return 'no weight yet';
   final unit = weightUnitSpoken(weightUnit);
   if (shown.startsWith('-')) return '${shown.substring(1)} $unit assist';
   if (shown == '0') return 'bodyweight';
@@ -1594,6 +1623,18 @@ class _EntryRow extends StatelessWidget {
         ),
       );
     }
+    if (field == _SetField.weight && value == _kNoWeight) {
+      // As quiet as the other dashes: there is nothing to read yet.
+      return Text(
+        value,
+        maxLines: 1,
+        softWrap: false,
+        style: _valueStyle(context).copyWith(
+          fontWeight: FontWeight.w400,
+          color: textSecondaryColor(context),
+        ),
+      );
+    }
     return _EntryValue(
       value: value,
       active: false,
@@ -1632,6 +1673,8 @@ class _EntryRow extends StatelessWidget {
                 ? (editing!._input.isEmpty
                     ? 'Not set'
                     : '${editing!._input} out of 10')
+                : field == _SetField.weight && editing!._set.weight == null
+                ? 'no weight yet'
                 : '${editing!._input.isEmpty ? '0' : editing!._input} ${field == _SetField.weight ? weightUnitSpoken(weightUnit) : (isTimed ? 'seconds' : 'repetitions')}')
             : field == _SetField.rpe
             ? (rpe == null ? 'Not set' : '$rpe out of 10')
@@ -1748,7 +1791,7 @@ class _SetKeyboard extends StatefulWidget {
   /// The lifter changed a value of this set with the keys. Copying into the
   /// next set is not an edit of it.
   final ValueChanged<int> onEdited;
-  final void Function(int, double, int) onChanged;
+  final void Function(int, double?, int) onChanged;
   final void Function(int, int?)? onRpeChanged;
 
   const _SetKeyboard({
@@ -1786,7 +1829,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
   /// The stored kilograms of the weight cell when it was selected. Typing back
   /// the figure it showed restores this exactly instead of a re-converted
   /// value, so opening a pounds cell never drifts what is stored.
-  late double _selectedWeight = _set.weight;
+  late double _selectedWeight = _set.weight ?? 0;
 
   String get _unit => widget.weightUnit;
 
@@ -1845,7 +1888,10 @@ class _SetKeyboardState extends State<_SetKeyboard> {
 
   SetEntry get _set => widget.sets[_index];
   String get _value => switch (_field) {
-    _SetField.weight => formatEntryWeight(_set.weight, _unit),
+    _SetField.weight => switch (_set.weight) {
+      null => '',
+      final weight => formatEntryWeight(weight, _unit),
+    },
     _SetField.reps => '${_set.reps}',
     _SetField.rpe => _set.rpe?.toString() ?? '',
   };
@@ -1853,7 +1899,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
   void _select(int index, _SetField field) => setState(() {
     _index = index;
     _field = field;
-    _selectedWeight = _set.weight;
+    _selectedWeight = _set.weight ?? 0;
     _input = _value;
     _replace = true;
     _keyboardFocus.requestFocus();
@@ -1862,15 +1908,17 @@ class _SetKeyboardState extends State<_SetKeyboard> {
   });
 
   void _publish() {
-    // Clearing weight or reps sets it to zero. Clearing RPE removes the
-    // optional value. Reps and RPE are always integral. Weight is typed in
-    // the display unit and stored in kilograms.
+    // Clearing reps sets them to zero. Clearing weight or RPE removes the
+    // value. Reps and RPE are always integral. Weight is typed in the display
+    // unit and stored in kilograms.
     final value = double.tryParse(_input) ?? 0;
     final updated = SetEntry(
       weight:
-          _field == _SetField.weight
-              ? kilogramsFromEntry(value, _unit, original: _selectedWeight)
-              : _set.weight,
+          _field != _SetField.weight
+              ? _set.weight
+              : _input.isEmpty
+              ? null
+              : kilogramsFromEntry(value, _unit, original: _selectedWeight),
       reps: _field == _SetField.reps ? value.toInt() : _set.reps,
       previous: _set.previous,
       annotation: _set.annotation,
@@ -1933,7 +1981,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
     if (_field == _SetField.weight) {
       // Step from the figure on screen, so 226 + 5 reads 231, not 230.97.
       final shown = roundShownWeight(
-        kilogramsToUnit(_set.weight, _unit),
+        kilogramsToUnit(_set.weight ?? 0, _unit),
         _unit,
       );
       _input = formatEntryValue((shown + delta).clamp(0, 999).toDouble());
@@ -2251,7 +2299,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
               _key(
                 context,
                 tone: _KeyTone.action,
-                onPressed: () => onPlates(_index, _set.weight),
+                onPressed: () => onPlates(_index, _set.weight ?? 0),
                 semanticLabel: 'Plates',
                 semanticHint: 'Shows the plates for this set',
                 child: const _KeyLabel('Plates'),

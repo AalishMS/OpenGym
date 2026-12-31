@@ -38,7 +38,7 @@ class ProgressionSparkline extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final weightUnit = SettingsProvider.unitOf(context);
     String weight(double kilograms) =>
-        formatAnalyticsWeight(kilograms, weightUnit);
+        formatLiftedWeight(kilograms, weightUnit);
 
     final title = Text(
       exercise,

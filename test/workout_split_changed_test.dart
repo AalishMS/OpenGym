@@ -360,7 +360,9 @@ void main() {
       await run(tester, () async {
         await openAndChangeSplit(tester);
         expect(find.text('80'), findsOneWidget);
-        expect(find.text('Block 1 · Week 1'), findsOneWidget);
+        // The clock runs, so the week bar alone says where the workout is.
+        expect(find.text('Block 1'), findsOneWidget);
+        expect(find.text('Week 1'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('set-done-1')).first);
         await pumpWithStorage(tester);
         expect(stored().exercises.single.sets.last.done, isTrue);

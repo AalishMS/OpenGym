@@ -405,12 +405,10 @@ class _Lift {
   String spoken(String unit) {
     if (timed) {
       final hold = formatHoldTimeSpoken(reps);
-      return weight > 0
-          ? '${formatAnalyticsWeight(weight, unit)}, $hold'
-          : hold;
+      return weight > 0 ? '${formatLiftedWeight(weight, unit)}, $hold' : hold;
     }
     return weight > 0
-        ? '${formatAnalyticsWeight(weight, unit)} for ${formatRepCount(reps)}'
+        ? '${formatLiftedWeight(weight, unit)} for ${formatRepCount(reps)}'
         : figure(unit);
   }
 
@@ -433,14 +431,14 @@ class _Lift {
       if (weight <= 0 && before.weight <= 0) {
         return (
           text:
-              '${formatAnalyticsWeight(moved.abs(), unit)} '
+              '${formatLiftedWeight(moved.abs(), unit)} '
               '${moved > 0 ? 'less' : 'more'} assist',
           up: moved > 0,
         );
       }
       final text = formatSignedChange(
         moved,
-        (v) => formatAnalyticsWeight(v, unit),
+        (v) => formatLiftedWeight(v, unit),
       );
       // A difference too small to show (a pound rounded on entry) is the
       // same weight: the reps decide.
@@ -614,7 +612,7 @@ List<_AchievementRow> _achievementRows(
   List<SummaryAchievement> achievements,
   SummaryAchievement? headline,
 ) {
-  final byDetail = <String, List<SummaryAchievement>>{};
+  final byDetail = <String?, List<SummaryAchievement>>{};
   for (final a in achievements) {
     (byDetail[a.detail] ??= []).add(a);
   }
@@ -1032,7 +1030,7 @@ class _StandoutLift extends StatelessWidget {
     final record = lift.record;
     final change = lift.change(unit);
     final was =
-        record == null ? null : formatAnalyticsWeight(record.previousPR, unit);
+        record == null ? null : formatLiftedWeight(record.previousPR, unit);
     final spoken = [
       '${lift.name}: ${lift.spoken(unit)}',
       if (record != null)
@@ -1229,7 +1227,7 @@ class _OtherLifts extends StatelessWidget {
         '${lift.name}: ${lift.spoken(unit)}',
         if (record != null)
           'personal record, was '
-              '${formatAnalyticsWeight(record.previousPR, unit)}',
+              '${formatLiftedWeight(record.previousPR, unit)}',
         if (changes[index] != null)
           '${changes[index]!.text} $_since'
         else if (lift.firstTime)
@@ -1502,10 +1500,10 @@ class _Achievements extends StatelessWidget {
                             color: textPrimaryColor(context),
                           ),
                         ),
-                        if (!told) ...[
+                        if (!told && group.first.detail != null) ...[
                           const SizedBox(height: AppSpacing.xxs),
                           Text(
-                            group.first.detail,
+                            group.first.detail!,
                             style: text.bodySmall?.copyWith(
                               color: textSecondaryColor(context),
                             ),

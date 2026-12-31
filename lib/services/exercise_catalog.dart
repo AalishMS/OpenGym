@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -7,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../data/exercise_library.dart';
 import '../models/exercise_definition.dart';
 import 'exercise_catalog_repair.dart';
+import 'exercise_search.dart';
 import 'sync_clock.dart';
 import 'training_row_rules.dart';
 
@@ -204,14 +206,29 @@ class ExerciseCatalog {
       all.where((d) => canonicalId(d.id) == d.id).toList()
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
+  /// Every name [d] is found by: its own, its aliases, and the everyday names
+  /// that only search knows.
+  static Iterable<String> _searchLabels(ExerciseDefinition d) => [
+    d.name,
+    ...d.aliases,
+    ...ExerciseLibrary.searchNamesOf(d.id),
+  ];
+
+  /// The movements with [query] in their name or an alias, or with every word
+  /// of it in any name they are found by, however it is spaced, hyphenated,
+  /// ordered or put in the plural (`ExerciseSearch`).
   static List<ExerciseDefinition> search(String query) {
     final key = normalize(query);
+    final words = ExerciseSearch.words(query);
     final ids =
         all
             .where(
               (d) =>
                   normalize(d.name).contains(key) ||
-                  d.aliases.any((a) => normalize(a).contains(key)),
+                  d.aliases.any((a) => normalize(a).contains(key)) ||
+                  _searchLabels(
+                    d,
+                  ).any((label) => ExerciseSearch.matches(words, label)),
             )
             .map((d) => canonicalId(d.id))
             .toSet();
@@ -220,31 +237,20 @@ class ExerciseCatalog {
 
   /// Suggestions never establish identity. The user chooses a movement or
   /// explicitly creates their own entry, including ambiguous abbreviations.
-  static List<ExerciseDefinition> suggestions(String query) {
-    Set<String> words(String value) =>
-        normalize(value)
-            .split(RegExp(r'[^a-z0-9]+'))
-            .where((w) => w.length > 1)
-            .map(
-              (w) => switch (w) {
-                'db' => 'dumbbell',
-                'bb' => 'barbell',
-                _ => w,
-              },
-            )
-            .toSet();
-    final wanted = words(query);
-    if (wanted.isEmpty) return [];
+  /// The [limit] closest come first, each at least [likeness] like [query].
+  static List<ExerciseDefinition> suggestions(
+    String query, {
+    int limit = 3,
+    double likeness = 0.45,
+  }) {
+    final words = ExerciseSearch.words(query);
+    if (words.isEmpty) return [];
     final ranked = <({ExerciseDefinition definition, double score})>[];
     for (final d in active) {
-      var score = 0.0;
-      for (final label in [d.name, ...d.aliases]) {
-        final candidate = words(label);
-        final shared = wanted.intersection(candidate).length;
-        final value = shared / wanted.union(candidate).length;
-        if (value > score) score = value;
-      }
-      if (score >= 0.45) ranked.add((definition: d, score: score));
+      final score = _searchLabels(
+        d,
+      ).map((label) => ExerciseSearch.likeness(words, label)).reduce(math.max);
+      if (score >= likeness) ranked.add((definition: d, score: score));
     }
     ranked.sort((a, b) {
       final score = b.score.compareTo(a.score);
@@ -252,7 +258,7 @@ class ExerciseCatalog {
           ? a.definition.name.compareTo(b.definition.name)
           : score;
     });
-    return ranked.take(3).map((r) => r.definition).toList();
+    return ranked.take(limit).map((r) => r.definition).toList();
   }
 
   static Future<void> put(

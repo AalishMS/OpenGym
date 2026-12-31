@@ -146,8 +146,12 @@ history:
   Home and the resume strip read it; `LiveSessions` is the one definition of
   "live" (the running timer, else a paused workout from the last 12 hours) that
   it and `HiveService.getLiveSession` / `getRunningSession` (full reads, for a
-  decision such as starting a timer) share. Its `ref` notifies only when the
-  live workout itself changes, so Home does not rebuild for each set.
+  decision such as starting a timer) share. `underway` is wider: the live
+  workout, else the one whose sets were last marked done without the timer,
+  for 12 hours after its last change. Home and the Coach read that one, and the
+  resume strip and the one-timer rule stay with `live`. Its `ref` notifies only
+  when the workout `underway` becomes another one, so Home does not rebuild for
+  each set.
 - Screens select what they read (`context.select` on `sessions` and
   `activeSplitId`), never watch the whole provider, and derive their summaries
   once per change with `Memo` (`lib/utils/memo.dart`): History's journal,
@@ -292,7 +296,8 @@ last. Like the block menu, the plan action sheet
 and the workout actions menu (Discard workout, or Edit date and duration and
 Delete workout), each row leads with a Lucide icon in the accent
 (`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
-takes the error colour for its icon and label.
+takes the error colour for its icon and label. The note box keeps what was typed
+on Save, Back and a tap outside; only Cancel drops it.
 
 - *Rename exercise* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for
@@ -643,6 +648,29 @@ later week holds shows its rows without them, as it shows no today-only
 changes. Rows with `done == null` are logs from before this existed and count
 as performed. Live record marks judge `WorkoutToday.performedView`, where
 pending rows weigh nothing.
+
+A row filled in at 0 in a weighted exercise has no weight yet
+(`WorkoutToday.missingWeights`): a new exercise starts that way, and logging it
+unread would store 0 kg. Its weight cell shows a quiet "–", and it is never
+logged without asking. Its number, *Set 3 done*, *Mark all sets done* and a
+Finish that would log it all open the keypad on its weight instead; entering
+other figures, or marking a later set done, leaves it waiting. A typed 0 is a
+weight. Once a set of the exercise is done at 0, in this workout or in the log
+Previous comes from, 0 is how this lifter logs it and no set is asked about, so
+a bodyweight exercise of their own, which the app takes for a weighted one, is
+asked about once. Added load, assistance and holds never are: 0 is bodyweight
+there. An unfinished workout in History's editor follows the same rule, and
+its Finish names the exercise instead of opening the keypad. Nothing about
+this is stored.
+
+The timer is optional. Finish waits for Start or for the first set marked
+done (`WorkoutToday.isBegun`), and a workout whose timer never ran is logged
+with no duration rather than an invented one: the confirm, the summary and
+History leave the figure out. Its first set dates it, as Start dates a timed
+one, so a draft opened days earlier is logged on the day it was done. *Start
+workout* on Home opens the workout and starts its clock, by the same path as
+the header's *Start*, including its question when another workout's timer is
+running; opening a plan from its row only shows it.
 
 Finish (from the screen or the timer notification) asks for confirmation.
 It closes the keypad first, so a set still in it is entered before the sets
@@ -1972,6 +2000,10 @@ signature:
   past its Previous set (more weight, or
   more reps at the same weight) shows an accent arrow beside Previous.
   Exercises with no history are never marked.
+- The line under the plan's name in the workout header says the block and week
+  until Start. From then until Finish the clock has that line to itself, so it
+  stays readable beside *Finish* on a 360dp phone; the week bar still names the
+  block and week. A finished log shows both.
 - Finish in the workout header is labelled, not a bare check; large text on a
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens
@@ -2162,8 +2194,13 @@ signature:
   their next state. Under reduced motion each simply changes.
 - Settings → Workout → *Weight unit* (Kilograms / Pounds, styled like the theme
   selector) sets `SettingsProvider.weightUnit` (`kg` or `lbs`, stored as
-  `weight_unit`, backed up as `weightUnit`). **Storage is always kilograms**:
-  Hive, sync rows and backups never change.
+  `weight_unit`, backed up as `weightUnit`). A new installation starts on the
+  unit of the device's region (`lib/utils/region_defaults.dart`: pounds in
+  the United States, its territories and Liberia), and one already in use
+  whose user never chose keeps kilograms, since the weights it holds were
+  typed as kilograms. Either answer is stored at the first launch
+  (`SettingsProvider.resolveStoredWeightUnit`), so travelling changes nothing.
+  **Storage is always kilograms**: Hive, sync rows and backups never change.
   The unit only converts at the interface edge, and every conversion goes
   through `lib/utils/weight_units.dart`. The Coach's request and response are
   such an edge: the model reads and writes the chosen unit, and Dart converts. The set table and keypad, the edit-set
@@ -2198,10 +2235,12 @@ signature:
   machines. The bar is remembered per exercise and unit on this device
   (`PlatePreferences`, `plate_bars_v1` in SharedPreferences); it describes
   the gym, not the training, so it is neither synced nor backed up.
-- Settings → Workout → *Week starts on* (Monday / Sunday / Saturday, Monday by
-  default) sets `SettingsProvider.weekStartsOn` (a `DateTime` weekday, stored
-  as `week_starts_on`, backed up as `weekStartsOn`, optional so older backups
-  still import). It decides every calendar week the app shows: Home's week
+- Settings → Workout → *Week starts on* (Monday / Sunday / Saturday) sets
+  `SettingsProvider.weekStartsOn` (a `DateTime` weekday, stored as
+  `week_starts_on`, backed up as `weekStartsOn`, optional so older backups
+  still import). A new installation takes the day its region's calendars start
+  on, and one in use whose user never chose keeps Monday
+  (`resolveStoredWeekStart`), as with the unit. It decides every calendar week the app shows: Home's week
   strip (its letters start on that day), its totals and the plans' *Done*
   marks, the workout summary's weekly count, Stats' periods, weekly bars and
   heatmap rows, and the desktop dashboard. Every week goes through
@@ -2333,6 +2372,8 @@ signature:
   together they outweighed the name. The line below the name lists muscle
   groups in the picker's order and disappears for a plan of only custom
   exercises. *Start workout* or *Resume workout* carries the only play icon.
+  Start also starts the session clock; Resume is offered for a workout with a
+  set marked done whether or not its clock ran.
   A pointer can tap anywhere on the card. A keyboard or screen reader
   encounters the action once, on the button. The weekly summary keeps its
   “This week” label and Stats navigation affordance even before the first
@@ -2344,12 +2385,13 @@ signature:
   stays with its unit, with `PhraseLine` wrapping between counts.
 - A neutral check marks a plan trained since the start of the chosen week;
   screen readers hear “Done this week”. *In progress* takes precedence over
-  a check. The next plan's row says nothing extra: the launcher above names
-  it. *Done* was once success green on every trained row, a column of green
-  ticks louder than the plan names. The status sits before the actions menu
-  and wraps below the counts when space is tight. Tapping the row opens
-  that workout. The *In progress* row resumes the same live session as the
-  launcher, even if it belongs to an earlier week.
+  a check. A plan can be both next and trained, and keeps its check. Being next
+  is not marked: the launcher above names that plan. *Done* was once success
+  green on every trained row, a column of green ticks louder than the plan
+  names. The status sits before the actions menu and wraps below the counts
+  when space is tight. Tapping the row opens that workout. The *In progress* row
+  resumes the same live session as the launcher, even if it belongs to an
+  earlier week.
 - The rows keep the page's edges, as History's do: each marker meets the left
   edge of *Your plans*, the launcher and the rules, and the *…* button's icon
   ends where the *Manage* label does. The press and hover shape keeps its

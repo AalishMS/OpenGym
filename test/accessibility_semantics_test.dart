@@ -285,7 +285,7 @@ void main() {
     'hardware typing validates values, announces changes, and stays scoped',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      final changes = <(double, int)>[];
+      final changes = <(double?, int)>[];
       final rpes = <int?>[];
       var finishes = 0;
       await tester.pumpWidget(

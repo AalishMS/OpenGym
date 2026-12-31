@@ -152,20 +152,56 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     });
   }
 
+  /// Opens the keypad on the weight of [set], which can't be logged without
+  /// one, bringing its exercise into view.
+  void _askWeight(SetPointer set) {
+    final week = workout.currentWeek;
+    // The tap that asked for it closes an open keypad once it is handled.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) async {
+        bool gone() =>
+            !mounted || workout.weeks.isEmpty || workout.currentWeek != week;
+        if (gone()) return;
+        if (_shownCardKey(set.exercise)?.currentContext == null) {
+          final shown = [
+            for (var i = 0; i < workout.currentSession().exercises.length; i++)
+              if (_shownCardKey(i)?.currentContext != null) i,
+          ];
+          if (shown.isEmpty) return;
+          await _scrollTo(shown.first, set.exercise);
+          if (gone()) return;
+        }
+        final card = _shownCardKey(set.exercise)?.currentContext;
+        if (card != null && card.mounted) {
+          SetEntryTable.editWeight(card, set.set);
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
   String _name(int index) {
     final e = workout.currentSession().exercises[index];
     return ExerciseCatalog.label(e.name, e.exerciseId);
   }
 
   ExerciseDayActions get dayActions => ExerciseDayActions(
-    onToggleDone:
-        (exercise, set, done) =>
-            _moveOn(exercise, workout.toggleSet(exercise, set, done)),
+    onToggleDone: (exercise, set, done) {
+      if (done && workout.missingWeights(exercise).contains(set)) {
+        _askWeight((exercise: exercise, set: set));
+        return;
+      }
+      _moveOn(exercise, workout.toggleSet(exercise, set, done));
+    },
     onSetEntered:
         (exercise, set) => _moveOn(exercise, workout.enterSet(exercise, set)),
     onConfirmExercise: (index) {
       final name = _name(index);
       final before = workout.confirmExercise(index);
+      final missing = workout.missingWeights(index).firstOrNull;
+      if (missing != null) {
+        _askWeight((exercise: index, set: missing));
+        return;
+      }
       _undoable('$name marked done', before);
     },
     onSkip: (index, skipped) {
@@ -274,8 +310,8 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   /// confirm and every filled-in row is logged. Only a mix asks which: the
   /// ticked rows are the default, because logging sets that were not done
   /// corrupts records and statistics, while a missed set shows at once on
-  /// the summary.
-  Future<FinishChoice?> askFinish(String duration) async {
+  /// the summary. A set it would log with no weight is asked for first.
+  Future<FinishChoice?> askFinish(String? duration) async {
     final session = workout.currentSession();
     final counts = WorkoutToday.finishCounts(session);
     if (counts.performed == 0 && counts.populatedPending == 0) {
@@ -295,7 +331,15 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
     ];
     final all = counts.performed + counts.populatedPending;
     final mixed = counts.performed > 0 && counts.populatedPending > 0;
-    return showFinishDialog(
+    final missing = WorkoutToday.firstMissingWeight(
+      session,
+      workout.missingWeights,
+    );
+    if (missing != null && !mixed) {
+      _askWeight(missing);
+      return null;
+    }
+    final choice = await showFinishDialog(
       context,
       duration: duration,
       performed: counts.performed,
@@ -303,6 +347,11 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
       mixed: mixed,
       later: later,
     );
+    if (choice == FinishChoice.confirmAll && missing != null) {
+      if (mounted) _askWeight(missing);
+      return null;
+    }
+    return choice;
   }
 }
 
@@ -454,10 +503,10 @@ Future<LoadMode?> showLoadTypeSheet(
 );
 
 /// Finish's confirmation. [mixed] offers logging every filled-in set or only
-/// those marked done.
+/// those marked done. [duration] is null when the timer never ran.
 Future<FinishChoice?> showFinishDialog(
   BuildContext context, {
-  required String duration,
+  required String? duration,
   required int performed,
   required int all,
   required bool mixed,
@@ -479,7 +528,7 @@ Future<FinishChoice?> showFinishDialog(
             if (mixed)
               '$performed of $all sets marked done. The rest stay planned.'
             else
-              '$duration · ${sets(all)}',
+              [?duration, sets(all)].join(' · '),
             if (later.isNotEmpty) 'Left for later: ${later.join(', ')}.',
           ].join('\n\n'),
         ),

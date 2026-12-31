@@ -14,11 +14,14 @@ import '../motion/app_modals.dart';
 import 'set_entry_table.dart';
 
 class WorkoutDialogs {
+  /// [needsWeight] refuses a set whose weight was left empty, rather than
+  /// adding it at 0. A typed 0 is a weight.
   static void showAddSetDialog(
     BuildContext context, {
     gym.Set? lastSet,
     String? exerciseName,
     String? exerciseId,
+    bool needsWeight = false,
     required void Function(gym.Set newSet) onAdd,
   }) {
     final isTimed = ExerciseCatalog.isTimed(exerciseName ?? '', exerciseId);
@@ -27,6 +30,7 @@ class WorkoutDialogs {
     final draft = _SetDraft(
       weight: lastSet?.weight,
       reps: lastSet?.reps ?? (isTimed ? 30 : 8),
+      needsWeight: needsWeight,
     );
     int? selectedRpe = lastSet?.rpe;
 
@@ -178,11 +182,14 @@ class WorkoutDialogs {
     );
   }
 
+  /// [needsWeight] shows [set]'s 0 as no weight yet and refuses to save it
+  /// until one is entered, which can be 0.
   static void showEditSetDialog(
     BuildContext context, {
     required gym.Set set,
     String? exerciseName,
     String? exerciseId,
+    bool needsWeight = false,
     required void Function(gym.Set updatedSet) onSave,
     required VoidCallback onDelete,
   }) {
@@ -196,20 +203,24 @@ class WorkoutDialogs {
           (_) => _EditSetSheet(
             set: set,
             isTimed: ExerciseCatalog.isTimed(exerciseName ?? '', exerciseId),
+            needsWeight: needsWeight,
             onSave: onSave,
             onDelete: onDelete,
           ),
     );
   }
 
-  static void showExerciseNoteDialog(
+  /// Edits an exercise's note. A tap outside or Back keeps what was typed, as
+  /// Save does, since both are easy to do by accident with a keyboard up; only
+  /// Cancel drops it.
+  static Future<void> showExerciseNoteDialog(
     BuildContext context, {
     String? currentNote,
     required void Function(String? note) onSave,
-  }) {
+  }) async {
     final noteController = TextEditingController(text: currentNote ?? '');
 
-    showAppDialog(
+    final cancelled = await showAppDialog<bool>(
       context: context,
       builder: (context) {
         return Dialog(
@@ -239,19 +250,12 @@ class WorkoutDialogs {
                     alignment: MainAxisAlignment.end,
                     children: [
                       TextButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.pop(context, true),
                         child: const Text('Cancel'),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          onSave(
-                            noteController.text.isNotEmpty
-                                ? noteController.text
-                                : null,
-                          );
-                        },
+                        onPressed: () => Navigator.pop(context),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: accentFillColor(context),
                           foregroundColor: onAccentColor(context),
@@ -267,6 +271,9 @@ class WorkoutDialogs {
         );
       },
     );
+    final note = noteController.text;
+    if (cancelled == true || note == (currentNote ?? '')) return;
+    onSave(note.isEmpty ? null : note);
   }
 
   /// A held week tab's menu, shaped like a plan's: a header naming the week,
@@ -625,12 +632,14 @@ class WorkoutDialogs {
 class _EditSetSheet extends StatefulWidget {
   final gym.Set set;
   final bool isTimed;
+  final bool needsWeight;
   final ValueChanged<gym.Set> onSave;
   final VoidCallback onDelete;
 
   const _EditSetSheet({
     required this.set,
     this.isTimed = false,
+    this.needsWeight = false,
     required this.onSave,
     required this.onDelete,
   });
@@ -643,8 +652,9 @@ class _EditSetSheetState extends State<_EditSetSheet> {
   // The stored kilograms at full precision. A text field in between rounded
   // them to two decimals, which rewrote a weight typed in pounds on every save.
   late final _SetDraft _draft = _SetDraft(
-    weight: widget.set.weight,
+    weight: widget.needsWeight ? null : widget.set.weight,
     reps: widget.set.reps,
+    needsWeight: widget.needsWeight,
   );
   late final TextEditingController _note = TextEditingController(
     text: widget.set.note ?? '',
@@ -816,7 +826,10 @@ class _SetDraft {
   double? weight;
   int? reps;
 
-  _SetDraft({this.weight, this.reps});
+  /// An emptied weight is missing rather than 0.
+  final bool needsWeight;
+
+  _SetDraft({this.weight, this.reps, this.needsWeight = false});
 }
 
 class _DialogSetEntry extends StatefulWidget {
@@ -840,12 +853,15 @@ class _DialogSetEntryState extends State<_DialogSetEntry> {
     isTimed: widget.isTimed,
     showHistoryColumns: widget.showHistoryColumns,
     sets: [
-      SetEntry(weight: widget.draft.weight ?? 0, reps: widget.draft.reps ?? 0),
+      SetEntry(
+        weight: widget.draft.weight ?? (widget.draft.needsWeight ? null : 0),
+        reps: widget.draft.reps ?? 0,
+      ),
     ],
     onChanged:
         (index, weight, reps) => setState(() {
           widget.draft
-            ..weight = weight
+            ..weight = weight ?? (widget.draft.needsWeight ? null : 0)
             ..reps = reps;
         }),
   );

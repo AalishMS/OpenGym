@@ -53,7 +53,7 @@ class ExerciseCard extends StatelessWidget {
   final VoidCallback? onEntryFinished;
   final VoidCallback? onMoveUp;
   final VoidCallback? onMoveDown;
-  final void Function(int exercise, int index, double weight, int reps)?
+  final void Function(int exercise, int index, double? weight, int reps)?
   onSetChanged;
   final void Function(int exercise, int index, int? rpe) onSetRpeChanged;
   final void Function(int) onAddSet;
@@ -213,9 +213,11 @@ class ExerciseCard extends StatelessWidget {
 
     final leftOver = live ? 0 : exercise.unperformed?.length ?? 0;
     final ticks = live && actions != null && !readOnly;
+    final missing = day?.missingWeights ?? const <int>{};
     void toggle(int set, bool done) {
-      // A light tick for a set done; taking it back is silent.
-      if (done) Haptics.selection();
+      // A light tick for a set done; taking it back is silent, and so is a
+      // set that opens the keypad for its weight, which ticks itself.
+      if (done && !missing.contains(set)) Haptics.selection();
       actions!.onToggleDone(exerciseIndex, set, done);
     }
 
@@ -506,7 +508,10 @@ class ExerciseCard extends StatelessWidget {
                 sets: [
                   for (var i = 0; i < exercise.sets.length; i++)
                     SetEntry(
-                      weight: mode.shown(exercise.sets[i].weight),
+                      weight:
+                          missing.contains(i)
+                              ? null
+                              : mode.shown(exercise.sets[i].weight),
                       reps: exercise.sets[i].reps,
                       pending: live && !exercise.sets[i].performed,
                       next: live && day?.nextSet == i,
@@ -529,7 +534,7 @@ class ExerciseCard extends StatelessWidget {
                     (index, weight, reps) => onSetChanged?.call(
                       exerciseIndex,
                       index,
-                      mode.toStored(weight),
+                      weight == null ? null : mode.toStored(weight),
                       reps,
                     ),
                 onRpeChanged:

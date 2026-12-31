@@ -13,7 +13,8 @@ import '../app_button.dart';
 import 'history_journal_data.dart';
 
 /// Width of the date column that runs down the left of the journal: room for
-/// a two-digit day and a weekday at the row's small text size.
+/// a two-digit day and a weekday at the row's small text size. It grows with
+/// the text, so a weekday never breaks across lines.
 const double _railWidth = 32;
 
 class HistorySearchField extends StatelessWidget {
@@ -157,7 +158,8 @@ class HistoryWorkoutRow extends StatelessWidget {
         final textScale = MediaQuery.textScalerOf(context).scale(1);
         // Narrow rows and large text put the date above the workout.
         final compact = constraints.maxWidth < 310 || textScale >= 1.6;
-        final inset = compact ? 0.0 : _railWidth + AppSpacing.md;
+        final rail = _railWidth * textScale;
+        final inset = compact ? 0.0 : rail + AppSpacing.md;
         final name = _WorkoutName(
           summary: summary,
           compact: compact,
@@ -179,11 +181,11 @@ class HistoryWorkoutRow extends StatelessWidget {
             ],
           );
         } else {
-          Widget line(Widget? rail, Widget body) => Row(
+          Widget line(Widget date, Widget body) => Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              SizedBox(width: _railWidth, child: showDate ? rail : null),
+              SizedBox(width: rail, child: showDate ? date : null),
               const SizedBox(width: AppSpacing.md),
               Expanded(child: body),
             ],

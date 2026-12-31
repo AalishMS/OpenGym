@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -37,6 +38,14 @@ void main() {
       url: 'https://example.supabase.co',
       publishableKey: 'test-key',
     );
+    // The timer notification has no plugin in tests.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel(
+            'com.aalishms.opengym/workout_timer_notification',
+          ),
+          (_) async => null,
+        );
   });
   final now = DateTime(2026);
   final storage = HiveTestHarness();
@@ -187,5 +196,130 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  group('a set with no weight yet', () {
+    List<(double, bool?)> saved([int exercise = 0]) => [
+      for (final set
+          in HiveService.getSessionById('draft')!.exercises[exercise].sets)
+        (set.weight, set.done),
+    ];
+    Finder done(int set) => find.byKey(ValueKey('set-done-$set'));
+
+    /// Settles with the keypad open, whose caret never rests.
+    Future<void> settle(WidgetTester tester) async {
+      await pumpWithStorage(tester);
+      await tester.pumpAndSettle();
+    }
+
+    /// The keypad is open on set [set]'s weight.
+    void expectAsked(WidgetTester tester, int set) {
+      expect(find.byType(BottomSheet), findsOneWidget);
+      final cell = tester.widget<Semantics>(
+        find.bySemanticsLabel('Set $set Kg').last,
+      );
+      expect(cell.properties.selected, isTrue);
+    }
+
+    Future<void> type(WidgetTester tester, String keys) async {
+      for (final key in keys.split('')) {
+        await tester.tap(find.widgetWithText(TextButton, key).last);
+        await settle(tester);
+      }
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+    }
+
+    screenTest('is asked for its weight however it is marked done', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        TutorialPreferences.setDoneGuideKey: false,
+      });
+      final week = await activeWeek(tester);
+      await putDraft(tester, week, [
+        Exercise(
+          name: 'Squat',
+          sets: [for (var i = 0; i < 4; i++) pending(0, 5)],
+        ),
+      ]);
+      await open(tester);
+
+      // From its number.
+      await tester.tap(done(0));
+      await settle(tester);
+      expectAsked(tester, 1);
+      expect(saved(), everyElement((0.0, false)));
+      await type(tester, '60');
+      expect(saved().first, (60.0, true));
+
+      // From the button under the table.
+      await tester.tap(find.byKey(const ValueKey('set-done-button-0')));
+      await settle(tester);
+      expectAsked(tester, 2);
+      // Reps alone don't log it.
+      await tester.tap(find.widgetWithText(TextButton, 'Next'));
+      await settle(tester);
+      await type(tester, '6');
+      expect(saved()[1], (0.0, false));
+      await tester.tap(done(1));
+      await settle(tester);
+      await type(tester, '62');
+      expect(saved()[1], (62.0, true));
+
+      // From the exercise's menu.
+      await tester.tap(find.byTooltip('Exercise actions for Squat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mark all sets done'));
+      await settle(tester);
+      expectAsked(tester, 3);
+      await type(tester, '64');
+
+      // From Finish, when it would log every set.
+      await tester.tap(find.byKey(const ValueKey('finish-workout')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
+      await settle(tester);
+      expectAsked(tester, 4);
+      expect(HiveService.getSessionById('draft')!.isCompleted, isFalse);
+      expect(saved(), [(60.0, true), (62.0, true), (64.0, true), (0.0, false)]);
+      await type(tester, '66');
+      expect(saved().last, (66.0, true));
+      expect(tester.takeException(), isNull);
+    });
+
+    screenTest('is asked for by Finish with nothing marked done, even off '
+        'screen, and can be 0', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        TutorialPreferences.setDoneGuideKey: false,
+      });
+      final week = await activeWeek(tester);
+      await putDraft(tester, week, [
+        for (final name in ['Squat', 'Lunge', 'Leg Press', 'Leg Curl'])
+          Exercise(
+            name: name,
+            sets: [for (var i = 0; i < 5; i++) pending(40, 5)],
+          ),
+        Exercise(name: 'My own lift', sets: [pending(0, 12), pending(0, 12)]),
+      ]);
+      await open(tester);
+      expect(find.text('My own lift'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('finish-workout')));
+      await settle(tester);
+      expect(find.text('Log workout?'), findsNothing);
+      expect(find.text('My own lift'), findsOneWidget);
+      expectAsked(tester, 1);
+
+      await type(tester, '0');
+      expect(saved(4), [(0.0, true), (0.0, false)]);
+      // 0 is how this one is logged, so its next set isn't asked about.
+      await tester.tap(find.byKey(const ValueKey('set-done-button-4')));
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(saved(4), [(0.0, true), (0.0, true)]);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

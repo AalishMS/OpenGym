@@ -70,19 +70,19 @@ void main() {
         '225.25',
       );
       // Summaries round the same way rather than to one decimal.
-      expect(formatWeightIn(185, 'lbs'), '407.75');
+      expect(formatWeightWithUnit(185, 'lbs'), '407.75 lbs');
       expect(formatWeightWithUnit(102.5, 'lbs'), '226 lbs');
       expect(formatShownWeight(203.93, 'lbs'), '204');
       // Kilograms are untouched.
       expect(formatEntryWeight(61.23, 'kg'), '61.23');
-      expect(formatWeightIn(61.25, 'kg'), '61.3');
+      expect(formatWeightWithUnit(61.25, 'kg'), '61.25 kg');
     });
   });
 
   group('set entry keypad', () {
     Widget host(
       List<SetEntry> entries,
-      void Function(int, double, int) onChanged,
+      void Function(int, double?, int) onChanged,
     ) => MaterialApp(
       theme: buildTheme(const Color(0xFF00BCD4), Brightness.light),
       home: Scaffold(
@@ -115,7 +115,7 @@ void main() {
     testWidgets('opening an unchanged cell never rewrites its kilograms', (
       tester,
     ) async {
-      final changes = <double>[];
+      final changes = <double?>[];
       final entries = [const SetEntry(weight: 60, reps: 8)];
       await tester.pumpWidget(
         host(entries, (i, weight, reps) {

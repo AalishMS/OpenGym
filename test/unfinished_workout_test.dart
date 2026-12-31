@@ -178,6 +178,44 @@ void main() {
       expect(HiveService.getCompletedSessions(), hasLength(1));
     });
 
+    app('is not logged with a weight nobody entered', opener(), (tester) async {
+      await tester.runAsync(
+        () => HiveService.putSessionRaw(
+          stored().copyWith(
+            exercises: [
+              Exercise(
+                name: 'Bench Press',
+                sets: [
+                  gym.Set(weight: 60, reps: 5, done: true),
+                  gym.Set(weight: 0, reps: 5, done: false),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await pumpWithStorage(tester);
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
+      await pumpWithStorage(tester);
+      expect(find.byType(EditSessionScreen), findsOneWidget);
+      expect(stored().isCompleted, isFalse);
+
+      // A typed 0 is a weight.
+      await tester.tap(find.bySemanticsLabel('Set 2 Kg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '0').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
+      await pumpUntil(tester, () => stored().isCompleted);
+      await pumpWithStorage(tester);
+      expect(stored().exercises.single.sets.map((s) => s.weight), [60, 0]);
+    });
+
     app('can be discarded from the editor', opener(), (tester) async {
       await tester.tap(find.text('Open'));
       await pumpWithStorage(tester);

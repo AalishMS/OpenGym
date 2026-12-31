@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/recovery_ledger.dart';
 import '../services/tutorial_preferences.dart';
+import '../utils/region_defaults.dart';
 import '../utils/weight_units.dart';
 
 /// A user-selectable accent, stored as a single **seed**.
@@ -45,6 +46,12 @@ class SettingsProvider with ChangeNotifier {
   /// always worn their plans' colours, so an update must not recolour them.
   static const bool legacyPlanColorsInWorkouts = true;
 
+  /// What an installation from before the unit and the week start followed
+  /// the device's region keeps when its user never chose one. It has always
+  /// shown these, and weights already typed were typed as kilograms.
+  static const String legacyWeightUnit = kWeightUnitKg;
+  static const int legacyWeekStart = DateTime.monday;
+
   static const String _themeKey = 'theme_mode';
   static const String _accentColorKey = 'accent_color';
   static const String _weightUnitKey = 'weight_unit';
@@ -84,9 +91,9 @@ class SettingsProvider with ChangeNotifier {
 
   ThemeMode _themeMode = defaultThemeMode;
   int _accentIndex = defaultAccentIndex;
-  String _weightUnit = kWeightUnitKg;
+  String _weightUnit = legacyWeightUnit;
   bool _coachEnabled = false;
-  int _weekStartsOn = DateTime.monday;
+  int _weekStartsOn = legacyWeekStart;
   bool _planColorsInWorkouts = defaultPlanColorsInWorkouts;
 
   ThemeMode get themeMode => _themeMode;
@@ -135,15 +142,21 @@ class SettingsProvider with ChangeNotifier {
 
   static SharedPreferences? _preloaded;
 
-  /// Settles the theme ([resolveStoredThemeMode]) and plan colours
-  /// ([resolveStoredPlanColors]), and keeps the stored settings for the next
+  /// Settles what depends on whether the installation is new
+  /// ([_settleDefaults]), and keeps the stored settings for the next
   /// provider made. `main` calls it before the first frame: loading them
   /// after it built the app twice, once in the default theme and once more,
   /// easing between the two, in the user's own.
   static Future<void> preload() async {
+    await _settleDefaults();
+    _preloaded = await SharedPreferences.getInstance();
+  }
+
+  static Future<void> _settleDefaults() async {
     await resolveStoredThemeMode();
     await resolveStoredPlanColors();
-    _preloaded = await SharedPreferences.getInstance();
+    await resolveStoredWeightUnit();
+    await resolveStoredWeekStart();
   }
 
   /// The weight unit for [context], or kilograms where no provider is in
@@ -214,8 +227,51 @@ class SettingsProvider with ChangeNotifier {
     return wears;
   }
 
+  /// The region the device is set up for (`US`), or null when it names none.
+  /// Replaceable so a test doesn't depend on the machine's.
+  @visibleForTesting
+  static String? Function() deviceRegion = _deviceRegion;
+
+  static String? _deviceRegion() {
+    for (final locale in WidgetsBinding.instance.platformDispatcher.locales) {
+      final region = locale.countryCode;
+      if (region != null && region.isNotEmpty) return region;
+    }
+    return null;
+  }
+
+  /// Settle the weight unit for an installation that has never stored one,
+  /// and persist the answer, as [resolveStoredPlanColors] does: a new one
+  /// takes what people weigh in where the device is, and one already in use
+  /// keeps the kilograms it has shown all along ([legacyWeightUnit]).
+  static Future<String> resolveStoredWeightUnit() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getString(_weightUnitKey);
+    if (stored != null) return normalizeWeightUnit(stored);
+    final unit =
+        await _usedBefore(prefs)
+            ? legacyWeightUnit
+            : weightUnitForRegion(deviceRegion());
+    await prefs.setString(_weightUnitKey, unit);
+    return unit;
+  }
+
+  /// Settle the first day of the week in the same way: the device's region
+  /// for a new installation, Monday ([legacyWeekStart]) for one in use.
+  static Future<int> resolveStoredWeekStart() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getInt(_weekStartKey);
+    if (isWeekday(stored)) return stored!;
+    final weekday =
+        await _usedBefore(prefs)
+            ? legacyWeekStart
+            : weekStartForRegion(deviceRegion());
+    await prefs.setInt(_weekStartKey, weekday);
+    return weekday;
+  }
+
   /// Whether this installation was in use before a default changed (the
-  /// theme's, then plan colours in workouts).
+  /// theme's, then plan colours in workouts, then the unit and week start).
   ///
   /// The first-run intro flag is the signal: `main` records it before any
   /// other startup work, `false` once the intro is finished or for an install
@@ -231,15 +287,14 @@ class SettingsProvider with ChangeNotifier {
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
 
-    await resolveStoredThemeMode();
-    await resolveStoredPlanColors();
+    await _settleDefaults();
     _read(prefs);
     notifyListeners();
   }
 
-  /// Takes every setting from [prefs], whose theme and plan colours have
-  /// been settled. The fallbacks apply only when a preference has never been
-  /// written, so existing users keep their chosen theme and accent.
+  /// Takes every setting from [prefs], once [_settleDefaults] has run. The
+  /// fallbacks apply only when a preference has never been written, so
+  /// existing users keep their chosen theme and accent.
   void _read(SharedPreferences prefs) {
     final mode = prefs.getInt(_themeKey);
     if (mode != null && mode >= 0 && mode < ThemeMode.values.length) {
@@ -255,7 +310,7 @@ class SettingsProvider with ChangeNotifier {
     _weightUnit = normalizeWeightUnit(prefs.getString(_weightUnitKey));
     _coachEnabled = prefs.getBool(_coachEnabledKey) ?? false;
     final weekStart = prefs.getInt(_weekStartKey);
-    _weekStartsOn = isWeekday(weekStart) ? weekStart! : DateTime.monday;
+    _weekStartsOn = isWeekday(weekStart) ? weekStart! : legacyWeekStart;
     _planColorsInWorkouts =
         prefs.getBool(_planColorsKey) ?? defaultPlanColorsInWorkouts;
   }

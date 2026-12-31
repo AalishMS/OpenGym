@@ -18,9 +18,6 @@ enum HomePlanStatus {
   /// Trained since the start of this week.
   done,
 
-  /// The next workout in the rotation.
-  next,
-
   /// Its workout is under way; the Up next card offers to resume it.
   inProgress,
 }
@@ -29,8 +26,9 @@ enum HomePlanStatus {
 ///
 /// The whole row opens the workout. Only the trailing menu is a separate
 /// action, leaving the play icon for the launcher. A check marks a plan
-/// trained this week and *In progress* a live workout; the next plan's row
-/// says nothing extra, since the launcher above names it.
+/// trained this week, the next one included, and *In progress* a live
+/// workout. Being next is not marked, since the launcher above names that
+/// plan.
 class HomePlanRow extends StatelessWidget {
   final WorkoutPlan plan;
   final int workoutNumber;
@@ -120,8 +118,6 @@ class HomePlanRow extends StatelessWidget {
                           color: secondary,
                           semanticLabel: 'Done this week',
                         )
-                      // The Up next card above already names the next plan,
-                      // so its row doesn't repeat it.
                       else if (status == HomePlanStatus.inProgress)
                         Text('In progress', style: textTheme.labelMedium),
                     ],

@@ -103,6 +103,18 @@ void main() {
     expect(find.text('Add exercises'), findsNothing);
   });
 
+  testWidgets('a search with no match offers the closest exercise to pick', (
+    tester,
+  ) async {
+    await pumpPicker(tester);
+    await tester.enterText(find.byType(TextField), 'dumbell pres');
+    await tester.pumpAndSettle();
+    expect(find.text('Create “dumbell pres”'), findsOneWidget);
+    await tester.tap(find.text('Dumbbell Press'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected (1)'), findsOneWidget);
+  });
+
   testWidgets('Done closes the picker from any page with the selection', (
     tester,
   ) async {

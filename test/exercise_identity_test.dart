@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymapp/data/exercise_library.dart';
+import 'package:gymapp/data/exercise_search_names.dart';
 import 'package:gymapp/models/exercise.dart';
 import 'package:gymapp/models/exercise_definition.dart';
 import 'package:gymapp/models/exercise_template.dart';
@@ -77,7 +79,67 @@ void main() {
     expect(ExerciseCatalog.identity('DB Press'), isNot(pressId));
     expect(ExerciseCatalog.identity('Incline Dumbbell Press'), isNot(pressId));
     expect(ExerciseCatalog.identity('Dumbbell Shoulder Press'), isNot(pressId));
-    expect(ExerciseCatalog.search('DB Bench'), hasLength(1));
+    expect(
+      ExerciseCatalog.search('DB Bench').where((d) => d.id == pressId),
+      hasLength(1),
+    );
+  });
+
+  test('search finds a movement by its everyday names', () {
+    const everyday = {
+      'ohp': 'Overhead Press',
+      'military press': 'Overhead Press',
+      'skullcrusher': 'Skull Crusher',
+      'lat pull down': 'Lat Pulldown',
+      'benchpress': 'Bench Press',
+      'press bench': 'Bench Press',
+      'calf raises': 'Calf Raise',
+      'bicep curls': 'Bicep Curl',
+      'hamstring curl': 'Leg Curl',
+      'rows': 'Barbell Row',
+      'pull up': 'Pull-ups',
+    };
+    everyday.forEach((query, name) {
+      expect(
+        ExerciseCatalog.search(query).map((d) => d.name),
+        contains(name),
+        reason: query,
+      );
+    });
+    // Only the start of a short word counts: these all have "flat" in them.
+    expect(
+      ExerciseCatalog.search('lat').map((d) => d.name),
+      isNot(contains('Bench Press')),
+    );
+    expect(ExerciseCatalog.search('zzz'), isEmpty);
+  });
+
+  test('a name only search knows never decides which movement it is', () {
+    exerciseSearchNames.forEach((name, searchNames) {
+      final id = ExerciseLibrary.idsByName[name];
+      expect(id, isNotNull, reason: name);
+      for (final searchName in searchNames) {
+        expect(
+          ExerciseCatalog.findByName(searchName),
+          isNull,
+          reason: searchName,
+        );
+        expect(
+          ExerciseCatalog.identity(searchName),
+          isNot(id),
+          reason: searchName,
+        );
+      }
+    });
+  });
+
+  test('a misspelt name suggests the closest movement first', () {
+    expect(ExerciseCatalog.search('dumbell pres'), isEmpty);
+    expect(ExerciseCatalog.suggestions('dumbell pres').first.id, pressId);
+    expect(
+      ExerciseCatalog.suggestions('skullcrsher').first.name,
+      'Skull Crusher',
+    );
   });
 
   test('migration is repeatable and retains names, sets, notes, and dates', () {

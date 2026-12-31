@@ -57,6 +57,7 @@ void main() {
     WidgetTester tester,
     List<Exercise> exercises, {
     _Sessions? sessions,
+    bool timed = true,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 800);
@@ -91,8 +92,8 @@ void main() {
           planName: plan.name,
           date: DateTime(2026),
           isCompleted: false,
-          startedAt: DateTime(2026),
-          durationSeconds: 90,
+          startedAt: timed ? DateTime(2026) : null,
+          durationSeconds: timed ? 90 : null,
           exercises: exercises,
         ),
       );
@@ -152,6 +153,38 @@ void main() {
       }
     });
   }
+
+  testWidgets('a workout is finished without its timer once a set is done', (
+    tester,
+  ) async {
+    await tester.runAsync(harness.open);
+    try {
+      await openDraft(tester, timed: false, [
+        Exercise(name: 'Bench Press', sets: [planned(60, 8)]),
+      ]);
+      final finish = find.byKey(const ValueKey('finish-workout'));
+      expect(finish, findsNothing, reason: 'it was only opened');
+
+      final opened = DateTime.now();
+      await tester.tap(find.byKey(const ValueKey('set-done-0')));
+      await pumpWithStorage(tester);
+      await tester.tap(finish);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('finish-log')));
+      await pumpUntil(
+        tester,
+        () => HiveService.getSessionById('day')!.isCompleted,
+      );
+      final log = HiveService.getSessionById('day')!;
+      expect(log.exercises.single.sets.single.weight, 60);
+      expect(log.durationSeconds, isNull);
+      // The draft was opened long before; it is logged when it was done.
+      expect(log.date.isBefore(opened), isFalse);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await closeStorageWithFrames(tester, harness.close);
+    }
+  });
 
   testWidgets(
     'a finish that fails to save keeps the draft and can be retried',

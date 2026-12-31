@@ -1,5 +1,4 @@
 import '../models/statistics.dart';
-import 'format.dart';
 import 'weight_units.dart';
 
 const double _poundsPerKilogram = 2.2046226218;
@@ -35,15 +34,12 @@ String formatSignedChange(
   return '${change > 0 ? '+' : '\u2212'}$magnitude';
 }
 
-String formatAnalyticsWeight(double kilograms, String weightUnit) =>
-    '${formatWeightIn(kilograms, weightUnit)} $weightUnit';
-
 /// Assistance of [kilograms] (a positive amount) as it reads on screen:
 /// `20 kg assist`, or `Bodyweight` when there is none. Assistance is stored as
 /// a negative weight; a minus sign is never shown for it.
 String formatAssistance(double kilograms, String weightUnit) => kilograms <= 0
     ? 'Bodyweight'
-    : '${formatAnalyticsWeight(kilograms, weightUnit)} assist';
+    : '${formatLiftedWeight(kilograms, weightUnit)} assist';
 
 String formatVolumeLoad(double kilograms, String weightUnit) {
   if (weightUnit == 'kg' && kilograms >= 1000) {
@@ -54,19 +50,6 @@ String formatVolumeLoad(double kilograms, String weightUnit) {
   final converted = displayWeight(kilograms, weightUnit);
   return '${formatAnalyticsNumber(converted)} $weightUnit';
 }
-
-String formatExerciseValue(
-  double value,
-  ExerciseMetric metric,
-  String weightUnit,
-) => switch (metric) {
-  ExerciseMetric.estimatedOneRepMax ||
-  ExerciseMetric.bestWeight => formatAnalyticsWeight(value, weightUnit),
-  ExerciseMetric.bestSetVolume ||
-  ExerciseMetric.sessionVolume => formatVolumeLoad(value, weightUnit),
-  ExerciseMetric.totalReps ||
-  ExerciseMetric.totalSets => formatAnalyticsNumber(value),
-};
 
 /// A recorded duration worth showing, or null when it is unknown. Sessions
 /// start at 0 seconds, so anything under a minute means the timer never ran
@@ -138,7 +121,7 @@ String formatChartNumber(double value) {
   final magnitude = value.abs();
   if (magnitude >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}m';
   if (magnitude >= 1000) return '${(value / 1000).toStringAsFixed(1)}k';
-  return formatWeight(value);
+  return value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1);
 }
 
 /// A volume load (weight × reps, summed) in [unit], to the whole unit and
@@ -161,10 +144,10 @@ String formatEstimatedWeight(double kilograms, String unit) {
   return '${number == '-0' ? '0' : number} $unit';
 }
 
-/// A weight that was on the bar, in [unit], exactly as it was logged:
-/// `43.75 kg`, or to the quarter pound in pounds (`96.5 lbs`).
+/// A weight that was on the bar, or a change in one, in [unit], exactly as it
+/// was logged: `43.75 kg`, or to the quarter pound in pounds (`96.5 lbs`).
 String formatLiftedWeight(double kilograms, String unit) =>
-    '${formatEntryWeight(kilograms, unit)} $unit';
+    formatWeightWithUnit(kilograms, unit);
 
 String formatChartExerciseValue(
   double value,
@@ -176,7 +159,8 @@ String formatChartExerciseValue(
   ExerciseMetric.estimatedOneRepMax => formatEstimatedWeight(value, unit),
   ExerciseMetric.bestSetVolume ||
   ExerciseMetric.sessionVolume => formatExactVolume(value, unit),
-  _ => formatExerciseValue(value, metric, unit),
+  ExerciseMetric.totalReps ||
+  ExerciseMetric.totalSets => formatAnalyticsNumber(value),
 };
 
 /// A hold of [seconds], as timed sets store it in `reps`: `45 s` under 90
@@ -222,7 +206,7 @@ String formatSetSummary(
   if (timed) {
     final time = formatHoldTime(reps);
     return kilograms > 0
-        ? '${formatAnalyticsWeight(kilograms, weightUnit)} · $time'
+        ? '${formatLiftedWeight(kilograms, weightUnit)} · $time'
         : time;
   }
   if (kilograms < 0) {
@@ -230,7 +214,7 @@ String formatSetSummary(
         '${formatAssistance(-kilograms, weightUnit)}';
   }
   if (kilograms == 0) return formatRepCount(reps);
-  return '${formatAnalyticsWeight(kilograms, weightUnit)} × $reps';
+  return '${formatLiftedWeight(kilograms, weightUnit)} × $reps';
 }
 
 /// The record's name for display: `Heaviest weight`, `5-rep best`.
@@ -247,7 +231,7 @@ String _recordAmount(RecordType type, double value, String weightUnit) =>
       ),
       RecordType.estimatedOneRepMax => formatEstimatedWeight(value, weightUnit),
       RecordType.heaviestWeight ||
-      RecordType.repBest => formatAnalyticsWeight(value, weightUnit),
+      RecordType.repBest => formatLiftedWeight(value, weightUnit),
       RecordType.setVolume => formatVolumeLoad(value, weightUnit),
       RecordType.mostReps => formatRepCount(value.round()),
       RecordType.longestHold => formatHoldTime(value.round()),

@@ -6,6 +6,7 @@ import 'package:gymapp/models/set.dart';
 import 'package:gymapp/models/statistics.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_session.dart';
+import 'package:gymapp/services/load_mode.dart';
 import 'package:gymapp/services/statistics_analytics_service.dart';
 import 'package:gymapp/utils/plan_stats.dart';
 import 'package:gymapp/utils/statistics_format.dart';
@@ -501,9 +502,30 @@ void main() {
     });
   });
 
+  test('a lifted weight reads as it was logged, never rounded', () {
+    const record = RecordAchievement(
+      type: RecordType.heaviestWeight,
+      value: 43.75,
+      previousValue: 41.25,
+      setWeight: 43.75,
+      setReps: 8,
+    );
+    expect(formatRecordValue(record, 'kg'), '43.75 kg');
+    expect(formatRecordPreviousValue(record, 'kg'), '41.25 kg');
+    expect(formatSetSummary(43.75, 8, 'kg', timed: false), '43.75 kg × 8');
+    expect(formatSetSummary(-13.75, 8, 'kg', timed: false), contains('13.75'));
+    expect(LoadMode.added.describe(1.25, 'kg'), 'BW + 1.25 kg');
+    expect(
+      formatChartExerciseValue(43.75, ExerciseMetric.bestWeight, 'kg'),
+      '43.75 kg',
+    );
+    // An estimate isn't a weight anyone lifted, so it keeps one decimal.
+    expect(formatEstimatedWeight(43.75, 'kg'), '43.8 kg');
+  });
+
   test('weights convert from stored kilograms only when shown', () {
-    expect(formatAnalyticsWeight(100, 'kg'), '100 kg');
-    expect(formatAnalyticsWeight(100, 'lbs'), '220.5 lbs');
+    expect(formatLiftedWeight(100, 'kg'), '100 kg');
+    expect(formatLiftedWeight(100, 'lbs'), '220.5 lbs');
     expect(formatVolumeLoad(8420, 'kg'), '8.4 t');
     expect(formatVolumeLoad(500, 'kg'), '500 kg');
   });

@@ -54,6 +54,9 @@ class WorkoutPlanPage extends StatefulWidget {
   /// Asks to finish the workout the first time this page is shown.
   final bool showLogConfirmationOnOpen;
 
+  /// Starts the session clock the first time this page is shown.
+  final bool startTimerOnOpen;
+
   /// Leaves the workout screen once the other pages have saved, as deleting
   /// this page's log does.
   final Future<void> Function() onLeaveScreen;
@@ -70,6 +73,7 @@ class WorkoutPlanPage extends StatefulWidget {
     required this.onLeaveScreen,
     required this.replay,
     this.showLogConfirmationOnOpen = false,
+    this.startTimerOnOpen = false,
   });
 
   @override
@@ -101,6 +105,7 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
   bool _stale = false;
   bool _shownBefore = false;
   bool _didShowInitialLogConfirmation = false;
+  bool _didStartInitialTimer = false;
 
   @override
   void initState() {
@@ -223,6 +228,23 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
       // stopWorkout handles its own failures and resets the logging state.
       unawaited(stopWorkout());
     }
+    if (widget.startTimerOnOpen && !_didStartInitialTimer) {
+      _didStartInitialTimer = true;
+      await _startTimer();
+    }
+  }
+
+  /// Starts the clock for Home's *Start workout*, by the same path as the
+  /// header's *Start*. Not while it already runs, since that would pause it,
+  /// nor on a week that can't be logged now (a finished block's, whose
+  /// question was closed).
+  Future<void> _startTimer() async {
+    // The clock waits for a save, and a set may have been entered already.
+    await _c.pendingSave;
+    if (!mounted || !widget.active.value || _c.weeks.isEmpty) return;
+    final session = _c.currentSession();
+    if (session.isTimerRunning || !_c.canUseTimer(session)) return;
+    await _c.toggleTimer();
   }
 
   Future<void> _retryProgress() async {
@@ -236,8 +258,9 @@ class WorkoutPlanPageState extends State<WorkoutPlanPage>
     // A set still in the keypad is entered before the sets are counted.
     SetEntryTable.closeKeypad();
     final draft = _c.currentSession();
-    if (draft.isCompleted || !draft.hasStarted) return;
-    final duration = formatDuration(draft.elapsedSeconds());
+    if (draft.isCompleted || !WorkoutToday.isBegun(draft)) return;
+    final duration =
+        draft.hasStarted ? formatDuration(draft.elapsedSeconds()) : null;
     _c.beginLogging();
     try {
       final choice = await askFinish(duration);

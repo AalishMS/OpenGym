@@ -45,12 +45,14 @@ class WorkoutCompletionService {
         personalRecords: const [],
       );
     }
-    if (!draft.hasStarted) {
-      throw StateError('Start the timer before logging this workout.');
+    if (!WorkoutToday.isBegun(draft)) {
+      throw StateError('Mark a set done before logging this workout.');
     }
 
     final stoppedAt = now ?? DateTime.now();
-    final finalDuration = draft.elapsedSeconds(stoppedAt);
+    // Without the timer nobody measured it, so the log says nothing.
+    final finalDuration =
+        draft.hasStarted ? draft.elapsedSeconds(stoppedAt) : null;
     final baseline = List<WorkoutSession>.unmodifiable(
       (history ?? HiveService.getCompletedSessions(splitId: draft.splitId))
           .where((session) => session.id != draft.id),

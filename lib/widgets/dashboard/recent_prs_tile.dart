@@ -87,7 +87,7 @@ class RecentPrsTile extends StatelessWidget {
         for (final e in entries.take(limit))
           Builder(
             builder: (context) {
-              final weight = formatAnalyticsWeight(e.weight, weightUnit);
+              final weight = formatLiftedWeight(e.weight, weightUnit);
               final when = formatDaysAgo(e.date);
               return Semantics(
                 container: true,

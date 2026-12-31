@@ -260,7 +260,7 @@ class WorkoutProgressionService {
                   expectedRevision: progress.revision,
                   sourceWeekId: progress.activeWeekId,
                   nextWeekId:
-                      draft.hasStarted
+                      WorkoutToday.isBegun(draft)
                           ? (await _ensureNextInBlock(progress))?.id
                           : null,
                   resultRevision: draft.id!,

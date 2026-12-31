@@ -134,7 +134,7 @@ class _LiftRow extends StatelessWidget {
         change == null || change == 0
             ? null
             : lift.progress.lowerIsBetter
-            ? '${formatAnalyticsWeight(change.abs(), unit)} '
+            ? '${formatLiftedWeight(change.abs(), unit)} '
                 '${change < 0 ? 'less' : 'more'} assist'
             : '${change > 0 ? '+' : '−'}'
                 '${formatProgressValue(change.abs(), metric, fallback, unit)}';
