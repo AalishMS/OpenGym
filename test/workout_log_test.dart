@@ -284,6 +284,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Exercise actions for Bench Press'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit exercise'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Move down'));
     await pumpWithStorage(tester);
     var saved = HiveService.getSessionById('week-6')!;

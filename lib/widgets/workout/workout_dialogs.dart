@@ -9,6 +9,7 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/format.dart';
 import '../../utils/statistics_format.dart';
+import '../action_sheet.dart';
 import '../app_button.dart';
 import '../motion/app_modals.dart';
 import 'set_entry_table.dart';
@@ -276,131 +277,34 @@ class WorkoutDialogs {
     onSave(note.isEmpty ? null : note);
   }
 
-  /// A held week tab's menu, shaped like a plan's: a header naming the week,
-  /// then Delete week under a rule in the error colour.
+  /// A held week tab's menu.
   static void showWeekActions(
     BuildContext context, {
     required int week,
     required String blockName,
     VoidCallback? onRepeat,
     required VoidCallback onDelete,
-  }) {
-    final error = errorColor(context);
-    showAppSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder:
-          (sheet) => SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.paddingOf(sheet).bottom + AppSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Week $week',
-                          style: Theme.of(sheet).textTheme.titleSmall?.copyWith(
-                            color: textPrimaryColor(sheet),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          blockName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(sheet).textTheme.bodySmall?.copyWith(
-                            color: textSecondaryColor(sheet),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, thickness: 1, color: hairlineColor(sheet)),
-                  if (onRepeat != null)
-                    InkWell(
-                      onTap: () {
-                        Navigator.pop(sheet);
-                        onRepeat();
-                      },
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.md,
-                            horizontal: AppSpacing.lg,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                LucideIcons.repeat,
-                                size: 16,
-                                color: textSecondaryColor(sheet),
-                              ),
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(
-                                child: Text(
-                                  'Repeat week',
-                                  style: Theme.of(
-                                    sheet,
-                                  ).textTheme.bodyMedium?.copyWith(
-                                    color: textPrimaryColor(sheet),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  InkWell(
-                    onTap: () {
-                      Navigator.pop(sheet);
-                      onDelete();
-                    },
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.md,
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(LucideIcons.trash2, size: 16, color: error),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Text(
-                                'Delete week',
-                                style: Theme.of(
-                                  sheet,
-                                ).textTheme.bodyMedium?.copyWith(color: error),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  }) => showActionSheet(
+    context,
+    (_) => ActionSheet(
+      title: 'Week $week',
+      detail: blockName,
+      actions: [
+        if (onRepeat != null)
+          ActionSheetRow(
+            icon: LucideIcons.repeat,
+            label: 'Repeat week',
+            onTap: onRepeat,
           ),
-    );
-  }
+      ],
+      destructive: ActionSheetRow(
+        icon: LucideIcons.trash2,
+        label: 'Delete week',
+        destructive: true,
+        onTap: onDelete,
+      ),
+    ),
+  );
 
   /// [logged] picks the wording: a logged workout also leaves History and
   /// records, while an unlogged one only loses the sets entered so far.

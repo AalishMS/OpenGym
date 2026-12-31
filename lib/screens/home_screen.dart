@@ -26,6 +26,7 @@ import '../utils/format.dart';
 import '../utils/memo.dart';
 import '../utils/plan_stats.dart';
 import '../widgets/action_progress.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/coach/coach_button.dart';
@@ -700,211 +701,117 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_mutatingPlan) return;
     final planColor = planColorOf(plan.planColor, context);
     final planCount = context.read<WorkoutPlanProvider>().plans.length;
-    final border = hairlineColor(context);
-    final textPrimary = textPrimaryColor(context);
-    final textSecondary = textSecondaryColor(context);
 
-    // A sheet rather than a dialog: it rises from where the thumb already is,
-    // and the theme gives it the surface colour and the sheet radius.
-    showAppSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder:
-          (ctx) => SingleChildScrollView(
-            child: Padding(
-              // Bottom inset only — the drag handle spaces the top, and the
-              // header and rows carry their own horizontal padding, so the two
-              // rules run full-bleed.
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.paddingOf(ctx).bottom + AppSpacing.md,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // The header names what you long-pressed and echoes the card's
-                  // colour bar, so there's no doubt which plan is about to change.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 3,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: planColor,
-                            borderRadius: AppRadius.micro,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                titleCase(plan.name),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleSmall
-                                    ?.copyWith(color: textPrimary),
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                _planSummary(plan, stat),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+    showActionSheet(
+      context,
+      (_) => ActionSheet(
+        // The header names what you long-pressed and echoes the card's
+        // colour bar, so there's no doubt which plan is about to change.
+        title: titleCase(plan.name),
+        detail: _planSummary(plan, stat),
+        marker: Container(
+          width: 3,
+          height: 28,
+          decoration: BoxDecoration(
+            color: planColor,
+            borderRadius: AppRadius.micro,
+          ),
+        ),
+        actions: [
+          ActionSheetRow(
+            icon: LucideIcons.pencil,
+            label: 'Edit plan',
+            onTap:
+                () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PlanEditorScreen.edit(plan),
                   ),
-                  Divider(height: 1, thickness: 1, color: border),
-                  _PlanActionRow(
-                    icon: LucideIcons.pencil,
-                    label: 'Edit plan',
-                    color: textPrimary,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PlanEditorScreen.edit(plan),
-                        ),
-                      );
-                    },
-                  ),
-                  _PlanActionRow(
-                    icon: LucideIcons.copy,
-                    label: 'Duplicate plan',
-                    color: textPrimary,
-                    onTap: () async {
-                      if (_mutatingPlan) return;
-                      Navigator.pop(ctx);
-                      final splitId =
-                          plan.splitId ??
-                          context.read<SplitProvider?>()?.activeSplitId;
-                      if (splitId == null) return;
-                      final blockActions = TrainingBlockActions(
-                        context: () => context,
-                        splitId: splitId,
-                        ownerId:
-                            () =>
-                                plan.userId ??
-                                TrainingBlockActions.splitOwner(splitId),
-                      );
-                      final snapshot = blockActions.load();
-                      final selected = await TrainingBlockDialogs.startingWeek(
-                        context,
-                        blocks: snapshot.blocks,
-                        weeksByBlock: snapshot.weeksByBlock,
-                        load: blockActions.load,
-                        onCreateBlock: blockActions.create,
-                        onEditBlock: blockActions.edit,
-                        lifecycle: blockActions.lifecycle,
-                      );
-                      if (selected == null || !context.mounted) return;
-                      final copyPlan = WorkoutPlan(
-                        splitId: splitId,
-                        name: '${plan.name} (Copy)',
-                        exercises:
-                            plan.exercises
-                                .map(
-                                  // A fresh copy of every field, guidance,
-                                  // pairing and progression included.
-                                  (e) => ExerciseTemplate.fromJson(e.toJson()),
-                                )
-                                .toList(),
-                        planColor: plan.planColor,
-                        // Its own copy of each block's program.
-                        blockPrograms:
-                            WorkoutPlan.fromJson(plan.toJson()).blockPrograms,
-                      );
-                      final provider = context.read<WorkoutPlanProvider>();
-                      // The dialog reports a failed save itself.
-                      unawaited(
-                        _persistPlanAction(
-                          title: 'Duplicate plan',
-                          action: 'Duplicate',
-                          progress: 'Duplicating plan',
-                          message:
-                              'Creating a copy of “${titleCase(plan.name)}”.',
-                          success: 'Plan duplicated',
-                          startImmediately: true,
-                          persist:
-                              () => provider.addPlan(
-                                copyPlan,
-                                startingWeekId: selected,
-                              ),
-                        ),
-                      );
-                    },
-                  ),
-                  _PlanActionRow(
-                    icon: LucideIcons.paintbrush,
-                    label: 'Change color',
-                    color: textPrimary,
-                    // Shows the current value without opening the picker.
-                    trailing: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: planColor,
-                        borderRadius: AppRadius.badge,
-                      ),
-                    ),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _showColorPickerDialog(context, plan);
-                    },
-                  ),
-                  if (index > 0)
-                    _PlanActionRow(
-                      icon: LucideIcons.arrowUp,
-                      label: 'Move earlier',
-                      color: textPrimary,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _movePlanOneStep(context, plan.id!, -1);
-                      },
-                    ),
-                  if (index < planCount - 1)
-                    _PlanActionRow(
-                      icon: LucideIcons.arrowDown,
-                      label: 'Move later',
-                      color: textPrimary,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        _movePlanOneStep(context, plan.id!, 1);
-                      },
-                    ),
-                  // A rule and the error colour set the one irreversible action
-                  // apart; deleting also asks first, which it never used to.
-                  Divider(height: 1, thickness: 1, color: border),
-                  _PlanActionRow(
-                    icon: LucideIcons.trash2,
-                    label: 'Delete plan',
-                    color: errorColor(context),
-                    onTap: () async {
-                      if (_mutatingPlan) return;
-                      Navigator.pop(ctx);
-                      await _deletePlan(plan);
-                    },
-                  ),
-                ],
+                ),
+          ),
+          ActionSheetRow(
+            icon: LucideIcons.copy,
+            label: 'Duplicate plan',
+            onTap: () => _duplicatePlan(context, plan),
+          ),
+          ActionSheetRow(
+            icon: LucideIcons.paintbrush,
+            label: 'Change color',
+            trailing: Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: planColor,
+                borderRadius: AppRadius.badge,
               ),
             ),
+            onTap: () => _showColorPickerDialog(context, plan),
           ),
+          if (index > 0)
+            ActionSheetRow(
+              icon: LucideIcons.arrowUp,
+              label: 'Move earlier',
+              onTap: () => _movePlanOneStep(context, plan.id!, -1),
+            ),
+          if (index < planCount - 1)
+            ActionSheetRow(
+              icon: LucideIcons.arrowDown,
+              label: 'Move later',
+              onTap: () => _movePlanOneStep(context, plan.id!, 1),
+            ),
+        ],
+        destructive: ActionSheetRow(
+          icon: LucideIcons.trash2,
+          label: 'Delete plan',
+          destructive: true,
+          onTap: () => _deletePlan(plan),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _duplicatePlan(BuildContext context, WorkoutPlan plan) async {
+    final splitId =
+        plan.splitId ?? context.read<SplitProvider?>()?.activeSplitId;
+    if (splitId == null) return;
+    final blockActions = TrainingBlockActions(
+      context: () => context,
+      splitId: splitId,
+      ownerId: () => plan.userId ?? TrainingBlockActions.splitOwner(splitId),
+    );
+    final snapshot = blockActions.load();
+    final selected = await TrainingBlockDialogs.startingWeek(
+      context,
+      blocks: snapshot.blocks,
+      weeksByBlock: snapshot.weeksByBlock,
+      load: blockActions.load,
+      onCreateBlock: blockActions.create,
+      onEditBlock: blockActions.edit,
+      lifecycle: blockActions.lifecycle,
+    );
+    if (selected == null || !context.mounted) return;
+    final copyPlan = WorkoutPlan(
+      splitId: splitId,
+      name: '${plan.name} (Copy)',
+      exercises: [
+        // A fresh copy of every field, guidance, pairing and progression
+        // included.
+        for (final e in plan.exercises) ExerciseTemplate.fromJson(e.toJson()),
+      ],
+      planColor: plan.planColor,
+      // Its own copy of each block's program.
+      blockPrograms: WorkoutPlan.fromJson(plan.toJson()).blockPrograms,
+    );
+    final provider = context.read<WorkoutPlanProvider>();
+    // The dialog reports a failed save itself.
+    await _persistPlanAction(
+      title: 'Duplicate plan',
+      action: 'Duplicate',
+      progress: 'Duplicating plan',
+      message: 'Creating a copy of “${titleCase(plan.name)}”.',
+      success: 'Plan duplicated',
+      startImmediately: true,
+      persist: () => provider.addPlan(copyPlan, startingWeekId: selected),
     );
   }
 
@@ -1162,59 +1069,6 @@ class _SectionHeading extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// One row of the long-press plan menu.
-///
-/// No ground and no outline: the header's colour bar is the only accent in the
-/// dialog, so the rows stay quiet and the destructive one is set apart by colour
-/// and a rule instead of competing with three identical outlined pills. The
-/// splash stays square because the row is a full-bleed strip, not a rounded box.
-class _PlanActionRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final Widget? trailing;
-  final VoidCallback onTap;
-
-  const _PlanActionRow({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.trailing,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: AppSpacing.md,
-            horizontal: AppSpacing.lg,
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: color),
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-        ),
       ),
     );
   }

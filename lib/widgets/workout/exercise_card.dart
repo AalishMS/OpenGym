@@ -12,6 +12,7 @@ import '../../theme/radii.dart';
 import '../../theme/spacing.dart';
 import '../../utils/haptics.dart';
 import '../../utils/weight_units.dart';
+import '../action_sheet.dart';
 import '../app_button.dart';
 import '../coach/coach_ask_sheet.dart';
 import '../coach/coach_button.dart';
@@ -25,17 +26,12 @@ enum _ExerciseAction {
   note,
   plates,
   askCoach,
-  loadMode,
-  rename,
   markAllDone,
   doLater,
   skip,
   swapToday,
   unlink,
-  replace,
-  moveUp,
-  moveDown,
-  deleteExercise,
+  edit,
 }
 
 /// An expanded exercise section in the continuous workout log.
@@ -141,8 +137,6 @@ class ExerciseCard extends StatelessWidget {
           context,
           exercise: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
         );
-      case _ExerciseAction.loadMode:
-        dayActions?.onChooseLoadMode(exerciseIndex);
       case _ExerciseAction.markAllDone:
         dayActions?.onConfirmExercise(exerciseIndex);
       case _ExerciseAction.doLater:
@@ -153,18 +147,82 @@ class ExerciseCard extends StatelessWidget {
         dayActions?.onSwapToday(exerciseIndex);
       case _ExerciseAction.unlink:
         dayActions?.onUnlink(exerciseIndex, !(day?.unlinked ?? false));
-      case _ExerciseAction.rename:
-        onRename(exerciseIndex);
-      case _ExerciseAction.replace:
-        onReplace?.call(exerciseIndex);
-      case _ExerciseAction.moveUp:
-        onMoveUp?.call();
-      case _ExerciseAction.moveDown:
-        onMoveDown?.call();
-      case _ExerciseAction.deleteExercise:
-        onDeleteExercise(exerciseIndex);
+      case _ExerciseAction.edit:
+        _showEditSheet(context);
     }
   }
+
+  /// What changes the exercise itself and outlasts today, a step behind the
+  /// menu so its *Replace* and *Rename* can't be taken for *Swap for today*.
+  void _showEditSheet(BuildContext context) {
+    // The sheet can stay open while a sync changes the workout under it. The
+    // card goes with its exercise, and its actions with the card.
+    VoidCallback guarded(VoidCallback action) => () {
+      if (context.mounted) action();
+    };
+    showActionSheet(
+      context,
+      (sheet) => ActionSheet(
+        title: ExerciseCatalog.label(exercise.name, exercise.exerciseId),
+        actions: [
+          if (onReplace != null)
+            ActionSheetRow(
+              icon: LucideIcons.replace,
+              label: 'Replace from now on',
+              onTap: guarded(() => onReplace!(exerciseIndex)),
+            ),
+          // Seconds have no load.
+          if (dayActions != null && !_isTimed)
+            ActionSheetRow(
+              icon: LucideIcons.scale,
+              label: 'Load type',
+              trailing: Text(
+                _loadMode.label,
+                style: Theme.of(sheet).textTheme.bodyMedium?.copyWith(
+                  color: textSecondaryColor(sheet),
+                ),
+              ),
+              onTap: guarded(() => dayActions!.onChooseLoadMode(exerciseIndex)),
+            ),
+          ActionSheetRow(
+            icon: LucideIcons.pencilLine,
+            label: 'Rename everywhere',
+            onTap: guarded(() => onRename(exerciseIndex)),
+          ),
+          if (onMoveUp != null)
+            ActionSheetRow(
+              icon: LucideIcons.arrowUp,
+              label: 'Move up',
+              onTap: guarded(onMoveUp!),
+            ),
+          if (onMoveDown != null)
+            ActionSheetRow(
+              icon: LucideIcons.arrowDown,
+              label: 'Move down',
+              onTap: guarded(onMoveDown!),
+            ),
+        ],
+        destructive: ActionSheetRow(
+          icon: LucideIcons.trash2,
+          label: 'Delete exercise',
+          destructive: true,
+          onTap: guarded(() => onDeleteExercise(exerciseIndex)),
+        ),
+      ),
+    );
+  }
+
+  bool get _isTimed =>
+      ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
+
+  LoadMode get _loadMode =>
+      day?.loadMode ??
+      LoadMode.resolve(
+        name: exercise.name,
+        exerciseId: exercise.exerciseId,
+        stored: exercise.loadMode,
+        weights: exercise.sets.map((s) => s.weight),
+      );
 
   /// The name and the note pick the exercise up to move when held. The row
   /// that rises always starts from the name, the [anchor].
@@ -180,19 +238,12 @@ class ExerciseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final weightUnit = SettingsProvider.unitOf(context);
-    final isTimed = ExerciseCatalog.isTimed(exercise.name, exercise.exerciseId);
+    final isTimed = _isTimed;
     final name = ExerciseCatalog.label(exercise.name, exercise.exerciseId);
     final day = this.day;
     final actions = dayActions;
     final live = day?.live ?? false;
-    final mode =
-        day?.loadMode ??
-        LoadMode.resolve(
-          name: exercise.name,
-          exerciseId: exercise.exerciseId,
-          stored: exercise.loadMode,
-          weights: exercise.sets.map((s) => s.weight),
-        );
+    final mode = _loadMode;
     final skipped = day?.skipped ?? false;
     final pendingFilled =
         live
@@ -282,8 +333,8 @@ class ExerciseCard extends StatelessWidget {
                 onSelected: (action) => _onAction(context, action),
                 itemBuilder:
                     (context) => [
-                      // The note and the plates for today, then what the
-                      // exercise is, then where it sits; Delete stays last.
+                      // What helps with the sets, then what changes today,
+                      // then the way to what lasts.
                       const PopupMenuItem(
                         value: _ExerciseAction.note,
                         height: 48,
@@ -309,15 +360,6 @@ class ExerciseCard extends StatelessWidget {
                           child: MenuActionLabel(
                             icon: LucideIcons.messageSquareText,
                             label: 'Ask the Coach',
-                          ),
-                        ),
-                      if (!isTimed && actions != null)
-                        const PopupMenuItem(
-                          value: _ExerciseAction.loadMode,
-                          height: 48,
-                          child: MenuActionLabel(
-                            icon: LucideIcons.scale,
-                            label: 'Load type',
                           ),
                         ),
                       // Today only: what the next workout undoes.
@@ -374,53 +416,14 @@ class ExerciseCard extends StatelessWidget {
                                       : 'Break superset today',
                             ),
                           ),
-                        MenuActionLabel.divider,
                       ],
-                      const PopupMenuItem(
-                        value: _ExerciseAction.rename,
-                        height: 48,
-                        child: MenuActionLabel(
-                          icon: LucideIcons.pencilLine,
-                          label: 'Rename exercise',
-                        ),
-                      ),
-                      if (onReplace != null)
-                        const PopupMenuItem(
-                          value: _ExerciseAction.replace,
-                          height: 48,
-                          child: MenuActionLabel(
-                            icon: LucideIcons.replace,
-                            label: 'Replace exercise',
-                          ),
-                        ),
-                      if (onMoveUp != null)
-                        const PopupMenuItem(
-                          value: _ExerciseAction.moveUp,
-                          height: 48,
-                          child: MenuActionLabel(
-                            icon: LucideIcons.arrowUp,
-                            label: 'Move up',
-                          ),
-                        ),
-                      if (onMoveDown != null)
-                        const PopupMenuItem(
-                          value: _ExerciseAction.moveDown,
-                          height: 48,
-                          child: MenuActionLabel(
-                            icon: LucideIcons.arrowDown,
-                            label: 'Move down',
-                          ),
-                        ),
-                      // A rule and the error colour set the one irreversible
-                      // action apart.
                       MenuActionLabel.divider,
                       const PopupMenuItem(
-                        value: _ExerciseAction.deleteExercise,
+                        value: _ExerciseAction.edit,
                         height: 48,
                         child: MenuActionLabel(
-                          icon: LucideIcons.trash2,
-                          label: 'Delete exercise',
-                          destructive: true,
+                          icon: LucideIcons.pencil,
+                          label: 'Edit exercise',
                         ),
                       ),
                     ],

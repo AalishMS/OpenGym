@@ -123,8 +123,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openMenu(WidgetTester tester, String exercise) async {
+  /// Opens the sheet that replaces, renames or deletes [exercise].
+  Future<void> editExercise(WidgetTester tester, String exercise) async {
     await tester.tap(find.byTooltip('Exercise actions for $exercise'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit exercise'));
     await tester.pumpAndSettle();
   }
 
@@ -150,8 +153,8 @@ void main() {
         ]),
       ],
     );
-    await openMenu(tester, 'Bench Press');
-    await tester.tap(find.text('Replace exercise'));
+    await editExercise(tester, 'Bench Press');
+    await tester.tap(find.text('Replace from now on'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Search exercises'),
@@ -196,8 +199,8 @@ void main() {
     required String search,
     required String pick,
   }) async {
-    await openMenu(tester, exercise);
-    await tester.tap(find.text('Replace exercise'));
+    await editExercise(tester, exercise);
+    await tester.tap(find.text('Replace from now on'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Search exercises'),

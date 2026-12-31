@@ -167,9 +167,9 @@ mixin WorkoutExerciseActions<T extends StatefulWidget> on State<T> {
     );
   }
 
-  /// Move up or Move down from an exercise's menu. Someone reaching for these
-  /// is looking for a way to reorder, so the first time, say that the name
-  /// can be held and dragged instead.
+  /// Move up or Move down from Edit exercise. Someone reaching for these is
+  /// looking for a way to reorder, so the first time, say that the name can be
+  /// held and dragged instead.
   void moveExercise(int oldIndex, int newIndex) {
     workout.reorderExercises(oldIndex, newIndex);
     unawaited(_offerReorderTip());

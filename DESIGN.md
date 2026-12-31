@@ -289,17 +289,26 @@ timed measurement all resolve `ExerciseCatalog.identity(name, exerciseId)`, so
 an occurrence keeps its history whatever it is called. A movement has one name,
 its catalog name: plans, workouts, history, Home and Stats show
 `ExerciseCatalog.label(name, exerciseId)`, and the stored snapshot is only the
-fallback for a movement the catalog does not know yet. The workout's exercise
-menu is Exercise note, Plate calculator (not on a timed exercise), Rename
-exercise, Replace exercise (drafts only), Move up/down, and Delete exercise
-last. Like the block menu, the plan action sheet
-and the workout actions menu (Discard workout, or Edit date and duration and
-Delete workout), each row leads with a Lucide icon in the accent
-(`MenuActionLabel`), and a hairline rule sets the destructive row apart, which
-takes the error colour for its icon and label. The note box keeps what was typed
-on Save, Back and a tap outside; only Cancel drops it.
+fallback for a movement the catalog does not know yet.
 
-- *Rename exercise* opens the one rename dialog, shared with Settings →
+The workout's exercise menu holds what helps with the sets (*Exercise note*,
+*Plate calculator* except on a timed exercise, *Ask the Coach*), then, in a
+draft, [today's changes](#today-only-changes), then *Edit exercise*. That opens
+a sheet with what outlasts today: *Replace from now on* (drafts only), *Load
+type* with its current value, *Rename everywhere*, *Move up* and *Move down*,
+and *Delete exercise* under a rule. One menu once held all of it, up to 14 rows
+with *Swap*, *Rename* and *Replace* among them, too alike to tell apart mid-set.
+
+A popup menu's rows lead with a Lucide icon in the accent (`MenuActionLabel`),
+as in the block menu and the workout actions menu (Discard workout, or Edit date
+and duration and Delete workout). A menu that rises from the foot of the screen
+(`ActionSheet`: a plan's, a week's, an exercise's) keeps its rows in primary
+ink, so a plan's colour bar is the only accent in it. In both, a hairline rule
+sets the destructive row apart, which takes the error colour for its icon and
+label. The note box keeps what was typed on Save, Back and a tap outside; only
+Cancel drops it.
+
+- *Rename everywhere* opens the one rename dialog, shared with Settings →
   Manage exercises (`showExerciseRenameDialog`). It renames the movement for
   the whole account, bundled movements included, by writing one catalog row
   (`ExerciseRenameService.rename`): the ID is kept and no plan or workout is
@@ -327,9 +336,9 @@ on Save, Back and a tap outside; only Cancel drops it.
   press. A custom movement has no kind of its own, so it may still join a
   hold, with a line saying its reps will be read as seconds. When the typed name is an alias
   or former name of the other movement, the note says which movement it
-  belongs to. There is no "this workout only" rename; a different movement in
-  one workout is *Replace exercise*.
-- *Replace exercise* opens the library in single-choice mode and swaps the
+  belongs to. There is no "this workout only" rename; a different movement is
+  *Swap for today* or *Replace from now on*.
+- *Replace from now on* opens the library in single-choice mode and swaps the
   chosen movement, with its catalog ID, into this workout. It keeps the
   set count. Weight and reps come from that movement's latest logged
   performance in the split, or weight 0 with the same reps when there is none.
@@ -740,8 +749,8 @@ alternative from the preset substitution map or earlier swaps in the split
 straight away) and keeps the original, *Break superset today* unlinks it.
 A set marked done is never thrown away by a menu action: once a row of an
 exercise is done, its menu no longer offers *Skip today* or *Swap for today*
-(the lifter finishes it by leaving the other rows unticked), and *Replace
-exercise* changes nothing and says *Bench Press has sets marked done. Untick
+(the lifter finishes it by leaving the other rows unticked), and *Replace from
+now on* changes nothing and says *Bench Press has sets marked done. Untick
 them to replace it.* `WorkoutSessionEdits` refuses the same three edits for
 any caller. A swapped-in or replacement exercise takes the lifter's latest
 logged sets of the new movement in the split; with none it gets the same
@@ -790,8 +799,8 @@ assistance negative kg), so analytics are unchanged. The next week takes the
 load type its rows were logged with, so a type changed in the workout carries
 on with its numbers. Once the plan is saved after that, the plan's type wins,
 except where it would read loads as help: rows stored as assistance always read
-as assisted, and loads never do. *Replace exercise* starts the new movement with
-no load type of its own, since the old one's says nothing about it.
+as assisted, and loads never do. A replacement starts with no load type of its
+own, since the old one's says nothing about it.
 
 Progression (`LoadProgression.suggest`) is offline and manual by default:
 double progression (reps up the range, then load), linear (load each
@@ -2087,8 +2096,9 @@ signature:
   pushed further that way. Let go, the log is scrolled so the exercise sits
   where it was dropped, and every row travels back onto its title as the
   cards return, the numbers folding away. There is no handle on the cards: a
-  tap on a name or note says *Hold and drag to reorder*, and the first *Move up* or *Move down* from an
-  exercise's menu mentions the drag once in a snackbar. Changing week, the
+  tap on a name or note says *Hold and drag to reorder*, and the first *Move up*
+  or *Move down* from *Edit exercise* mentions the drag once in a snackbar.
+  Changing week, the
   header's timer controls and the clock change in place without motion.
   Under reduced motion every change is immediate: the log doesn't follow a
   swipe, and a switch lands at once.
