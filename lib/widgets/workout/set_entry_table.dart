@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../providers/settings_provider.dart';
 import '../../theme/app_theme.dart';
@@ -885,7 +886,7 @@ class _SetEntryTableState extends State<SetEntryTable> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.delete_outline, size: 18, color: errorColor(context)),
+              Icon(LucideIcons.trash2, size: 18, color: errorColor(context)),
               const SizedBox(width: AppSpacing.sm),
               Text('Delete set', style: TextStyle(color: errorColor(context))),
             ],
@@ -1160,8 +1161,8 @@ class _SetEntryTableState extends State<SetEntryTable> {
                                                   )
                                                   : Icon(
                                                     onDelete != null
-                                                        ? Icons.close
-                                                        : Icons.more_horiz,
+                                                        ? LucideIcons.x
+                                                        : LucideIcons.ellipsis,
                                                     size: 18,
                                                     color:
                                                         onDelete != null
@@ -1487,7 +1488,7 @@ class _EntryRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.arrow_upward_rounded,
+              LucideIcons.arrowUp,
               key: ValueKey('beats-previous-$index'),
               size: MediaQuery.textScalerOf(context).scale(13),
               color: accentColor(context),
@@ -2168,7 +2169,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                   child: Semantics(
                     label: 'Copy to set ${_index + 2}',
                     excludeSemantics: true,
-                    child: const Icon(Icons.content_copy_outlined, size: 18),
+                    child: const Icon(LucideIcons.copy, size: 18),
                   ),
                 ),
               )
@@ -2188,7 +2189,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                   ),
                   textStyle: style.copyWith(fontWeight: FontWeight.w600),
                 ),
-                icon: const Icon(Icons.content_copy_outlined, size: 18),
+                icon: const Icon(LucideIcons.copy, size: 18),
                 label: Text('Copy to set ${_index + 2}'),
               ),
             SizedBox(
@@ -2215,7 +2216,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                         borderRadius: AppRadius.button,
                       ),
                     ),
-                    child: const Icon(Icons.check_rounded, size: 28),
+                    child: const Icon(LucideIcons.check, size: 24),
                   ),
                 ),
               ),
@@ -2317,7 +2318,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
                   context,
                   tone: _KeyTone.action,
                   onPressed: widget.onClose,
-                  child: const Icon(Icons.keyboard_hide_outlined, size: 22),
+                  child: const Icon(LucideIcons.chevronDown, size: 24),
                 ),
               ),
             ),
@@ -2386,8 +2387,7 @@ class _SetKeyboardState extends State<_SetKeyboard> {
               ? 'Decimal point'
               : null,
       semanticHint: isDelete ? 'Long press to clear' : null,
-      child:
-          isDelete ? const Icon(Icons.backspace_outlined, size: 22) : Text(key),
+      child: isDelete ? const Icon(LucideIcons.delete, size: 20) : Text(key),
     );
   }
 

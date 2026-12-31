@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../models/statistics.dart';
 import '../../theme/app_theme.dart';
@@ -597,7 +598,7 @@ class _ScrollablePlotState extends State<_ScrollablePlot> {
                           _scroll.jumpTo(0);
                           widget.onLatest();
                         },
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                        icon: const Icon(LucideIcons.arrowRight, size: 16),
                         label: const Text('Latest'),
                       )
                       : null,

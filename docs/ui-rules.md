@@ -31,6 +31,8 @@ behind these rules.
   closes the dock first. Not grey group cards or round plus and minus
   steppers. One short description line at most; a setting's label says what
   it does without a subtitle
+- Icons are `LucideIcons`, never Material's `Icons`: the two are drawn at
+  different weights
 - A row's menu opens from `LucideIcons.ellipsis` (`…`) in secondary ink, and a
   header's from `LucideIcons.ellipsisVertical` (`⋮`). Always give a
   `PopupMenuButton` its `icon`; without one it draws Material's own dots

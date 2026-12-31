@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -297,11 +298,23 @@ class _TrainingPreview extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: AppSpacing.lg),
               child: Row(
                 children: [
-                  Icon(
-                    step == 1 ? Icons.check_circle_outline : Icons.circle,
-                    size: step == 1 ? 20 : 8,
-                    color: accent,
-                  ),
+                  if (step == 1)
+                    Icon(
+                      row.$2 == 'Next set'
+                          ? LucideIcons.circle
+                          : LucideIcons.circleCheck,
+                      size: 20,
+                      color: accent,
+                    )
+                  else
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(

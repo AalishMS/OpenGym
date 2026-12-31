@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -194,7 +195,7 @@ class UpdateDialog extends StatelessWidget {
                   width: double.infinity,
                   child: AppButton.secondary(
                     label: 'View release on GitHub',
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    icon: const Icon(LucideIcons.externalLink, size: 18),
                     onPressed: () => _openRelease(context, release),
                   ),
                 ),
