@@ -23,6 +23,7 @@ import 'package:gymapp/theme/app_theme.dart';
 import 'package:gymapp/widgets/workout/exercise_card.dart';
 import 'package:gymapp/widgets/workout/training_block_dialogs.dart';
 import 'package:gymapp/widgets/workout/training_block_strip.dart';
+import 'package:gymapp/widgets/workout/workout_header.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -352,13 +353,15 @@ void main() {
           ).complete('push-done');
           return repo.weeksForBlock('s', block.id).last.id;
         });
+        int shownWeek() =>
+            tester.widget<WorkoutWeekTitle>(find.byType(WorkoutWeekTitle)).week;
         await open(tester);
         expect(find.byKey(ValueKey('training-week-$weekId')), findsOneWidget);
-        expect(find.text('Build · Week 2'), findsOneWidget);
+        expect(shownWeek(), 2);
         await tester.pumpWidget(const SizedBox());
         plan = HiveService.getPlanById('pull')!;
         await open(tester);
-        expect(find.text('Build · Week 1'), findsOneWidget);
+        expect(shownWeek(), 1);
         expect(find.byKey(ValueKey('training-week-$weekId')), findsNothing);
         expect(HiveService.getAllSessionsRaw(), hasLength(1));
         expect(tester.takeException(), isNull);

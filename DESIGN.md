@@ -2004,10 +2004,15 @@ signature:
   past its Previous set (more weight, or
   more reps at the same weight) shows an accent arrow beside Previous.
   Exercises with no history are never marked.
-- The line under the plan's name in the workout header says the block and week
-  until Start. From then until Finish the clock has that line to itself, so it
-  stays readable beside *Finish* on a 360dp phone; the week bar still names the
-  block and week. A finished log shows both.
+- The workout screen names the plan once. In a split with several plans that is
+  the marked plan tab, set a step larger than the week bar's tabs, and the
+  header's title is what the lifter is on (`WorkoutWeekTitle`): the log's week
+  over its block and, from Start until Finish, the session clock at title size
+  over both. A finished log shows its duration beside the block. A split with
+  one plan has nothing to switch to, so it has no tabs and the header keeps the
+  name, over the block and week until Start and the clock from then on. Screen
+  readers hear the plan's name in the title either way. Opened from Home's
+  launcher, the plan's name flies to whichever of the two says it.
 - Finish in the workout header is labelled, not a bare check; large text on a
   narrow phone falls back to the icon. Finish and the compact timer controls
   expose their enabled state and tap action to screen readers. Logging opens

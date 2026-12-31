@@ -166,8 +166,9 @@ class WorkoutController extends ChangeNotifier {
   bool get activeSlot =>
       progress?.activeWeekId == currentWeek &&
       progress?.state == WorkoutProgressState.ready;
-  String get contextLabel =>
-      '${_blocks.firstWhere((b) => b.id == selectedWeek.blockId).name} · Week ${selectedWeek.number}';
+  /// The name of the block the week on show belongs to.
+  String get blockName =>
+      _blocks.firstWhere((b) => b.id == selectedWeek.blockId).name;
   bool canUseTimer(WorkoutSession session) =>
       activeSlot ||
       (!session.isCompleted && session.trainingWeekId == currentWeek &&

@@ -15,7 +15,6 @@ import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/hive_service.dart';
 import '../services/workout_today.dart';
-import '../theme/app_typography.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
 import '../utils/haptics.dart';
@@ -859,10 +858,25 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     return index < 0 || at < 0 || at >= plans.length ? null : plans[at];
   }
 
-  /// The header's two lines for [plan], in its own colour: its name, then
-  /// where its log sits in the block and the session clock.
-  Widget _title(Object key, WorkoutPlan plan, TextStyle timerStyle) {
+  /// The header's two lines for [plan], in its own colour. The plan's name
+  /// is said once on this screen: here for a split's only plan, and otherwise
+  /// by the marked tab under the header ([tabbed]), which leaves these lines
+  /// to the week and the session clock.
+  Widget _title(Object key, WorkoutPlan plan, {required bool tabbed}) {
     final workout = _workouts[key]!;
+    final week = workout.selectedWeek.number;
+    if (tabbed) {
+      return PlanTheme(
+        planColor: plan.planColor,
+        child: WorkoutWeekTitle(
+          planName: titleCase(plan.name),
+          blockName: workout.blockName,
+          week: week,
+          session: workout.currentSession(),
+          now: workout.now,
+        ),
+      );
+    }
     return PlanTheme(
       planColor: plan.planColor,
       child: Builder(
@@ -883,10 +897,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 WorkoutSessionMeta(
-                  label: workout.contextLabel,
+                  label: '${workout.blockName} · Week $week',
                   session: workout.currentSession(),
                   now: workout.now,
-                  timerStyle: timerStyle,
                 ),
               ],
             ),
@@ -895,14 +908,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   }
 
   /// The title of a plan beside the current one, once its page is built.
-  ({Object key, Widget title})? _titleBeside(
-    WorkoutPlan? plan,
-    TextStyle timerStyle,
-  ) {
+  ({Object key, Widget title})? _titleBeside(WorkoutPlan? plan) {
     if (plan == null) return null;
     final key = _builtKeyOf(plan);
     if (key == null || _workouts[key]!.weeks.isEmpty) return null;
-    return (key: key, title: _title(key, plan, timerStyle));
+    return (key: key, title: _title(key, plan, tabbed: true));
   }
 
   /// [key]'s page, the same widget from one build to the next, so the
@@ -974,7 +984,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final begun = WorkoutToday.isBegun(session);
     final page = _pages[_currentKey]!.currentState;
     if (page == null) _refreshSoon();
-    final canSwipe = index >= 0 && plans.length > 1 && !_busy && !_leaving;
+    // The tabs are for switching: they name the plan too, unless it is no
+    // longer one of the split's.
+    final tabbed = index >= 0 && plans.length > 1;
+    final hasTabs = tabbed || (index < 0 && plans.isNotEmpty);
+    final canSwipe = tabbed && !_busy && !_leaving;
 
     final width = MediaQuery.sizeOf(context).width;
     final pitch = _pitch;
@@ -997,19 +1011,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       );
     }
 
-    final timerBase = Theme.of(context).textTheme.bodySmall!;
-    final timerStyle = AppTypography.figures(
-      fontSize: timerBase.fontSize,
-      fontWeight: FontWeight.w600,
-      height: timerBase.height,
-    );
     final titleStyle = Theme.of(context).textTheme.headlineSmall!;
+    final metaStyle = Theme.of(context).textTheme.bodySmall!;
     final textScaler = MediaQuery.textScalerOf(context);
     // Give the two-line title breathing room without returning to the tall
     // header. Grow with accessibility text while keeping the same padding.
     final toolbarHeight = (textScaler.scale(titleStyle.fontSize!) *
                 (titleStyle.height ?? 1) +
-            textScaler.scale(timerStyle.fontSize!) * (timerStyle.height ?? 1) +
+            textScaler.scale(metaStyle.fontSize!) * (metaStyle.height ?? 1) +
             AppSpacing.xs +
             AppSpacing.sm * 2)
         .clamp(kToolbarHeight + AppSpacing.sm, double.infinity);
@@ -1075,9 +1084,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 PlanTitles(
                   offset: _offset,
                   currentKey: _currentKey,
-                  current: _title(_currentKey, activePlan, timerStyle),
-                  previous: _titleBeside(before, timerStyle),
-                  next: _titleBeside(after, timerStyle),
+                  current: _title(_currentKey, activePlan, tabbed: tabbed),
+                  previous: _titleBeside(before),
+                  next: _titleBeside(after),
                 ),
               ),
               actions: [
@@ -1133,7 +1142,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
               ],
               bottom:
-                  plans.isEmpty
+                  !hasTabs
                       ? null
                       : WorkoutPlanTabs(
                         plans: plans,
@@ -1141,6 +1150,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         controller: null,
                         markOffset: _markOffset,
                         carry: carried,
+                        heroTag:
+                            _currentKey == _initialKey ? widget.heroTag : null,
                         onSelect: _selectPlan,
                       ),
             ),
