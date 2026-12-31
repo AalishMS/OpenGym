@@ -31,6 +31,9 @@ behind these rules.
   closes the dock first. Not grey group cards or round plus and minus
   steppers. One short description line at most; a setting's label says what
   it does without a subtitle
+- A row's menu opens from `LucideIcons.ellipsis` (`…`) in secondary ink, and a
+  header's from `LucideIcons.ellipsisVertical` (`⋮`). Always give a
+  `PopupMenuButton` its `icon`; without one it draws Material's own dots
 - Follow the clean, approachable product direction in `DESIGN.md`
 - Prioritize readable hierarchy and familiar controls for a broad gym audience
 - Keep personality restrained: use plan markers, accent details, and data

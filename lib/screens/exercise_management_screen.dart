@@ -190,6 +190,11 @@ class _ExerciseManagementScreenState extends State<ExerciseManagementScreen> {
                           subtitle: Text(_describe(d, _usage[d.id])),
                           trailing: PopupMenuButton<String>(
                             tooltip: 'Actions for ${d.name}',
+                            icon: Icon(
+                              LucideIcons.ellipsis,
+                              size: 20,
+                              color: textSecondaryColor(context),
+                            ),
                             onSelected:
                                 (action) =>
                                     action == 'merge' ? _merge(d) : _rename(d),
