@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../models/workout_plan.dart';
@@ -25,10 +26,10 @@ import '../widgets/dashboard/plan_status_tile.dart';
 import '../widgets/dashboard/progression_sparkline.dart';
 import '../widgets/dashboard/recent_prs_tile.dart';
 import '../widgets/dashboard/stat_tile.dart';
-import '../widgets/splits/preset_browser_dialog.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/home/start_plan_actions.dart';
 import '../widgets/statistics/workout_heatmap.dart';
 import '../widgets/tab_gate.dart';
-import 'plan_editor_screen.dart';
 
 /// Desktop overview: everything the phone spreads across four tabs, on one
 /// screen. Reachable from the sidebar only — the phone bottom bar has no room
@@ -84,7 +85,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       body:
           plans.isEmpty && sessions.isEmpty
-              ? const _EmptyState()
+              ? const EmptyState.screen(
+                icon: LucideIcons.layoutDashboard,
+                title: 'No workouts yet',
+                message:
+                    'Your totals, records and top exercises show here once '
+                    'you log one.',
+                action: StartPlanActions(),
+              )
               : _buildBody(context, sessions, plans, splitId),
     );
   }
@@ -324,55 +332,5 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _openPlan(BuildContext context, int index, WorkoutPlan plan) {
     openWorkoutDestination(context, WorkoutDestination.active(plan.id!));
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
-
-  @override
-  Widget build(BuildContext context) {
-    final textSecondary = textSecondaryColor(context);
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('No data yet', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Create a plan and log a workout to fill this in',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: textSecondary),
-            ),
-            const SizedBox(height: AppSpacing.xxl),
-            // Same as the plans empty state: the copy asks for a plan, so the
-            // button makes one. Seeding demo data filled the dashboard without
-            // ever getting the reader closer to their own numbers.
-            AppButton.secondary(
-              label: 'New plan',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const PlanEditorScreen.create(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppButton.text(
-              label: 'Browse presets',
-              onPressed: () {
-                PresetBrowserDialog.show(context);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

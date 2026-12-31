@@ -30,9 +30,11 @@ import '../widgets/action_sheet.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_wordmark.dart';
 import '../widgets/coach/coach_button.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/home/delete_plan_dialog.dart';
 import '../widgets/home/home_plan_row.dart';
 import '../widgets/home/plan_grid.dart';
+import '../widgets/home/start_plan_actions.dart';
 import '../widgets/home/training_snapshot.dart';
 import '../widgets/home/up_next_card.dart';
 import '../widgets/motion/app_modals.dart';
@@ -41,7 +43,6 @@ import '../widgets/motion/state_switcher.dart';
 import '../widgets/motion/surface_fade.dart';
 import '../widgets/persistence_dialog.dart';
 import '../widgets/plan_color_picker.dart';
-import '../widgets/splits/preset_browser_dialog.dart';
 import '../widgets/splits/split_switcher.dart';
 import '../widgets/tab_gate.dart';
 import '../widgets/workout/training_block_actions.dart';
@@ -212,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             builder:
                                 (context) =>
                                     provider.plans.isEmpty
-                                        ? _buildEmptyState(context, provider)
+                                        ? _buildEmptyState()
                                         : _buildPlanSection(
                                           context,
                                           provider,
@@ -300,87 +301,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, WorkoutPlanProvider provider) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Center(
-      child: SingleChildScrollView(
-        controller: widget.tutorialScrollController,
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: accentMutedColor(context),
-                  borderRadius: AppRadius.card,
-                ),
-                child: Icon(
-                  LucideIcons.clipboardList,
-                  size: 32,
-                  color: accentColor(context),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Text(
-                'No plans yet',
-                textAlign: TextAlign.center,
-                style: textTheme.headlineSmall?.copyWith(
-                  color: textPrimaryColor(context),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Build a plan of your own, or start from a preset and make '
-                'it yours.',
-                textAlign: TextAlign.center,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: textSecondaryColor(context),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              // The tour spotlights both ways to start, since it names both.
-              Column(
-                key: widget.tutorialPlanKey,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: AppButton.primary(
-                      label: 'New plan',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const PlanEditorScreen.create(),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppButton.text(
-                    label: 'Browse presets',
-                    onPressed: () {
-                      PresetBrowserDialog.show(context);
-                    },
-                  ),
-                  const CoachAskButton(
-                    label: 'Build one with the Coach',
-                    prompt: 'Build me a plan',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildEmptyState() => EmptyState.screen(
+    controller: widget.tutorialScrollController,
+    icon: LucideIcons.clipboardList,
+    title: 'No plans yet',
+    message: 'Build your own, or start from a preset and make it yours.',
+    // The tour spotlights every way to start, since it names them.
+    action: StartPlanActions(key: widget.tutorialPlanKey),
+  );
 
   Widget _buildPlanSection(
     BuildContext context,

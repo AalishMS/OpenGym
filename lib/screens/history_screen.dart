@@ -30,6 +30,7 @@ import '../widgets/action_progress.dart';
 import '../widgets/app_button.dart';
 import '../widgets/app_header.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/history/history_journal_data.dart';
 import '../widgets/history/history_journal_widgets.dart';
 import '../widgets/motion/app_modals.dart';
@@ -199,19 +200,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
           constraints: const BoxConstraints(maxWidth: 880),
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
+              // Nothing logged is nothing to search.
+              if (journal.eligibleSessions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                  ),
+                  child: HistorySearchField(
+                    controller: _searchController,
+                    onChanged: (value) => setState(() => _query = value),
+                    onClear: _clearSearch,
+                  ),
                 ),
-                child: HistorySearchField(
-                  controller: _searchController,
-                  onChanged: (value) => setState(() => _query = value),
-                  onClear: _clearSearch,
-                ),
-              ),
               // The count opens under the field when a search starts and
               // folds away when it ends, so the ledger moves rather than
               // jumps. Typing more only changes the number, in place.
@@ -236,11 +239,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: StateSwitcher(
                   child:
                       journal.isEmpty
-                          ? HistoryEmptyState(
-                            key: ValueKey('history-empty-$searching'),
-                            isSearching: searching,
-                            onClearSearch: _clearSearch,
-                          )
+                          ? searching
+                              ? EmptyState.screen(
+                                key: const ValueKey('history-no-match'),
+                                icon: LucideIcons.searchX,
+                                title: 'No matching workouts',
+                                action: AppButton.text(
+                                  label: 'Clear search',
+                                  onPressed: _clearSearch,
+                                ),
+                              )
+                              : const EmptyState.screen(
+                                key: ValueKey('history-empty'),
+                                icon: LucideIcons.history,
+                                title: 'No workouts yet',
+                                message: 'Log a workout and it shows up here.',
+                              )
                           : OwnScrollController(
                             key: const ValueKey('history-journal'),
                             onAttach: (scroll) => _listScroll = scroll,

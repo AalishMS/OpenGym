@@ -42,6 +42,10 @@ behind these rules.
   one label in error ink on the neutral ground; nothing is filled with red.
   Three answers or more stack in `StackedAnswers`, the default first and
   *Cancel* last
+- A screen or view with nothing to show yet is an `EmptyState`
+  (`lib/widgets/empty_state.dart`): a quiet icon, what is missing, one line on
+  what fills it and, where there is something to do about it, the buttons for
+  it. A control with nothing to act on, such as a search field, stays away too
 - Icons are `LucideIcons`, never Material's `Icons`: the two are drawn at
   different weights
 - A row's menu opens from `LucideIcons.ellipsis` (`…`) in secondary ink, and a

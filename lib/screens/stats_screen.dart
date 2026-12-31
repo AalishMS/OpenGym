@@ -21,6 +21,7 @@ import '../utils/scroll_to_top.dart';
 import '../utils/statistics_format.dart';
 import '../widgets/app_header.dart';
 import '../widgets/coach/coach_button.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/motion/app_modals.dart';
 import '../widgets/motion/entrance.dart';
 import '../widgets/motion/page_switcher.dart';
@@ -580,7 +581,7 @@ class StatsScreenState extends State<StatsScreen> {
             ),
             const SizedBox(height: AppSpacing.lg),
             if (lift == null)
-              const _ViewEmpty(
+              const EmptyState(
                 title: 'No lifts in this period',
                 message:
                     'Try a longer time range or another measure. Estimated 1RM uses weighted sets of 1–20 reps.',
@@ -606,7 +607,7 @@ class StatsScreenState extends State<StatsScreen> {
       case _StatisticsView.blocks:
         content =
             selectedBlock == null
-                ? const _ViewEmpty(
+                ? const EmptyState(
                   title: 'No training blocks logged',
                   message:
                       'Log a workout in a training block to see its weekly workload and strength gains here.',
@@ -638,7 +639,7 @@ class StatsScreenState extends State<StatsScreen> {
             ),
             const SizedBox(height: AppSpacing.xl),
             if (records.isEmpty)
-              const _ViewEmpty(
+              const EmptyState(
                 title: 'No records yet',
                 message: 'Beat an earlier best and it shows up here.',
                 icon: LucideIcons.trophy,
@@ -697,7 +698,13 @@ class StatsScreenState extends State<StatsScreen> {
       ),
       body:
           sessions.isEmpty
-              ? const _EmptyStatistics()
+              ? const EmptyState.screen(
+                icon: LucideIcons.chartNoAxesCombined,
+                title: 'No workouts yet',
+                message:
+                    'Your volume, lifts and records show here once you log '
+                    'one.',
+              )
               : Column(
                 children: [
                   _StatisticsNavigation(
@@ -854,63 +861,6 @@ double _labelWidth(BuildContext context, String label, TextStyle style) {
   final width = painter.width;
   painter.dispose();
   return width;
-}
-
-class _ViewEmpty extends StatelessWidget {
-  final String title;
-  final String message;
-  final IconData icon;
-
-  const _ViewEmpty({
-    required this.title,
-    required this.message,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 32, color: textSecondaryColor(context)),
-        const SizedBox(height: AppSpacing.xl),
-        Text(title, style: Theme.of(context).textTheme.headlineLarge),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          message,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: textSecondaryColor(context)),
-        ),
-      ],
-    ),
-  );
-}
-
-class _EmptyStatistics extends StatelessWidget {
-  const _EmptyStatistics();
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder:
-        (context, constraints) => SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: const Padding(
-              padding: EdgeInsets.all(AppSpacing.xxl),
-              child: Center(
-                child: _ViewEmpty(
-                  title: 'No completed workouts',
-                  message:
-                      'Statistics appear after you finish and log a workout.',
-                  icon: LucideIcons.chartNoAxesCombined,
-                ),
-              ),
-            ),
-          ),
-        ),
-  );
 }
 
 /// One derived value, kept until its inputs change. Inputs compare with

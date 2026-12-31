@@ -1989,7 +1989,8 @@ signature:
   logged*. The ledger appears
   with the tab, without an arrival. Searching folds a match count open under
   the field, and the results and *No matching workouts* cross in place; typing
-  more only changes what is shown, and replays nothing. A row opens the
+  more only changes what is shown, and replays nothing. A split with nothing
+  logged has no search field. A row opens the
   workout in its plan's logger at the block and week it was logged in, and
   Back returns to the same place in History.
 - A plan's menu (long press, *…* on a row, or *Plan actions* in Manage) is a
@@ -2453,7 +2454,9 @@ signature:
 - Familiar labels and icons make actions understandable outside a technical
   audience.
 - Pressed, focused, disabled, loading, empty, and error states should feel like
-  parts of the same system.
+  parts of the same system. Home, History, Stats, the Dashboard and the
+  exercise picker share one empty state (`EmptyState`): a quiet icon, what is
+  missing, a line on what fills it, and the buttons for it where there are any.
 
 Broad monospaced typography, square-bracket labels, and all-uppercase copy are
 not part of the product identity. Figures that need to line up or hold their

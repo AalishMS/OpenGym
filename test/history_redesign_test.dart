@@ -532,7 +532,7 @@ void main() {
     provider.failDelete = false;
     await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
     await tester.pumpAndSettle();
-    expect(find.text('No completed workouts'), findsOneWidget);
+    expect(find.text('No workouts yet'), findsOneWidget);
   });
 
   testWidgets('journal, editor and empty state fit at large text', (
@@ -559,7 +559,7 @@ void main() {
 
     await tester.pumpWidget(host(_Sessions([]), textScale: 2));
     await tester.pump();
-    expect(find.text('No completed workouts'), findsOneWidget);
+    expect(find.text('No workouts yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
