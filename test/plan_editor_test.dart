@@ -163,10 +163,10 @@ void main() {
         ],
       ),
     );
-    expect(find.textContaining('3 x 8-12 · RIR 2'), findsOneWidget);
+    expect(find.textContaining('3 × 8–12 · RPE 8'), findsOneWidget);
     await press(tester, find.bySemanticsLabel('Add set').first);
-    expect(find.textContaining('3 x 8-12'), findsNothing);
-    expect(find.textContaining('4 x 8–12 · RIR 2'), findsOneWidget);
+    expect(find.textContaining('3 × 8–12'), findsNothing);
+    expect(find.textContaining('4 × 8–12 · RPE 8'), findsOneWidget);
     await save(
       tester,
       () => HiveService.getPlanById('ranged')?.exercises.single.sets == 4,
@@ -174,7 +174,7 @@ void main() {
     final saved = HiveService.getPlanById('ranged')!.exercises.single;
     expect(saved.sets, 4);
     expect(saved.prescription, isNot('3 x 8-12'));
-    expect(saved.guidanceLine, startsWith('4 x 8–12'));
+    expect(saved.guidanceLine, startsWith('4 × 8–12'));
     expect(saved.targetAt(3)?.repsMax, 12);
     expect(saved.progression?['targetTotal'], isNull);
   });

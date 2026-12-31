@@ -735,8 +735,10 @@ Replace, Move and Delete stay permanent.
 
 Installing a preset keeps its rep ranges (`SetTemplate.repsMin/Max`), its
 written prescription including mixed sets, effort (`RIR n`), rest and
-superset pairings; the plan editor and the workout show them as one line
-(`3 x 8-12 · RIR 2 · Rest 2-3 min`).
+superset pairings; the plan editor and the workout show them as one line in
+the app's own signs, with reps in reserve as the RPE the set table logs
+(`3 × 8–12 · RPE 8 · Rest 2–3 min`, `lib/utils/target_format.dart`). The stored
+text stays as written, which is what backups and the Coach read.
 
 Each plan exercise has *Exercise options*, a form sheet. *Progression* is a
 row with the chosen model in an accent dropdown, Stats' range control, whose

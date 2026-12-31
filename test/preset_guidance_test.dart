@@ -27,12 +27,33 @@ void main() {
     expect(squat.setTargets!.first.repsMax, 10);
     // The seed stays the starting value inside the range.
     expect(squat.setTargets!.first.reps, inInclusiveRange(6, 10));
-    expect(squat.guidanceLine, contains('3 x 6-10'));
+    expect(squat.guidanceLine, startsWith('3 × 6–10 · RPE '));
 
     final mixed = templates.firstWhere(
       (t) => t.prescription == '1 x 1 + 1 x 3 + 1 x 5',
     );
     expect(mixed.setTargets!.map((t) => t.repsMax), [1, 3, 5]);
+  });
+
+  test('every preset target reads in the app\'s signs and in RPE', () {
+    for (final preset in workoutPresets) {
+      for (final plan in preset.plans) {
+        for (final template in presetTemplates(plan)) {
+          expect(
+            template.guidanceLine,
+            isNot(matches(RegExp(r'RIR|None|\d\s*[x-]\s*\d'))),
+            reason: '${preset.id}, ${template.name}',
+          );
+        }
+      }
+    }
+    String? effort(String written) =>
+        ExerciseTemplate(name: 'Squat', sets: 3, effort: written).guidanceLine;
+    expect(effort('RIR 1-2'), 'RPE 8–9');
+    expect(effort('RIR 3 / 2-3 / 2'), 'RPE 7 / 7–8 / 8');
+    // Only reps in reserve have an RPE to turn into.
+    expect(effort('RPE 8'), 'RPE 8');
+    expect(effort('RIR 2 on the last set'), 'RIR 2 on the last set');
   });
 
   test('a preset superset is paired under one group', () {
