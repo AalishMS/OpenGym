@@ -52,7 +52,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 900);
     addTearDown(tester.view.reset);
-    const capture = bool.fromEnvironment('HOME_PREVIEW');
+    const capture = bool.fromEnvironment('SHEETS_PREVIEW');
     if (capture) {
       await loadBundledFonts();
       await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(

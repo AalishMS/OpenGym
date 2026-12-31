@@ -749,14 +749,14 @@ void main() {
     }
 
     void serverSets(
-      int count,
-      DateTime clock, {
+      int? count,
+      DateTime? clock, {
       required DateTime updatedAt,
       String? name,
     }) {
       final row = serverBlock(block.id);
       row['planned_week_count'] = count;
-      row['planned_week_count_updated_at'] = clock.toIso8601String();
+      row['planned_week_count_updated_at'] = clock?.toIso8601String();
       if (name != null) row['name'] = name;
       row['updated_at'] = updatedAt.toIso8601String();
       row['server_seq'] = '2026-12-01T00:00:00.000Z';
@@ -801,6 +801,38 @@ void main() {
       expect(serverBlock(block.id)['planned_week_count'], 6);
       expect(saved.dirty, isFalse);
     });
+
+    test('a tie keeps the larger count on both sides', () async {
+      await migratedWithBlock();
+      await HiveService.putTrainingBlockRaw(
+        localBlock(block.id).copyWith(
+          plannedWeekCount: 6,
+          plannedWeekCountUpdatedAt: c1,
+          updatedAt: DateTime.utc(2026, 11, 1),
+          dirty: true,
+        ),
+      );
+      serverSets(4, c1, updatedAt: DateTime.utc(2026, 10, 1));
+      await SyncService.instance.syncNow(fullReconciliation: true);
+      expect(localBlock(block.id).plannedWeekCount, 6);
+      expect(serverBlock(block.id)['planned_week_count'], 6);
+      expect(localBlock(block.id).dirty, isFalse);
+      // The other way round: the remote holds the larger tie.
+      serverSets(8, c1, updatedAt: DateTime.utc(2026, 12, 1));
+      await SyncService.instance.syncNow(fullReconciliation: true);
+      expect(localBlock(block.id).plannedWeekCount, 8);
+    });
+
+    test(
+      'a partly uploaded block (null remote count) keeps the local value',
+      () async {
+        await migratedWithBlock();
+        serverSets(null, null, updatedAt: DateTime.utc(2030));
+        await SyncService.instance.syncNow(fullReconciliation: true);
+        expect(localBlock(block.id).plannedWeekCount, 4);
+        expect(serverBlock(block.id)['planned_week_count'], 4);
+      },
+    );
 
     test('a block shortened elsewhere stays long enough for the weeks it has '
         'here', () async {

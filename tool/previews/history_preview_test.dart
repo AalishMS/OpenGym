@@ -22,7 +22,7 @@ import '../../test/support/hive_test_harness.dart';
 import '../../test/support/test_fonts.dart';
 
 /// Renders the History journal with realistic data in both themes. Run with
-/// `--dart-define=HISTORY_PREVIEW=true` to also write PNGs to build/previews.
+/// `--dart-define=SHEETS_PREVIEW=true` to also write PNGs to build/previews.
 void main() {
   final hiveHarness = HiveTestHarness();
   setUpAll(() async {
@@ -61,7 +61,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 1100);
     addTearDown(tester.view.reset);
-    const capture = bool.fromEnvironment('HISTORY_PREVIEW');
+    const capture = bool.fromEnvironment('SHEETS_PREVIEW');
     if (capture) await _loadPreviewFonts();
     final sessions = [
       session(

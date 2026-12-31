@@ -547,4 +547,29 @@ void main() {
     );
     expect(stored().dirty, isFalse);
   });
+
+  test('what could not sync stays listed when the sync gives way', () async {
+    await HiveService.upsertPlan(
+      HiveService.getPlanById(_pullId)!.copyWith(name: 'Pull heavy'),
+    );
+    waited += const Duration(seconds: 2);
+    api.intercept =
+        (request) async =>
+            isUpload(request, 'workout_plans')
+                ? api.failure(400, '23514', 'This row is too large to sync')
+                : null;
+    await sync.syncNow();
+    expect(sync.status, SyncStatus.notAllSynced);
+    final listed = sync.rejectedRows;
+    final held = hold((request) => isRead(request, 'workout_plans'));
+    unawaited(sync.syncNow(givesWay: true));
+    await held.asked;
+    await sync.runExclusiveLocalMutation(() async {});
+    expect(sync.rejectedRows, listed);
+    expect(sync.status, SyncStatus.notAllSynced);
+    held.answer.complete();
+    api.intercept = null;
+    await syncAll();
+    expect(sync.status, SyncStatus.synced);
+  });
 }
