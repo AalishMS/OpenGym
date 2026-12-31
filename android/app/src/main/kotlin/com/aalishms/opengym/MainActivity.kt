@@ -1,6 +1,7 @@
 package com.aalishms.opengym
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -17,6 +18,7 @@ class MainActivity: FlutterActivity() {
     // nothing to request, only something to read and a screen to open.
     private val INSTALLER_CHANNEL = "com.aalishms.opengym/installer"
     private val TIMER_NOTIFICATION_CHANNEL = "com.aalishms.opengym/workout_timer_notification"
+    private val APPEARANCE_CHANNEL = "com.aalishms.opengym/appearance"
     private val NOTIFICATION_PERMISSION_REQUEST = 4103
 
     private var timerChannel: MethodChannel? = null
@@ -115,6 +117,17 @@ class MainActivity: FlutterActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APPEARANCE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setThemeMode" -> {
+                        setThemeMode(call.arguments as? String)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
         pendingTimerIntentAction = prepareTimerIntent(intent) ?: pendingTimerIntentAction
         timerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TIMER_NOTIFICATION_CHANNEL).also { channel ->
             channel.setMethodCallHandler { call, result ->
@@ -150,6 +163,22 @@ class MainActivity: FlutterActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * The app's own light or dark choice, which the system then draws the
+     * launch screen in. It remembers the choice between launches. "Auto"
+     * takes it back, so the app follows the phone again.
+     */
+    private fun setThemeMode(mode: String?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+            when (mode) {
+                "light" -> UiModeManager.MODE_NIGHT_NO
+                "dark" -> UiModeManager.MODE_NIGHT_YES
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            }
+        )
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

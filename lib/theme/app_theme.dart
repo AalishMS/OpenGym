@@ -452,6 +452,9 @@ class _HeaderMeshPainter extends CustomPainter {
 /// surface, which read as dirty), and the seed stays achromatic on purpose: dark
 /// mode is meant to read as black, so the accent is the only thing in the app
 /// carrying a hue.
+///
+/// Android's launch screen repeats the two page colours, as `page` in
+/// `android/app/src/main/res/values/colors.xml` and `values-night/`.
 const Color _neutralSeed = Color(0xFF8A8A8A);
 const Color _bgDark = Color(0xFF0D0D0D);
 const Color _bgLight = Color(0xFFF2F2F1);

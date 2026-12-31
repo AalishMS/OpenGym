@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +22,7 @@ import 'screens/intro_screen.dart';
 import 'services/adopt_local_data.dart';
 import 'services/coach/coach_memory.dart';
 import 'services/hive_service.dart';
+import 'services/launch_theme.dart';
 import 'services/local_only_mode.dart';
 import 'services/recovery_ledger.dart';
 import 'services/supabase_service.dart';
@@ -168,6 +171,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // The settings are already read here, so nothing would announce them.
     _syncCoachSettings();
     _settingsProvider.addListener(_syncCoachSettings);
+    _syncLaunchTheme();
+    _settingsProvider.addListener(_syncLaunchTheme);
   }
 
   void _syncCoachSettings() {
@@ -176,10 +181,21 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       ..weightUnit = _settingsProvider.weightUnit;
   }
 
+  /// The theme Android was last told of, for the next launch screen.
+  ThemeMode? _launchTheme;
+
+  void _syncLaunchTheme() {
+    final mode = _settingsProvider.themeMode;
+    if (mode == _launchTheme) return;
+    _launchTheme = mode;
+    unawaited(LaunchTheme.follow(mode));
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settingsProvider.removeListener(_syncCoachSettings);
+    _settingsProvider.removeListener(_syncLaunchTheme);
     _trainingBlockProvider.dispose();
     super.dispose();
   }

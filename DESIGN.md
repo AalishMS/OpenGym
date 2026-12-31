@@ -81,6 +81,14 @@ usually finish within a frame or two, so their spinners stay unpainted for
 that is real (`PatientProgress`); screen readers hear the progress label from
 the start.
 
+Until the first frame Android shows its launch screen: the app's icon on the
+page colour, so nothing flashes when the app takes over. The system draws it
+before any of the app's code runs, so the app leaves word beforehand: whenever
+the theme setting is read or changed, `LaunchTheme` passes light, dark or
+system to Android, which keeps it between launches. From Android 12 the launch
+screen therefore matches the app even on a phone in the other mode; before
+that it can only follow the phone.
+
 The login screen has four modes (sign in, create account, reset email, new
 password). Sign in and create account also offer *Continue without account*,
 which opens the app on this device alone: a full-width secondary button
