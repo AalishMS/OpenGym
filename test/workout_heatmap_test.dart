@@ -95,6 +95,23 @@ void main() {
     expect(find.text('0.8'), findsOneWidget);
   });
 
+  testWidgets('opens on the week of the first workout, not before it', (
+    tester,
+  ) async {
+    // Wednesday, two weeks and a day after a first workout on a Tuesday.
+    await pumpHeatmap(
+      tester,
+      now: DateTime(2026, 10, 7),
+      sessions: [
+        session(DateTime(2026, 10, 6)),
+        session(DateTime(2026, 9, 22)),
+      ],
+    );
+    final days = tester.widgetList<Tooltip>(find.byType(Tooltip));
+    expect(days.first.message, startsWith('Monday, September 21, 2026'));
+    expect(find.text('Days you trained · Last 3 weeks'), findsOneWidget);
+  });
+
   testWidgets('an untrained current week does not break the streak yet', (
     tester,
   ) async {

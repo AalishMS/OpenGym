@@ -68,6 +68,9 @@ hero illustrations, or independent color themes.
   and do not receive a comparison against a full week.
 - A week selection changes volume and the workout/set/rep totals together.
   Exercise filtering applies to both, while the calendar retains the full split.
+- The calendar starts with the week of the first workout and grows until it
+  fills the width, then shows the latest weeks that fit. It never opens on
+  empty weeks from before the log began.
 - Weekly history scrolls horizontally with at least 48px per selection. The
   exact readout and date are accessible for each point.
 - Lifts opens on the first exercise of the last workout, and its directory

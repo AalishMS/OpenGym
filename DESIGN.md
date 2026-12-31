@@ -2227,7 +2227,8 @@ signature:
 - Stats uses four persistent views: Overview, Lifts, Blocks, and Records.
   Charts and figures sit directly on the page, without a vertical feed of
   panels. Overview pairs a weekly volume timeline with the selected week's
-  workout, performed-set and rep totals, then a compact training-day calendar.
+  workout, performed-set and rep totals, then a compact training-day calendar
+  that starts with the week of the first workout.
   It opens on the last complete week; the Home weekly shortcut selects the
   week in progress. Partial weeks are explicitly named and never compared with
   completed weeks. Exercise filtering applies to the plot and its totals; the
