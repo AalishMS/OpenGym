@@ -98,26 +98,36 @@ Future<void> showBlockReview(
 }
 
 /// The ledger's index column, one width for every row so they line up: room
-/// for a week number and a short focus such as `Deload`, widened to fit a
-/// longer focus up to a cap, past which the focus ends in an ellipsis.
+/// for `Week 1` and a short focus such as `Deload`, widened to fit a longer
+/// focus up to a cap, past which the focus ends in an ellipsis.
 double _indexWidth(BuildContext context, List<ReviewWeek> weeks) {
   final scaler = MediaQuery.textScalerOf(context);
-  final style = _detailStyle(context);
   var widest = 0.0;
-  for (final week in weeks) {
-    final focus = week.program?.focus?.trim() ?? '';
-    if (focus.isEmpty) continue;
+  void fit(String text, TextStyle style) {
+    if (text.isEmpty) return;
     final painter = TextPainter(
-      text: TextSpan(text: focus, style: style),
+      text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
       maxLines: 1,
     )..layout();
-    widest = math.max(widest, painter.width + AppSpacing.sm);
+    widest = math.max(widest, painter.width + AppSpacing.lg);
     painter.dispose();
+  }
+
+  for (final week in weeks) {
+    fit('Week ${week.number}', _weekStyle(context));
+    fit(week.program?.focus?.trim() ?? '', _detailStyle(context));
   }
   return widest.clamp(scaler.scale(56), scaler.scale(96)).toDouble();
 }
+
+/// `Week 1`, a step smaller than the weight lifted beside it, which leads.
+TextStyle _weekStyle(BuildContext context) => AppTypography.figures(
+  fontSize: AppFontSize.labelLarge,
+  fontWeight: FontWeight.w700,
+  color: textPrimaryColor(context),
+);
 
 /// The small second-line text of a ledger row.
 TextStyle _detailStyle(BuildContext context) => AppTypography.figures(
@@ -135,8 +145,9 @@ String _signed(double change) =>
 /// The compared block's bar, behind this block's: the quieter accent step.
 Color _ghostColor(BuildContext context) => accentMutedColor(context);
 
-/// Volume by week on one scale, drawn the way Stats draws weekly training:
-/// a round top guide with its value, a baseline and week numbers under it.
+/// Weight lifted by week on one scale, drawn the way Stats draws weekly
+/// training: what it measures beside the round top guide's value, a baseline
+/// and week numbers under it.
 /// Each week of the compared block is a wide quiet bar, and this block's week
 /// a narrower solid bar standing in it, so a shortfall reads as the gap.
 class _VolumeChart extends StatelessWidget {
@@ -152,6 +163,7 @@ class _VolumeChart extends StatelessWidget {
     required this.unit,
   });
 
+  static const String _title = 'Weight lifted each week';
   static const double _plotHeight = 128;
 
   /// The widest the compared block's bar and, with one, this block's inside
@@ -213,15 +225,24 @@ class _VolumeChart extends StatelessWidget {
       container: true,
       excludeSemantics: true,
       label: compare
-          ? 'Volume by week, $blockName against $comparedName'
-          : 'Volume by week',
+          ? '$_title, $blockName against $comparedName'
+          : _title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            formatVolumeLoad(maximum, unit),
-            textAlign: TextAlign.end,
-            style: label,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Text(formatVolumeLoad(maximum, unit), style: label),
+            ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Stack(
@@ -358,8 +379,8 @@ class _VolumeChart extends StatelessWidget {
   );
 }
 
-/// One week of the review as a History-style ledger row: the week number and
-/// its focus in the index column, this block's volume against the compared
+/// One week of the review as a History-style ledger row: `Week 1` and its
+/// focus in the index column, this block's volume against the compared
 /// block's same week, and how many lifts got stronger at the right. Read
 /// aloud as one sentence.
 class _ReviewWeekSection extends StatelessWidget {
@@ -426,7 +447,7 @@ class _ReviewWeekSection extends StatelessWidget {
             '${formatVolumeLoad(week.volume, unit)}'
             '${switch (week.volumeChange) {
               final change? => ', ${formatAnalyticsNumber(change.abs())}% '
-                  '${change >= 0 ? 'more' : 'less'} volume than $comparedName',
+                  '${change >= 0 ? 'more' : 'less'} than $comparedName',
               null => '',
             }}',
       if (before != null && before.logged)
@@ -515,14 +536,7 @@ class _ReviewWeekSection extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   line(
-                    Text(
-                      '${week.number}',
-                      style: AppTypography.figures(
-                        fontSize: AppFontSize.titleLarge,
-                        fontWeight: FontWeight.w700,
-                        color: primary,
-                      ),
-                    ),
+                    Text('Week ${week.number}', style: _weekStyle(context)),
                     headline,
                   ),
                   if (focus.isNotEmpty || detail != null) ...[

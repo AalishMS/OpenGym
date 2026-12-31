@@ -848,12 +848,13 @@ each plan still moves through weeks on its own, with weeks allocated lazily.
 `repeatOf` and start a chosen percentage heavier, under the next name in a
 series (`Strength 3` after `Strength 2`). *Review block* compares
 each week with the same week of the block it repeats (else the block before
-it), headed `Upper A vs Hypertrophy`, as Stats draws volume: a bar per week
-on one scale with its maximum labelled and two gridlines, this block's bar in
-the accent fill standing in the compared block's wider bar in the muted wash,
-and a square legend naming the two once. Bars narrow with the column on a
-long block and the week numbers thin out, keeping the first and last. Below, the weeks read as History's ledger: the week number and
-its focus in a left column, then the volume with its change in quiet ink
+it), headed `Upper A vs Hypertrophy`, as Stats draws volume: under *Weight
+lifted each week*, a bar per week on one scale with its maximum labelled and two
+gridlines, this block's bar in the accent fill standing in the compared block's
+wider bar in the muted wash, and a square legend naming the two once. Bars
+narrow with the column on a long block and the week numbers thin out, keeping
+the first and last. Below, the weeks read as History's ledger: *Week 1* and its
+focus in a left column, then the volume with its change in quiet ink
 (less volume in a strength block is not a failure), the sets and the compared
 volume, and one quiet line listing only the lifts unchanged, lower or
 skipped. On the right, in accent ink as History marks records, the lifts with
