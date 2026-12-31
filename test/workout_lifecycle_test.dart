@@ -403,7 +403,10 @@ void main() {
       );
       await tester.tap(find.text('Start'));
       await waitForTimerConflict(tester);
-      expect(find.textContaining('Push Day, Block 1 · Week 6'), findsOneWidget);
+      expect(
+        find.textContaining('Push Day (Block 1 · Week 6)'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Cancel'));
       await pumpWithStorage(tester);
       expect(HiveService.getSessionById('old-running')!.isTimerRunning, isTrue);

@@ -521,7 +521,7 @@ class WorkoutDialogs {
                                     setDialogState(() {
                                       deleting = false;
                                       error =
-                                          'Could not delete the workout. Check your data and try again.';
+                                          'Could not delete the workout. Try again.';
                                     });
                                   }
                                 },

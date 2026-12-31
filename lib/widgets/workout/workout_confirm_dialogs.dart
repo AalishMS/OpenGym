@@ -21,9 +21,9 @@ abstract final class WorkoutConfirmDialogs {
             (dialogContext) => AlertDialog(
               title: const Text('Start this workout?'),
               content: Text(
-                '${titleCase(conflict.planName)}, ${workoutContext(conflict)} still has a saved '
-                'running timer. Pause it and start this workout? '
-                'Its sets will be kept.',
+                'The timer for ${titleCase(conflict.planName)} '
+                '(${workoutContext(conflict)}) is still running. It will be '
+                'paused, and the sets logged there are kept.',
               ),
               actions: [
                 TextButton(
