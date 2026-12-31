@@ -440,8 +440,9 @@ class _HomeScreenState extends State<HomeScreen> {
       valueListenable: index.ref,
       builder: (context, _, _) {
         // `ref` only says when to rebuild; the workout is read here, against
-        // the clock, so one past the pause window is not shown as live.
-        final live = index.live;
+        // the clock, so one past the pause window is not shown as live. One
+        // with sets ticked and no timer is as much in progress as a timed one.
+        final live = index.underway;
         final liveIndex =
             live?.planId == null
                 ? -1
@@ -498,6 +499,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 context,
                                 plans[nextIndex],
                                 nextIndex,
+                                startTimer: true,
                                 heroTag: UpNextCard.heroTagFor(
                                   plans[nextIndex],
                                 ),
@@ -665,15 +667,19 @@ class _HomeScreenState extends State<HomeScreen> {
     _movePlan(context, planId, plans[target].id!);
   }
 
+  /// Opens [plan]'s workout. Only *Start workout* passes [startTimer]: a tap
+  /// on a plan's row is a look at it.
   void _openWorkout(
     BuildContext context,
     WorkoutPlan plan,
     int index, {
+    bool startTimer = false,
     String? heroTag,
   }) {
     openWorkoutDestination(
       context,
       WorkoutDestination.active(plan.id!),
+      startTimer: startTimer,
       heroTag: heroTag,
     );
   }

@@ -89,6 +89,12 @@ abstract final class WorkoutToday {
   /// never thrown away by a menu action.
   static bool hasPerformed(Exercise e) => e.sets.any(counts);
 
+  /// Whether the lifter has begun [session]: its timer ran or a set is marked
+  /// done. The timer is optional, so either is enough to finish it. A week
+  /// that was only opened is not begun.
+  static bool isBegun(WorkoutSession session) =>
+      session.hasStarted || session.exercises.any(hasPerformed);
+
   /// The superset group the exercise belongs to today, if it still has one.
   static String? groupOf(Exercise e) =>
       e.supersetGroup == null || isUnlinked(e) || isSkipped(e)

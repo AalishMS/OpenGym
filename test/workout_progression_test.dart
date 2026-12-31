@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymapp/models/completion_transition.dart';
+import 'package:gymapp/models/exercise.dart';
+import 'package:gymapp/models/set.dart' as gym;
 import 'package:gymapp/models/split.dart';
 import 'package:gymapp/models/workout_plan.dart';
 import 'package:gymapp/models/workout_progress.dart';
@@ -56,7 +58,9 @@ void main() {
     String id = 'log',
     String plan = 'push',
     String? week,
+    bool timed = true,
   }) async {
+    final started = now.subtract(const Duration(minutes: 5));
     final value = WorkoutSession(
       id: id,
       planId: plan,
@@ -67,10 +71,16 @@ void main() {
       weekNumber: week == second ? 2 : 1,
       date: now,
       isCompleted: false,
-      startedAt: now.subtract(const Duration(minutes: 5)),
-      timerStartedAt: now.subtract(const Duration(minutes: 5)),
-      durationSeconds: 0,
-      exercises: [],
+      startedAt: timed ? started : null,
+      timerStartedAt: timed ? started : null,
+      durationSeconds: timed ? 0 : null,
+      exercises: [
+        if (!timed)
+          Exercise(
+            name: 'Bench Press',
+            sets: [gym.Set(reps: 5, weight: 60, done: true)],
+          ),
+      ],
     );
     await HiveService.putSessionRaw(value);
     return value;
@@ -105,6 +115,14 @@ void main() {
       if (recovery != 'restore') expect(progress().updatedAt, now);
     });
   }
+
+  test('a workout done without its timer moves the plan on', () async {
+    await draft(timed: false);
+    final result = await service.complete('log');
+    expect(result.session.durationSeconds, isNull);
+    expect(progress().activeWeekId, second);
+    expect(progress().state, WorkoutProgressState.ready);
+  });
 
   test(
     'deleting the active week moves Push back without touching Pull',

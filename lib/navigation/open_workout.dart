@@ -15,11 +15,14 @@ import 'app_navigation_observer.dart';
 import 'workout_destination.dart';
 
 /// Shares modal/autosave deferral and account invalidation across entry points.
+/// [startTimer] starts the session clock once the workout is on screen, as its
+/// header's *Start* would.
 Future<void> openWorkoutDestination(
   BuildContext context,
   WorkoutDestination destination, {
   bool requestLogConfirmation = false,
   bool requireIncomplete = false,
+  bool startTimer = false,
   String? heroTag,
 }) async {
   final generation = SupabaseService.accountGeneration;
@@ -81,6 +84,7 @@ Future<void> openWorkoutDestination(
                     planIndex: index < 0 ? 0 : index,
                     destination: destination,
                     showLogConfirmationOnOpen: confirm,
+                    startTimerOnOpen: startTimer,
                     heroTag: heroTag,
                   ),
                 ),

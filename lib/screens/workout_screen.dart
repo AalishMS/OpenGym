@@ -14,6 +14,7 @@ import '../providers/workout_controller.dart';
 import '../providers/workout_plan_provider.dart';
 import '../providers/workout_session_provider.dart';
 import '../services/hive_service.dart';
+import '../services/workout_today.dart';
 import '../theme/app_typography.dart';
 import '../theme/spacing.dart';
 import '../utils/format.dart';
@@ -35,6 +36,10 @@ class WorkoutScreen extends StatefulWidget {
   final WorkoutDestination? destination;
   final bool showLogConfirmationOnOpen;
 
+  /// Set when opened with Home's *Start workout*: the session clock starts
+  /// once the workout is on screen.
+  final bool startTimerOnOpen;
+
   /// Set when opened from Home's Next up card; the plan name flies in.
   final String? heroTag;
 
@@ -44,6 +49,7 @@ class WorkoutScreen extends StatefulWidget {
     required this.planIndex,
     this.destination,
     this.showLogConfirmationOnOpen = false,
+    this.startTimerOnOpen = false,
     this.heroTag,
   });
 
@@ -914,6 +920,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         replay: ({required again}) => _replayFor(key, again: again),
         showLogConfirmationOnOpen:
             key == _initialKey && widget.showLogConfirmationOnOpen,
+        startTimerOnOpen: key == _initialKey && widget.startTimerOnOpen,
       ),
     );
     _pageWidgets[key] = (plan.planColor, page);
@@ -964,6 +971,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       );
     }
     final session = current.currentSession();
+    final begun = WorkoutToday.isBegun(session);
     final page = _pages[_currentKey]!.currentState;
     if (page == null) _refreshSoon();
     final canSwipe = index >= 0 && plans.length > 1 && !_busy && !_leaving;
@@ -1081,12 +1089,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         WorkoutTimerButton(
                           running: session.isTimerRunning,
                           started: session.hasStarted,
-                          // Once the clock has run, the header drops to icons
-                          // so the clock, Finish and the title can share one
-                          // row; large text on a narrow phone needs the room
-                          // before that.
+                          // Once the workout is begun, the header drops to
+                          // icons so the clock, Finish and the title can share
+                          // one row; large text on a narrow phone needs the
+                          // room before that.
                           compact:
-                              session.hasStarted ||
+                              begun ||
                               (width < 400 && textScaler.scale(1) > 1.5),
                           onPressed:
                               current.isSaving ||
@@ -1095,9 +1103,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                   ? null
                                   : current.toggleTimer,
                         ),
-                        // Nothing to finish before Start, so Finish waits
-                        // for it.
-                        if (session.hasStarted)
+                        // Nothing to finish before Start or the first set,
+                        // so Finish waits for either.
+                        if (begun)
                           FinishWorkoutButton(
                             // Large text on a narrow phone needs the label's
                             // room for the title, so Finish falls back to its

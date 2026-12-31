@@ -146,8 +146,12 @@ history:
   Home and the resume strip read it; `LiveSessions` is the one definition of
   "live" (the running timer, else a paused workout from the last 12 hours) that
   it and `HiveService.getLiveSession` / `getRunningSession` (full reads, for a
-  decision such as starting a timer) share. Its `ref` notifies only when the
-  live workout itself changes, so Home does not rebuild for each set.
+  decision such as starting a timer) share. `underway` is wider: the live
+  workout, else the one whose sets were last marked done without the timer,
+  for 12 hours after its last change. Home and the Coach read that one, and the
+  resume strip and the one-timer rule stay with `live`. Its `ref` notifies only
+  when the workout `underway` becomes another one, so Home does not rebuild for
+  each set.
 - Screens select what they read (`context.select` on `sessions` and
   `activeSplitId`), never watch the whole provider, and derive their summaries
   once per change with `Memo` (`lib/utils/memo.dart`): History's journal,
@@ -643,6 +647,15 @@ later week holds shows its rows without them, as it shows no today-only
 changes. Rows with `done == null` are logs from before this existed and count
 as performed. Live record marks judge `WorkoutToday.performedView`, where
 pending rows weigh nothing.
+
+The timer is optional. Finish waits for Start or for the first set marked
+done (`WorkoutToday.isBegun`), and a workout whose timer never ran is logged
+with no duration rather than an invented one: the confirm, the summary and
+History leave the figure out. Its first set dates it, as Start dates a timed
+one, so a draft opened days earlier is logged on the day it was done. *Start
+workout* on Home opens the workout and starts its clock, by the same path as
+the header's *Start*, including its question when another workout's timer is
+running; opening a plan from its row only shows it.
 
 Finish (from the screen or the timer notification) asks for confirmation.
 It closes the keypad first, so a set still in it is entered before the sets
@@ -2333,6 +2346,8 @@ signature:
   together they outweighed the name. The line below the name lists muscle
   groups in the picker's order and disappears for a plan of only custom
   exercises. *Start workout* or *Resume workout* carries the only play icon.
+  Start also starts the session clock; Resume is offered for a workout with a
+  set marked done whether or not its clock ran.
   A pointer can tap anywhere on the card. A keyboard or screen reader
   encounters the action once, on the button. The weekly summary keeps its
   “This week” label and Stats navigation affordance even before the first

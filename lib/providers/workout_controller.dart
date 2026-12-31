@@ -174,7 +174,7 @@ class WorkoutController extends ChangeNotifier {
           _loggedIn(currentWeek) != null) ||
       (destination?.sessionId == session.id &&
           session.id != null &&
-          session.hasStarted);
+          WorkoutToday.isBegun(session));
 
   /// Add week is the next step from any week once the block is finished: the
   /// plus goes to the finished week before offering the choices.
@@ -1080,11 +1080,10 @@ class WorkoutController extends ChangeNotifier {
       showMessage('Enter reps or seconds before marking this set done.');
       return null;
     }
-    final edited = WorkoutSessionEdits.withSetDone(
-      currentSession(),
-      exerciseIndex,
-      setIndex,
-      done,
+    final before = currentSession();
+    final edited = _datedWhenBegun(
+      before,
+      WorkoutSessionEdits.withSetDone(before, exerciseIndex, setIndex, done),
     );
     updateSession(edited);
     autoSave();
@@ -1095,6 +1094,17 @@ class WorkoutController extends ChangeNotifier {
     }
     return null;
   }
+
+  /// [edited] dated now when it begins the workout: its first set was marked
+  /// done and its timer never ran. Start dates a timed workout the same way,
+  /// so a draft first opened days ago is logged on the day it was done.
+  WorkoutSession _datedWhenBegun(
+    WorkoutSession before,
+    WorkoutSession edited,
+  ) =>
+      !WorkoutToday.isBegun(before) && WorkoutToday.isBegun(edited)
+          ? edited.copyWith(date: DateTime.now())
+          : edited;
 
   /// Applies [edit] to the workout and saves; returns the workout as it was,
   /// for an undo.
@@ -1120,7 +1130,9 @@ class WorkoutController extends ChangeNotifier {
   }
 
   WorkoutSession confirmExercise(int index) {
-    final before = _edit((s) => WorkoutSessionEdits.confirmExercise(s, index));
+    final before = _edit(
+      (s) => _datedWhenBegun(s, WorkoutSessionEdits.confirmExercise(s, index)),
+    );
     Haptics.confirm();
     celebrateNewRecords();
     return before;

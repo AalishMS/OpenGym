@@ -275,7 +275,7 @@ mixin WorkoutDayActions<T extends StatefulWidget> on State<T> {
   /// ticked rows are the default, because logging sets that were not done
   /// corrupts records and statistics, while a missed set shows at once on
   /// the summary.
-  Future<FinishChoice?> askFinish(String duration) async {
+  Future<FinishChoice?> askFinish(String? duration) async {
     final session = workout.currentSession();
     final counts = WorkoutToday.finishCounts(session);
     if (counts.performed == 0 && counts.populatedPending == 0) {
@@ -454,10 +454,10 @@ Future<LoadMode?> showLoadTypeSheet(
 );
 
 /// Finish's confirmation. [mixed] offers logging every filled-in set or only
-/// those marked done.
+/// those marked done. [duration] is null when the timer never ran.
 Future<FinishChoice?> showFinishDialog(
   BuildContext context, {
-  required String duration,
+  required String? duration,
   required int performed,
   required int all,
   required bool mixed,
@@ -479,7 +479,7 @@ Future<FinishChoice?> showFinishDialog(
             if (mixed)
               '$performed of $all sets marked done. The rest stay planned.'
             else
-              '$duration · ${sets(all)}',
+              [?duration, sets(all)].join(' · '),
             if (later.isNotEmpty) 'Left for later: ${later.join(', ')}.',
           ].join('\n\n'),
         ),
